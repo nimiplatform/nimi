@@ -282,7 +282,8 @@ func projectLocalAppScenarioJob(job *runtimev1.ScenarioJob) (*runtimev1.LocalApp
 		runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_FACE_SWAP,
 		runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_LAYOUT,
 		runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_OCR,
-		runtimev1.ScenarioType_SCENARIO_TYPE_VISION_HAND_LANDMARKS, runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_NORMAL_MAP, runtimev1.ScenarioType_SCENARIO_TYPE_VISION_LOCATE,
+		runtimev1.ScenarioType_SCENARIO_TYPE_VISION_HAND_LANDMARKS, runtimev1.ScenarioType_SCENARIO_TYPE_VISION_HEAD_RECONSTRUCT,
+		runtimev1.ScenarioType_SCENARIO_TYPE_VISION_FACE_TRACK, runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_NORMAL_MAP, runtimev1.ScenarioType_SCENARIO_TYPE_VISION_LOCATE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_ANNOTATE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_SPEAKER_EMBED,
 		runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE,
@@ -311,6 +312,9 @@ func projectLocalAppScenarioJob(job *runtimev1.ScenarioJob) (*runtimev1.LocalApp
 		return invalid()
 	}
 	if !localAppOptionalExactText(job.GetTraceId(), maxLocalAppTraceIDBytes) {
+		return invalid()
+	}
+	if err := validateFaceAnalysisArtifacts(job); err != nil {
 		return invalid()
 	}
 	var hands *runtimev1.HandLandmarksResult
@@ -411,6 +415,7 @@ func projectLocalAppScenarioJob(job *runtimev1.ScenarioJob) (*runtimev1.LocalApp
 	return &runtimev1.LocalAppScenarioJob{
 		TextAnnotation:       annotation,
 		HandLandmarks:        hands,
+		FaceTrackSummary:     proto.CloneOf(job.GetFaceTrackSummary()),
 		SpeakerEmbedding:     speakerEmbedding,
 		VideoFaceSwapSummary: videoSummary,
 		JobId:                job.GetJobId(),
@@ -532,6 +537,16 @@ func validateLocalAppScenarioJobRequest(req *runtimev1.SubmitLocalAppScenarioJob
 			return nil, 0, err
 		}
 		return &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VisionHandLandmarks{VisionHandLandmarks: proto.Clone(spec.VisionHandLandmarks).(*runtimev1.HandLandmarksScenarioSpec)}}, runtimev1.ScenarioType_SCENARIO_TYPE_VISION_HAND_LANDMARKS, nil
+	case *runtimev1.SubmitLocalAppScenarioJobRequest_VisionFaceTrack:
+		if err := validateFaceTrackSpec(spec.VisionFaceTrack); err != nil {
+			return nil, 0, err
+		}
+		return &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VisionFaceTrack{VisionFaceTrack: proto.CloneOf(spec.VisionFaceTrack)}}, runtimev1.ScenarioType_SCENARIO_TYPE_VISION_FACE_TRACK, nil
+	case *runtimev1.SubmitLocalAppScenarioJobRequest_VisionHeadReconstruct:
+		if err := validateHeadReconstructSpec(spec.VisionHeadReconstruct); err != nil {
+			return nil, runtimev1.ScenarioType_SCENARIO_TYPE_UNSPECIFIED, err
+		}
+		return &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VisionHeadReconstruct{VisionHeadReconstruct: proto.CloneOf(spec.VisionHeadReconstruct)}}, runtimev1.ScenarioType_SCENARIO_TYPE_VISION_HEAD_RECONSTRUCT, nil
 	case *runtimev1.SubmitLocalAppScenarioJobRequest_ImageNormalMap:
 		if err := validateImageAnalysisSpec(nil, spec.ImageNormalMap); err != nil {
 			return nil, 0, err

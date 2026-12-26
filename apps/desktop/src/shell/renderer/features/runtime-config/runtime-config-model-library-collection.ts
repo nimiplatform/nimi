@@ -26,6 +26,8 @@ const CATEGORY_BY_CAPABILITY: Readonly<Record<string, ModelLibraryItemCategory>>
   'image.generate': 'image',
   'video.generate': 'video',
   'image.upscale': 'image',
+  'vision.head_reconstruct': 'image',
+  'vision.face_track': 'video',
   'image.normal_map': 'image',
   'vision.hand_landmarks': 'image',
   'document.layout': 'image',

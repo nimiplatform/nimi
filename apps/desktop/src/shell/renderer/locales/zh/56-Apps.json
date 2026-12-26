@@ -377,6 +377,14 @@
         "label": "手部关键点",
         "description": "从静态图像中提取手腕和手指关节的位置。"
       },
+      "faceTrack": {
+        "label": "面部动作捕捉",
+        "description": "从单人视频中提取表情和头部动作，用于驱动三维角色。"
+      },
+      "headReconstruct": {
+        "label": "三维头部重建",
+        "description": "用一张单人照片生成可转头、可调表情的三维头模。"
+      },
       "normalMap": {
         "label": "材质法线图",
         "description": "从纹理照片生成与原图对齐的法线贴图。"

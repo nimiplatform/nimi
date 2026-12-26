@@ -346,6 +346,8 @@ func adoptedAssetExtension(mediaType string) string {
 		return ".webm"
 	case "application/json":
 		return ".json"
+	case "model/gltf-binary":
+		return ".glb"
 	case "application/vnd.nimi.world+zip":
 		return ".zip"
 	case "text/plain":

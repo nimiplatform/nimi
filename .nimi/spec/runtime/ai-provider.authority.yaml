@@ -1218,9 +1218,9 @@ units:
         target: definition.nimi.runtime.ai-provider.multimodal-provider-plane
   - id: rule.nimi.runtime.ai-provider.r124
     kind: rule
-    title: Runtime capability completeness covers all 29 canonical capabilities with Day-0 falsification
+    title: Runtime capability completeness covers all 31 canonical capabilities with Day-0 falsification
     modality: must
-    statement: Runtime capability completeness spans all 29 canonical CapabilityContracts from config/platform-canonical-capability-catalog.yaml across their declared supported routes (explicitly rejecting undeclared routes), verified by architectural import/consumption guards (arch_guard_test.go), dynamic canonical-capability pipeline matrix tests (pipeline_matrix_test.go), millisecond unit/integration regressions, and frozen-binary Day-0 falsification slices proving unregistered models, weights, and workflows execute faithfully without Go or catalog changes; legacy static model-matrix.yaml and catalog source reports are retired, on-demand live probes emit standard PASS, FAIL, or NOT-VERIFIED outcomes, and unrun hardware or credentialed cells remain honestly marked NOT-VERIFIED without substituting catalog rows, green unit tests, or another platform's evidence.
+    statement: Runtime capability completeness spans all 31 canonical CapabilityContracts from config/platform-canonical-capability-catalog.yaml across their declared supported routes (explicitly rejecting undeclared routes), verified by architectural import/consumption guards (arch_guard_test.go), dynamic canonical-capability pipeline matrix tests (pipeline_matrix_test.go), millisecond unit/integration regressions, and frozen-binary Day-0 falsification slices proving unregistered models, weights, and workflows execute faithfully without Go or catalog changes; legacy static model-matrix.yaml and catalog source reports are retired, on-demand live probes emit standard PASS, FAIL, or NOT-VERIFIED outcomes, and unrun hardware or credentialed cells remain honestly marked NOT-VERIFIED without substituting catalog rows, green unit tests, or another platform's evidence.
     condition: Whenever Runtime capability coverage is defined, verified, or supplied to a release review.
     failure: Reject static model-matrix maintenance, hidden allowlists requiring Go edits for new protocol-compatible models, inferred cross-platform equivalence, or unrun paths presented as PASS instead of NOT-VERIFIED.
     relations:
@@ -2058,6 +2058,34 @@ units:
     relations:
       - type: applies_to
         target: definition.nimi.runtime.ai-provider.hand-landmarks-contract
+  - id: definition.nimi.runtime.ai-provider.head-reconstruction
+    kind: definition
+    title: Reconstruct an articulated head from a portrait
+    meaning: vision.head_reconstruct produces a neutral, individually fitted head with named facial expression targets and articulated neck, head and eyes. The result can be driven independently of inference. The App owns display, controls and project storage. Head geometry does not establish identity, true physical measurements, photographic appearance or LocalAgent presentation eligibility.
+  - id: rule.nimi.runtime.ai-provider.head-reconstruction-job
+    kind: rule
+    title: Commit a complete portable head
+    modality: must
+    statement: The initial Local asynchronous ScenarioJob accepts one caller-owned source portrait through MediaInputItem. Completion publishes exactly one self-contained model/gltf-binary primary artifact with neutral geometry in glTF metres, neck base at the origin, positive Y up and positive Z forward, individualized joint pivots, skinning, embedded materials and all 68 named XR_ANDROID_face_tracking expression targets. Eye rotation drives the eyeballs and gaze targets move the surrounding skin without a second eyeball rotation. Left and right follow the performer.
+    condition: Whenever a head reconstruction is requested or observed.
+    failure: Reject unsupported inputs, ambiguous or missing faces, incomplete rigs and external resources. Never publish partial output or a static substitute on failure or cancellation.
+    relations:
+      - type: applies_to
+        target: definition.nimi.runtime.ai-provider.head-reconstruction
+  - id: definition.nimi.runtime.ai-provider.face-tracking
+    kind: definition
+    title: Extract a portable single-performer facial motion track
+    meaning: vision.face_track produces a reusable facial performance from one owned source video. A tracked observation carries 68 XR_ANDROID_face_tracking weights in standard order, overall head rotation from neutral forward and two local eye rotations as axis-angle vectors in radians in glTF coordinates. Left and right are the performer's own. Rendering, mirroring, project state and character selection belong to the App. The operation neither authenticates identity nor identifies people across occlusions.
+  - id: rule.nimi.runtime.ai-provider.face-track-job
+    kind: rule
+    title: Preserve the complete source presentation timeline
+    modality: must
+    statement: The initial Local asynchronous ScenarioJob consumes one owned source video through MediaInputItem. Completion commits one primary application/json version 1 track retaining the rational source time base, full duration in ticks and one observation at each strictly increasing original presentation timestamp, plus a typed summary of all frames, tracked frames and duration. A missing usable face retains its timestamp as untracked with no pose or weights. Fitting respects actual sample spacing and does not connect tracking segments across missing frames. The motion can drive compatible characters independently of the source or a reconstruction Job.
+    condition: Whenever a facial motion Job is submitted or consumed.
+    failure: Reject ambiguous faces, a wholly untracked performance, missing or inconsistent timing, incomplete decoding, invalid observations and partial outputs without silently dropping frames or publishing a failed or canceled result.
+    relations:
+      - type: applies_to
+        target: definition.nimi.runtime.ai-provider.face-tracking
   - id: definition.nimi.runtime.ai-provider.material-normal-map-contract
     kind: definition
     title: Material normal map estimation

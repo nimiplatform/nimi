@@ -95,6 +95,9 @@ func (s *Service) ProjectSelectedLocalLoadout(ctx context.Context, capabilityCon
 				option.ValidationState = runtimev1.LoadoutValidationState_LOADOUT_VALIDATION_STATE_BLOCKED
 				option.Reasons = append(option.Reasons, runtimev1.ReasonCode_AI_LOCAL_CONFIGURATION_NOT_CONFIGURED)
 			}
+		} else if consumer != "" {
+			option.ValidationState = runtimev1.LoadoutValidationState_LOADOUT_VALIDATION_STATE_BLOCKED
+			option.Reasons = append(option.Reasons, runtimev1.ReasonCode_AI_LOADOUT_DRIVER_UNAVAILABLE)
 		}
 		if loadoutNeedsLlamaVideoCodec(validation.driver, loadout) {
 			if _, ready, _ := s.readySelectedSourceForFamilyAndConsumer(localEnvironmentFamilyMediaCodec, "media-codec"); !ready {
@@ -593,6 +596,18 @@ func (s *Service) resolveSelectedLocalExecutionDependencySourcesWithContextAndPr
 			return nil, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONFIGURATION_NOT_CONFIGURED, "Document analysis environment is not ready", map[string]string{"detail": detail})
 		}
 		return []localexecution.ExactDependencySource{{DependencyFamily: record.DependencyFamily, DependencyID: record.DependencyID, ConsumerScope: engine.DocumentConsumerID, SelectedSourceRecordID: record.RecordID, CanonicalRoot: record.CanonicalRoot, Version: record.Version, VerifiedArtifacts: append([]string(nil), record.VerifiedArtifacts...), Hashes: cloneStringMap(record.Hashes)}}, nil
+	case capabilitydriver.GNMHeadDriver, capabilitydriver.GNMTrackDriver:
+		consumer, script := engine.GNMHeadConsumerID, "worker.py"
+		if _, tracking := typed.(capabilitydriver.GNMTrackDriver); tracking {
+			consumer, script = engine.GNMTrackConsumerID, "track.py"
+		}
+		record, _, ok, detail := s.selectedPythonPackageSetSourceForConsumerOnHost(consumer, func(root string) string { return filepath.Join(root, script) }, profile)
+		if !ok {
+			return nil, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONFIGURATION_NOT_CONFIGURED, "Face processing environment is not ready", map[string]string{"detail": detail})
+		}
+		return []localexecution.ExactDependencySource{{DependencyFamily: record.DependencyFamily, DependencyID: record.DependencyID,
+			ConsumerScope: consumer, SelectedSourceRecordID: record.RecordID, CanonicalRoot: record.CanonicalRoot, Version: record.Version,
+			VerifiedArtifacts: append([]string(nil), record.VerifiedArtifacts...), Hashes: cloneStringMap(record.Hashes)}}, nil
 	case capabilitydriver.SpacyDriver, capabilitydriver.SpacyTrfDriver:
 		annotationConsumer := engine.TextAnnotationConsumerID
 		if _, transformer := typed.(capabilitydriver.SpacyTrfDriver); transformer {

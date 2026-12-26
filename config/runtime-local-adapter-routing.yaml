@@ -68,6 +68,14 @@ routes:
     adapter: onnx_image_execution_host
     source_rule: rule.nimi.runtime.ai-provider.hand-landmarks-job
   - provider: local
+    capability: vision.head_reconstruct
+    adapter: vision_execution_host
+    source_rule: rule.nimi.runtime.local-compute.gnm-head
+  - provider: local
+    capability: vision.face_track
+    adapter: vision_execution_host
+    source_rule: rule.nimi.runtime.local-compute.gnm-track
+  - provider: local
     capability: image.normal_map
     adapter: onnx_image_execution_host
     source_rule: rule.nimi.runtime.ai-provider.material-normal-map-job

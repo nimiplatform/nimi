@@ -22,9 +22,7 @@ export function createLabRunTargetSummary(input: {
 }): LabRunTargetSummary {
   if (input.capability.execution !== 'standalone-electron') {
     const target = createStudioRunTargetSummary(input);
-    // AIConfig can name Cloud here, but Runtime refuses that route, so a saved
-    // Cloud intent is not presented as a runnable configuration.
-    if (target.source === 'cloud' && isLabLocalRouteOnlyCapability(input.capability.id)) {
+    if ((target.source === 'cloud' || target.source === 'external') && isLabLocalRouteOnlyCapability(input.capability.id)) {
       return {
         ...target,
         status: 'blocked',

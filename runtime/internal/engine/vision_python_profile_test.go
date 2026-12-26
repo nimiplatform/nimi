@@ -32,7 +32,7 @@ func TestLocateProfilesBindExactPlatformAndLoaderSupply(t *testing.T) {
 				t.Fatalf("Locate loader is not verified: probes=%v err=%v", probes, err)
 			}
 			root := t.TempDir()
-			if err := materializeVisionDriverBundle(root); err != nil {
+			if err := materializeVisionDriverBundle(root, VisionLocateConsumerID); err != nil {
 				t.Fatal(err)
 			}
 			if err := verifyVisionDriverBundle(root); err != nil {

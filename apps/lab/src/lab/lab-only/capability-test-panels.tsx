@@ -9,6 +9,7 @@ import {
   type StudioParameterPanelProps,
 } from '../../ai-studio-core/parameter-fields.js';
 import { useTranslation } from '../../shell/i18n/index.js';
+import { isLabFaceSource, type LabFaceAnalysisParameters } from './face-analysis.js';
 import {
   LAB_FACE_SWAP_IMAGE_MIME_TYPES,
   LAB_FACE_SWAP_VIDEO_MIME_TYPE,
@@ -88,9 +89,8 @@ function Frame(props: StudioParameterPanelProps & {
   );
 }
 
-// Local-only inputs are not sent on a Cloud route, so they cannot be edited there.
 function localInputsLocked(props: StudioParameterPanelProps): boolean {
-  return props.disabled || props.source === 'cloud';
+  return props.disabled || props.source === 'cloud' || props.source === 'external';
 }
 
 export function LabTextAnnotateParameterPanel(props: StudioParameterPanelProps) {
@@ -233,6 +233,28 @@ export function LabDocumentPageParameterPanel(props: StudioParameterPanelProps) 
           {languageCheck && !languageCheck.ok ? <span role="alert">{t(languageCheck.messageKey)}</span> : null}
         </StudioParameterField>
       )}
+    </Frame>
+  );
+}
+
+export function LabFaceAnalysisParameterPanel(props: StudioParameterPanelProps) {
+  const { t } = useTranslation();
+  const { source } = props.parameters as LabFaceAnalysisParameters;
+  const tracking = props.capabilityId === 'vision.face_track';
+  const keys = tracking ? 'CapabilityTests.faceTrack' : 'CapabilityTests.headReconstruct';
+  return (
+    <Frame {...props}>
+      <LabFilePicker
+        label={t(`${keys}.source`)}
+        accept={tracking ? 'video/mp4' : 'image/png,image/jpeg'}
+        file={source}
+        disabled={localInputsLocked(props)}
+        read={file => file}
+        valid={file => isLabFaceSource(file, tracking)}
+        invalidMessage={t(`${keys}.choose`)}
+        onChange={file => props.onChange(file ? { source: file } : {})}
+      />
+      <p className="text-sm opacity-70">{t(`${keys}.requirements`)}</p>
     </Frame>
   );
 }

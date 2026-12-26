@@ -158,6 +158,44 @@ test('production binding returns explicit failure when the App storage host disa
   nimiToast.clear();
 });
 
+for (const [capabilityId, filename, mediaType, message] of [
+  ['vision.face_track', 'result.json', 'application/json', 'Tracked 98 of 100 frames over 10 s.'],
+  ['vision.head_reconstruct', 'result.glb', 'model/gltf-binary', 'Saved the rigged head as a GLB file.'],
+]) {
+  test(`${capabilityId} shows the summary and correct file action without previewing the body, including in history`, async () => {
+    const registration = labStudioComposition.getCapability(capabilityId);
+    const asset = { relativePath: `saved/${filename}`, sizeBytes: 164018, mediaType, previewSource: 'managed-asset' };
+    const output = { kind: 'artifacts', firstArtifact: asset, artifacts: [asset], jobId: 'saved-job', jobState: 'completed', artifactCount: 1 };
+    const selected = { ...record, capabilityId, message, result: { ok: true, ...output, summary: 'report' } };
+    for (const web of [false, true]) {
+      const { host, reveals } = makeHost('saved-and-revealed', web);
+      let reads = 0;
+      host.sdk.assets.read = async () => { reads++; throw new Error('unexpected preview'); };
+      const renderer = createRoot(document.getElementById('root'));
+      const action = web ? 'StudioShell.downloadGeneration' : 'StudioShell.revealGeneration';
+      try {
+        for (const result of [{ ok: true, capabilityId, message, output }, null]) {
+          const activeRun = { id: record.id, prompt: '', context: '', createdAt: record.createdAt, result, record: selected };
+          await act(async () => renderer.render(createElement(TooltipProvider, null, createElement(AIStudioHostProvider, { value: host },
+            createElement(TextStudioResultState, { registration, activeRun, admission: { label: 'configured' }, intentLabel: 'Local',
+              running: false, canRegenerate: false, cancelRequested: false, streamingText: null, verboseConsole: false, composer: null,
+              onCopy() {}, onDownload() {}, onRegenerate() {}, onUseAsDraft() {} })))));
+          const content = document.getElementById('root').textContent;
+          assert.ok(content.includes(message));
+          assert.ok(content.includes(`${filename} · 164,018 bytes`));
+          assert.ok(content.includes(translate(action)));
+          assert.equal(button(action).disabled, false);
+          assert.equal(reads, 0);
+        }
+        if (!web) {
+          await click(action);
+          assert.deepEqual(reveals, [asset.relativePath]);
+        }
+      } finally { await act(async () => renderer.unmount()); nimiToast.clear(); }
+    }
+  });
+}
+
 for (const outcome of ['saved-and-revealed', 'reveal-rejected']) test(`saved managed-asset Show in folder: ${outcome}`, async () => {
   const { host, writes, reveals } = makeHost(outcome);
   const renderer = createRoot(document.getElementById('root'));

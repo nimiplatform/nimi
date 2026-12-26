@@ -1,4 +1,5 @@
 import { runDocumentAnalysis } from './document-analysis.js';
+import { runLabFaceAnalysis } from './face-analysis.js';
 import { runLabHandLandmarks, runLabNormalMap } from './image-analysis.js';
 import { runSoundEffect } from './sound-effect.js';
 import {runLabVisualJob} from './visual-jobs.js';
@@ -20,6 +21,8 @@ export const labCapabilityTestRuntimeHandlers: StudioCapabilityRuntimeHandlers =
   'document.layout': runDocumentAnalysis,
   'document.ocr': runDocumentAnalysis,
   'vision.hand_landmarks': runLabHandLandmarks,
+  'vision.face_track': runLabFaceAnalysis,
+  'vision.head_reconstruct': runLabFaceAnalysis,
   'image.normal_map': runLabNormalMap,
   'text.rerank': runTextRerank,
   'audio.speaker.embed': runLabSpeakerEmbedding,

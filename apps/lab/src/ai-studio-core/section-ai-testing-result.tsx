@@ -253,7 +253,7 @@ function TextStudioHistoryRecordResult({
       </div>
     );
   } else {
-    body = <TextStudioHistorySnapshotBody snapshot={snapshot} recordId={record.id} recordMessage={record.message}
+    body = <TextStudioHistorySnapshotBody snapshot={snapshot} capabilityId={record.capabilityId} recordId={record.id} recordMessage={record.message}
       submittedParameters={record.capabilityId === 'audio.separate' ? record.runConfig?.target.params : undefined} />;
   }
   return (
@@ -310,7 +310,8 @@ function TextStudioHistoryRecordResult({
   );
 }
 
-function TextStudioHistorySnapshotBody({ snapshot, recordId, recordMessage, submittedParameters }: {
+function TextStudioHistorySnapshotBody({ snapshot, capabilityId, recordId, recordMessage, submittedParameters }: {
+  capabilityId: string;
   snapshot: Extract<StudioRunHistoryResultSnapshot, { ok: true }>; recordId: string;
   recordMessage?: string;
   submittedParameters?: Readonly<Record<string, unknown>>;
@@ -367,6 +368,7 @@ function TextStudioHistorySnapshotBody({ snapshot, recordId, recordMessage, subm
         {artifacts.filter((artifact) => !snapshot.musicTranscription && !snapshot.voiceConversion && !snapshot.audioSeparation && artifact.relativePath !== snapshot.musicGeneration?.generatedScore?.relativePath).map((artifact, index) => (
           <ArtifactMediaResult
             key={artifact.relativePath}
+            capabilityId={capabilityId}
             artifact={artifact}
             mediaLabel={layeredImageLabel(artifacts, index, t)}
             fallbackLabel={`${snapshot.jobId}:${index + 1}`}

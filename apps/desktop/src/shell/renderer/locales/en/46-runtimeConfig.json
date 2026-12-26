@@ -583,6 +583,8 @@
       "imageUpscale": "Image super-resolution",
       "videoUpscale": "Video super-resolution",
       "handLandmarks": "Hand landmarks",
+      "headReconstruct": "3D head reconstruction",
+      "faceTrack": "Facial motion capture",
       "normalMap": "Material normal map"
     },
     "capabilityDescription": {
@@ -613,6 +615,8 @@
       "imageUpscale": "Upscale an image stored for this app and save the result as a PNG.",
       "videoUpscale": "Enlarge a complete MP4 while retaining frame timing and audio.",
       "handLandmarks": "Locate finger joints and wrists in a still image.",
+      "headReconstruct": "Create a poseable 3D head from a photo of one person.",
+      "faceTrack": "Capture expressions and head movements from a video of one person.",
       "normalMap": "Generate a normal map from a texture photograph."
     },
     "required": "Required",
@@ -2290,6 +2294,8 @@
     "imageUpscale": "Image super-resolution",
     "videoUpscale": "Video super-resolution",
     "handLandmarks": "Hand landmarks",
+    "headReconstruct": "3D head reconstruction",
+    "faceTrack": "Facial motion capture",
     "normalMap": "Material normal map"
   },
   "common": {
@@ -2877,6 +2883,8 @@
       "image-face-swap": "Replace faces in images using supported inputs and models.",
       "video-face-swap": "Apply face replacement to video in supported apps.",
       "vision-locate": "Locate objects or regions in images for visual tools.",
+      "vision-head-reconstruct": "Create a poseable 3D head from a portrait on this PC.",
+      "vision-face-track": "Capture facial expressions and head movement from a video to animate a character.",
       "vision-hand-landmarks": "Locate wrists and finger joints in a still image.",
       "image-normal-map": "Generate a material normal map from a texture photograph.",
       "audio-speaker-embed": "Extract speaker vectors from short audio without inferring identity.",

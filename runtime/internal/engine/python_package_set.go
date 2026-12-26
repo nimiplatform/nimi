@@ -16,6 +16,10 @@ type pythonPackageSetManifest struct {
 func resolvePythonPackageSetManifest(consumer string) (pythonPackageSetManifest, error) {
 	trimmed := strings.TrimSpace(consumer)
 	switch {
+	case trimmed == GNMTrackConsumerID:
+		return pythonPackageSetManifest{ID: "vision-gnm-track-python-core", ImportProbes: []string{"track"}}, nil
+	case trimmed == GNMHeadConsumerID:
+		return pythonPackageSetManifest{ID: "vision-gnm-head-python-core", ImportProbes: []string{"worker"}}, nil
 	case trimmed == DocumentConsumerID:
 		return pythonPackageSetManifest{ID: "document-page-python-core", ImportProbes: []string{"PIL", "numpy", "tesserocr", "document_pages"}}, nil
 	case trimmed == SpleeterConsumerID:
@@ -299,8 +303,9 @@ func materializePythonPipelineServerScript(root string, consumer string) error {
 			}
 		}
 		return nil
-	case strings.TrimSpace(consumer) == VisionLocateConsumerID || strings.TrimSpace(consumer) == GroundingDinoConsumerID:
-		return materializeVisionDriverBundle(trimmedRoot)
+	case strings.TrimSpace(consumer) == VisionLocateConsumerID || strings.TrimSpace(consumer) == GroundingDinoConsumerID ||
+		strings.TrimSpace(consumer) == GNMHeadConsumerID || strings.TrimSpace(consumer) == GNMTrackConsumerID:
+		return materializeVisionDriverBundle(trimmedRoot, consumer)
 	case strings.TrimSpace(consumer) == DocumentConsumerID:
 		return os.WriteFile(filepath.Join(trimmedRoot, "document_pages.py"), documentPageScript, 0o444)
 	case strings.TrimSpace(consumer) == TextDecisionConsumerID:

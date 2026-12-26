@@ -70,8 +70,9 @@ func PythonDependencyProfileStaticFiles(consumer string, identity PythonDependen
 			Content:      append([]byte(nil), content...),
 		})
 	}
-	if strings.TrimSpace(consumer) == VisionLocateConsumerID || strings.TrimSpace(consumer) == GroundingDinoConsumerID {
-		driverFiles, err := visionDriverStaticFiles()
+	switch strings.TrimSpace(consumer) {
+	case VisionLocateConsumerID, GroundingDinoConsumerID, GNMHeadConsumerID, GNMTrackConsumerID:
+		driverFiles, err := visionDriverStaticFiles(consumer)
 		if err != nil {
 			return nil, err
 		}
@@ -128,7 +129,7 @@ func ResolvePythonDependencyProfileIdentity(consumer string, platformTuple strin
 	torchIdentity := PythonTorchWheelDependencyIdentity{AcceleratorPlane: trimmedPlane}
 	if trimmedConsumer == FaceSwapConsumerID && trimmedPlane == "cuda" {
 		torchIdentity.CUDAABI = "cu13"
-	} else if trimmedConsumer != FaceSwapConsumerID && trimmedConsumer != DocumentConsumerID && trimmedConsumer != TextAnnotationConsumerID && trimmedConsumer != SpleeterConsumerID {
+	} else if pythonProfileUsesTorch(trimmedConsumer) {
 		torchIdentity, err = ResolvePythonTorchWheelDependencyIdentity(trimmedConsumer + "." + trimmedPlane)
 		if err != nil {
 			return PythonDependencyProfileIdentity{}, err
@@ -182,6 +183,16 @@ func admitPythonDependencyProfilePlatform(platformTuple string, acceleratorPlane
 func pythonDependencyProfileSourceLabel(consumer string, platformTuple string, acceleratorPlane string) (string, error) {
 	line := ""
 	switch strings.TrimSpace(consumer) {
+	case GNMTrackConsumerID:
+		if platformTuple != "windows/amd64" || acceleratorPlane != "cuda" {
+			return "", fmt.Errorf("face tracking requires windows/amd64 CUDA")
+		}
+		return "vision-gnm-track-cu130", nil
+	case GNMHeadConsumerID:
+		if platformTuple != "windows/amd64" || acceleratorPlane != "cpu" {
+			return "", fmt.Errorf("head reconstruction requires windows/amd64 CPU")
+		}
+		return "vision-gnm-head-cpu", nil
 	case SpleeterConsumerID:
 		if platformTuple != "windows/amd64" || acceleratorPlane != "cpu" {
 			return "", fmt.Errorf("Spleeter requires windows/amd64 CPU")
@@ -263,8 +274,16 @@ func pythonDependencyProfileInput(sourceLabel string, name string) ([]byte, erro
 	return content, nil
 }
 
+func pythonProfileUsesTorch(consumer string) bool {
+	switch strings.TrimSpace(consumer) {
+	case DocumentConsumerID, FaceSwapConsumerID, TextAnnotationConsumerID, SpleeterConsumerID, GNMHeadConsumerID:
+		return false
+	}
+	return true
+}
+
 func pythonDependencyProfilePackageSource(consumer string, acceleratorPlane string) (string, error) {
-	if strings.TrimSpace(consumer) == DocumentConsumerID || strings.TrimSpace(consumer) == FaceSwapConsumerID || strings.TrimSpace(consumer) == TextAnnotationConsumerID || strings.TrimSpace(consumer) == SpleeterConsumerID {
+	if !pythonProfileUsesTorch(consumer) {
 		return "pypi=https://pypi.org/simple", nil
 	}
 	manifest, err := resolvePythonTorchWheelManifest(strings.TrimSpace(consumer) + "." + strings.TrimSpace(acceleratorPlane))
@@ -275,6 +294,12 @@ func pythonDependencyProfilePackageSource(consumer string, acceleratorPlane stri
 }
 
 func pythonDependencyProfileDriverProtocol(consumer string) string {
+	if strings.TrimSpace(consumer) == GNMTrackConsumerID {
+		return capabilitydriver.GNMTrackProtocol
+	}
+	if strings.TrimSpace(consumer) == GNMHeadConsumerID {
+		return capabilitydriver.GNMHeadProtocol
+	}
 	if strings.TrimSpace(consumer) == DocumentConsumerID {
 		return capabilitydriver.DocumentProtocol
 	}
@@ -328,8 +353,9 @@ func pythonDependencyProfileDriverBundleDigest(consumer string, driverProtocol s
 		}
 		return sha256Hex([]byte(strings.Join(lines, "\n") + "\n")), nil
 	}
-	if strings.TrimSpace(consumer) == VisionLocateConsumerID || strings.TrimSpace(consumer) == GroundingDinoConsumerID {
-		files, err := visionDriverStaticFiles()
+	switch strings.TrimSpace(consumer) {
+	case VisionLocateConsumerID, GroundingDinoConsumerID, GNMHeadConsumerID, GNMTrackConsumerID:
+		files, err := visionDriverStaticFiles(consumer)
 		if err != nil {
 			return "", err
 		}

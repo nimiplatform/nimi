@@ -114,6 +114,8 @@ export function studioNonSuccessReasonUserMessage(reason: string, translate: Stu
       || capabilityId === 'document.layout'
       || capabilityId === 'document.ocr'
       || capabilityId === 'vision.hand_landmarks'
+      || capabilityId === 'vision.face_track'
+      || capabilityId === 'vision.head_reconstruct'
       || capabilityId === 'image.normal_map'
     )
     && !diagnostics
@@ -129,6 +131,11 @@ export function studioNonSuccessReasonUserMessage(reason: string, translate: Stu
   if (diagnostics?.reasonCode === INPUT_LIMIT_EXCEEDED_REASON_CODE) return translate('NonSuccess.message.inputLimitExceeded');
   if (diagnostics?.reasonCode === TEXT_BEHAVIOR_UNSUPPORTED_REASON_CODE) return translate('NonSuccess.message.textBehaviorUnsupported');
   if (diagnostics?.reasonCode === MEDIA_CODEC_UNAVAILABLE_REASON_CODE) return translate('NonSuccess.message.mediaCodecUnavailable');
+  if (diagnostics?.reasonCode === 'AI_FACE_TARGET_MISSING') return translate('NonSuccess.message.faceMissing');
+  if (diagnostics?.reasonCode === 'AI_FACE_TARGET_AMBIGUOUS') return translate('NonSuccess.message.faceAmbiguous');
+  if (diagnostics?.reasonCode === 'AI_INPUT_INVALID' && (capabilityId === 'vision.face_track' || capabilityId === 'vision.head_reconstruct')) {
+    return translate('NonSuccess.message.invalidFaceSource');
+  }
   if (diagnostics?.reasonCode === LOCAL_LOAD_FAILED_REASON_CODE) return translate('NonSuccess.message.localLoadFailed');
   if (diagnostics?.reasonCode === LOCAL_CONFIGURATION_MISSING_REASON_CODE) return translate('NonSuccess.message.localConfigurationMissing');
   if (capabilityId === 'vision.locate' && diagnostics?.reasonCode === MEDIA_OPTION_UNSUPPORTED_REASON_CODE) return translate('VisionLocate.geometryUnsupported');
@@ -161,6 +168,9 @@ export function studioNonSuccessReasonUserAction(reason: string, translate: Stud
   if (diagnostics?.reasonCode === INPUT_LIMIT_EXCEEDED_REASON_CODE) return translate('NonSuccess.action.inputLimitExceeded');
   if (diagnostics?.reasonCode === TEXT_BEHAVIOR_UNSUPPORTED_REASON_CODE) return translate('NonSuccess.action.textBehaviorUnsupported');
   if (diagnostics?.reasonCode === MEDIA_CODEC_UNAVAILABLE_REASON_CODE) return translate('NonSuccess.action.mediaCodecUnavailable');
+  if (diagnostics?.reasonCode === 'AI_FACE_TARGET_MISSING' || diagnostics?.reasonCode === 'AI_FACE_TARGET_AMBIGUOUS') return translate('NonSuccess.action.singleFace');
+  if (diagnostics?.reasonCode === 'AI_INPUT_INVALID' && capabilityId === 'vision.face_track') return translate('NonSuccess.action.faceVideo');
+  if (diagnostics?.reasonCode === 'AI_INPUT_INVALID' && capabilityId === 'vision.head_reconstruct') return translate('NonSuccess.action.facePhoto');
   if (diagnostics?.reasonCode === LOCAL_LOAD_FAILED_REASON_CODE) return translate('NonSuccess.action.localLoadFailed');
   if (diagnostics?.reasonCode === LOCAL_CONFIGURATION_MISSING_REASON_CODE) return translate('NonSuccess.action.localConfigurationMissing');
   if (capabilityId === 'vision.locate' && diagnostics?.reasonCode === MEDIA_OPTION_UNSUPPORTED_REASON_CODE) return translate('VisionLocate.chooseSupportedGeometry');

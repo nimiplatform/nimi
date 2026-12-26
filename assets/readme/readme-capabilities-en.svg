@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="746" viewBox="0 0 960 746" role="img" aria-label="29 AI Capabilities · Local / External / Cloud · Open Gateway">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="746" viewBox="0 0 960 746" role="img" aria-label="31 AI Capabilities · Local / External / Cloud · Open Gateway">
   <rect x="1" y="1" width="958" height="744" rx="18" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
   <text x="22" y="34" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12" font-weight="700" letter-spacing="0.06em" fill="#1476D4">NIMI RUNTIME · MULTIMODAL AI &amp; OPEN INTEGRATIONS</text>
-  <text x="22" y="68" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="20.5" font-weight="800" fill="#0F172A">29 AI Capabilities · Local / External / Cloud · Open Gateway</text>
+  <text x="22" y="68" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="20.5" font-weight="800" fill="#0F172A">31 AI Capabilities · Local / External / Cloud · Open Gateway</text>
 
     <rect x="672" y="40" width="124" height="30" rx="15" fill="#EFF6FF" stroke="#1476D433" stroke-width="1" />
-    <text x="734" y="59.269999999999996" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" font-weight="700" fill="#1476D4">29 Capabilities</text>
+    <text x="734" y="59.269999999999996" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" font-weight="700" fill="#1476D4">31 Capabilities</text>
 
     <rect x="806" y="40" width="134" height="30" rx="15" fill="#ECFDF5" stroke="#05966933" stroke-width="1" />
     <text x="873" y="59.269999999999996" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12.2" font-weight="700" fill="#059669">3 Compute Routes</text>
@@ -41,51 +41,59 @@
       <text x="346" y="122" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#0F172A">Image, Doc &amp; Vision</text>
 
     <rect x="570" y="105" width="46" height="24" rx="12" fill="#EFF6FF" />
-    <text x="593" y="121.2" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12" font-weight="600" fill="#2563EB">8</text>
+    <text x="593" y="121.2" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12" font-weight="600" fill="#2563EB">9</text>
 
       <line x1="346" y1="136" x2="614" y2="136" stroke="#F1F5F9" stroke-width="1" />
 
-        <circle cx="350" cy="156" r="3.2" fill="#2563EB" />
-        <text x="360" y="160" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Image Gen &amp; Upscale</text>
-        <text x="360" y="177" font-family="'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, ui-monospace, monospace" font-size="11.2" fill="#64748B">image.generate · image.upscale</text>
+        <circle cx="350" cy="151" r="3.2" fill="#2563EB" />
+        <text x="360" y="155" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Image Gen &amp; Upscale</text>
+        <text x="360" y="170" font-family="'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, ui-monospace, monospace" font-size="11.2" fill="#64748B">image.generate · image.upscale</text>
 
-        <circle cx="350" cy="200" r="3.2" fill="#2563EB" />
-        <text x="360" y="204" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Face Swap &amp; Normal Map</text>
-        <text x="360" y="221" font-family="'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, ui-monospace, monospace" font-size="11.2" fill="#64748B">image.face_swap · image.normal_map</text>
+        <circle cx="350" cy="187" r="3.2" fill="#2563EB" />
+        <text x="360" y="191" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Face Swap &amp; Normal Map</text>
+        <text x="360" y="206" font-family="'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, ui-monospace, monospace" font-size="11.2" fill="#64748B">image.face_swap · image.normal_map</text>
 
-        <circle cx="350" cy="244" r="3.2" fill="#2563EB" />
-        <text x="360" y="248" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Doc Layout &amp; Local OCR</text>
-        <text x="360" y="265" font-family="'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, ui-monospace, monospace" font-size="11.2" fill="#64748B">document.layout · document.ocr</text>
+        <circle cx="350" cy="223" r="3.2" fill="#2563EB" />
+        <text x="360" y="227" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Doc Layout &amp; Local OCR</text>
+        <text x="360" y="242" font-family="'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, ui-monospace, monospace" font-size="11.2" fill="#64748B">document.layout · document.ocr</text>
 
-        <circle cx="350" cy="288" r="3.2" fill="#2563EB" />
-        <text x="360" y="292" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Object Locate &amp; Hand Pose</text>
-        <text x="360" y="309" font-family="'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, ui-monospace, monospace" font-size="10.2" fill="#64748B">vision.locate · vision.hand_landmarks</text>
+        <circle cx="350" cy="259" r="3.2" fill="#2563EB" />
+        <text x="360" y="263" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Object Locate &amp; Hand Pose</text>
+        <text x="360" y="278" font-family="'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, ui-monospace, monospace" font-size="10.2" fill="#64748B">vision.locate · vision.hand_landmarks</text>
+
+        <circle cx="350" cy="295" r="3.2" fill="#2563EB" />
+        <text x="360" y="299" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">3D Head Reconstruction</text>
+        <text x="360" y="314" font-family="'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, ui-monospace, monospace" font-size="11.2" fill="#64748B">vision.head_reconstruct</text>
 
 
       <rect x="644" y="92" width="296" height="232" rx="14" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" />
       <rect x="644" y="92" width="296" height="4" rx="2" fill="#7C3AED" />
-      <text x="658" y="122" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#0F172A">Video Generation</text>
+      <text x="658" y="122" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="15.5" font-weight="700" fill="#0F172A">Video &amp; Motion</text>
 
     <rect x="882" y="105" width="46" height="24" rx="12" fill="#F5F3FF" />
-    <text x="905" y="121.2" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12" font-weight="600" fill="#7C3AED">5</text>
+    <text x="905" y="121.2" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="12" font-weight="600" fill="#7C3AED">6</text>
 
       <line x1="658" y1="136" x2="926" y2="136" stroke="#F1F5F9" stroke-width="1" />
 
-        <circle cx="662" cy="156" r="3.2" fill="#7C3AED" />
-        <text x="672" y="160" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Video Generation</text>
-        <text x="672" y="177" font-family="'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, ui-monospace, monospace" font-size="11.2" fill="#64748B">video.generate</text>
+        <circle cx="662" cy="151" r="3.2" fill="#7C3AED" />
+        <text x="672" y="155" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Video Generation</text>
+        <text x="672" y="170" font-family="'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, ui-monospace, monospace" font-size="11.2" fill="#64748B">video.generate</text>
 
-        <circle cx="662" cy="200" r="3.2" fill="#7C3AED" />
-        <text x="672" y="204" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Video Upscale</text>
-        <text x="672" y="221" font-family="'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, ui-monospace, monospace" font-size="11.2" fill="#64748B">video.upscale</text>
+        <circle cx="662" cy="187" r="3.2" fill="#7C3AED" />
+        <text x="672" y="191" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Video Upscale</text>
+        <text x="672" y="206" font-family="'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, ui-monospace, monospace" font-size="11.2" fill="#64748B">video.upscale</text>
 
-        <circle cx="662" cy="244" r="3.2" fill="#7C3AED" />
-        <text x="672" y="248" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Video Face Swap</text>
-        <text x="672" y="265" font-family="'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, ui-monospace, monospace" font-size="11.2" fill="#64748B">video.face_swap</text>
+        <circle cx="662" cy="223" r="3.2" fill="#7C3AED" />
+        <text x="672" y="227" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Video Face Swap</text>
+        <text x="672" y="242" font-family="'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, ui-monospace, monospace" font-size="11.2" fill="#64748B">video.face_swap</text>
 
-        <circle cx="662" cy="288" r="3.2" fill="#7C3AED" />
-        <text x="672" y="292" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Transform &amp; Portrait</text>
-        <text x="672" y="309" font-family="'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, ui-monospace, monospace" font-size="10.2" fill="#64748B">video.transform · video.portrait.animate</text>
+        <circle cx="662" cy="259" r="3.2" fill="#7C3AED" />
+        <text x="672" y="263" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Transform &amp; Portrait</text>
+        <text x="672" y="278" font-family="'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, ui-monospace, monospace" font-size="10.2" fill="#64748B">video.transform · video.portrait.animate</text>
+
+        <circle cx="662" cy="295" r="3.2" fill="#7C3AED" />
+        <text x="672" y="299" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Facial Motion Capture</text>
+        <text x="672" y="314" font-family="'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, ui-monospace, monospace" font-size="11.2" fill="#64748B">vision.face_track</text>
 
 
       <rect x="20" y="340" width="608" height="192" rx="14" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" />

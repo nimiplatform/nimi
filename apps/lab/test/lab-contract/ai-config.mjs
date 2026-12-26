@@ -117,6 +117,8 @@ test('lab shared Model Config inventory covers every Lab entry and deduplicates 
     'image.upscale',
     'video.upscale',
     'vision.hand_landmarks',
+    'vision.face_track',
+    'vision.head_reconstruct',
     'image.normal_map',
     'audio.speaker.embed',
     'text.annotate',
@@ -164,13 +166,15 @@ test('lab-only capability tests join the existing section-based navigation witho
   assert.equal(groupOf('video.portrait.animate'), 'image-video');
   assert.equal(groupOf('video.transform'), 'image-video');
   assert.equal(groupOf('vision.hand_landmarks'), 'image-video');
+  assert.equal(groupOf('vision.face_track'), 'image-video');
+  assert.equal(groupOf('vision.head_reconstruct'), 'image-video');
   assert.equal(groupOf('image.normal_map'), 'image-video');
   assert.equal(groupOf('realtime.interact'), 'voice-music');
   const scaffold = [
     readFileSync(path.join(root, '../../app-tools/lib/app-scaffold.mjs'), 'utf8'),
     readFileSync(path.join(root, '../../app-tools/lib/app-scaffold-profiles.mjs'), 'utf8'),
   ].join('\n');
-  for (const id of ['app.assets', 'text.annotate', 'text.tools', 'text.decide', 'text.conversation', 'text.chat-session', 'image.face_swap', 'video.face_swap', 'image.upscale', 'video.upscale', 'vision.hand_landmarks', 'image.normal_map', 'realtime.interact']) {
+  for (const id of ['app.assets', 'text.annotate', 'text.tools', 'text.decide', 'text.conversation', 'text.chat-session', 'image.face_swap', 'video.face_swap', 'image.upscale', 'video.upscale', 'vision.hand_landmarks', 'vision.face_track', 'vision.head_reconstruct', 'image.normal_map', 'realtime.interact']) {
     assert.equal(scaffold.includes(`'${id}'`), false, `${id} stays out of public scaffold admission`);
   }
   for (const relative of ['src/ai-studio-core', 'src/studio-modules']) {
@@ -303,7 +307,7 @@ test('lab presents Local intent while leaving implementation selection to Runtim
   assert.equal(imageTarget.canDispatch, true);
 });
 
-test('lab never presents a saved Cloud intent as runnable for Local-only Lab entries', async () => {
+test('lab never presents a saved Cloud or External intent as runnable for Local-only Lab entries', async () => {
   const { createLabRunTargetSummary } = await importBehaviorModule('lab/lab-run-target.js');
   const { t } = await importBehaviorModule('shell/i18n/index.js');
   const runtime = { status: 'connected', mode: 'electron-local-app', detail: 'connected' };
@@ -326,13 +330,19 @@ test('lab never presents a saved Cloud intent as runnable for Local-only Lab ent
   const capability = (id, capabilityContract) => ({
     id, label: id, group: 'media', section: 'image', summary: '', surface: '', execution: 'runtime-sdk', capabilityContract,
   });
-  for (const id of ['text.annotate', 'image.face_swap', 'video.face_swap', 'vision.hand_landmarks', 'image.normal_map']) {
+  for (const id of ['text.annotate', 'image.face_swap', 'video.face_swap', 'vision.hand_landmarks', 'vision.face_track', 'vision.head_reconstruct', 'image.normal_map']) {
     const cloud = createLabRunTargetSummary({ capability: capability(id, id), runtime, config: config(cloudIntent(id)) });
     assert.equal(cloud.status, 'blocked', id);
     assert.equal(cloud.source, 'cloud');
     assert.equal(cloud.canDispatch, false);
     assert.equal(cloud.detail, t('CapabilityTests.common.localRouteBlocked'));
     assert.match(cloud.detail, /AI_ROUTE_UNSUPPORTED/u);
+    const external = createLabRunTargetSummary({ capability: capability(id, id), runtime, config: config({
+      capabilityContract: id, requiredFeatures: [],
+      route: { oneofKind: 'external', external: { executorRef: 'ext_test', targetRef: 'test_target' } },
+    }) });
+    assert.equal(external.source, 'external');
+    assert.equal(external.canDispatch, false, id);
     const local = createLabRunTargetSummary({ capability: capability(id, id), runtime, config: config(localIntent(id)) });
     assert.equal(local.status, 'configured', id);
     assert.equal(local.canDispatch, true);

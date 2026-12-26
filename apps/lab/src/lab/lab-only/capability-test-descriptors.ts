@@ -10,6 +10,8 @@ export type LabCapabilityTestId =
   | 'document.ocr'
   | 'text.rerank'
   | 'vision.hand_landmarks'
+  | 'vision.face_track'
+  | 'vision.head_reconstruct'
   | 'image.normal_map'
   | 'app.assets'
   | 'audio.speaker.embed'
@@ -152,6 +154,18 @@ export const labHandLandmarksDescriptor = Object.freeze({
   surface: 'sdk.localApp.ai.scenarioJobs.submit:vision-hand-landmarks', execution: 'runtime-sdk', capabilityContract: 'vision.hand_landmarks',
 } as const);
 
+export const labFaceTrackDescriptor = Object.freeze({
+  id: 'vision.face_track', label: 'Facial motion capture', labelKey: 'CapabilityTests.faceTrack.label', group: 'media', section: 'video',
+  summary: 'Save facial expressions and head and eye motion from a video of one person as JSON.', summaryKey: 'CapabilityTests.faceTrack.summary',
+  surface: 'sdk.localApp.ai.scenarioJobs.submit:vision-face-track', execution: 'runtime-sdk', capabilityContract: 'vision.face_track',
+} as const);
+
+export const labHeadReconstructDescriptor = Object.freeze({
+  id: 'vision.head_reconstruct', label: '3D head reconstruction', labelKey: 'CapabilityTests.headReconstruct.label', group: 'media', section: 'image',
+  summary: 'Create a rigged GLB head model from a photo of one person.', summaryKey: 'CapabilityTests.headReconstruct.summary',
+  surface: 'sdk.localApp.ai.scenarioJobs.submit:vision-head-reconstruct', execution: 'runtime-sdk', capabilityContract: 'vision.head_reconstruct',
+} as const);
+
 export const labNormalMapDescriptor = Object.freeze({
   id: 'image.normal_map', label: 'Material normal map', labelKey: 'CapabilityTests.normalMap.label', group: 'media', section: 'image',
   summary: 'Generate a material normal map from a texture photograph.', summaryKey: 'CapabilityTests.normalMap.summary',
@@ -177,6 +191,8 @@ export const labCapabilityTestDescriptors = Object.freeze([
   labDocumentOcrDescriptor,
   labTextRerankDescriptor,
   labHandLandmarksDescriptor,
+  labFaceTrackDescriptor,
+  labHeadReconstructDescriptor,
   labNormalMapDescriptor,
   labAppFilesDescriptor,
   labSpeakerEmbeddingDescriptor,
@@ -192,11 +208,10 @@ export const labCapabilityTestDescriptors = Object.freeze([
   labAiRealtimeDescriptor,
 ] as const);
 
-// The current Runtime runs these entries only on a Local route: text
-// annotation, speaker representation, both face swap Jobs and the video Session refuse a Cloud intent
-// with AI_ROUTE_UNSUPPORTED. AI Realtime is not listed; its Local refusal is a
-// missing driver that Runtime reports when a Session opens.
-const labLocalRouteOnlyTestIds: ReadonlySet<string> = new Set<LabCapabilityTestId>(['document.layout', 'document.ocr', 'vision.hand_landmarks', 'image.normal_map', 'audio.speaker.embed', 'text.annotate', 'image.face_swap', 'video.face_swap', 'image.upscale']);
+const labLocalRouteOnlyTestIds: ReadonlySet<string> = new Set<LabCapabilityTestId>([
+  'document.layout', 'document.ocr', 'vision.hand_landmarks', 'vision.face_track', 'vision.head_reconstruct',
+  'image.normal_map', 'audio.speaker.embed', 'text.annotate', 'image.face_swap', 'video.face_swap', 'image.upscale',
+]);
 
 export function isLabLocalRouteOnlyCapability(capabilityId: string): boolean {
   return labLocalRouteOnlyTestIds.has(capabilityId);

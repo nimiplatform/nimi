@@ -1178,6 +1178,26 @@ units:
     relations:
       - type: applies_to
         target: definition.nimi.runtime.local-compute.runtime-environment-plane
+  - id: rule.nimi.runtime.local-compute.gnm-head
+    kind: rule
+    title: Fit a portrait with captured local geometry and prediction models
+    modality: must
+    statement: The Windows amd64 CPU GNM head implementation binds independently verified landmark and mesh regression checkpoints and HEAD and OPENXR_HEAD bases. Its supervised worker uses only the captured immutable managed Python profile and model files. It accepts a single JPEG or PNG up to 32 MiB and 16 million oriented pixels with aspect ratio between 1 to 4 and 4 to 1 inclusive. It fits HEAD identity and uses that identity for both rest vertices and joint pivots, takes expression displacements only from the compatible OpenXR topology, and commits at most 64 MiB of validated binary glTF.
+    condition: Whenever the GNM head implementation is prepared or executed.
+    failure: Refuse mismatched model signatures, incompatible topology, missing dependencies or invalid output without downloading replacements or invoking another backend.
+    relations:
+      - type: applies_to
+        target: definition.nimi.runtime.ai-provider.head-reconstruction
+  - id: rule.nimi.runtime.local-compute.gnm-track
+    kind: rule
+    title: Fit an offline performance with captured landmark and expression models
+    modality: must
+    statement: The Windows amd64 NVIDIA GNM tracking implementation uses an immutable managed Python profile with LiteRT WebGPU, PyTorch CUDA and video decoding dependencies and independently verified landmark, mesh regression, HEAD and expression mapper assets. One MP4 of at most 256 MiB carries one H.264 8-bit 4:2:0 video stream with at most 300 frames, 160 million decoded pixels in total, at most 1920 on either axis, 2073600 pixels per frame and aspect ratio between 1 to 4 and 4 to 1 inclusive. The worker resolves the performer without identity recognition, estimates gaze from the fitted eye rotations, retains no tracking state between Jobs and returns a complete track of at most 16 MiB.
+    condition: Whenever a local GNM face tracking Loadout is prepared or executed.
+    failure: Refuse incompatible model interfaces or topology, unavailable accelerators, unsupported media, invalid output and failed stopping without changing implementations or substituting initial regressions for fitted observations.
+    relations:
+      - type: applies_to
+        target: definition.nimi.runtime.ai-provider.face-tracking
   - id: rule.nimi.runtime.local-compute.face-swap-driver
     kind: rule
     title: Image face replacement binds three exact models and one managed ONNX profile

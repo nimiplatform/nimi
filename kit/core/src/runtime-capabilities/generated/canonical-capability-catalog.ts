@@ -709,6 +709,34 @@ export const CANONICAL_CAPABILITY_CATALOG: ReadonlyArray<CanonicalCapabilityDesc
     }),
   }),
   Object.freeze({
+    capabilityId: 'vision.face_track',
+    section: 'video',
+    editorKind: null,
+    sourceRef: Object.freeze({
+      table: 'local-adapter-routing',
+      capability: 'vision.face_track',
+    }),
+    additionalRuntimeTables: Object.freeze([
+      Object.freeze({
+        table: 'provider-capabilities',
+        capability: 'vision.face_track',
+      }),
+    ]),
+    i18nKeys: Object.freeze({
+      title: 'AIConfig.capability.faceTrack.title',
+      subtitle: 'AIConfig.capability.faceTrack.subtitle',
+      detail: 'AIConfig.capability.faceTrack.detail',
+    }),
+    runtimeEvidenceClass: 'job',
+    governance: Object.freeze({
+      owner: 'runtime-video-route',
+      dataMovement: 'local-by-selected-route',
+      retention: 'runtime-scenario-job-policy',
+      revocation: 'route-or-job-owner',
+      auditSource: 'runtime-scenario-job-evidence',
+    }),
+  }),
+  Object.freeze({
     capabilityId: 'vision.hand_landmarks',
     section: 'image',
     editorKind: null,
@@ -726,6 +754,34 @@ export const CANONICAL_CAPABILITY_CATALOG: ReadonlyArray<CanonicalCapabilityDesc
       title: 'AIConfig.capability.handLandmarks.title',
       subtitle: 'AIConfig.capability.handLandmarks.subtitle',
       detail: 'AIConfig.capability.handLandmarks.detail',
+    }),
+    runtimeEvidenceClass: 'job',
+    governance: Object.freeze({
+      owner: 'runtime-image-route',
+      dataMovement: 'local-by-selected-route',
+      retention: 'runtime-scenario-job-policy',
+      revocation: 'route-or-job-owner',
+      auditSource: 'runtime-scenario-job-evidence',
+    }),
+  }),
+  Object.freeze({
+    capabilityId: 'vision.head_reconstruct',
+    section: 'image',
+    editorKind: null,
+    sourceRef: Object.freeze({
+      table: 'local-adapter-routing',
+      capability: 'vision.head_reconstruct',
+    }),
+    additionalRuntimeTables: Object.freeze([
+      Object.freeze({
+        table: 'provider-capabilities',
+        capability: 'vision.head_reconstruct',
+      }),
+    ]),
+    i18nKeys: Object.freeze({
+      title: 'AIConfig.capability.headReconstruct.title',
+      subtitle: 'AIConfig.capability.headReconstruct.subtitle',
+      detail: 'AIConfig.capability.headReconstruct.detail',
     }),
     runtimeEvidenceClass: 'job',
     governance: Object.freeze({

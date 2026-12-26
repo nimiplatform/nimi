@@ -2328,6 +2328,8 @@ export function loadoutCapabilityLabelKey(capabilityContract: string): string {
     case 'document.ocr': return 'runtimeConfig.loadouts.capability.documentOcr';
     case 'vision.locate': return 'runtimeConfig.loadouts.capability.visionLocate';
     case 'vision.hand_landmarks': return 'runtimeConfig.loadouts.capability.handLandmarks';
+    case 'vision.head_reconstruct': return 'runtimeConfig.loadouts.capability.headReconstruct';
+    case 'vision.face_track': return 'runtimeConfig.loadouts.capability.faceTrack';
     case 'image.normal_map': return 'runtimeConfig.loadouts.capability.normalMap';
     case 'text.generate': return 'runtimeConfig.loadouts.capability.textGenerate';
     case 'text.embed': return 'runtimeConfig.loadouts.capability.textEmbed';

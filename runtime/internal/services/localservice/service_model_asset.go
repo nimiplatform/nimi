@@ -1431,19 +1431,26 @@ func safeModelAssetEntry(files []*runtimev1.ModelAssetFile) string {
 			return file.GetRelativePath()
 		}
 	}
-	uniqueONNX := ""
-	onnxCount := 0
+	var uniqueONNX, singleModel string
+	onnxCount, modelCount := 0, 0
 	for _, file := range files {
 		if file == nil || file.GetNonExecutableContent() {
 			continue
 		}
-		if strings.EqualFold(filepath.Ext(file.GetRelativePath()), ".onnx") {
+		switch strings.ToLower(filepath.Ext(file.GetRelativePath())) {
+		case ".onnx":
 			uniqueONNX = file.GetRelativePath()
 			onnxCount++
+		case ".tflite", ".npz":
+			singleModel = file.GetRelativePath()
+			modelCount++
 		}
 	}
 	if onnxCount == 1 {
 		return uniqueONNX
+	}
+	if onnxCount == 0 && modelCount == 1 {
+		return singleModel
 	}
 	for _, file := range files {
 		if file != nil && !file.GetNonExecutableContent() {

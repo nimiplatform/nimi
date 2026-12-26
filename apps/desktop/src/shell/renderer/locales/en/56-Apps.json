@@ -377,6 +377,14 @@
         "label": "Hand landmarks",
         "description": "Locate finger joints and wrists in a still image."
       },
+      "faceTrack": {
+        "label": "Facial motion capture",
+        "description": "Capture expressions and head movements from a video of one person."
+      },
+      "headReconstruct": {
+        "label": "3D head reconstruction",
+        "description": "Create a poseable 3D head from a photo of one person."
+      },
       "normalMap": {
         "label": "Material normal map",
         "description": "Generate a normal map from a texture photograph."

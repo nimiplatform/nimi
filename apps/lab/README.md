@@ -72,6 +72,8 @@ Use the examples below to find a starting point. The [Lab inventory](src/lab/lab
 | **Image & Video Upscaling** | `image.upscale`, `video.upscale` | 2x/4x upscaling for PNG/JPEG and MP4 (up to 32 MiB) retaining App-private assets and audio/frame timing |
 | **Video Generation** | `video.generate` | Text, first-frame, first/last-frame, and ordered reference-image jobs |
 | **Vision & Normal Maps** | `vision.hand_landmarks`, `image.normal_map` | 21-joint hand landmark detection and OpenGL/DirectX surface normal map extraction |
+| **Facial motion capture** | `vision.face_track` | Track expressions and head and eye movements in a single-person MP4. Inspect frame counts, duration and the saved JSON. |
+| **3D head reconstruction** | `vision.head_reconstruct` | Create a rigged GLB with basic materials from a portrait. Inspect it in a 3D viewer. |
 | **Face Swap** | `image.face_swap`, `video.face_swap` | Artifact-based image/video face swap plus fixed 1280x720 RGB8 realtime frame session test |
 | **Document Layout & OCR** | `document.layout`, `document.ocr` | Page layout region detection and OCR JSON outputs |
 | **Audio, Voice & Sound Effects** | `audio.speaker.embed`, `audio.sound_effect.generate`, `audio.transcribe`, `audio.separate`, `voice.create`, `audio.synthesize` | Speaker embeddings (`spaceId`), sound effect generation, transcription, stem separation, and custom voices |
@@ -80,6 +82,10 @@ Use the examples below to find a starting point. The [Lab inventory](src/lab/lab
 
 ## Local Media Testing & Live Conformance
 
+- For face analysis, launch the Desktop entry and open **Image, video & files**. Configure just the chosen capability in Nimi Center with a Local selection on the host PC. The two entries run independently.
+  - **Facial motion capture** → **Parameters** → choose a short H.264 MP4 (up to 256 MiB) → **Capture motion**. Try a three-second 720p clip at 30 fps with one visible face. Compare tracked frames, total frames and duration with the JSON.
+  - **3D head reconstruction** → **Parameters** → choose a single-person PNG or JPEG (up to 32 MiB and 16 megapixels) → **Reconstruct head**. Check the saved GLB size and open the file in a 3D viewer.
+  - Stop a running task and check its cancellation status. To test recovery, reload Lab during a separate run and recover the original job. Reopen the completed result in **History** and use **Show in folder** to inspect the saved file without resubmitting.
 - Prepare local engines and model assets in **Nimi Home → AI Capabilities**, then select them in Lab's Nimi Center slots. Image and video upscaling use separate slots. ControlNet inputs and ordinary reference-image inputs are mutually exclusive.
 - For Apple Silicon source development with a registry-pinned Metal INT8 archive, stop any running source Desktop/Runtime and pass `NIMI_DEV_SDCPP_METAL_ARCHIVE=/absolute/path/to/<archive>.zip pnpm dev:desktop` (Runtime verifies the archive SHA-256 against the managed package registry before extraction).
 - For live engine or provider verification, run the on-demand `//go:build liveprobe` suite. Find its reports under `.nimi/local/live-conformance/`.

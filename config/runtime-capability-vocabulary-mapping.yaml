@@ -30,6 +30,8 @@ entries:
   - vision.locate
   - vision.hand_landmarks
   - image.normal_map
+  - vision.head_reconstruct
+  - vision.face_track
   - image.face_swap
   - video.face_swap
   - image.upscale
@@ -114,6 +116,8 @@ canonical_tokens:
   - vision.locate
   - vision.hand_landmarks
   - image.normal_map
+  - vision.head_reconstruct
+  - vision.face_track
   - image.face_swap
   - video.face_swap
   - image.upscale

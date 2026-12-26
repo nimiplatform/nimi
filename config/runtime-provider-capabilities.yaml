@@ -343,7 +343,9 @@ providers:
       - text.generate
       - video.generate
       - video.upscale
+      - vision.face_track
       - vision.hand_landmarks
+      - vision.head_reconstruct
       - vision.locate
       - voice.create
     sources:

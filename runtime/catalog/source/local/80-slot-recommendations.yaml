@@ -1,4 +1,36 @@
 slot_recommendations:
+  - recipe_id: gnm.face-track.v1
+    capability_contract: vision.face_track
+    title: Extract facial motion from a video
+    slots:
+      - slot_id: glr
+        recommended_variant_ids:
+          - local.vision.gnm-glr.v4.f32
+      - slot_id: gmr
+        recommended_variant_ids:
+          - local.vision.gnm-gmr.v4.f32
+      - slot_id: head
+        recommended_variant_ids:
+          - local.vision.gnm-head.v4.f32
+      - slot_id: mapper
+        recommended_variant_ids:
+          - local.vision.gnm-expression-mapper.v4.f32
+  - recipe_id: gnm.head-reconstruct.v1
+    capability_contract: vision.head_reconstruct
+    title: Reconstruct a head from a portrait
+    slots:
+      - slot_id: glr
+        recommended_variant_ids:
+          - local.vision.gnm-glr.v4.f32
+      - slot_id: gmr
+        recommended_variant_ids:
+          - local.vision.gnm-gmr.v4.f32
+      - slot_id: head
+        recommended_variant_ids:
+          - local.vision.gnm-head.v4.f32
+      - slot_id: openxr_head
+        recommended_variant_ids:
+          - local.vision.gnm-openxr-head.v4.f32
   - recipe_id: llama.text-rerank.bge-v2-m3.v1
     capability_contract: text.rerank
     title: BGE multilingual document reranking

@@ -69,13 +69,14 @@ export async function observeLabScenarioJob(input: {
     return { kind: 'completed', job: full.job, response: full };
   } catch (error) {
     const terminal = getNimiRuntimeScenarioJobTerminalStatusFromError(error) !== null;
+    const diagnostics = studioNonSuccessDiagnostics(error);
     return {
       kind: 'non-success',
       terminal,
       result: {
         ...input.nonSuccess(input.capability,
-          studioNonSuccessReason(runtimeScenarioJobNonSuccessReasonFromError(error)),
-          studioRuntimeErrorMessage(error), studioNonSuccessDiagnostics(error)),
+          studioNonSuccessReason(runtimeScenarioJobNonSuccessReasonFromError(error), diagnostics),
+          studioRuntimeErrorMessage(error), diagnostics),
         jobId: input.jobId,
         ...(terminal ? { terminalJobFailure: true as const } : {}),
       },

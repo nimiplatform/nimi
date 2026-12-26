@@ -2,7 +2,6 @@ package engine
 
 import (
 	_ "embed"
-	"fmt"
 	"path/filepath"
 
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
@@ -32,14 +31,6 @@ func verifyTextAnnotationDriverBundle(root string) error {
 		if err := verifyRegularEmbeddedFile(filepath.Join(root, file.RelativePath), file.Content, "text annotation Driver"); err != nil {
 			return err
 		}
-	}
-	return nil
-}
-
-func verifyTextAnnotationProfileProbe(probe pythonDependencyProfileProbe, identity PythonDependencyProfileIdentity) error {
-	if identity.AcceleratorPlane != "cpu" || identity.CUDAABI != "" || identity.TorchVersion != "" ||
-		probe.TorchVersion != "" || probe.CUDAABI != "" || probe.Device != "cpu" || probe.Allocation != 1 || len(probe.InstalledDistributions) == 0 {
-		return fmt.Errorf("text annotation dependency profile did not execute its CPU composition")
 	}
 	return nil
 }

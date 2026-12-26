@@ -40,6 +40,8 @@ const (
 	ImageUpscale         = "image.upscale"
 	VideoUpscale         = "video.upscale"
 	HandLandmarks        = "vision.hand_landmarks"
+	HeadReconstruct      = "vision.head_reconstruct"
+	FaceTrack            = "vision.face_track"
 	MaterialNormals      = "image.normal_map"
 )
 
@@ -78,6 +80,8 @@ var canonicalCatalog = []string{
 	VideoUpscale,
 	HandLandmarks,
 	MaterialNormals,
+	HeadReconstruct,
+	FaceTrack,
 }
 
 var standardizedFeaturesByCapability = map[string]map[string]struct{}{

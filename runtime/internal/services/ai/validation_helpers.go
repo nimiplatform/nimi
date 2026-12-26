@@ -67,6 +67,10 @@ func scenarioTargetCapability(scenarioType runtimev1.ScenarioType) string {
 		return "document.ocr"
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VISION_HAND_LANDMARKS:
 		return "vision.hand_landmarks"
+	case runtimev1.ScenarioType_SCENARIO_TYPE_VISION_FACE_TRACK:
+		return "vision.face_track"
+	case runtimev1.ScenarioType_SCENARIO_TYPE_VISION_HEAD_RECONSTRUCT:
+		return "vision.head_reconstruct"
 	case runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_NORMAL_MAP:
 		return "image.normal_map"
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VISION_LOCATE:

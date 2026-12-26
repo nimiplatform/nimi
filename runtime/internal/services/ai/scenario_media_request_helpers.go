@@ -58,6 +58,14 @@ func validateSubmitScenarioAsyncJobRequest(req *runtimev1.SubmitScenarioJobReque
 		return validateVideoFaceSwapSpec(req.GetSpec().GetVideoFaceSwap())
 	case runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_FACE_SWAP:
 		return validateImageFaceSwapSpec(req.GetSpec().GetImageFaceSwap())
+	case runtimev1.ScenarioType_SCENARIO_TYPE_VISION_HEAD_RECONSTRUCT, runtimev1.ScenarioType_SCENARIO_TYPE_VISION_FACE_TRACK:
+		if len(req.GetExtensions()) != 0 {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+		}
+		if req.GetScenarioType() == runtimev1.ScenarioType_SCENARIO_TYPE_VISION_FACE_TRACK {
+			return validateFaceTrackSpec(req.GetSpec().GetVisionFaceTrack())
+		}
+		return validateHeadReconstructSpec(req.GetSpec().GetVisionHeadReconstruct())
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VISION_HAND_LANDMARKS, runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_NORMAL_MAP:
 		if len(req.GetExtensions()) != 0 {
 			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)

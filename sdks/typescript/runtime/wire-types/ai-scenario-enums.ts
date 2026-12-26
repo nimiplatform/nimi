@@ -672,6 +672,8 @@ export enum ScenarioType {
   IMAGE_NORMAL_MAP = 26,
   VIDEO_PORTRAIT_ANIMATE = 27,
   VIDEO_TRANSFORM = 28,
+  VISION_HEAD_RECONSTRUCT = 29,
+  VISION_FACE_TRACK = 30,
 }
 
 export enum SchedulingState {

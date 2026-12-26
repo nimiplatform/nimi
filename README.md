@@ -53,7 +53,7 @@ Desktop apps use verified local sessions. A `managed-web` app runs in a desktop 
 
 ### Models and compute
 
-The [capability catalog](config/platform-canonical-capability-catalog.yaml) defines **29 AI capabilities** across text, documents, vision, image, video, speech, music, realtime interaction and worlds. A contract identifies the operation. Available models, hardware and supported routes determine whether it can run.
+The [capability catalog](config/platform-canonical-capability-catalog.yaml) defines **31 AI capabilities** across text, documents, vision, image, video, speech, music, realtime interaction and worlds. A contract identifies the operation. Available models, hardware and supported routes determine whether it can run.
 
 - **Local** runs on your computer with managed engines and verified model files. A failed local request never silently switches to the cloud. A slot can require `local_only`.
 - **External** sends requests to a registered executor such as Ollama or ComfyUI. Check whether that host is on your PC, your network or elsewhere.

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import test from 'node:test';
 import { build } from 'esbuild';
+import { CANONICAL_CAPABILITY_IDS } from '@nimiplatform/kit/core/runtime-capabilities';
 import { createNimiLocalAppAIConfigClient } from '@nimiplatform/sdk/app';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -206,11 +207,11 @@ function createLabAiConfigHost() {
   return { aiConfig, store, getCalls, overwriteCalls, deleteCalls };
 }
 
-test('buildLabShellAiSlots maps all 29 canonical contracts onto main with localized labels and local-only flags', async () => {
+test('buildLabShellAiSlots maps every canonical contract onto main with localized labels and local-only flags', async () => {
   await labI18n.changeLanguage('en');
   const enSlots = buildLabShellAiSlots(t);
   assert.equal(enSlots.length, labModelConfigCapabilityContracts.length);
-  assert.equal(enSlots.length, 29);
+  assert.deepEqual(enSlots.map(slot => slot.slotId).sort(), [...CANONICAL_CAPABILITY_IDS].sort());
   for (const slot of enSlots) {
     assert.equal(slot.recordSlotId, LAB_AI_CONFIG_RECORD_SLOT_ID);
     assert.equal(slot.slotId, slot.capabilityContract);
@@ -222,14 +223,13 @@ test('buildLabShellAiSlots maps all 29 canonical contracts onto main with locali
 
   await labI18n.changeLanguage('zh');
   const zhSlots = buildLabShellAiSlots(t);
-  assert.notEqual(
-    zhSlots.find((s) => s.slotId === 'text.generate')?.label,
-    enSlots.find((s) => s.slotId === 'text.generate')?.label,
-  );
+  for (const id of ['text.generate', 'vision.face_track', 'vision.head_reconstruct']) {
+    assert.notEqual(zhSlots.find(s => s.slotId === id)?.label, enSlots.find(s => s.slotId === id)?.label);
+  }
   await labI18n.changeLanguage('en');
 });
 
-test('AuthGate registers all 29 Lab slots on main, routes openLabModelSettings into Nimi Center, preserves sibling intents, and notifies Lab consumers', async () => {
+test('AuthGate registers all Lab slots on main, routes openLabModelSettings into Nimi Center, preserves sibling intents, and notifies Lab consumers', async () => {
   await labI18n.changeLanguage('en');
   const host = createLabAiConfigHost();
   const ac = new AbortController();
@@ -290,7 +290,7 @@ test('AuthGate registers all 29 Lab slots on main, routes openLabModelSettings i
 
     const shell = document.querySelector('nimi-shell');
     assert.ok(shell, '<nimi-shell> must be mounted by AuthGate');
-    // 1 deduplicated get({ slotId: 'main' }) for all 29 Lab capabilities!
+    // A single read of main serves the entire Lab inventory.
     assert.equal(host.getCalls.length, 1);
     assert.deepEqual(host.getCalls[0], { slotId: 'main' });
     assert.equal(shell.getSlotState('text.generate')?.source, 'local');
@@ -303,7 +303,7 @@ test('AuthGate registers all 29 Lab slots on main, routes openLabModelSettings i
     assert.equal(shadow.querySelector('dialog')?.dataset.section, 'models');
     assert.equal(shadow.querySelector('.center-models')?.getAttribute('data-slot-id'), 'image.generate');
     const slotSelect = shadow.querySelector('[data-shell-part="slot-select"]');
-    assert.ok(slotSelect, '29-capability Lab catalog renders compact <select> switcher');
+    assert.ok(slotSelect, 'Lab catalog renders compact <select> switcher');
     assert.equal(slotSelect.value, 'image.generate');
 
     // Committing image.generate writes to 'main', preserves text.generate, and dispatches STUDIO_AI_CONFIG_CHANGED_EVENT
@@ -335,10 +335,26 @@ test('AuthGate registers all 29 Lab slots on main, routes openLabModelSettings i
       ['text.generate'],
     );
 
+    for (const id of ['vision.face_track', 'vision.head_reconstruct']) {
+      assert.equal(openLabModelSettings(id), true);
+      await act(async () => { await flush(); });
+      assert.equal(shadow.querySelector('[data-shell-part="slot-select"]').value, id);
+      await act(async () => {
+        shadow.querySelector(`[data-candidate-id="local:${id}"]`).click();
+        await flush();
+      });
+      assert.equal(shell.getSlotState(id)?.source, 'local');
+      assert.deepEqual(host.store.get('main').capabilities.map(cap => cap.capabilityContract), ['text.generate', id]);
+      await act(async () => {
+        shadow.querySelector('[data-shell-action="clear-slot"]').click();
+        await flush();
+      });
+    }
+
     // Unknown contract falls back to opening models cleanly without throwing
     assert.equal(openLabModelSettings('unknown.contract'), true);
 
-    // Switching language updates all 29 slot labels in place
+    // Switching language updates slot labels in place
     await act(async () => {
       await labI18n.changeLanguage('zh');
       await flush();

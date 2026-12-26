@@ -168,10 +168,10 @@ func (s *Service) submitImageAnalysisJob(ctx context.Context, req *runtimev1.Sub
 	if err != nil {
 		return nil, err
 	}
-	return s.submitCapturedLocalArtifactJob(ctx, req, mode, ignored, assembly, idFacts, selected.DisplayName, stagedInputs, s.runImageAnalysisJob)
+	return s.submitCapturedLocalArtifactJob(ctx, req, mode, ignored, assembly, idFacts, selected.DisplayName, stagedInputs, s.runVisionAnalysisJob)
 }
 
-func (s *Service) runImageAnalysisJob(ctx context.Context, id string, ticket *localMediaSubmissionTicket) {
+func (s *Service) runVisionAnalysisJob(ctx context.Context, id string, ticket *localMediaSubmissionTicket) {
 	defer ticket.release()
 	if !s.scenarioJobs.startExecution(id) {
 		_ = s.releaseScenarioBodyCandidates(id)
@@ -181,7 +181,12 @@ func (s *Service) runImageAnalysisJob(ctx context.Context, id string, ticket *lo
 	budget := newScenarioJobExecutionBudget(ctx)
 	ctx = budget
 	defer budget.close()
-	fail := func(err error) { s.finishLocalImageJobFailure(ctx, id, localImageExecutionError(err)) }
+	fail := func(err error) {
+		if _, ok := grpcerr.ExtractReasonCode(err); !ok {
+			err = localImageExecutionError(err)
+		}
+		s.finishLocalImageJobFailure(ctx, id, err)
+	}
 	if _, ok, err := s.transitionScenarioJob(id, runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_QUEUED, runtimev1.ScenarioJobEventType_SCENARIO_JOB_EVENT_QUEUED, nil); err != nil {
 		s.failScenarioJobPersistencePrecondition(id, scenarioJobQueuedPersistenceFailedReason, err)
 		return
@@ -193,12 +198,7 @@ func (s *Service) runImageAnalysisJob(ctx context.Context, id string, ticket *lo
 		fail(fmt.Errorf("image analysis capture missing"))
 		return
 	}
-	plan, err := s.imageAnalysisPlanForExecution(ctx, id, assembly)
-	if err != nil {
-		fail(err)
-		return
-	}
-	if err = ticket.wait(ctx); err != nil {
+	if err := ticket.wait(ctx); err != nil {
 		fail(err)
 		return
 	}
@@ -213,7 +213,14 @@ func (s *Service) runImageAnalysisJob(ctx context.Context, id string, ticket *lo
 		}
 	}()
 	var slots []runtimeartifact.JobBodySlot
-	if !plan.Driver.Hand {
+	timeout := 300 * time.Second
+	switch assembly.CapabilityContract {
+	case capabilitydriver.GNMTrackContract:
+		timeout = 900 * time.Second
+		slots = []runtimeartifact.JobBodySlot{{ArtifactID: id + "-motion", MaxBytes: capabilitydriver.GNMTrackMaxJSONBytes}}
+	case capabilitydriver.GNMHeadContract:
+		slots = []runtimeartifact.JobBodySlot{{ArtifactID: id + "-head", MaxBytes: capabilitydriver.GNMHeadMaxGLBBytes}}
+	case capabilitydriver.MaterialNormalsContract:
 		slots = []runtimeartifact.JobBodySlot{{ArtifactID: id + "-normal-map", MaxBytes: 80 << 20}}
 	}
 	start := func() error {
@@ -233,14 +240,41 @@ func (s *Service) runImageAnalysisJob(ctx context.Context, id string, ticket *lo
 			return context.Canceled
 		}
 		ticket.release()
-		return budget.start(300 * time.Second)
+		return budget.start(timeout)
 	}
-	host, ok := s.localVisionHost.load().(localexecution.ImageAnalysisExecutionHost)
-	if !ok {
-		fail(fmt.Errorf("image analysis host unavailable"))
-		return
+	var summary *runtimev1.FaceTrackSummary
+	var hands *runtimev1.HandLandmarksResult
+	var artifact *runtimev1.ScenarioArtifact
+	var content []byte
+	var err error
+	if assembly.CapabilityContract == capabilitydriver.GNMHeadContract || assembly.CapabilityContract == capabilitydriver.GNMTrackContract {
+		content, summary, err = s.executeCapturedFaceAnalysis(ctx, id, assembly, start)
+		mime := headGLBMIME
+		if summary != nil {
+			mime = faceTrackMIME
+		}
+		artifact = &runtimev1.ScenarioArtifact{MimeType: mime, ArtifactRole: runtimev1.ArtifactRole_ARTIFACT_ROLE_PRIMARY}
+	} else {
+		plan, planErr := s.imageAnalysisPlanForExecution(ctx, id, assembly)
+		if planErr != nil {
+			fail(planErr)
+			return
+		}
+		host, ok := s.localVisionHost.load().(localexecution.ImageAnalysisExecutionHost)
+		if !ok {
+			fail(fmt.Errorf("image analysis host unavailable"))
+			return
+		}
+		var result localexecution.ImageAnalysisResult
+		result, err = host.ExecuteImageAnalysis(ctx, plan, start)
+		if err == nil && plan.Driver.Hand {
+			hands = result.Hands
+			err = validateHandResult(hands, plan.ImageArtifactID, result.Width, result.Height)
+		} else if err == nil {
+			content = result.PNG
+			artifact = &runtimev1.ScenarioArtifact{MimeType: "image/png", Width: int32(result.Width), Height: int32(result.Height)}
+		}
 	}
-	result, err := host.ExecuteImageAnalysis(ctx, plan, start)
 	budget.stop()
 	if err == nil {
 		err = ctx.Err()
@@ -250,15 +284,10 @@ func (s *Service) runImageAnalysisJob(ctx context.Context, id string, ticket *lo
 		return
 	}
 	var artifacts []*runtimev1.ScenarioArtifact
-	if plan.Driver.Hand {
-		if err := validateHandResult(result.Hands, plan.ImageArtifactID, result.Width, result.Height); err != nil {
-			fail(err)
-			return
-		}
-	} else {
-		digest := sha256.Sum256(result.PNG)
-		artifact := &runtimev1.ScenarioArtifact{ArtifactId: ulid.Make().String(), MimeType: "image/png", Width: int32(result.Width), Height: int32(result.Height), SizeBytes: int64(len(result.PNG)), Sha256: hex.EncodeToString(digest[:])}
-		body, err := capabilitydriver.NewIncrementalArtifactBody(io.NopCloser(bytes.NewReader(result.PNG)))
+	if artifact != nil {
+		digest := sha256.Sum256(content)
+		artifact.ArtifactId, artifact.SizeBytes, artifact.Sha256 = ulid.Make().String(), int64(len(content)), hex.EncodeToString(digest[:])
+		body, err := capabilitydriver.NewIncrementalArtifactBody(io.NopCloser(bytes.NewReader(content)))
 		if err != nil {
 			fail(err)
 			return
@@ -277,7 +306,8 @@ func (s *Service) runImageAnalysisJob(ctx context.Context, id string, ticket *lo
 	}
 	_, _, err = s.transitionScenarioJob(id, runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED, runtimev1.ScenarioJobEventType_SCENARIO_JOB_EVENT_COMPLETED, func(job *runtimev1.ScenarioJob) {
 		job.Artifacts = artifacts
-		job.HandLandmarks = result.Hands
+		job.HandLandmarks = hands
+		job.FaceTrackSummary = summary
 		job.ProgressCurrentStep, job.ProgressTotalSteps, job.ProgressPercent = 1, 1, 100
 		job.ReasonCode = runtimev1.ReasonCode_ACTION_EXECUTED
 		job.ReasonDetail = ""

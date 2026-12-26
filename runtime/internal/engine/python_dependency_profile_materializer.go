@@ -614,6 +614,9 @@ func verifyPythonDependencyProfile(
 		}
 	}
 	probeScript := pythonDependencyProfileTorchProbeScript(identity.AcceleratorPlane)
+	if strings.TrimSpace(consumer) == GNMHeadConsumerID {
+		probeScript = "from worker import probe_environment; probe_environment()"
+	}
 	if strings.TrimSpace(consumer) == SpleeterConsumerID {
 		probeScript = "from spleeter_driver import probe_environment; probe_environment()"
 	}
@@ -626,7 +629,7 @@ func verifyPythonDependencyProfile(
 	if strings.TrimSpace(consumer) == TextAnnotationConsumerID {
 		probeScript = "from spacy_text_annotation import probe_environment; probe_environment()"
 	}
-	torchProbe, err := run(
+	probeOutput, err := run(
 		ctx,
 		profileRoot,
 		readOnlyEnv,
@@ -635,9 +638,9 @@ func verifyPythonDependencyProfile(
 		probeScript,
 	)
 	if err != nil {
-		return PythonDependencyProfileStatus{}, fmt.Errorf("verify python dependency profile Torch allocation: %w", err)
+		return PythonDependencyProfileStatus{}, fmt.Errorf("verify python dependency profile allocation: %w", err)
 	}
-	observed, err := parsePythonDependencyProfileProbe(torchProbe)
+	observed, err := parsePythonDependencyProfileProbe(probeOutput)
 	if err != nil {
 		return PythonDependencyProfileStatus{}, err
 	}
@@ -645,8 +648,8 @@ func verifyPythonDependencyProfile(
 		err = verifySpleeterProfileProbe(observed, identity)
 	} else if strings.TrimSpace(consumer) == FaceSwapConsumerID {
 		err = verifyFaceSwapProfileProbe(observed, identity)
-	} else if strings.TrimSpace(consumer) == TextAnnotationConsumerID || strings.TrimSpace(consumer) == DocumentConsumerID {
-		err = verifyTextAnnotationProfileProbe(observed, identity)
+	} else if !pythonProfileUsesTorch(consumer) {
+		err = verifyPythonCPUProfileProbe(observed, identity)
 	} else {
 		err = verifyPythonDependencyProfileTorchProbe(observed, identity)
 	}
@@ -765,6 +768,9 @@ func VerifyPythonDependencyProfileStaticContent(profileRoot string, consumer str
 			)
 		}
 	}
+	if strings.TrimSpace(consumer) == GNMTrackConsumerID {
+		return gnmTrackDXC(trimmedRoot, false)
+	}
 	return nil
 }
 
@@ -833,7 +839,7 @@ func pythonDependencyProfileImportProbes(consumer string, identity PythonDepende
 	if err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(consumer) == SpleeterConsumerID || strings.TrimSpace(consumer) == DocumentConsumerID {
+	if strings.TrimSpace(consumer) == SpleeterConsumerID || strings.TrimSpace(consumer) == DocumentConsumerID || strings.TrimSpace(consumer) == GNMHeadConsumerID {
 		return packageManifest.ImportProbes, nil
 	}
 	if strings.TrimSpace(consumer) == FaceSwapConsumerID {
@@ -889,6 +895,12 @@ func pythonDependencyProfileDriverCommands(root string, consumer string) map[str
 
 func pythonDependencyProfileDriverScripts(root string, consumer string) []string {
 	trimmedConsumer := strings.TrimSpace(consumer)
+	if trimmedConsumer == GNMTrackConsumerID {
+		return []string{filepath.Join(root, "track.py")}
+	}
+	if trimmedConsumer == GNMHeadConsumerID {
+		return []string{filepath.Join(root, "worker.py")}
+	}
 	if trimmedConsumer == DocumentConsumerID {
 		return []string{filepath.Join(root, "document_pages.py")}
 	}
@@ -1060,7 +1072,15 @@ func parsePythonDependencyProfileProbe(output string) (pythonDependencyProfilePr
 			return probe, nil
 		}
 	}
-	return pythonDependencyProfileProbe{}, fmt.Errorf("verify python dependency profile Torch allocation returned no JSON result")
+	return pythonDependencyProfileProbe{}, fmt.Errorf("verify python dependency profile allocation returned no JSON result")
+}
+
+func verifyPythonCPUProfileProbe(probe pythonDependencyProfileProbe, identity PythonDependencyProfileIdentity) error {
+	if identity.AcceleratorPlane != "cpu" || identity.CUDAABI != "" || identity.TorchVersion != "" ||
+		probe.TorchVersion != "" || probe.CUDAABI != "" || probe.Device != "cpu" || probe.Allocation != 1 || len(probe.InstalledDistributions) == 0 {
+		return fmt.Errorf("python dependency profile did not execute its CPU composition")
+	}
+	return nil
 }
 
 func verifyPythonDependencyProfileTorchProbe(observed pythonDependencyProfileProbe, identity PythonDependencyProfileIdentity) error {

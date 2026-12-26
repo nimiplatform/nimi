@@ -116,6 +116,28 @@
       "source": "Source image",
       "invalidImage": "Choose a static PNG, JPEG, WebP, or GIF image up to 32 MiB."
     },
+    "faceTrack": {
+      "label": "Facial motion capture",
+      "summary": "Save facial expressions and head and eye motion from a video of one person as JSON.",
+      "hint": "Open Parameters and choose a short video of one person. Processing runs on your Nimi host PC.",
+      "source": "Performance video",
+      "choose": "Choose a nonempty MP4 file up to 256 MiB.",
+      "requirements": "Choose an MP4 up to 256 MiB with one clear face and one 8-bit H.264 4:2:0 video track. Both encoded and displayed frames must fit within 2,073,600 pixels, 1,920 pixels on the long side and a 4:1 long-to-short ratio. Maximum 300 frames and 160 million decoded pixels total, counting the larger size per frame. At 1920×1080, that allows 77 frames.",
+      "run": "Capture motion",
+      "running": "Capturing motion…",
+      "completed": "Tracked {{trackedCount}} of {{frameCount}} frames over {{durationSeconds}} s. Saved the motion as JSON."
+    },
+    "headReconstruct": {
+      "label": "3D head reconstruction",
+      "summary": "Create a rigged GLB head model from a photo of one person.",
+      "hint": "Open Parameters and choose a portrait. Processing runs on your Nimi host PC.",
+      "source": "Portrait",
+      "choose": "Choose a nonempty PNG or JPEG file up to 32 MiB.",
+      "requirements": "Choose one clear face in a PNG or JPEG up to 32 MiB and 16 megapixels. The model uses basic materials and does not reproduce hair or photo textures.",
+      "run": "Reconstruct head",
+      "running": "Reconstructing head…",
+      "completed": "Saved the rigged head as a GLB file. Open it in a 3D viewer to inspect the model."
+    },
     "handLandmarks": {
       "label": "Hand landmarks",
       "summary": "Locate wrists and finger joints in a still image.",
@@ -183,7 +205,7 @@
       "stoppedBeforeSubmit": "Stopped before the request was submitted.",
       "recordFailed": "The run finished, but its history record was not saved: {{detail}}",
       "localRouteOnly": "Runs only on a Local route. The current Runtime refuses a Cloud intent for this capability (AI_ROUTE_UNSUPPORTED), so a saved Cloud configuration does not make it runnable.",
-      "localRouteBlocked": "The current Runtime runs this capability only on a Local route and refuses a Cloud intent (AI_ROUTE_UNSUPPORTED). Configure a Local intent to run it here."
+      "localRouteBlocked": "This capability requires a Local configuration. Choose Local in Nimi Center before running it (AI_ROUTE_UNSUPPORTED)."
     },
     "textAnnotate": {
       "label": "Text annotation",

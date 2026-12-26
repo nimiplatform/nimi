@@ -48,6 +48,8 @@ const STUDIO_JOB_RECOVERY_CAPABILITY_LIST = [
   'document.layout',
   'document.ocr',
   'vision.hand_landmarks',
+  'vision.face_track',
+  'vision.head_reconstruct',
   'image.normal_map',
   'image.upscale',
   'video.upscale',

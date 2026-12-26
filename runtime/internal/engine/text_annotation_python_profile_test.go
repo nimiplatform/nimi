@@ -75,11 +75,11 @@ func TestTextAnnotationProfileRequiresCPUExecution(t *testing.T) {
 		t.Fatal(err)
 	}
 	probe := pythonDependencyProfileProbe{Device: "cpu", Allocation: 1, InstalledDistributions: []string{"spacy==3.8.16"}}
-	if err := verifyTextAnnotationProfileProbe(probe, identity); err != nil {
+	if err := verifyPythonCPUProfileProbe(probe, identity); err != nil {
 		t.Fatal(err)
 	}
 	probe.Allocation = 0
-	if err := verifyTextAnnotationProfileProbe(probe, identity); err == nil {
+	if err := verifyPythonCPUProfileProbe(probe, identity); err == nil {
 		t.Fatal("profile accepted an unsuccessful CPU allocation")
 	}
 }

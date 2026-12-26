@@ -213,16 +213,10 @@ func (s *scenarioJobStore) loadDurableJobs(prune bool) error {
 			voiceReference = &runtimev1.VoiceReference{}
 			rowErr = (protojson.UnmarshalOptions{DiscardUnknown: false}).Unmarshal(item.VoiceReference, voiceReference)
 		}
-		if rowErr == nil {
-			rowErr = validateScenarioJobVoiceResultPair(&job, voiceAsset, voiceReference)
-		}
 		var visionLocate *runtimev1.VisionLocateResult
 		if rowErr == nil && len(item.VisionLocate) > 0 {
 			visionLocate = &runtimev1.VisionLocateResult{}
 			rowErr = (protojson.UnmarshalOptions{DiscardUnknown: false}).Unmarshal(item.VisionLocate, visionLocate)
-		}
-		if rowErr == nil {
-			rowErr = validateScenarioJobVisionResult(&job, loadedRecord.resolvedAssembly, visionLocate)
 		}
 		if rowErr == nil && (jobID == "" || item.CreatedAt.IsZero() || item.UpdatedAt.IsZero()) {
 			rowErr = errors.New("record has no stable identity or timestamps")
@@ -237,7 +231,10 @@ func (s *scenarioJobStore) loadDurableJobs(prune bool) error {
 			loadedRecord.voiceAsset = voiceAsset
 			loadedRecord.voiceReference = voiceReference
 			loadedRecord.visionLocate = visionLocate
-			rowErr = validateScenarioJobRecordSizeWithRegistry(registry, loadedRecord)
+			rowErr = validateScenarioJobTerminalResults(loadedRecord)
+			if rowErr == nil {
+				rowErr = validateScenarioJobRecordSizeWithRegistry(registry, loadedRecord)
+			}
 			if rowErr == nil {
 				rowErr = validateInputCleanupRecord(loadedRecord)
 			}

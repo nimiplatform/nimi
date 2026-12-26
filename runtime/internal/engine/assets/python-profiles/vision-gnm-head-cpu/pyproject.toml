@@ -1,0 +1,30 @@
+[project]
+name = "nimi-managed-python-profile"
+version = "0.0.0"
+requires-python = "==3.12.15"
+dependencies = [
+  "absl-py==2.5.1",
+  "ai-edge-litert==2.5.0",
+  "chex==0.1.92",
+  "etils[epath]==1.15.0",
+  "immutabledict==4.3.1",
+  "jax==0.12.2",
+  "jaxtyping==0.3.11",
+  "numpy==2.5.5",
+  "opencv-python-headless==5.1.0.95",
+  "optax==0.2.9",
+  "pillow==13.0.0",
+  "scipy==1.18.1",
+  "tqdm==4.70.2",
+  "typeguard==2.13.3",
+  "typing-extensions==4.16.0",
+]
+
+[tool.uv]
+environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'"]
+package = false
+
+[[tool.uv.index]]
+name = "pypi"
+url = "https://pypi.org/simple"
+default = true

@@ -223,6 +223,7 @@ export type {
   NimiLocalAppCanonicalAudioPreparation,
   NimiLocalAppAudioInfo,
   NimiLocalAppVideoFaceSwapSummary,
+  NimiLocalAppFaceTrackSummary,
   NimiLocalAppArtifactUploadResult,
   NimiLocalAppImageGenerateSpec,
   NimiLocalAppScenarioArtifact,

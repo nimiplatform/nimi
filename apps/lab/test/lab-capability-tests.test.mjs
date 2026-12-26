@@ -202,7 +202,8 @@ function fakeClient(overrides = {}) {
           calls.adopt.push(input);
           const source = input.artifactId.startsWith('upload-') ? calls.upload[Number(input.artifactId.slice(7)) - 1] : undefined;
           const mediaType = source?.mimeType ?? overrides.adoptedMediaType ?? 'image/png';
-          const record = { relativePath: input.relativePath.replace(/\.asset$/u, mediaType === 'video/mp4' ? '.mp4' : '.png'), mediaType, sizeBytes: source?.body.byteLength ?? 1234, sha256: source ? sha256(source.body) : `sha256:${'f'.repeat(64)}`, createdAt: 'now', updatedAt: 'now' };
+          const extension = { 'video/mp4': '.mp4', 'application/json': '.json', 'model/gltf-binary': '.glb' }[mediaType] ?? '.png';
+          const record = { relativePath: input.relativePath.replace(/\.asset$/u, extension), mediaType, sizeBytes: source?.body.byteLength ?? 1234, sha256: source ? sha256(source.body) : `sha256:${'f'.repeat(64)}`, createdAt: 'now', updatedAt: 'now' };
           assets.set(record.relativePath, { record, bytes: new Uint8Array(record.sizeBytes) });
           return record;
         },
@@ -679,6 +680,143 @@ test('vision.hand_landmarks uploads a static image, saves complete observations 
   assert.equal(malformed.jobId, 'hand-job-bad');
   assert.deepEqual(malformedFake.calls.write.filter((call) => !call.relativePath.startsWith('studio/recovery/')), []);
 });
+
+for (const [capabilityId, scenarioType, mediaKind, media, mimeType, extension] of [
+  ['vision.face_track', 'vision-face-track', 'video', mp4, 'application/json', '.json'],
+  ['vision.head_reconstruct', 'vision-head-reconstruct', 'image', jpeg, 'model/gltf-binary', '.glb'],
+]) {
+  const source = new File([media.bytes], media.name, { type: media.mimeType });
+  const request = { capabilityId, prompt: '', parameters: { source } };
+  const faceJob = (status, fields) => job('face-job', status, { scenarioType, ...fields });
+
+  test(`${capabilityId} uploads one source, recovers the original submission and reopens the adopted file in history`, async () => {
+    const { runLabCapability } = await load('lab/lab-runtime.js');
+    const { createStudioRunHistoryRecord, restoreStudioCapabilityRunResult } = await load('ai-studio-core/history.js');
+    const { labFaceAnalysisParameters } = await load('lab/lab-only/face-analysis.js');
+    const faceTrackSummary = { frameCount: 90, trackedCount: 84, durationMs: 3012 };
+    const completed = {
+      job: faceJob('completed', {
+        artifacts: [{ artifactId: 'output-1', artifactRole: 'primary', mimeType, bytes: [], sizeBytes: 1234, sha256: 'f'.repeat(64) }],
+        ...(mediaKind === 'video' ? { faceTrackSummary } : {}),
+      }),
+      asset: null, voiceReference: null,
+    };
+    const fake = fakeClient({
+      adoptedMediaType: mimeType,
+      submit: () => { throw new Error('response lost'); },
+      get: async () => completed,
+    });
+    assert.deepEqual(labFaceAnalysisParameters.summarize(request.parameters),
+      { source: media.name, mediaType: media.mimeType, sizeBytes: media.sizeBytes });
+    assert.deepEqual(labFaceAnalysisParameters.project('cloud', request.parameters), {});
+    const first = await runLabCapability(request, ready(fake.client));
+    assert.equal(first.ok, false);
+    assert.equal(first.jobId, undefined);
+    assert.equal(fake.calls.upload[0].body, source);
+    assert.equal(fake.calls.upload[0].mimeType, media.mimeType);
+    assert.deepEqual(fake.calls.submit[0].spec, {
+      type: scenarioType,
+      inputs: [{ role: 'source', mediaKind, ref: { artifactId: 'upload-1', displayName: media.name } }],
+    });
+    const id = fake.calls.submit[0].options.clientSubmissionId;
+    const lookups = [];
+    fake.client.ai.scenarioJobs.lookupSubmission = async value => { lookups.push(value); return completed; };
+    const recovery = { capabilityId, prompt: '', parameters: { recoverySubmissionId: id } };
+    const result = await runLabCapability(recovery, ready(fake.client));
+    assert.equal(result.ok, true, result.message);
+    const artifact = result.output.firstArtifact;
+    assert.equal(artifact.artifactRole, 'primary');
+    assert.equal(artifact.mediaType, mimeType);
+    assert.ok(artifact.relativePath.endsWith(extension));
+    assert.equal(result.output.jobId, 'face-job');
+    if (mediaKind === 'video') {
+      assert.match(result.message, /3\.012 (?:秒|s\b)/u);
+      assert.match(result.message, /84/u);
+      assert.match(result.message, /90/u);
+      assert.doesNotMatch(result.message, /3012|毫秒|\bms\b/u);
+    } else {
+      assert.match(result.message, /GLB/u);
+    }
+    const record = createStudioRunHistoryRecord({ result, prompt: '', runId: 'face-run', createdAt: '2026-12-01T00:00:00.000Z' });
+    const restored = restoreStudioCapabilityRunResult(JSON.parse(JSON.stringify(record)), () => result.capabilityLabel);
+    assert.deepEqual(restored.output, result.output);
+    assert.equal(restored.message, result.message);
+    const saved = await runLabCapability(recovery, ready(fake.client));
+    assert.deepEqual(saved.output, result.output);
+    assert.deepEqual(lookups, [id]);
+    assert.equal(fake.calls.upload.length, 1);
+    assert.equal(fake.calls.submit.length, 1);
+    assert.equal(fake.calls.adopt.length, 1);
+    assert.equal(fake.calls.adopt[0].artifactId, 'output-1');
+    assert.equal(fake.calls.adopt[0].overwrite, false);
+  });
+
+  test(`${capabilityId} preserves the face selection failure and directs the user to choose a single face`, async () => {
+    const { runLabCapability } = await load('lab/lab-runtime.js');
+    const { studioNonSuccessReasonUserMessage, studioNonSuccessReasonUserAction } = await load('ai-studio-core/non-success-presentation.js');
+    const { t } = await load('shell/i18n/index.js');
+    const [reasonCode, message] = mediaKind === 'video'
+      ? ['AI_FACE_TARGET_MISSING', 'faceMissing'] : ['AI_FACE_TARGET_AMBIGUOUS', 'faceAmbiguous'];
+    const fake = fakeClient({
+      submit: () => ({ job: faceJob('queued') }),
+      get: async () => ({ job: faceJob('failed', { reasonCode }), asset: null, voiceReference: null }),
+    });
+    const result = await runLabCapability(request, ready(fake.client));
+    assert.equal(result.ok, false);
+    assert.equal(result.reason, 'input-invalid');
+    assert.equal(result.diagnostics.reasonCode, reasonCode);
+    assert.equal(result.jobId, 'face-job');
+    assert.equal(studioNonSuccessReasonUserMessage(result.reason, t, capabilityId, result.diagnostics), t(`NonSuccess.message.${message}`));
+    assert.equal(studioNonSuccessReasonUserAction(result.reason, t, capabilityId, result.diagnostics), t('NonSuccess.action.singleFace'));
+    assert.deepEqual(fake.calls.adopt, []);
+  });
+
+  test(`${capabilityId} identifies invalid media at job completion and asks to replace it instead of retrying`, async () => {
+    const { runLabCapability } = await load('lab/lab-runtime.js');
+    const { studioNonSuccessReasonUserAction } = await load('ai-studio-core/non-success-presentation.js');
+    const { t } = await load('shell/i18n/index.js');
+    const fake = fakeClient({
+      submit: () => ({ job: faceJob('queued') }),
+      get: async () => ({ job: faceJob('failed', { reasonCode: 'ai-input-invalid' }), asset: null, voiceReference: null }),
+    });
+    const result = await runLabCapability(request, ready(fake.client));
+    assert.equal(result.reason, 'input-invalid');
+    assert.equal(result.jobId, 'face-job');
+    assert.equal(result.diagnostics.reasonCode, 'AI_INPUT_INVALID');
+    assert.equal(result.diagnostics.retryable, false);
+    const action = studioNonSuccessReasonUserAction(result.reason, t, capabilityId, result.diagnostics);
+    assert.match(action, mediaKind === 'video' ? /H\.264.*MP4/u : /PNG.*JPEG/u);
+    assert.deepEqual(fake.calls.adopt, []);
+  });
+
+  test(`${capabilityId} rejects a missing or incorrect source before upload and cancels a running job by ID`, async () => {
+    const { runLabCapability } = await load('lab/lab-runtime.js');
+    const controller = new AbortController();
+    const fake = fakeClient({
+      submit: () => ({ job: faceJob('queued') }),
+      get: async () => ({ job: faceJob('running'), asset: null, voiceReference: null }),
+      cancel: async () => ({ job: faceJob('canceled') }),
+      subscribe: async () => ({
+        async *[Symbol.asyncIterator]() {
+          controller.abort();
+          yield { eventType: 'canceled', sequence: '1', traceId: 't', timestamp: null, job: faceJob('canceled') };
+        },
+        async cancel() {},
+      }),
+    });
+    for (const invalid of [undefined, new File([], media.name, { type: media.mimeType }),
+      new File([media.bytes], 'wrong', { type: mediaKind === 'video' ? 'image/png' : 'video/mp4' })]) {
+      const result = await runLabCapability({ ...request, parameters: { source: invalid } }, ready(fake.client));
+      assert.equal(result.reason, 'input-invalid');
+    }
+    assert.equal(fake.calls.upload.length, 0);
+    const canceled = await runLabCapability({ ...request, signal: controller.signal }, ready(fake.client));
+    assert.equal(canceled.reason, 'runtime-canceled');
+    assert.equal(canceled.jobId, 'face-job');
+    assert.deepEqual(fake.calls.cancel.map(call => call.jobId), ['face-job']);
+    assert.deepEqual(fake.calls.adopt, []);
+  });
+}
 
 test('image.normal_map uploads a static image, preserves optional convention/strength, adopts the PNG, and rejects invalid inputs/outputs', async () => {
   const { runLabCapability } = await load('lab/lab-runtime.js');

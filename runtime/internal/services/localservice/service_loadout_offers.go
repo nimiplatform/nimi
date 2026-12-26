@@ -50,8 +50,9 @@ func (s *Service) ListLoadoutRecipes(ctx context.Context, request *runtimev1.Lis
 		if driver, reason := s.capabilityDrivers.Resolve(recipe.CapabilityContract, identity); reason == runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED && driver != nil {
 			contextDriver, _ = driver.(capabilitydriver.TextContextOptionDriver)
 			// @nimi-authority: rule.nimi.runtime.local-compute.vevo2-macos-cpu
-			// A CPU weight offer is not admission of a Windows CPU execution plane.
-			if _, isVeVo2 := driver.(capabilitydriver.VeVo2AudioCppDriver); isVeVo2 {
+			// A CPU weight offer alone cannot establish support for a recipe.
+			switch driver.(type) {
+			case capabilitydriver.VeVo2AudioCppDriver, capabilitydriver.GNMTrackDriver:
 				if _, _, supported := localEnvironmentTargetForDriver(driver, localEnvironmentHostProfileFromDeviceProfile(hostProfile)); !supported {
 					applicability = runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_UNSUPPORTED
 					reasons = append(reasons, runtimev1.ReasonCode_AI_LOADOUT_DRIVER_UNAVAILABLE)

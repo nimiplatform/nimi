@@ -116,6 +116,28 @@
       "source": "源图片",
       "invalidImage": "请选择不超过 32 MiB 的静态 PNG、JPEG、WebP 或 GIF 图片。"
     },
+    "faceTrack": {
+      "label": "面部动作捕捉",
+      "summary": "从单人视频中提取表情、头部和双眼动作，保存为 JSON 文件。",
+      "hint": "在「参数」中选择一段单人短视频。视频将在你的 Nimi 主机上处理。",
+      "source": "表演视频",
+      "choose": "请选择非空的 MP4 视频，大小不超过 256 MiB。",
+      "requirements": "选择只有一张清晰人脸的 MP4（单视频轨，8 位 H.264 4:2:0，最多 256 MiB）。编码和显示画面均须满足每帧不超过 2,073,600 像素、长边不超过 1920 像素、长短边比不超过 4:1。全片最多 300 帧，累计解码不超过 1.6 亿像素（每帧取较大画面）。1920×1080 最多 77 帧。",
+      "run": "提取动作",
+      "running": "正在提取动作…",
+      "completed": "视频时长 {{durationSeconds}} 秒，共 {{frameCount}} 帧，其中 {{trackedCount}} 帧跟踪成功。动作已保存为 JSON 文件。"
+    },
+    "headReconstruct": {
+      "label": "三维头部重建",
+      "summary": "从一张单人照片生成可驱动的头模，保存为 GLB 文件。",
+      "hint": "在「参数」中选择一张单人照。照片将在你的 Nimi 主机上处理。",
+      "source": "单人照片",
+      "choose": "请选择非空的 PNG 或 JPEG 图片，大小不超过 32 MiB。",
+      "requirements": "请选择只有一张清晰人脸的 PNG 或 JPEG 图片，大小不超过 32 MiB，像素不超过 1600 万。头模使用基础材质，不还原发型和照片纹理。",
+      "run": "重建头模",
+      "running": "正在重建头模…",
+      "completed": "可驱动的头模已保存为 GLB 文件，可用三维查看器打开。"
+    },
     "handLandmarks": {
       "label": "手部关键点",
       "summary": "在静态图像中标出手腕和手指关节的位置。",
@@ -158,7 +180,7 @@
       "stoppedBeforeSubmit": "已在提交请求前停止。",
       "recordFailed": "运行已结束，但未能保存历史记录：{{detail}}",
       "localRouteOnly": "仅支持本地（Local）路径运行。当前 Runtime 会以 AI_ROUTE_UNSUPPORTED 拒绝该能力的 Cloud 请求，因此即使已保存 Cloud 配置也无法直接运行。",
-      "localRouteBlocked": "当前 Runtime 仅支持在本地（Local）路径下运行该能力，并会以 AI_ROUTE_UNSUPPORTED 拒绝 Cloud 请求。请先切换为本地配置后再运行。"
+      "localRouteBlocked": "这项能力仅可在本机运行。请先在 Nimi Center 中选择本地配置（AI_ROUTE_UNSUPPORTED）。"
     },
     "textAnnotate": {
       "label": "文本注释",

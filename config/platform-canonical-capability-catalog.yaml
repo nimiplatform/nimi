@@ -579,4 +579,44 @@ capabilities:
       auditSource: runtime-scenario-job-evidence
     source_rule: P-CAPCAT-001
 
+  - capabilityId: vision.head_reconstruct
+    section: image
+    editorKind: null
+    sourceRef: {table: local-adapter-routing, capability: vision.head_reconstruct}
+    additionalRuntimeTables:
+      - table: provider-capabilities
+        capability: vision.head_reconstruct
+    i18nKeys:
+      title: AIConfig.capability.headReconstruct.title
+      subtitle: AIConfig.capability.headReconstruct.subtitle
+      detail: AIConfig.capability.headReconstruct.detail
+    runtimeEvidenceClass: job
+    governance:
+      owner: runtime-image-route
+      dataMovement: local-by-selected-route
+      retention: runtime-scenario-job-policy
+      revocation: route-or-job-owner
+      auditSource: runtime-scenario-job-evidence
+    source_rule: P-CAPCAT-001
+
+  - capabilityId: vision.face_track
+    section: video
+    editorKind: null
+    sourceRef: {table: local-adapter-routing, capability: vision.face_track}
+    additionalRuntimeTables:
+      - table: provider-capabilities
+        capability: vision.face_track
+    i18nKeys:
+      title: AIConfig.capability.faceTrack.title
+      subtitle: AIConfig.capability.faceTrack.subtitle
+      detail: AIConfig.capability.faceTrack.detail
+    runtimeEvidenceClass: job
+    governance:
+      owner: runtime-video-route
+      dataMovement: local-by-selected-route
+      retention: runtime-scenario-job-policy
+      revocation: route-or-job-owner
+      auditSource: runtime-scenario-job-evidence
+    source_rule: P-CAPCAT-001
+
 deferred: []

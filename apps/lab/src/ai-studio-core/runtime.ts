@@ -437,7 +437,7 @@ export function projectStudioRunnerNonSuccess(
   const diagnostics = studioNonSuccessDiagnostics(result.error);
   return withStudioKnownJob(context.host.nonSuccess(
     context.capability,
-    studioNonSuccessReasonFromRuntime(result.reason, diagnostics),
+    studioNonSuccessReason(result.reason, diagnostics),
     result.message,
     diagnostics,
   ), result.error);
@@ -451,7 +451,7 @@ export function projectStudioRuntimeError(
   // An input the configured implementation cannot encode completely is an
   // input outcome too; it is never retried or presented as a call failure.
   // @nimi-authority: rule.nimi.runtime.ai-provider.r126
-  const reason = studioNonSuccessReasonFromRuntime(runtimeScenarioJobNonSuccessReasonFromError(error), diagnostics);
+  const reason = studioNonSuccessReason(runtimeScenarioJobNonSuccessReasonFromError(error), diagnostics);
   return withStudioKnownJob(context.host.nonSuccess(
     context.capability,
     reason,
@@ -471,14 +471,14 @@ function withStudioKnownJob(result: StudioNonSuccess, error: unknown): StudioNon
     : result;
 }
 
-function studioNonSuccessReasonFromRuntime(reason: string, diagnostics?: StudioNonSuccessDiagnostics): StudioNonSuccessReason {
-  if (diagnostics && ['SDK_LOCAL_APP_INPUT_INVALID', 'AI_INPUT_INVALID', 'AI_INPUT_LIMIT_EXCEEDED', 'AI_MEDIA_SPEC_INVALID', 'AI_VOICE_INPUT_INVALID', 'AI_VOICE_TARGET_MODEL_MISMATCH', 'AI_VOICE_ASSET_NOT_FOUND', 'AI_VOICE_ASSET_EXPIRED'].includes(diagnostics.reasonCode)) {
+export function studioNonSuccessReason(reason: string, diagnostics?: StudioNonSuccessDiagnostics): StudioNonSuccessReason {
+  if (diagnostics && [
+    'SDK_LOCAL_APP_INPUT_INVALID', 'AI_INPUT_INVALID', 'AI_INPUT_LIMIT_EXCEEDED', 'AI_MEDIA_SPEC_INVALID',
+    'AI_FACE_TARGET_MISSING', 'AI_FACE_TARGET_AMBIGUOUS',
+    'AI_VOICE_INPUT_INVALID', 'AI_VOICE_TARGET_MODEL_MISMATCH', 'AI_VOICE_ASSET_NOT_FOUND', 'AI_VOICE_ASSET_EXPIRED',
+  ].includes(diagnostics.reasonCode)) {
     return 'input-invalid';
   }
-  return studioNonSuccessReason(reason);
-}
-
-export function studioNonSuccessReason(reason: string): StudioNonSuccessReason {
   if (reason === 'input-invalid' || reason === 'sdk-method-unavailable'
     || reason === 'principal-unauthorized' || reason === 'operation-aborted'
     || reason === 'runtime-canceled' || reason === 'runtime-timeout'

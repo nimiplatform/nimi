@@ -1,6 +1,8 @@
 const CAPABILITY_LABELS: Readonly<Record<'zh' | 'en', Readonly<Record<string, string>>>> = {
   zh: {
     'text.rerank': '文本排序',
+    'vision.face_track': '面部动作捕捉',
+    'vision.head_reconstruct': '三维头部重建',
     'image.normal_map': '法线贴图生成',
     'vision.hand_landmarks': '手部关键点',
     'document.layout': '文档布局识别',
@@ -30,6 +32,8 @@ const CAPABILITY_LABELS: Readonly<Record<'zh' | 'en', Readonly<Record<string, st
   },
   en: {
     'text.rerank': 'Text reranking',
+    'vision.face_track': 'Facial motion capture',
+    'vision.head_reconstruct': '3D head reconstruction',
     'image.normal_map': 'Normal map generation',
     'vision.hand_landmarks': 'Hand landmarks',
     'document.layout': 'Document layout',

@@ -583,6 +583,8 @@
       "imageUpscale": "图像超分辨率",
       "videoUpscale": "视频超分辨率",
       "handLandmarks": "手部关键点",
+      "headReconstruct": "三维头部重建",
+      "faceTrack": "面部动作捕捉",
       "normalMap": "材质法线图"
     },
     "capabilityDescription": {
@@ -613,6 +615,8 @@
       "imageUpscale": "放大已保存到本应用的图像，并将结果保存为 PNG。",
       "videoUpscale": "放大完整 MP4，保留帧时序与音轨。",
       "handLandmarks": "从静态图像中提取手腕和手指关节的位置。",
+      "headReconstruct": "用一张单人照片生成可转头、可调表情的三维头模。",
+      "faceTrack": "从单人视频中提取表情和头部动作，用于驱动三维角色。",
       "normalMap": "从纹理照片生成与原图对齐的法线贴图。"
     },
     "required": "必需",
@@ -2290,6 +2294,8 @@
     "imageUpscale": "图像超分辨率",
     "videoUpscale": "视频超分辨率",
     "handLandmarks": "手部关键点",
+    "headReconstruct": "三维头部重建",
+    "faceTrack": "面部动作捕捉",
     "normalMap": "材质法线图"
   },
   "common": {
@@ -2877,6 +2883,8 @@
       "image-face-swap": "使用支持的输入和模型替换图像中的人脸。",
       "video-face-swap": "在支持的应用中对视频进行人脸替换。",
       "vision-locate": "为视觉工具定位图像中的对象或区域。",
+      "vision-head-reconstruct": "在本机用单人照片生成可转头、可调表情的三维头模。",
+      "vision-face-track": "从单人视频提取表情和头部动作，用于驱动三维角色。",
       "vision-hand-landmarks": "在静态图像中标出手腕和手指关节的位置。",
       "image-normal-map": "将纹理照片转换为材质法线图。",
       "audio-speaker-embed": "提取短音频的说话人特征向量，不推断身份。",

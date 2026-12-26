@@ -82,7 +82,7 @@ func resolvePythonTorchWheelManifest(consumer string) (pythonTorchWheelManifest,
 			AcceleratorPlane: "cpu", CUDAABI: "none",
 			WheelIndex: defaultTorchCPUIndexURL, PackageSource: pythonTorchPackageSource,
 		}, nil
-	case trimmed == TextDecisionConsumerID+".cuda":
+	case trimmed == TextDecisionConsumerID+".cuda" || trimmed == GNMTrackConsumerID+".cuda":
 		return pythonTorchWheelManifest{
 			Packages: []string{"torch==" + speechTorchVersion}, ImportProbes: []string{"torch"},
 			AcceleratorPlane: "cuda", CUDAABI: "cu130",

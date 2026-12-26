@@ -41,6 +41,8 @@ enum ScenarioType {
   SCENARIO_TYPE_IMAGE_NORMAL_MAP = 26;
   SCENARIO_TYPE_VIDEO_PORTRAIT_ANIMATE = 27;
   SCENARIO_TYPE_VIDEO_TRANSFORM = 28;
+  SCENARIO_TYPE_VISION_HEAD_RECONSTRUCT = 29;
+  SCENARIO_TYPE_VISION_FACE_TRACK = 30;
 }
 
 enum ExecutionMode {
@@ -891,6 +893,36 @@ enum NormalMapConvention {
   NORMAL_MAP_CONVENTION_DIRECTX = 2;
 }
 
+// One owned source portrait. A completed Job publishes a single rigged GLB.
+message HeadReconstructScenarioSpec {
+  repeated MediaInputItem inputs = 1;
+}
+
+// One owned source video. The single primary application/json artifact is a
+// portable facial performance. Version 1 has the following fields:
+//   version = 1, timeBase = {num, den}, durationTicks, frames.
+// num and den are positive integers giving seconds per source tick. Each
+// displayed frame has one entry, with strictly increasing original integer
+// pts. The positive integer durationTicks spans the first pts to the end of
+// the final displayed frame. Playback at tick t uses the last entry with
+// pts - frames[0].pts <= t, and stops at durationTicks.
+// An untracked entry has only pts and status = "untracked". Display neutral
+// through the gap. A status = "tracked" entry also has weights (68 numbers
+// in [0,1] in XR_ANDROID_face_tracking order), headRotVec, leftEyeRotVec
+// and rightEyeRotVec (each [x,y,z] axis-angle in radians, glTF +Y up, +Z
+// forward). The head vector combines neck and head from neutral. Eye vectors
+// are local to the head. Left and right follow the performer. Mirror only
+// for display. All numbers are finite and integers must be exact in binary64.
+message FaceTrackScenarioSpec {
+  repeated MediaInputItem inputs = 1;
+}
+
+message FaceTrackSummary {
+  uint32 frame_count = 1;
+  uint32 tracked_count = 2;
+  int64 duration_ms = 3;
+}
+
 message NormalMapScenarioSpec {
   string image_artifact_id = 1;
   NormalMapConvention convention = 2;
@@ -1038,6 +1070,8 @@ message ScenarioSpec {
     NormalMapScenarioSpec image_normal_map = 26;
     VideoPortraitAnimateScenarioSpec video_portrait_animate = 27;
     VideoTransformScenarioSpec video_transform = 28;
+    HeadReconstructScenarioSpec vision_head_reconstruct = 29;
+    FaceTrackScenarioSpec vision_face_track = 30;
   }
 }
 
@@ -1417,6 +1451,8 @@ message SubmitLocalAppScenarioJobRequest {
     NormalMapScenarioSpec image_normal_map = 22;
     VideoPortraitAnimateScenarioSpec video_portrait_animate = 26;
     VideoTransformScenarioSpec video_transform = 27;
+    HeadReconstructScenarioSpec vision_head_reconstruct = 28;
+    FaceTrackScenarioSpec vision_face_track = 29;
   }
   // Optional owner-scoped action identity for every supported ASYNC_JOB.
   // Different complete input conflicts; pure identity lookup never executes.
@@ -1464,6 +1500,7 @@ message LocalAppScenarioJob {
   AudioSpeakerEmbedResult speaker_embedding = 24;
   HandLandmarksResult hand_landmarks = 25;
   ExecutionDiagnostic diagnostic = 26;
+  FaceTrackSummary face_track_summary = 27;
 }
 
 // Trimmed voice asset catalog projection. Provider, model, provider voice
@@ -1878,6 +1915,7 @@ message ScenarioJob {
   HandLandmarksResult hand_landmarks = 35;
   ExecutionDiagnostic diagnostic = 36;
   InputCleanupDisposition input_cleanup = 37;
+  FaceTrackSummary face_track_summary = 38;
 }
 
 message SubmitScenarioJobRequest {

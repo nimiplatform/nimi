@@ -385,6 +385,7 @@ export type {
   NimiLocalAppCanonicalAudioPreparation,
   NimiLocalAppAudioInfo,
   NimiLocalAppVideoFaceSwapSummary,
+  NimiLocalAppFaceTrackSummary,
   NimiVideoSessionClient, NimiVideoSessionFormat, NimiVideoSessionOpened, NimiVideoSessionResult, NimiVideoSessionScope,
   NimiLocalAppArtifactUploadResult,
   NimiLocalAppImageGenerateSpec,

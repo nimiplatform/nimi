@@ -133,6 +133,11 @@ func localEnvironmentTargetForDriver(driver capabilitydriver.Driver, host localE
 			return "local-vision", engine.VisionLocateConsumerID, true
 		}
 		return "", "", false
+	case capabilitydriver.GNMTrackDriver:
+		// The consumer is required even when this PC loses CUDA. Keep
+		// its identity so readiness can distinguish an unsupported host
+		// from a Driver that needs no managed environment.
+		return "local-vision", engine.GNMTrackConsumerID, localEnvironmentPlatformTuple(host) == "windows/amd64" && localEnvironmentHostSupportsCUDA(host)
 	case capabilitydriver.GroundingDinoDriver:
 		if strings.EqualFold(host.OS, "windows") && strings.EqualFold(host.Arch, "amd64") && localEnvironmentHostSupportsCUDA(host) {
 			return "local-vision", engine.GroundingDinoConsumerID, true
@@ -221,6 +226,11 @@ func localEnvironmentTargetForDriver(driver capabilitydriver.Driver, host localE
 		}
 		if strings.EqualFold(host.OS, "windows") && strings.EqualFold(host.Arch, "amd64") || strings.EqualFold(host.OS, "darwin") && strings.EqualFold(host.Arch, "arm64") {
 			return "local-document", engine.DocumentConsumerID, true
+		}
+		return "", "", false
+	case capabilitydriver.GNMHeadDriver:
+		if localEnvironmentPlatformTuple(host) == "windows/amd64" {
+			return "local-gnm-head", engine.GNMHeadConsumerID, true
 		}
 		return "", "", false
 	case capabilitydriver.SpacyDriver:
@@ -735,7 +745,7 @@ func (s *Service) resolveLocalEnvironmentDependencyWithID(def localComputePackDe
 }
 
 func (s *Service) resolveExpandedLocalEnvironmentDependencies(def localComputePackDefinition, family string, required bool, hostState localEnvironmentHostProfileState, platformTuple string, runtimeDataRoot string, consumerScope string) ([]localEnvironmentPlanDependency, bool) {
-	if def.PackID != "local-speech" && def.PackID != sherpaSpeechDiarizedPackID && def.PackID != "local-vision" && def.PackID != "local-face-swap" && def.PackID != "local-document" && def.PackID != "local-nlp" && def.PackID != "local-nlp-transformer" && def.PackID != "local-audio-separation" && def.PackID != localDecisionPackID {
+	if def.PackID != "local-speech" && def.PackID != sherpaSpeechDiarizedPackID && def.PackID != "local-vision" && def.PackID != "local-face-swap" && def.PackID != "local-document" && def.PackID != "local-gnm-head" && def.PackID != "local-nlp" && def.PackID != "local-nlp-transformer" && def.PackID != "local-audio-separation" && def.PackID != localDecisionPackID {
 		return nil, false
 	}
 	if family != localEnvironmentFamilyPythonUV &&
@@ -759,6 +769,9 @@ func (s *Service) resolveExpandedLocalEnvironmentDependencies(def localComputePa
 	if def.PackID == "local-document" {
 		consumers = []string{engine.DocumentConsumerID}
 	}
+	if def.PackID == "local-gnm-head" {
+		consumers = []string{engine.GNMHeadConsumerID}
+	}
 	if def.PackID == "local-nlp" {
 		consumers = []string{engine.TextAnnotationConsumerID}
 	}
@@ -767,8 +780,8 @@ func (s *Service) resolveExpandedLocalEnvironmentDependencies(def localComputePa
 	}
 	if def.PackID == "local-vision" {
 		visionConsumer := engine.VisionLocateConsumerID
-		if consumerScope == engine.GroundingDinoConsumerID {
-			visionConsumer = engine.GroundingDinoConsumerID
+		if consumerScope == engine.GroundingDinoConsumerID || consumerScope == engine.GNMTrackConsumerID {
+			visionConsumer = consumerScope
 		}
 		consumers = []string{visionConsumer}
 	}
@@ -900,7 +913,7 @@ func localEnvironmentDependencyConsumerScope(def localComputePackDefinition, fam
 func localEnvironmentCUDAConsumerScopeRequiresRuntime(consumerScope string) bool {
 	trimmed := strings.TrimSpace(consumerScope)
 	switch trimmed {
-	case engine.VisionLocateConsumerID + ".cuda", engine.GroundingDinoConsumerID + ".cuda", engine.TextDecisionConsumerID + ".cuda":
+	case engine.GNMTrackConsumerID + ".cuda", engine.VisionLocateConsumerID + ".cuda", engine.GroundingDinoConsumerID + ".cuda", engine.TextDecisionConsumerID + ".cuda":
 		return true
 	case audioCppVeVo2CPUConsumerID:
 		return false
@@ -953,6 +966,7 @@ func localComputePackDefinitions() []localComputePackDefinition {
 		{PackID: "local-image-analysis", ProductLabel: "Image analysis", RequiredDependencyFamilies: []string{localEnvironmentFamilyNativeONNXRuntime}, CloudOnlyImpact: "none"},
 		{PackID: "local-document-layout", ProductLabel: "Document layout analysis", RequiredDependencyFamilies: []string{localEnvironmentFamilyNativeONNXRuntime}, CloudOnlyImpact: "none"},
 		{PackID: "local-music-notes", ProductLabel: "Music note estimation", RequiredDependencyFamilies: []string{localEnvironmentFamilyNativeONNXRuntime, localEnvironmentFamilyMediaCodec}, CloudOnlyImpact: "none"},
+		{PackID: "local-gnm-head", ProductLabel: "3D head reconstruction", RequiredDependencyFamilies: []string{localEnvironmentFamilyPythonUV, localEnvironmentFamilyPythonRuntime, localEnvironmentFamilyPythonVenv, localEnvironmentFamilyPythonPackageSet}, CloudOnlyImpact: "none"},
 		{PackID: "local-document", ProductLabel: "Document page analysis", RequiredDependencyFamilies: []string{localEnvironmentFamilyPythonUV, localEnvironmentFamilyPythonRuntime, localEnvironmentFamilyPythonVenv, localEnvironmentFamilyPythonPackageSet}, CloudOnlyImpact: "none"},
 		{
 			PackID: "local-nlp", ProductLabel: "Language analysis",
@@ -1089,7 +1103,7 @@ func localPythonAcceleratorPlaneForPack(packID string, consumer string, host loc
 }
 
 func localPythonAcceleratorPlane(consumer string, host localEnvironmentHostProfileState) string {
-	if strings.TrimSpace(consumer) != engine.DocumentConsumerID && strings.TrimSpace(consumer) != engine.TextAnnotationConsumerID && strings.TrimSpace(consumer) != engine.TextAnnotationTrfConsumerID && strings.TrimSpace(consumer) != engine.SpleeterConsumerID && localEnvironmentHostSupportsCUDA(host) {
+	if strings.TrimSpace(consumer) != engine.GNMHeadConsumerID && strings.TrimSpace(consumer) != engine.DocumentConsumerID && strings.TrimSpace(consumer) != engine.TextAnnotationConsumerID && strings.TrimSpace(consumer) != engine.TextAnnotationTrfConsumerID && strings.TrimSpace(consumer) != engine.SpleeterConsumerID && localEnvironmentHostSupportsCUDA(host) {
 		return "cuda"
 	}
 	return "cpu"

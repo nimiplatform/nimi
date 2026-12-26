@@ -2008,6 +2008,59 @@ export interface HandLandmarksResult {
     hands: HandObservation[];
 }
 /**
+ * One owned source portrait. A completed Job publishes a single rigged GLB.
+ *
+ * @generated from protobuf message nimi.runtime.v1.HeadReconstructScenarioSpec
+ */
+export interface HeadReconstructScenarioSpec {
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.MediaInputItem inputs = 1
+     */
+    inputs: MediaInputItem[];
+}
+/**
+ * One owned source video. The single primary application/json artifact is a
+ * portable facial performance. Version 1 has the following fields:
+ *   version = 1, timeBase = {num, den}, durationTicks, frames.
+ * num and den are positive integers giving seconds per source tick. Each
+ * displayed frame has one entry, with strictly increasing original integer
+ * pts. The positive integer durationTicks spans the first pts to the end of
+ * the final displayed frame. Playback at tick t uses the last entry with
+ * pts - frames[0].pts <= t, and stops at durationTicks.
+ * An untracked entry has only pts and status = "untracked". Display neutral
+ * through the gap. A status = "tracked" entry also has weights (68 numbers
+ * in [0,1] in XR_ANDROID_face_tracking order), headRotVec, leftEyeRotVec
+ * and rightEyeRotVec (each [x,y,z] axis-angle in radians, glTF +Y up, +Z
+ * forward). The head vector combines neck and head from neutral. Eye vectors
+ * are local to the head. Left and right follow the performer. Mirror only
+ * for display. All numbers are finite and integers must be exact in binary64.
+ *
+ * @generated from protobuf message nimi.runtime.v1.FaceTrackScenarioSpec
+ */
+export interface FaceTrackScenarioSpec {
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.MediaInputItem inputs = 1
+     */
+    inputs: MediaInputItem[];
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.FaceTrackSummary
+ */
+export interface FaceTrackSummary {
+    /**
+     * @generated from protobuf field: uint32 frame_count = 1
+     */
+    frameCount: number;
+    /**
+     * @generated from protobuf field: uint32 tracked_count = 2
+     */
+    trackedCount: number;
+    /**
+     * @generated from protobuf field: int64 duration_ms = 3
+     */
+    durationMs: string;
+}
+/**
  * @generated from protobuf message nimi.runtime.v1.NormalMapScenarioSpec
  */
 export interface NormalMapScenarioSpec {
@@ -2473,6 +2526,18 @@ export interface ScenarioSpec {
          * @generated from protobuf field: nimi.runtime.v1.VideoTransformScenarioSpec video_transform = 28
          */
         videoTransform: VideoTransformScenarioSpec;
+    } | {
+        oneofKind: "visionHeadReconstruct";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.HeadReconstructScenarioSpec vision_head_reconstruct = 29
+         */
+        visionHeadReconstruct: HeadReconstructScenarioSpec;
+    } | {
+        oneofKind: "visionFaceTrack";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.FaceTrackScenarioSpec vision_face_track = 30
+         */
+        visionFaceTrack: FaceTrackScenarioSpec;
     } | {
         oneofKind: undefined;
     };
@@ -3590,6 +3655,18 @@ export interface SubmitLocalAppScenarioJobRequest {
          */
         videoTransform: VideoTransformScenarioSpec;
     } | {
+        oneofKind: "visionHeadReconstruct";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.HeadReconstructScenarioSpec vision_head_reconstruct = 28
+         */
+        visionHeadReconstruct: HeadReconstructScenarioSpec;
+    } | {
+        oneofKind: "visionFaceTrack";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.FaceTrackScenarioSpec vision_face_track = 29
+         */
+        visionFaceTrack: FaceTrackScenarioSpec;
+    } | {
         oneofKind: undefined;
     };
     /**
@@ -3737,6 +3814,10 @@ export interface LocalAppScenarioJob {
      * @generated from protobuf field: nimi.runtime.v1.ExecutionDiagnostic diagnostic = 26
      */
     diagnostic?: ExecutionDiagnostic;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.FaceTrackSummary face_track_summary = 27
+     */
+    faceTrackSummary?: FaceTrackSummary;
 }
 /**
  * Trimmed voice asset catalog projection. Provider, model, provider voice
@@ -4793,6 +4874,10 @@ export interface ScenarioJob {
      * @generated from protobuf field: nimi.runtime.v1.InputCleanupDisposition input_cleanup = 37
      */
     inputCleanup?: InputCleanupDisposition;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.FaceTrackSummary face_track_summary = 38
+     */
+    faceTrackSummary?: FaceTrackSummary;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.SubmitScenarioJobRequest
@@ -5299,7 +5384,15 @@ export enum ScenarioType {
     /**
      * @generated from protobuf enum value: SCENARIO_TYPE_VIDEO_TRANSFORM = 28;
      */
-    VIDEO_TRANSFORM = 28
+    VIDEO_TRANSFORM = 28,
+    /**
+     * @generated from protobuf enum value: SCENARIO_TYPE_VISION_HEAD_RECONSTRUCT = 29;
+     */
+    VISION_HEAD_RECONSTRUCT = 29,
+    /**
+     * @generated from protobuf enum value: SCENARIO_TYPE_VISION_FACE_TRACK = 30;
+     */
+    VISION_FACE_TRACK = 30
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.ExecutionMode
@@ -12153,6 +12246,163 @@ class HandLandmarksResult$Type extends MessageType<HandLandmarksResult> {
  */
 export const HandLandmarksResult = new HandLandmarksResult$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class HeadReconstructScenarioSpec$Type extends MessageType<HeadReconstructScenarioSpec> {
+    constructor() {
+        super("nimi.runtime.v1.HeadReconstructScenarioSpec", [
+            { no: 1, name: "inputs", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => MediaInputItem }
+        ]);
+    }
+    create(value?: PartialMessage<HeadReconstructScenarioSpec>): HeadReconstructScenarioSpec {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.inputs = [];
+        if (value !== undefined)
+            reflectionMergePartial<HeadReconstructScenarioSpec>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: HeadReconstructScenarioSpec): HeadReconstructScenarioSpec {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* repeated nimi.runtime.v1.MediaInputItem inputs */ 1:
+                    message.inputs.push(MediaInputItem.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: HeadReconstructScenarioSpec, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* repeated nimi.runtime.v1.MediaInputItem inputs = 1; */
+        for (let i = 0; i < message.inputs.length; i++)
+            MediaInputItem.internalBinaryWrite(message.inputs[i], writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.HeadReconstructScenarioSpec
+ */
+export const HeadReconstructScenarioSpec = new HeadReconstructScenarioSpec$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class FaceTrackScenarioSpec$Type extends MessageType<FaceTrackScenarioSpec> {
+    constructor() {
+        super("nimi.runtime.v1.FaceTrackScenarioSpec", [
+            { no: 1, name: "inputs", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => MediaInputItem }
+        ]);
+    }
+    create(value?: PartialMessage<FaceTrackScenarioSpec>): FaceTrackScenarioSpec {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.inputs = [];
+        if (value !== undefined)
+            reflectionMergePartial<FaceTrackScenarioSpec>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: FaceTrackScenarioSpec): FaceTrackScenarioSpec {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* repeated nimi.runtime.v1.MediaInputItem inputs */ 1:
+                    message.inputs.push(MediaInputItem.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: FaceTrackScenarioSpec, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* repeated nimi.runtime.v1.MediaInputItem inputs = 1; */
+        for (let i = 0; i < message.inputs.length; i++)
+            MediaInputItem.internalBinaryWrite(message.inputs[i], writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.FaceTrackScenarioSpec
+ */
+export const FaceTrackScenarioSpec = new FaceTrackScenarioSpec$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class FaceTrackSummary$Type extends MessageType<FaceTrackSummary> {
+    constructor() {
+        super("nimi.runtime.v1.FaceTrackSummary", [
+            { no: 1, name: "frame_count", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 2, name: "tracked_count", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 3, name: "duration_ms", kind: "scalar", T: 3 /*ScalarType.INT64*/ }
+        ]);
+    }
+    create(value?: PartialMessage<FaceTrackSummary>): FaceTrackSummary {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.frameCount = 0;
+        message.trackedCount = 0;
+        message.durationMs = "0";
+        if (value !== undefined)
+            reflectionMergePartial<FaceTrackSummary>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: FaceTrackSummary): FaceTrackSummary {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* uint32 frame_count */ 1:
+                    message.frameCount = reader.uint32();
+                    break;
+                case /* uint32 tracked_count */ 2:
+                    message.trackedCount = reader.uint32();
+                    break;
+                case /* int64 duration_ms */ 3:
+                    message.durationMs = reader.int64().toString();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: FaceTrackSummary, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* uint32 frame_count = 1; */
+        if (message.frameCount !== 0)
+            writer.tag(1, WireType.Varint).uint32(message.frameCount);
+        /* uint32 tracked_count = 2; */
+        if (message.trackedCount !== 0)
+            writer.tag(2, WireType.Varint).uint32(message.trackedCount);
+        /* int64 duration_ms = 3; */
+        if (message.durationMs !== "0")
+            writer.tag(3, WireType.Varint).int64(message.durationMs);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.FaceTrackSummary
+ */
+export const FaceTrackSummary = new FaceTrackSummary$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class NormalMapScenarioSpec$Type extends MessageType<NormalMapScenarioSpec> {
     constructor() {
         super("nimi.runtime.v1.NormalMapScenarioSpec", [
@@ -13152,7 +13402,9 @@ class ScenarioSpec$Type extends MessageType<ScenarioSpec> {
             { no: 25, name: "vision_hand_landmarks", kind: "message", oneof: "spec", T: () => HandLandmarksScenarioSpec },
             { no: 26, name: "image_normal_map", kind: "message", oneof: "spec", T: () => NormalMapScenarioSpec },
             { no: 27, name: "video_portrait_animate", kind: "message", oneof: "spec", T: () => VideoPortraitAnimateScenarioSpec },
-            { no: 28, name: "video_transform", kind: "message", oneof: "spec", T: () => VideoTransformScenarioSpec }
+            { no: 28, name: "video_transform", kind: "message", oneof: "spec", T: () => VideoTransformScenarioSpec },
+            { no: 29, name: "vision_head_reconstruct", kind: "message", oneof: "spec", T: () => HeadReconstructScenarioSpec },
+            { no: 30, name: "vision_face_track", kind: "message", oneof: "spec", T: () => FaceTrackScenarioSpec }
         ]);
     }
     create(value?: PartialMessage<ScenarioSpec>): ScenarioSpec {
@@ -13335,6 +13587,18 @@ class ScenarioSpec$Type extends MessageType<ScenarioSpec> {
                         videoTransform: VideoTransformScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).videoTransform)
                     };
                     break;
+                case /* nimi.runtime.v1.HeadReconstructScenarioSpec vision_head_reconstruct */ 29:
+                    message.spec = {
+                        oneofKind: "visionHeadReconstruct",
+                        visionHeadReconstruct: HeadReconstructScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).visionHeadReconstruct)
+                    };
+                    break;
+                case /* nimi.runtime.v1.FaceTrackScenarioSpec vision_face_track */ 30:
+                    message.spec = {
+                        oneofKind: "visionFaceTrack",
+                        visionFaceTrack: FaceTrackScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).visionFaceTrack)
+                    };
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -13431,6 +13695,12 @@ class ScenarioSpec$Type extends MessageType<ScenarioSpec> {
         /* nimi.runtime.v1.VideoTransformScenarioSpec video_transform = 28; */
         if (message.spec.oneofKind === "videoTransform")
             VideoTransformScenarioSpec.internalBinaryWrite(message.spec.videoTransform, writer.tag(28, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.HeadReconstructScenarioSpec vision_head_reconstruct = 29; */
+        if (message.spec.oneofKind === "visionHeadReconstruct")
+            HeadReconstructScenarioSpec.internalBinaryWrite(message.spec.visionHeadReconstruct, writer.tag(29, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.FaceTrackScenarioSpec vision_face_track = 30; */
+        if (message.spec.oneofKind === "visionFaceTrack")
+            FaceTrackScenarioSpec.internalBinaryWrite(message.spec.visionFaceTrack, writer.tag(30, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -16106,6 +16376,8 @@ class SubmitLocalAppScenarioJobRequest$Type extends MessageType<SubmitLocalAppSc
             { no: 22, name: "image_normal_map", kind: "message", oneof: "spec", T: () => NormalMapScenarioSpec },
             { no: 26, name: "video_portrait_animate", kind: "message", oneof: "spec", T: () => VideoPortraitAnimateScenarioSpec },
             { no: 27, name: "video_transform", kind: "message", oneof: "spec", T: () => VideoTransformScenarioSpec },
+            { no: 28, name: "vision_head_reconstruct", kind: "message", oneof: "spec", T: () => HeadReconstructScenarioSpec },
+            { no: 29, name: "vision_face_track", kind: "message", oneof: "spec", T: () => FaceTrackScenarioSpec },
             { no: 23, name: "client_submission_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 24, name: "selection", kind: "message", T: () => AppAIConfigSelection },
             { no: 25, name: "route_policy", kind: "enum", T: () => ["nimi.runtime.v1.RoutePolicyConstraint", RoutePolicyConstraint, "ROUTE_POLICY_CONSTRAINT_"] }
@@ -16269,6 +16541,18 @@ class SubmitLocalAppScenarioJobRequest$Type extends MessageType<SubmitLocalAppSc
                         videoTransform: VideoTransformScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).videoTransform)
                     };
                     break;
+                case /* nimi.runtime.v1.HeadReconstructScenarioSpec vision_head_reconstruct */ 28:
+                    message.spec = {
+                        oneofKind: "visionHeadReconstruct",
+                        visionHeadReconstruct: HeadReconstructScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).visionHeadReconstruct)
+                    };
+                    break;
+                case /* nimi.runtime.v1.FaceTrackScenarioSpec vision_face_track */ 29:
+                    message.spec = {
+                        oneofKind: "visionFaceTrack",
+                        visionFaceTrack: FaceTrackScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).visionFaceTrack)
+                    };
+                    break;
                 case /* string client_submission_id */ 23:
                     message.clientSubmissionId = reader.string();
                     break;
@@ -16371,6 +16655,12 @@ class SubmitLocalAppScenarioJobRequest$Type extends MessageType<SubmitLocalAppSc
         /* nimi.runtime.v1.VideoTransformScenarioSpec video_transform = 27; */
         if (message.spec.oneofKind === "videoTransform")
             VideoTransformScenarioSpec.internalBinaryWrite(message.spec.videoTransform, writer.tag(27, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.HeadReconstructScenarioSpec vision_head_reconstruct = 28; */
+        if (message.spec.oneofKind === "visionHeadReconstruct")
+            HeadReconstructScenarioSpec.internalBinaryWrite(message.spec.visionHeadReconstruct, writer.tag(28, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.FaceTrackScenarioSpec vision_face_track = 29; */
+        if (message.spec.oneofKind === "visionFaceTrack")
+            FaceTrackScenarioSpec.internalBinaryWrite(message.spec.visionFaceTrack, writer.tag(29, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -16410,7 +16700,8 @@ class LocalAppScenarioJob$Type extends MessageType<LocalAppScenarioJob> {
             { no: 23, name: "stop_outcome", kind: "enum", T: () => ["nimi.runtime.v1.ScenarioJobStopOutcome", ScenarioJobStopOutcome, "SCENARIO_JOB_STOP_OUTCOME_"] },
             { no: 24, name: "speaker_embedding", kind: "message", T: () => AudioSpeakerEmbedResult },
             { no: 25, name: "hand_landmarks", kind: "message", T: () => HandLandmarksResult },
-            { no: 26, name: "diagnostic", kind: "message", T: () => ExecutionDiagnostic }
+            { no: 26, name: "diagnostic", kind: "message", T: () => ExecutionDiagnostic },
+            { no: 27, name: "face_track_summary", kind: "message", T: () => FaceTrackSummary }
         ]);
     }
     create(value?: PartialMessage<LocalAppScenarioJob>): LocalAppScenarioJob {
@@ -16514,6 +16805,9 @@ class LocalAppScenarioJob$Type extends MessageType<LocalAppScenarioJob> {
                 case /* nimi.runtime.v1.ExecutionDiagnostic diagnostic */ 26:
                     message.diagnostic = ExecutionDiagnostic.internalBinaryRead(reader, reader.uint32(), options, message.diagnostic);
                     break;
+                case /* nimi.runtime.v1.FaceTrackSummary face_track_summary */ 27:
+                    message.faceTrackSummary = FaceTrackSummary.internalBinaryRead(reader, reader.uint32(), options, message.faceTrackSummary);
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -16604,6 +16898,9 @@ class LocalAppScenarioJob$Type extends MessageType<LocalAppScenarioJob> {
         /* nimi.runtime.v1.ExecutionDiagnostic diagnostic = 26; */
         if (message.diagnostic)
             ExecutionDiagnostic.internalBinaryWrite(message.diagnostic, writer.tag(26, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.FaceTrackSummary face_track_summary = 27; */
+        if (message.faceTrackSummary)
+            FaceTrackSummary.internalBinaryWrite(message.faceTrackSummary, writer.tag(27, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -19346,7 +19643,8 @@ class ScenarioJob$Type extends MessageType<ScenarioJob> {
             { no: 34, name: "speaker_embedding", kind: "message", T: () => AudioSpeakerEmbedResult },
             { no: 35, name: "hand_landmarks", kind: "message", T: () => HandLandmarksResult },
             { no: 36, name: "diagnostic", kind: "message", T: () => ExecutionDiagnostic },
-            { no: 37, name: "input_cleanup", kind: "message", T: () => InputCleanupDisposition }
+            { no: 37, name: "input_cleanup", kind: "message", T: () => InputCleanupDisposition },
+            { no: 38, name: "face_track_summary", kind: "message", T: () => FaceTrackSummary }
         ]);
     }
     create(value?: PartialMessage<ScenarioJob>): ScenarioJob {
@@ -19489,6 +19787,9 @@ class ScenarioJob$Type extends MessageType<ScenarioJob> {
                 case /* nimi.runtime.v1.InputCleanupDisposition input_cleanup */ 37:
                     message.inputCleanup = InputCleanupDisposition.internalBinaryRead(reader, reader.uint32(), options, message.inputCleanup);
                     break;
+                case /* nimi.runtime.v1.FaceTrackSummary face_track_summary */ 38:
+                    message.faceTrackSummary = FaceTrackSummary.internalBinaryRead(reader, reader.uint32(), options, message.faceTrackSummary);
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -19612,6 +19913,9 @@ class ScenarioJob$Type extends MessageType<ScenarioJob> {
         /* nimi.runtime.v1.InputCleanupDisposition input_cleanup = 37; */
         if (message.inputCleanup)
             InputCleanupDisposition.internalBinaryWrite(message.inputCleanup, writer.tag(37, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.FaceTrackSummary face_track_summary = 38; */
+        if (message.faceTrackSummary)
+            FaceTrackSummary.internalBinaryWrite(message.faceTrackSummary, writer.tag(38, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

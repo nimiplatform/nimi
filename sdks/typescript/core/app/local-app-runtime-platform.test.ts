@@ -8,6 +8,7 @@ import {
 } from '../../core-generated/runtime-protobuf/runtime/v1/auth.js';
 import { Timestamp } from '../../core-generated/runtime-protobuf/google/protobuf/timestamp.js';
 import { MediaInputRole, MediaKind } from '../../core-generated/runtime-protobuf/runtime/v1/common.js';
+import { ArtifactRole, LocalAppScenarioJob } from '../../core-generated/runtime-protobuf/runtime/v1/ai.js';
 import {
   ExecutionMode,
   FaceSwapNoFacePolicy,
@@ -82,6 +83,170 @@ test('image analysis keeps the source and convention and exposes only complete l
   assert.equal(observed.job.handLandmarks?.hands[0]?.joints.length, 21);
   handResult = { imageArtifactId: 'hand', width: 100, height: 80, hands: [{ joints: [] }] };
   await assert.rejects(client.ai.scenarioJobs.get('analysis'));
+});
+
+test('face tracking round-trips one owned video and its display name through both Runtime adapters', async () => {
+  const captured: unknown[] = [];
+  const job = LocalAppScenarioJob.create({
+    jobId: 'motion-job', scenarioType: ScenarioType.VISION_FACE_TRACK, status: ScenarioJobStatus.SUBMITTED,
+  });
+  const runtime = {
+    async submitLocalAppScenarioJob(request: { spec: unknown }) {
+      captured.push(request.spec);
+      return { job };
+    },
+  } as unknown as NimiLocalAppAIConsumptionRuntime;
+  const client = createNimiLocalAppAIConsumptionRuntimeClient(runtime);
+  const source = { role: 'source', mediaKind: 'video', ref: { artifactId: 'owned', displayName: 'clip.mp4' } } as const;
+  const spec = { type: 'vision-face-track', inputs: [source] } as const;
+  assert.equal((await client.scenarioJobs.submit(spec)).job.scenarioType, spec.type);
+  const wire = { role: MediaInputRole.SOURCE, mediaKind: MediaKind.VIDEO,
+    ref: { displayName: 'clip.mp4', source: { oneofKind: 'artifactId' as const, artifactId: 'owned' } } };
+  const body = { oneofKind: 'visionFaceTrack' as const, visionFaceTrack: { inputs: [wire] } };
+  const adapter = createNimiLocalAppRuntimeScenarioJobClient(client);
+  const request: SubmitScenarioJobRequest = {
+    scenarioType: ScenarioType.VISION_FACE_TRACK, executionMode: ExecutionMode.ASYNC_JOB,
+    spec: { spec: body }, requestId: '', idempotencyKey: '', labels: {}, extensions: [],
+  };
+  assert.equal((await adapter.submitScenarioJob(request)).job?.scenarioType, ScenarioType.VISION_FACE_TRACK);
+  for (const inputs of [
+    [], [source, source], [{ ...source, role: 'performance' }], [{ ...source, mediaKind: 'image' }],
+    [{ ...source, ref: { httpsUrl: 'https://example.org/clip.mp4' } }], [{ ...source, attributes: {} }],
+  ]) {
+    await assert.rejects(client.scenarioJobs.submit({ ...spec, inputs } as never));
+  }
+  await assert.rejects(adapter.submitScenarioJob({ ...request, scenarioType: ScenarioType.VISION_HEAD_RECONSTRUCT }));
+  await assert.rejects(adapter.submitScenarioJob({
+    ...request, spec: { spec: { ...body, visionFaceTrack: { inputs: [{ ...wire, attributes: {
+      controlType: 0, transcriptText: '', worldProjection: 0, scoreFormat: 0,
+    } }] } } },
+  }));
+  assert.deepEqual(captured, [body, body]);
+});
+
+test('face tracking requires an exact JSON artifact and bounded summary only on completion', async () => {
+  const summary = { frameCount: 500, trackedCount: 239, durationMs: '10031' };
+  const motion = {
+    artifactId: 'motion', artifactRole: ArtifactRole.PRIMARY, mimeType: 'application/json',
+    sizeBytes: String(17 * 1024 * 1024), sha256: 'a'.repeat(64),
+  };
+  const job = LocalAppScenarioJob.create({
+    jobId: 'tracking-job', scenarioType: ScenarioType.VISION_FACE_TRACK, status: ScenarioJobStatus.COMPLETED,
+    artifacts: [motion], faceTrackSummary: summary,
+  });
+  const runtime = { async getLocalAppScenarioJob() { return { job }; } } as unknown as NimiLocalAppAIConsumptionRuntime;
+  const client = createNimiLocalAppAIConsumptionRuntimeClient(runtime);
+  const adapter = createNimiLocalAppRuntimeScenarioJobClient(client);
+  const get = () => client.scenarioJobs.get(job.jobId);
+  assert.deepEqual((await get()).job.faceTrackSummary, { ...summary, durationMs: 10031 });
+  assert.deepEqual((await adapter.getScenarioJob({ jobId: job.jobId })).job?.faceTrackSummary, summary);
+  const result = await adapter.getScenarioArtifacts({ jobId: job.jobId });
+  assert.equal(result.artifacts[0]?.artifactRole, ArtifactRole.PRIMARY);
+  assert.equal(result.artifacts[0]?.mimeType, 'application/json');
+  assert.equal(result.artifacts[0]?.frameCount, '0');
+  assert.equal(result.output, undefined);
+  for (const invalid of [
+    undefined, { ...summary, frameCount: 2 ** 32 }, { ...summary, trackedCount: 0 },
+    { ...summary, trackedCount: summary.frameCount + 1 }, { ...summary, durationMs: '0' }, { ...summary, durationMs: '9007199254740992' },
+  ]) {
+    job.faceTrackSummary = invalid;
+    await assert.rejects(get);
+  }
+  job.faceTrackSummary = summary;
+  const [artifact] = job.artifacts;
+  assert.ok(artifact);
+  for (const invalid of [
+    [], [artifact, artifact], [{ ...artifact, artifactRole: ArtifactRole.PREVIEW }], [{ ...artifact, mimeType: 'model/gltf-binary' }],
+    [{ ...artifact, sizeBytes: '0' }], [{ ...artifact, sha256: '' }],
+  ]) {
+    job.artifacts = invalid;
+    await assert.rejects(get);
+  }
+  job.status = ScenarioJobStatus.RUNNING;
+  job.artifacts = [];
+  await assert.rejects(get);
+  job.faceTrackSummary = undefined;
+  assert.equal((await get()).job.faceTrackSummary, undefined);
+  job.artifacts = [artifact];
+  await assert.rejects(get);
+});
+
+test('head reconstruction passes one owned photo through both Runtime adapters', async () => {
+  const captured: unknown[] = [];
+  const job = LocalAppScenarioJob.create({
+    jobId: 'head-job', scenarioType: ScenarioType.VISION_HEAD_RECONSTRUCT, status: ScenarioJobStatus.SUBMITTED,
+  });
+  const runtime = {
+    async submitLocalAppScenarioJob(request: { spec: unknown }) {
+      captured.push(request.spec);
+      return { job };
+    },
+  } as unknown as NimiLocalAppAIConsumptionRuntime;
+  const client = createNimiLocalAppAIConsumptionRuntimeClient(runtime);
+  const source = { role: 'source', mediaKind: 'image', ref: { artifactId: 'owned', displayName: 'portrait.jpg' } } as const;
+  const spec = { type: 'vision-head-reconstruct', inputs: [source] } as const;
+  const submitted = await client.scenarioJobs.submit(spec);
+  assert.equal(submitted.job.scenarioType, spec.type);
+  const wire = { role: MediaInputRole.SOURCE, mediaKind: MediaKind.IMAGE,
+    ref: { displayName: 'portrait.jpg', source: { oneofKind: 'artifactId' as const, artifactId: 'owned' } } };
+  const body = { oneofKind: 'visionHeadReconstruct' as const, visionHeadReconstruct: { inputs: [wire] } };
+  const adapter = createNimiLocalAppRuntimeScenarioJobClient(client);
+  const request: SubmitScenarioJobRequest = {
+    scenarioType: ScenarioType.VISION_HEAD_RECONSTRUCT, executionMode: ExecutionMode.ASYNC_JOB,
+    spec: { spec: body }, requestId: '', idempotencyKey: '', labels: {}, extensions: [],
+  };
+  const result = await adapter.submitScenarioJob(request);
+  assert.equal(result.job?.scenarioType, ScenarioType.VISION_HEAD_RECONSTRUCT);
+  for (const inputs of [
+    [], [source, source], [{ ...source, role: 'reference' }], [{ ...source, mediaKind: 'video' }],
+    [{ ...source, ref: { httpsUrl: 'https://example.org/portrait.jpg' } }],
+    [{ ...source, attributes: {} }], [{ ...source, attributes: null }],
+  ]) {
+    await assert.rejects(client.scenarioJobs.submit({ ...spec, inputs } as never));
+  }
+  await assert.rejects(adapter.submitScenarioJob({ ...request, scenarioType: ScenarioType.IMAGE_UPSCALE }));
+  await assert.rejects(adapter.submitScenarioJob({
+    ...request, spec: { spec: { ...body, visionHeadReconstruct: { inputs: [{ ...wire, attributes: {
+      controlType: 0, transcriptText: '', worldProjection: 0, scoreFormat: 0,
+    } }] } } },
+  }));
+  assert.deepEqual(captured, [body, body]);
+});
+
+test('head reconstruction exposes exactly one completed GLB as a generic primary artifact', async () => {
+  const glb = {
+    artifactId: 'head', artifactRole: ArtifactRole.PRIMARY, mimeType: 'model/gltf-binary',
+    sizeBytes: String(65 * 1024 * 1024), sha256: 'f'.repeat(64),
+  };
+  const job = LocalAppScenarioJob.create({
+    jobId: 'head-job', scenarioType: ScenarioType.VISION_HEAD_RECONSTRUCT, status: ScenarioJobStatus.COMPLETED,
+    artifacts: [glb],
+  });
+  const runtime = { async getLocalAppScenarioJob() { return { job }; } } as unknown as NimiLocalAppAIConsumptionRuntime;
+  const client = createNimiLocalAppAIConsumptionRuntimeClient(runtime);
+  const adapter = createNimiLocalAppRuntimeScenarioJobClient(client);
+  const projected = await client.scenarioJobs.get(job.jobId);
+  assert.equal(projected.job.artifacts[0]?.artifactRole, 'primary');
+  const result = await adapter.getScenarioArtifacts({ jobId: job.jobId });
+  assert.equal(result.artifacts[0]?.mimeType, glb.mimeType);
+  assert.equal(result.artifacts[0]?.sha256, glb.sha256);
+  assert.equal(result.artifacts[0]?.sizeBytes, glb.sizeBytes);
+  assert.equal(result.output, undefined);
+  const [head] = job.artifacts;
+  assert.ok(head);
+  for (const invalid of [
+    [], [head, head], [{ ...head, artifactRole: ArtifactRole.PREVIEW }], [{ ...head, mimeType: 'image/png' }],
+    [{ ...head, sizeBytes: '0' }],
+    [{ ...head, sha256: 'g'.repeat(64) }], [{ ...head, sha256: '' }],
+  ]) {
+    job.artifacts = invalid;
+    await assert.rejects(client.scenarioJobs.get(job.jobId));
+  }
+  job.status = ScenarioJobStatus.FAILED;
+  job.artifacts = [head];
+  await assert.rejects(client.scenarioJobs.get(job.jobId));
+  job.artifacts = [];
+  assert.equal((await client.scenarioJobs.get(job.jobId)).job.status, 'failed');
 });
 
 for (const type of ['image-upscale', 'video-upscale'] as const) {

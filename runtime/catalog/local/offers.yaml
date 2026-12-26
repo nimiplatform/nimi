@@ -7163,6 +7163,205 @@ models:
       url: https://huggingface.co/lm-kit/tessdata-fast/tree/bc1f3580293f86fabee4b57cdff0c96a7d15bef0
       retrieved_at: 2026-12-02
       note: ""
+  - model_id: gnm-glr-v4-local
+    provider: local
+    model_type: vision
+    updated_at: 2026-12-26
+    capabilities:
+      - vision.head_reconstruct
+      - vision.face_track
+    family: gnm-glr
+    install:
+      repo: google/glr-v4
+      revision: e7139c988ea7c1c6f0fc481fc0a5d7198f0f217a
+      install_kind: verified-hf-multi-file
+      entry: v4_0/tflite/glr_head_small/model.tflite
+      artifact_roles:
+        - vision_model
+      license: Apache-2.0
+    variants:
+      - variant_id: local.vision.gnm-glr.v4.f32
+        quant: F32
+        entry: v4_0/tflite/glr_head_small/model.tflite
+        files:
+          - v4_0/tflite/glr_head_small/model.tflite
+          - v4_0/tflite/glr_head_small/metadata.json
+        hashes:
+          v4_0/tflite/glr_head_small/model.tflite: sha256:3bc19356b095dd4973e9781c771eb0838787f7dc5c3e1544b56c7670d01cb174
+          v4_0/tflite/glr_head_small/metadata.json: sha256:6e3426d4e9d84eeef0fc6fd29b00ed01ce7ea57d7da85e729a00c16bf41102b2
+        total_size_bytes: 33433594
+        host_requirement:
+          accelerator: cpu
+          min_ram_bytes: 8589934592
+    pricing:
+      unit: request
+      input: "0"
+      output: "0"
+      currency: none
+      as_of: 2026-03-18
+      notes: Local execution uses self-hosted compute cost and has no provider-side public pricing.
+    source_ref:
+      url: https://huggingface.co/google/glr-v4/tree/e7139c988ea7c1c6f0fc481fc0a5d7198f0f217a
+      retrieved_at: 2026-12-26
+      note: Google GNM v4 head model files and integrity metadata from the publisher.
+  - model_id: gnm-gmr-v4-local
+    provider: local
+    model_type: vision
+    updated_at: 2026-12-26
+    capabilities:
+      - vision.head_reconstruct
+      - vision.face_track
+    family: gnm-gmr
+    install:
+      repo: google/gmr-v4
+      revision: d035e2875e132e7b82924862c5e05974b041364c
+      install_kind: verified-hf-multi-file
+      entry: v4_0/tflite/gmr_head/model.tflite
+      artifact_roles:
+        - vision_model
+      license: Apache-2.0
+    variants:
+      - variant_id: local.vision.gnm-gmr.v4.f32
+        quant: F32
+        entry: v4_0/tflite/gmr_head/model.tflite
+        files:
+          - v4_0/tflite/gmr_head/model.tflite
+          - v4_0/tflite/gmr_head/metadata.json
+        hashes:
+          v4_0/tflite/gmr_head/model.tflite: sha256:6ad55f8ce0404940b7ac1da758ec7a663f7b433de20f6d3146c41506ddf7e877
+          v4_0/tflite/gmr_head/metadata.json: sha256:2f5a27643cbf29a6d534668f2228aa8b86e2d701e61c9c78d19225025dad15e8
+        total_size_bytes: 1872662271
+        host_requirement:
+          accelerator: cpu
+          min_ram_bytes: 8589934592
+    pricing:
+      unit: request
+      input: "0"
+      output: "0"
+      currency: none
+      as_of: 2026-03-18
+      notes: Local execution uses self-hosted compute cost and has no provider-side public pricing.
+    source_ref:
+      url: https://huggingface.co/google/gmr-v4/tree/d035e2875e132e7b82924862c5e05974b041364c
+      retrieved_at: 2026-12-26
+      note: Google GNM v4 head model files and integrity metadata from the publisher.
+  - model_id: gnm-head-v4-local
+    provider: local
+    model_type: vision
+    updated_at: 2026-12-26
+    capabilities:
+      - vision.head_reconstruct
+      - vision.face_track
+    family: gnm-head
+    install:
+      repo: google/gnm-v4
+      revision: 8d61589a34a9d2edbaf29a36bf280421f3aab632
+      install_kind: verified-hf-multi-file
+      entry: v4_0/gnm_head.npz
+      artifact_roles:
+        - vision_model
+      license: Apache-2.0
+    variants:
+      - variant_id: local.vision.gnm-head.v4.f32
+        quant: F32
+        entry: v4_0/gnm_head.npz
+        files:
+          - v4_0/gnm_head.npz
+        hashes:
+          v4_0/gnm_head.npz: sha256:89bfb586614cf9baf7afbbe552877d6e96ea9d1877117fb8d01ebca0b0a2fc44
+        total_size_bytes: 53838789
+        host_requirement:
+          accelerator: cpu
+          min_ram_bytes: 8589934592
+    pricing:
+      unit: request
+      input: "0"
+      output: "0"
+      currency: none
+      as_of: 2026-03-18
+      notes: Local execution uses self-hosted compute cost and has no provider-side public pricing.
+    source_ref:
+      url: https://huggingface.co/google/gnm-v4/tree/8d61589a34a9d2edbaf29a36bf280421f3aab632
+      retrieved_at: 2026-12-26
+      note: Google GNM v4 head model files and integrity metadata from the publisher.
+  - model_id: gnm-openxr-head-v4-local
+    provider: local
+    model_type: vision
+    updated_at: 2026-12-26
+    capabilities:
+      - vision.head_reconstruct
+    family: gnm-openxr-head
+    install:
+      repo: google/gnm-v4
+      revision: 8d61589a34a9d2edbaf29a36bf280421f3aab632
+      install_kind: verified-hf-multi-file
+      entry: v4_0/gnm_openxr_head.npz
+      artifact_roles:
+        - vision_model
+      license: Apache-2.0
+    variants:
+      - variant_id: local.vision.gnm-openxr-head.v4.f32
+        quant: F32
+        entry: v4_0/gnm_openxr_head.npz
+        files:
+          - v4_0/gnm_openxr_head.npz
+        hashes:
+          v4_0/gnm_openxr_head.npz: sha256:92b12b276fa9612c529ff58ff68847691ba31ec3551f498f8f7e32a5dc544229
+        total_size_bytes: 33613623
+        host_requirement:
+          accelerator: cpu
+          min_ram_bytes: 8589934592
+    pricing:
+      unit: request
+      input: "0"
+      output: "0"
+      currency: none
+      as_of: 2026-03-18
+      notes: Local execution uses self-hosted compute cost and has no provider-side public pricing.
+    source_ref:
+      url: https://huggingface.co/google/gnm-v4/tree/8d61589a34a9d2edbaf29a36bf280421f3aab632
+      retrieved_at: 2026-12-26
+      note: Google GNM v4 head model files and integrity metadata from the publisher.
+  - model_id: gnm-expression-mapper-v4-local
+    provider: local
+    model_type: vision
+    updated_at: 2026-12-26
+    capabilities:
+      - vision.face_track
+    family: gnm-expression-mapper
+    install:
+      repo: google/gnm-expression-mapper-v4
+      revision: 90363294a9c1d3cefc2e983c6ab9e75ae34d178f
+      install_kind: verified-hf-multi-file
+      entry: v4_0/tflite/gnm_head_pca_to_openxr/model.tflite
+      artifact_roles:
+        - vision_model
+      license: Apache-2.0
+    variants:
+      - variant_id: local.vision.gnm-expression-mapper.v4.f32
+        quant: F32
+        entry: v4_0/tflite/gnm_head_pca_to_openxr/model.tflite
+        files:
+          - v4_0/tflite/gnm_head_pca_to_openxr/model.tflite
+          - v4_0/tflite/gnm_head_pca_to_openxr/metadata.json
+        hashes:
+          v4_0/tflite/gnm_head_pca_to_openxr/model.tflite: sha256:3ad858ea7c74dc6f01af3a76f442717d99de555d19616254a2271d0b5df97ea1
+          v4_0/tflite/gnm_head_pca_to_openxr/metadata.json: sha256:d331bceff88edda9d328d1fc5cb475f98cbacd958048ee989dd0df0cfb95f367
+        total_size_bytes: 2719491
+        host_requirement:
+          accelerator: cpu
+          min_ram_bytes: 41943040
+    pricing:
+      unit: request
+      input: "0"
+      output: "0"
+      currency: none
+      as_of: 2026-03-18
+      notes: Local execution uses self-hosted compute cost and has no provider-side public pricing.
+    source_ref:
+      url: https://huggingface.co/google/gnm-expression-mapper-v4/tree/90363294a9c1d3cefc2e983c6ab9e75ae34d178f
+      retrieved_at: 2026-12-26
+      note: Google v4 expression mapping model and its ordered blendshape metadata.
   - model_id: qwen-image-21-local
     provider: local
     model_type: image
@@ -9169,6 +9368,54 @@ models:
       retrieved_at: 2026-10-05
       note: Official ordinary 2/4 stems; Deezer authors paper explicitly licenses code and pretrained models under MIT.
 slot_recommendations:
+  - recipe_id: gnm.face-track.v1
+    capability_contract: vision.face_track
+    title: Extract facial motion from a video
+    slots:
+      - slot_id: glr
+        recommended_variant_ids:
+          - local.vision.gnm-glr.v4.f32
+        recommended_content_ids:
+          - sha256:b7f74057407c545d555d1209f41e2fc6057eaca901c90098eb32b6672396744d
+      - slot_id: gmr
+        recommended_variant_ids:
+          - local.vision.gnm-gmr.v4.f32
+        recommended_content_ids:
+          - sha256:e5dcad705715a423c6aa827ec0054cea51d4d7244acc10e7f561a029b59cbab3
+      - slot_id: head
+        recommended_variant_ids:
+          - local.vision.gnm-head.v4.f32
+        recommended_content_ids:
+          - sha256:89bfb586614cf9baf7afbbe552877d6e96ea9d1877117fb8d01ebca0b0a2fc44
+      - slot_id: mapper
+        recommended_variant_ids:
+          - local.vision.gnm-expression-mapper.v4.f32
+        recommended_content_ids:
+          - sha256:553666e33dff1ff5443794678f0fcfce714f46875046ef757aec2e9b58f0b708
+  - recipe_id: gnm.head-reconstruct.v1
+    capability_contract: vision.head_reconstruct
+    title: Reconstruct a head from a portrait
+    slots:
+      - slot_id: glr
+        recommended_variant_ids:
+          - local.vision.gnm-glr.v4.f32
+        recommended_content_ids:
+          - sha256:b7f74057407c545d555d1209f41e2fc6057eaca901c90098eb32b6672396744d
+      - slot_id: gmr
+        recommended_variant_ids:
+          - local.vision.gnm-gmr.v4.f32
+        recommended_content_ids:
+          - sha256:e5dcad705715a423c6aa827ec0054cea51d4d7244acc10e7f561a029b59cbab3
+      - slot_id: head
+        recommended_variant_ids:
+          - local.vision.gnm-head.v4.f32
+        recommended_content_ids:
+          - sha256:89bfb586614cf9baf7afbbe552877d6e96ea9d1877117fb8d01ebca0b0a2fc44
+      - slot_id: openxr_head
+        recommended_variant_ids:
+          - local.vision.gnm-openxr-head.v4.f32
+        recommended_content_ids:
+          - sha256:92b12b276fa9612c529ff58ff68847691ba31ec3551f498f8f7e32a5dc544229
   - recipe_id: llama.text-rerank.bge-v2-m3.v1
     capability_contract: text.rerank
     title: BGE multilingual document reranking

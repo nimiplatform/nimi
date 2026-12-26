@@ -534,17 +534,33 @@ export function layeredImageLabel(artifacts: readonly StudioArtifactPreviewSourc
 }
 
 export function ArtifactMediaResult({
+  capabilityId,
   artifact,
   fallbackLabel,
   mediaLabel,
   summaryMessage,
 }: {
+  capabilityId?: string;
   artifact?: StudioArtifactPreviewSource;
   fallbackLabel: string;
   mediaLabel?: string;
   summaryMessage?: string;
 }) {
-  const { translate: t } = useAIStudioHost();
+  const { translate: t, app, locale } = useAIStudioHost();
+  if ((capabilityId === 'vision.face_track' || capabilityId === 'vision.head_reconstruct')
+    && artifact?.previewSource === 'managed-asset' && artifact.relativePath) {
+    const action = app.projection.assetExportAction() === 'reveal' ? 'StudioShell.revealGeneration' : 'StudioShell.downloadGeneration';
+    return (
+      <div className="studio-result__rich">
+        <p className="studio-result__plain">{summaryMessage}</p>
+        <strong>{t('StudioShell.generatedFile', {
+          name: artifact.relativePath.split('/').at(-1),
+          sizeBytes: artifact.sizeBytes?.toLocaleString(locale),
+        })}</strong>
+        <p className="studio-result__hint">{t('StudioShell.fileActionHint', { action: t(action) })}</p>
+      </div>
+    );
+  }
   const branch = studioArtifactRenderBranch(artifact);
   if (branch === 'image' || branch === 'audio' || branch === 'video') {
     return <ArtifactMediaPreview artifact={artifact} fallbackLabel={fallbackLabel} mediaLabel={mediaLabel} />;

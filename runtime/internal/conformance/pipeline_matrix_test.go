@@ -320,10 +320,12 @@ var canonicalMatrixRouteSpecs = map[string]capabilityRouteSpec{
 		Dialect  string
 	}{"vidu", nimillm.ViduTransformDialectID}},
 	aicapabilities.HandLandmarks:   {LocalSupported: true},
+	aicapabilities.HeadReconstruct: {LocalSupported: true},
+	aicapabilities.FaceTrack:       {LocalSupported: true},
 	aicapabilities.MaterialNormals: {LocalSupported: true},
 }
 
-// TestPipelineMatrix is the canonical 29-capability × 3-route (Cloud, Local, External)
+// TestPipelineMatrix is the canonical capability × 3-route (Cloud, Local, External)
 // end-to-end conformance matrix. It dynamically parses
 // config/platform-canonical-capability-catalog.yaml and verifies all declared
 // supported routes and all fail-closed unsupported route rejections without

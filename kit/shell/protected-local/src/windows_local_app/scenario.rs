@@ -781,6 +781,31 @@ fn parse_job_spec(value: JsonValue) -> Result<JobSpec, LocalAppOperationError> {
             };
             Ok(JobSpec::VideoFaceSwap(VideoFaceSwapScenarioSpec { reference_image_artifact_id, target_video_artifact_id, no_face_policy: no_face_policy as i32 }))
         }
+        "vision-head-reconstruct" | "vision-face-track" => {
+            exact_keys(&object, &["type", "inputs"])?;
+            let items = field(&object, "inputs")?.as_array().ok_or_else(invalid_payload)?;
+            let [source] = items.as_slice() else { return Err(invalid_payload()); };
+            if source.get("attributes").is_some() {
+                return Err(invalid_payload());
+            }
+            let tracking = string_field(&object, "type")? == "vision-face-track";
+            let kind = if tracking { MediaKind::Video } else { MediaKind::Image };
+            let item = parse_media_input_item(
+                source,
+                &[MediaInputRole::Source],
+                &[kind],
+                DEFAULT_MAX_AUDIO_END_FRAME,
+            )?;
+            if !matches!(item.r#ref.as_ref().and_then(|r| r.source.as_ref()), Some(MediaInputRefSource::ArtifactId(_))) {
+                return Err(invalid_payload());
+            }
+            let inputs = vec![item];
+            if tracking {
+                Ok(JobSpec::VisionFaceTrack(crate::generated::FaceTrackScenarioSpec { inputs }))
+            } else {
+                Ok(JobSpec::VisionHeadReconstruct(crate::generated::HeadReconstructScenarioSpec { inputs }))
+            }
+        }
         "image-upscale" | "video-upscale" => {
             let video = string_field(&object, "type")? == "video-upscale";
             let cloud = video && object.contains_key("targetResolution");
@@ -1709,6 +1734,8 @@ fn project_job(job: LocalAppScenarioJob) -> Result<JsonValue, LocalAppOperationE
         ScenarioType::DocumentLayout => "document-layout",
         ScenarioType::DocumentOcr => "document-ocr",
         ScenarioType::VisionHandLandmarks => "vision-hand-landmarks",
+        ScenarioType::VisionHeadReconstruct => "vision-head-reconstruct",
+        ScenarioType::VisionFaceTrack => "vision-face-track",
         ScenarioType::ImageNormalMap => "image-normal-map",
         ScenarioType::VisionLocate => "vision-locate",
         ScenarioType::VideoGenerate => "video-generate",
@@ -1756,6 +1783,20 @@ fn project_job(job: LocalAppScenarioJob) -> Result<JsonValue, LocalAppOperationE
         || (!interruption.is_null() && status != "failed")
     {
         return Err(untrusted());
+    }
+    let tracking = scenario_type == "vision-face-track";
+    if tracking || scenario_type == "vision-head-reconstruct" {
+        let mime = if tracking { "application/json" } else { "model/gltf-binary" };
+        match (status, job.artifacts.as_slice()) {
+            ("completed", [artifact])
+                if artifact.artifact_role == crate::generated::ArtifactRole::Primary as i32
+                    && artifact.mime_type == mime
+                    && (1..=9_007_199_254_740_991).contains(&artifact.size_bytes)
+                    && artifact.sha256.len() == 64
+                    && artifact.sha256.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()) => {}
+            (_, []) if status != "completed" => {}
+            _ => return Err(untrusted()),
+        }
     }
     let transcription = if let Some(value) = &job.transcription {
         if scenario_type != "speech-transcribe" || status != "completed" {
@@ -1850,6 +1891,21 @@ fn project_job(job: LocalAppScenarioJob) -> Result<JsonValue, LocalAppOperationE
     if job.recovery_expires_at.is_some() {
         if !matches!(scenario_type, "music-generate" | "music-transcribe" | "audio-voice-convert" | "voice-create") || !matches!(status, "completed" | "failed" | "canceled" | "timeout") { return Err(untrusted()); }
         projected["recoveryExpiresAt"] = project_timestamp(job.recovery_expires_at)?;
+    }
+    if job.face_track_summary.is_some() != (tracking && status == "completed") {
+        return Err(untrusted());
+    }
+    if let Some(summary) = job.face_track_summary {
+        if !(1..=summary.frame_count).contains(&summary.tracked_count)
+            || !(1..=9_007_199_254_740_991).contains(&summary.duration_ms)
+        {
+            return Err(untrusted());
+        }
+        projected["faceTrackSummary"] = json!({
+            "frameCount": summary.frame_count,
+            "trackedCount": summary.tracked_count,
+            "durationMs": summary.duration_ms,
+        });
     }
     if job.video_face_swap_summary.is_some() != (scenario_type == "video-face-swap" && status == "completed") { return Err(untrusted()); }
     if let Some(summary) = job.video_face_swap_summary {
@@ -2785,6 +2841,150 @@ mod tests {
         let mut missing = input;
         missing["targetImageArtifactId"] = json!("");
         assert!(parse_job_spec(missing).is_err());
+    }
+
+    #[test]
+    fn face_tracking_job_accepts_one_owned_video() {
+        let source = json!({"role":"source","mediaKind":"video","ref":{"artifactId":"performance","displayName":"clip.mp4"}});
+        let request = json!({"type":"vision-face-track","inputs":[source]});
+        assert!(parse_execute_spec(request.clone()).is_err());
+        let JobSpec::VisionFaceTrack(spec) = parse_job_spec(request.clone()).unwrap()
+            else { panic!("expected a face tracking Job") };
+        let video = spec.inputs[0].r#ref.as_ref().unwrap();
+        assert_eq!(video.display_name, "clip.mp4");
+        assert!(matches!(&video.source, Some(MediaInputRefSource::ArtifactId(id)) if id == "performance"));
+        for (key, value) in [
+            ("mediaKind", json!("image")),
+            ("role", json!("performance")),
+            ("ref", json!({"httpsUrl":"https://example.org/clip.mp4"})),
+            ("attributes", json!({})),
+        ] {
+            let mut bad = request.clone();
+            bad["inputs"][0][key] = value;
+            assert!(parse_job_spec(bad).is_err());
+        }
+        let mut bad = request;
+        bad["inputs"] = json!([source, source]);
+        assert!(parse_job_spec(bad).is_err());
+    }
+
+    #[test]
+    fn face_tracking_job_projects_summary_only_with_one_completed_motion() {
+        use crate::generated::FaceTrackSummary;
+        let motion = LocalAppScenarioArtifact {
+            artifact_id: "motion".into(),
+            artifact_role: crate::generated::ArtifactRole::Primary as i32,
+            mime_type: "application/json".into(),
+            size_bytes: 17 * 1024 * 1024,
+            sha256: "a".repeat(64),
+            ..Default::default()
+        };
+        let summary = FaceTrackSummary { frame_count: 500, tracked_count: 260, duration_ms: 10_223 };
+        let mut job = LocalAppScenarioJob {
+            job_id: "tracking-job".into(),
+            scenario_type: ScenarioType::VisionFaceTrack as i32,
+            status: ScenarioJobStatus::Completed as i32,
+            artifacts: vec![motion.clone()],
+            face_track_summary: Some(summary),
+            ..Default::default()
+        };
+        let projected = project_job(job.clone()).unwrap();
+        assert_eq!(projected["scenarioType"], "vision-face-track");
+        assert_eq!(projected["faceTrackSummary"], json!({"frameCount":500,"trackedCount":260,"durationMs":10223}));
+        for invalid in [
+            None,
+            Some(FaceTrackSummary { tracked_count: 0, ..summary }),
+            Some(FaceTrackSummary { tracked_count: 501, ..summary }),
+            Some(FaceTrackSummary { duration_ms: 0, ..summary }),
+        ] {
+            job.face_track_summary = invalid;
+            assert!(project_job(job.clone()).is_err());
+        }
+        job.face_track_summary = Some(summary);
+        for invalid in [
+            vec![],
+            vec![motion.clone(), motion.clone()],
+            vec![LocalAppScenarioArtifact { mime_type: "model/gltf-binary".into(), ..motion.clone() }],
+            vec![LocalAppScenarioArtifact { size_bytes: 0, ..motion.clone() }],
+            vec![LocalAppScenarioArtifact { sha256: "".into(), ..motion.clone() }],
+            vec![LocalAppScenarioArtifact { artifact_role: 0, ..motion.clone() }],
+        ] {
+            job.artifacts = invalid;
+            assert!(project_job(job.clone()).is_err());
+        }
+        job.status = ScenarioJobStatus::Running as i32;
+        job.artifacts.clear();
+        assert!(project_job(job.clone()).is_err());
+        job.face_track_summary = None;
+        assert!(project_job(job.clone()).is_ok());
+        job.artifacts.push(motion);
+        assert!(project_job(job).is_err());
+    }
+
+    #[test]
+    fn head_reconstruction_job_accepts_one_owned_image() {
+        let source = json!({"role":"source","mediaKind":"image","ref":{"artifactId":"portrait","displayName":"Peach.jpg"}});
+        let request = json!({"type":"vision-head-reconstruct","inputs":[source]});
+        assert!(parse_execute_spec(request.clone()).is_err());
+        let JobSpec::VisionHeadReconstruct(spec) = parse_job_spec(request.clone()).unwrap()
+            else { panic!("unexpected head reconstruction wire variant") };
+        let photo = spec.inputs[0].r#ref.as_ref().unwrap();
+        assert_eq!(photo.display_name, "Peach.jpg");
+        assert!(matches!(&photo.source, Some(MediaInputRefSource::ArtifactId(id)) if id == "portrait"));
+        for (key, value) in [
+            ("mediaKind", json!("video")),
+            ("role", json!("reference")),
+            ("ref", json!({"httpsUrl":"https://example.com/portrait.jpg"})),
+            ("attributes", json!({})),
+            ("attributes", JsonValue::Null),
+        ] {
+            let mut bad = request.clone();
+            bad["inputs"][0][key] = value;
+            assert!(parse_job_spec(bad).is_err());
+        }
+        for items in [json!([]), json!([source,source])] {
+            let mut bad = request.clone();
+            bad["inputs"] = items;
+            assert!(parse_job_spec(bad).is_err());
+        }
+    }
+
+    #[test]
+    fn head_reconstruction_job_requires_one_completed_glb() {
+        let glb = LocalAppScenarioArtifact {
+            artifact_id: "head".into(),
+            artifact_role: crate::generated::ArtifactRole::Primary as i32,
+            mime_type: "model/gltf-binary".into(),
+            size_bytes: 65 * 1024 * 1024,
+            sha256: "f".repeat(64),
+            ..Default::default()
+        };
+        let mut job = LocalAppScenarioJob {
+            job_id: "head-job".into(),
+            scenario_type: ScenarioType::VisionHeadReconstruct as i32,
+            status: ScenarioJobStatus::Completed as i32,
+            artifacts: vec![glb.clone()],
+            ..Default::default()
+        };
+        let projected = project_job(job.clone()).unwrap();
+        assert_eq!(projected["scenarioType"], "vision-head-reconstruct");
+        assert_eq!(projected["artifacts"][0]["artifactRole"], "primary");
+        for invalid in [
+            vec![],
+            vec![glb.clone(), glb.clone()],
+            vec![LocalAppScenarioArtifact { artifact_role: 0, ..glb.clone() }],
+            vec![LocalAppScenarioArtifact { mime_type: "image/png".into(), ..glb.clone() }],
+            vec![LocalAppScenarioArtifact { sha256: "x".repeat(64), ..glb.clone() }],
+            vec![LocalAppScenarioArtifact { size_bytes: 0, ..glb.clone() }],
+        ] {
+            job.artifacts = invalid;
+            assert!(project_job(job.clone()).is_err());
+        }
+        job.status = ScenarioJobStatus::Canceled as i32;
+        job.artifacts = vec![glb];
+        assert!(project_job(job.clone()).is_err());
+        job.artifacts.clear();
+        assert!(project_job(job).is_ok());
     }
 
     #[test]

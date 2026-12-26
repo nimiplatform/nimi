@@ -637,6 +637,7 @@ export type {
   NimiLocalAppVoiceAssetsListInput,
   NimiLocalAppVoiceAssetsListResult,
   NimiLocalAppVideoFaceSwapSummary,
+  NimiLocalAppFaceTrackSummary,
 } from '@nimiplatform/sdk/app';
 
 export {

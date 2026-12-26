@@ -24,6 +24,13 @@ import (
 
 type adoptionPatternReader struct{}
 
+func TestHeadAdoptionUsesBinaryGLTFExtension(t *testing.T) {
+	path, err := adoptedAssetTargetPath("avatars/portrait.tmp", "model/gltf-binary")
+	if err != nil || path != "avatars/portrait.glb" {
+		t.Fatalf("GLB adoption path=%s err=%v", path, err)
+	}
+}
+
 func TestWorldArtifactAdoptionRetainsPortableZipExtension(t *testing.T) {
 	actual, err := adoptedAssetTargetPath("world-tour/job-1/world.zip", "application/vnd.nimi.world+zip")
 	if err != nil || actual != "world-tour/job-1/world.zip" {

@@ -1850,6 +1850,8 @@ func NewProductionRegistry() *Registry {
 	entries[RegistrationKey{CapabilityContract: SpeakerEmbedContract, Identity: Identity{ImplementationID: SherpaSpeakerEmbedImplementationID, DriverID: SherpaSpeakerEmbedDriverID, DriverDialect: SherpaSpeakerEmbedDriverDialect}}] = SherpaSpeakerEmbedDriver{}
 	entries[RegistrationKey{CapabilityContract: MusicTranscribeCapabilityContract, Identity: Identity{ImplementationID: BasicPitchImplementationID, DriverID: BasicPitchDriverID, DriverDialect: BasicPitchDriverDialect}}] = BasicPitchDriver{}
 	entries[layaRegistrationKey()] = LayaDriver{}
+	entries[RegistrationKey{CapabilityContract: GNMHeadContract, Identity: (GNMHeadDriver{}).Identity()}] = GNMHeadDriver{}
+	entries[RegistrationKey{CapabilityContract: GNMTrackContract, Identity: (GNMTrackDriver{}).Identity()}] = GNMTrackDriver{}
 	registry, err := NewRegistry(entries)
 	if err != nil {
 		panic(err)

@@ -19,6 +19,13 @@ func cloneVisionLocateResult(value *runtimev1.VisionLocateResult) *runtimev1.Vis
 
 func validateScenarioJobTerminalResults(record *scenarioJobRecord) error {
 	job := record.job
+	if err := validateFaceAnalysisArtifacts(job); err != nil {
+		return err
+	}
+	if (job.GetScenarioType() == runtimev1.ScenarioType_SCENARIO_TYPE_VISION_HEAD_RECONSTRUCT || job.GetScenarioType() == runtimev1.ScenarioType_SCENARIO_TYPE_VISION_FACE_TRACK) && job.GetStatus() == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED &&
+		(record.resolvedAssembly == nil || record.resolvedAssembly.CapabilityContract != scenarioTargetCapability(job.ScenarioType)) {
+		return fmt.Errorf("completed face analysis requires matching captured inputs")
+	}
 	if job.GetScenarioType() == runtimev1.ScenarioType_SCENARIO_TYPE_VISION_HAND_LANDMARKS && job.GetStatus() == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
 		plan, err := imageAnalysisPlan(record.resolvedAssembly)
 		if err != nil {

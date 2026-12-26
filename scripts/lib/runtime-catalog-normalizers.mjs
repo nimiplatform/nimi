@@ -8,6 +8,8 @@ export const canonicalModelCapabilities = new Set([
   'video.upscale',
   'vision.locate',
   'vision.hand_landmarks',
+  'vision.head_reconstruct',
+  'vision.face_track',
   'image.normal_map',
   'video.generate',
   'video.portrait.animate',

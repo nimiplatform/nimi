@@ -53,6 +53,7 @@ function ReadyBody({ result }: { result: StudioCapabilityRunResult & { ok: true 
         {output.artifacts.filter((artifact) => !output.musicTranscription && !output.voiceConversion && !output.audioSeparation && artifact.relativePath !== output.musicGeneration?.generatedScore?.relativePath).map((artifact, index) => (
           <ArtifactMediaResult
             key={artifact.relativePath}
+            capabilityId={result.capabilityId}
             artifact={artifact}
             mediaLabel={layeredImageLabel(output.artifacts, index, t)}
             fallbackLabel={`${output.jobId}:${index + 1}`}

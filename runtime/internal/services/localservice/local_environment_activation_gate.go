@@ -281,6 +281,8 @@ func localEnvironmentConsumerRequirementByID(consumerID string) (localEnvironmen
 		return localEnvironmentConsumerRequirement{ConsumerID: capabilitydriver.VoxCPMMLXConsumerID, PackID: mlxVoxCPMPackID}, true
 	case engine.DocumentConsumerID:
 		return localEnvironmentConsumerRequirement{ConsumerID: engine.DocumentConsumerID, PackID: "local-document"}, true
+	case engine.GNMHeadConsumerID:
+		return localEnvironmentConsumerRequirement{ConsumerID: engine.GNMHeadConsumerID, PackID: "local-gnm-head"}, true
 	case engine.TextAnnotationConsumerID:
 		return localEnvironmentConsumerRequirement{ConsumerID: engine.TextAnnotationConsumerID, PackID: "local-nlp"}, true
 	case engine.TextAnnotationTrfConsumerID, engine.TextAnnotationTrfConsumerID + ".cpu":
@@ -289,7 +291,7 @@ func localEnvironmentConsumerRequirementByID(consumerID string) (localEnvironmen
 		return localEnvironmentConsumerRequirement{ConsumerID: engine.FaceSwapConsumerID, PackID: "local-face-swap"}, true
 	case engine.VisionLocateConsumerID, engine.VisionLocateConsumerID + ".cuda", engine.VisionLocateConsumerID + ".cpu":
 		return localEnvironmentConsumerRequirement{ConsumerID: strings.TrimSpace(consumerID), PackID: "local-vision"}, true
-	case engine.GroundingDinoConsumerID, engine.GroundingDinoConsumerID + ".cuda":
+	case engine.GNMTrackConsumerID, engine.GNMTrackConsumerID + ".cuda", engine.GroundingDinoConsumerID, engine.GroundingDinoConsumerID + ".cuda":
 		return localEnvironmentConsumerRequirement{ConsumerID: strings.TrimSpace(consumerID), PackID: "local-vision"}, true
 	case engine.TextDecisionConsumerID, engine.TextDecisionConsumerID + ".cuda", engine.TextDecisionConsumerID + ".cpu":
 		return localEnvironmentConsumerRequirement{ConsumerID: strings.TrimSpace(consumerID), PackID: localDecisionPackID}, true

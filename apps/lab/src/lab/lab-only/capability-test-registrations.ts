@@ -4,6 +4,7 @@ import type { StudioCapabilityRegistration } from '../../ai-studio-core/module-r
 import { EMPTY_STUDIO_PARAMETERS } from '../../ai-studio-core/parameters.js';
 import {
   LabDocumentPageParameterPanel,
+  LabFaceAnalysisParameterPanel,
   LabHandLandmarksParameterPanel,
   LabNormalMapParameterPanel,
   LabSpeakerEmbeddingParameterPanel,
@@ -20,6 +21,8 @@ import {
   labSoundEffectDescriptor,
   labDocumentLayoutDescriptor,
   labDocumentOcrDescriptor,
+  labFaceTrackDescriptor,
+  labHeadReconstructDescriptor,
   labTextRerankDescriptor,
   labHandLandmarksDescriptor,
   labNormalMapDescriptor,
@@ -39,6 +42,7 @@ import {
 } from './capability-test-descriptors.js';
 import { labImageFaceSwapParameters, labVideoFaceSwapParameters } from './face-swap.js';
 import { documentPageParameters } from './document-analysis.js';
+import { labFaceAnalysisParameters } from './face-analysis.js';
 import { labHandLandmarksParameters, labNormalMapParameters } from './image-analysis.js';
 import { labUpscaleParameters } from './upscale.js';
 import {labVisualParameters} from './visual-jobs.js';
@@ -245,7 +249,7 @@ export const labNormalMapCapability = Object.freeze({
 
 function registerAnalysisCapability(
   descriptor: StudioCapabilityRegistration<LabCapabilityTestId>['descriptor'],
-  input: 'page' | 'prompt',
+  input: 'page' | 'face' | 'prompt',
   resultKind: 'text' | 'artifacts',
 ): StudioCapabilityRegistration<LabCapabilityTestId> {
   const keys = descriptor.labelKey.slice(0, -'.label'.length);
@@ -253,17 +257,20 @@ function registerAnalysisCapability(
     descriptor, icon: capabilityIcon(descriptor.id),
     profile: {
       studioTag: descriptor.label, inputTitleKey: descriptor.labelKey, inputPlaceholderKey: keys + '.hint',
-      inputKind: input === 'page' ? 'none' : 'prompt',
-      ...(input === 'page' ? { inputNoteKey: keys + '.hint' } : {}),
+      inputKind: input === 'prompt' ? 'prompt' : 'none',
+      ...(input === 'prompt' ? {} : { inputNoteKey: keys + '.hint' }),
       supportsAttachments: false, controls: [],
       primaryLabelKey: keys + '.run', primaryRunningLabelKey: keys + '.running', resultTitle: descriptor.label,
       emptyTitleKey: descriptor.labelKey, emptyHintKey: keys + '.hint', footnoteKey: descriptor.summaryKey,
-      resultKind, rawPrompt: true, requiresParameterInput: input === 'page',
+      resultKind, rawPrompt: true, requiresParameterInput: input !== 'prompt',
     },
     preset: { id: descriptor.id, label: descriptor.label, prompt: '' },
     runtimeMethod: descriptor.surface,
-    parameters: input === 'page' ? documentPageParameters(descriptor.id === 'document.ocr') : EMPTY_STUDIO_PARAMETERS,
-    ...(input === 'page' ? { parameterPanel: LabDocumentPageParameterPanel } : {}),
+    ...(input === 'face'
+      ? { parameters: labFaceAnalysisParameters, parameterPanel: LabFaceAnalysisParameterPanel }
+      : input === 'page'
+        ? { parameters: documentPageParameters(descriptor.id === 'document.ocr'), parameterPanel: LabDocumentPageParameterPanel }
+        : { parameters: EMPTY_STUDIO_PARAMETERS }),
   };
 }
 
@@ -271,6 +278,8 @@ export const labCapabilityTestRegistrations = Object.freeze([
   labImageUpscaleCapability,
   labVideoUpscaleCapability,
   labHandLandmarksCapability,
+  registerAnalysisCapability(labFaceTrackDescriptor, 'face', 'artifacts'),
+  registerAnalysisCapability(labHeadReconstructDescriptor, 'face', 'artifacts'),
   labNormalMapCapability,
   labSpeakerEmbeddingCapability,
   labTextAnnotateCapability,
