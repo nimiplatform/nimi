@@ -64,6 +64,13 @@ test('interruption drawer preserves failed removals, retries, updates counts, an
     (trigger as HTMLElement).focus();
     await click(trigger);
     assert.equal(rows().length, 3);
+    const drawer = dom.window.document.querySelector('[data-testid="execution-notices-drawer"]');
+    assert.ok(drawer?.className.includes('bg-[var(--nimi-home-drawer-bg)]'), 'drawer uses opaque Home drawer surface');
+    const backButton = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="execution-notices-close"]');
+    assert.equal(backButton?.getAttribute('aria-label'), 'Go Back');
+    assert.ok(backButton?.classList.contains('nimi-action--icon'), 'back button uses Kit IconButton');
+    assert.ok(backButton?.querySelector('.lucide-arrow-left'), 'back button renders ArrowLeft icon');
+    assert.equal(backButton?.querySelector('.lucide-panel-right-close'), null);
     const titleIcon = dom.window.document.querySelector('[data-testid="execution-notices-title-icon"] svg');
     assert.ok(titleIcon?.classList.contains('lucide-bell-ring'));
     const harnessRow = [...rows()].find(row => row.querySelector('h3')?.textContent === 'Nimi Harness');
@@ -90,7 +97,7 @@ test('interruption drawer preserves failed removals, retries, updates counts, an
     assert.equal(rows().length, 2);
     assert.equal(dom.window.document.querySelector('[role="alert"]'), null);
     assert.match(trigger?.textContent ?? '', /2 records/);
-    await click(button('Close'));
+    await click(dom.window.document.querySelector('[data-testid="execution-notices-close"]'));
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 850)); });
     await settle();
     assert.ok(dom.window.document.activeElement === trigger, 'closing returns keyboard focus to the entry');

@@ -1,5 +1,5 @@
 import { Button, OverlayShell, ScrollArea } from '@nimiplatform/kit/ui';
-import { Bell } from 'lucide-react';
+import { ArrowRight, Bell } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -156,9 +156,10 @@ export function HomeMessagesDrawer({
               onViewAll();
             }}
             data-testid="home-messages-drawer-view-all"
-            className="font-medium text-[var(--nimi-text-primary)] transition-colors duration-150 hover:text-[var(--nimi-action-primary-bg)] focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+            className="group inline-flex items-center gap-1 font-medium text-[var(--nimi-text-primary)] transition-colors duration-150 hover:text-[var(--nimi-action-primary-bg)] focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
           >
-            {t('runtimeConfig.overview.messages.viewAll')} →
+            <span>{t('runtimeConfig.overview.messages.viewAll')}</span>
+            <ArrowRight size={13} strokeWidth={1.75} aria-hidden="true" className="shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0" />
           </button>
         </div>
       )}
@@ -190,9 +191,10 @@ export function HomeMessagesDrawer({
                 onClose();
                 onOpenSettings();
               }}
-              className="font-medium text-[var(--nimi-action-primary-bg)] hover:underline focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+              className="group inline-flex items-center gap-1 font-medium text-[var(--nimi-action-primary-bg)] focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
             >
-              {t('runtimeConfig.overview.messages.view')} →
+              <span className="group-hover:underline">{t('runtimeConfig.overview.messages.view')}</span>
+              <ArrowRight size={13} strokeWidth={1.75} aria-hidden="true" className="shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0" />
             </button>
           </div>
 
@@ -219,9 +221,10 @@ export function HomeMessagesDrawer({
                 onClose();
                 onOpenPermissions();
               }}
-              className="font-medium text-[var(--nimi-action-primary-bg)] hover:underline focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+              className="group inline-flex items-center gap-1 font-medium text-[var(--nimi-action-primary-bg)] focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
             >
-              {t('Integrations.homeManagePermissions')} →
+              <span className="group-hover:underline">{t('Integrations.homeManagePermissions')}</span>
+              <ArrowRight size={13} strokeWidth={1.75} aria-hidden="true" className="shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0" />
             </button>
           </div>
         </div>

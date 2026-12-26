@@ -1,6 +1,6 @@
 import { Button, ProgressIndicator } from '@nimiplatform/kit/ui';
 import { DesktopAIExecutionRoute, type DesktopAIExecution } from '@nimiplatform/sdk/runtime/generated';
-import { Activity, AlertTriangle, Bell, Download, Layers3, SlidersHorizontal } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowRight, Bell, Download, Layers3, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatBytes, formatTransferRate } from '../../components/download-format.js';
@@ -97,8 +97,9 @@ export function HomeAttentionStrip({
             onClick={item.onAction}
             data-testid={`home-attention-action:${item.id}`}
             className="shrink-0"
+            trailingIcon={<ArrowRight size={13} strokeWidth={1.75} aria-hidden="true" />}
           >
-            {item.actionLabel} →
+            {item.actionLabel}
           </Button>
         </div>
       ))}
@@ -148,8 +149,14 @@ export function HomeAttentionStrip({
                 ) : null}
               </div>
             </div>
-            <Button tone="ghost" size="sm" onClick={onOpenActivity} className="shrink-0">
-              {t('runtimeConfig.overview.activeWork.viewActivity')} →
+            <Button
+              tone="ghost"
+              size="sm"
+              onClick={onOpenActivity}
+              className="shrink-0"
+              trailingIcon={<ArrowRight size={13} strokeWidth={1.75} aria-hidden="true" />}
+            >
+              {t('runtimeConfig.overview.activeWork.viewActivity')}
             </Button>
           </div>
         );
@@ -179,8 +186,14 @@ export function HomeAttentionStrip({
                   ) : null}
                 </span>
               </span>
-              <Button tone="ghost" size="sm" onClick={onOpenDownloads} className="shrink-0">
-                {t('runtimeConfig.overview.activeWork.viewDownloads')} →
+              <Button
+                tone="ghost"
+                size="sm"
+                onClick={onOpenDownloads}
+                className="shrink-0"
+                trailingIcon={<ArrowRight size={13} strokeWidth={1.75} aria-hidden="true" />}
+              >
+                {t('runtimeConfig.overview.activeWork.viewDownloads')}
               </Button>
             </div>
             {item.bytesTotal ? (
