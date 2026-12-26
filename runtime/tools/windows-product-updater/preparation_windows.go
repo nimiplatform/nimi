@@ -54,6 +54,13 @@ type existingService struct {
 	completion, restricted, manualStart bool
 }
 
+func classifyPriorServiceError(err error) error {
+	if err == nil || strings.Contains(err.Error(), "UPDATE_COMPATIBILITY_INVALID") {
+		return err
+	}
+	return fmt.Errorf("%w: %v", errPriorServiceUnadmitted, err)
+}
+
 // Both preflight and the final SCM handoff check the live service definition.
 func inspectExistingService(service *mgr.Service, candidate productrelease.Identity) (existingService, error) {
 	config, err := service.Config()
@@ -61,11 +68,11 @@ func inspectExistingService(service *mgr.Service, candidate productrelease.Ident
 		return existingService{}, err
 	}
 	if config.ServiceType != windows.SERVICE_WIN32_OWN_PROCESS || !strings.EqualFold(config.ServiceStartName, "LocalSystem") {
-		return existingService{}, fmt.Errorf("unadmitted existing service")
+		return existingService{}, fmt.Errorf("%w: unadmitted existing service", errPriorServiceUnadmitted)
 	}
 	path, err := runtimeServiceExecutable(config.BinaryPathName)
 	if err != nil {
-		return existingService{}, err
+		return existingService{}, fmt.Errorf("%w: %v", errPriorServiceUnadmitted, err)
 	}
 	var sidType, required uint32
 	if err := windows.QueryServiceConfig2(service.Handle, windows.SERVICE_CONFIG_SERVICE_SID_INFO, (*byte)(unsafe.Pointer(&sidType)), 4, &required); err != nil {
@@ -73,7 +80,7 @@ func inspectExistingService(service *mgr.Service, candidate productrelease.Ident
 	}
 	prior := existingService{restricted: sidType == windows.SERVICE_SID_TYPE_RESTRICTED, manualStart: config.StartType == mgr.StartManual}
 	prior.completion, err = productrelease.CheckServiceForInstall(path, candidate)
-	return prior, err
+	return prior, classifyPriorServiceError(err)
 }
 
 // This is a read-only query of the actual fixed SCM definition. A cache

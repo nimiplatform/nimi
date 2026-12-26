@@ -81,29 +81,42 @@ func main() {
 		err = fmt.Errorf("UPDATE_REQUEST_REJECTED")
 	}
 	if err != nil {
-		if errors.Is(err, errCompleteCurrentOwner) {
-			os.Exit(10)
+		code := updaterExitCode(err)
+		if code != 10 {
+			fmt.Fprintln(os.Stderr, err)
 		}
-		fmt.Fprintln(os.Stderr, err)
-		if strings.Contains(err.Error(), "UPDATE_SERVICE_STOP_FAILED") {
-			os.Exit(30)
-		}
-		if strings.Contains(err.Error(), "UPDATE_SERVICE_START_FAILED") {
-			os.Exit(31)
-		}
-		if strings.Contains(err.Error(), "UPDATE_METADATA_EXPIRED") {
-			os.Exit(32)
-		}
-		if strings.Contains(err.Error(), "UPDATE_DISK_SPACE_INSUFFICIENT") {
-			os.Exit(33)
-		}
-		if errors.Is(err, errUninstallBusy) {
-			os.Exit(34)
-		}
-		if errors.Is(err, errServiceRemovalPending) {
-			os.Exit(35)
-		}
-		os.Exit(5)
+		os.Exit(code)
+	}
+}
+
+var errPriorServiceUnadmitted = errors.New("prior NimiRuntime service is not an admitted Nimi product service")
+
+func updaterExitCode(err error) int {
+	if errors.Is(err, errCompleteCurrentOwner) {
+		return 10
+	}
+	message := err.Error()
+	switch {
+	case strings.Contains(message, "UPDATE_SERVICE_STOP_FAILED"):
+		return 30
+	case strings.Contains(message, "UPDATE_SERVICE_START_FAILED"):
+		return 31
+	case strings.Contains(message, "UPDATE_METADATA_EXPIRED"):
+		return 32
+	case strings.Contains(message, "UPDATE_DISK_SPACE_INSUFFICIENT"):
+		return 33
+	case errors.Is(err, errUninstallBusy) || strings.Contains(message, "UPDATE_DESTINATION_IN_USE"):
+		return 34
+	case errors.Is(err, errServiceRemovalPending):
+		return 35
+	case errors.Is(err, errPriorServiceUnadmitted):
+		return 38
+	case strings.Contains(message, "UPDATE_COMPATIBILITY_INVALID") ||
+		strings.Contains(message, "UPDATE_DESTINATION_UNTRUSTED") ||
+		strings.Contains(message, "UPDATE_ACTIVE_CANDIDATE_REPAIR_REQUIRED"):
+		return 39
+	default:
+		return 5
 	}
 }
 func emit(value any) { _ = json.NewEncoder(os.Stdout).Encode(value) }

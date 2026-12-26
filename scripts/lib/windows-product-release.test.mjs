@@ -76,7 +76,38 @@ test('installer exposes a confirmed, version-bound removal and keeps shortcuts i
   const beforeCreate = script.slice(script.indexOf('--install'), create);
   assert.ok(beforeCreate.includes('IShellLink::GetPath') && beforeCreate.includes('IShellLink::GetArguments'));
   assert.ok(beforeCreate.includes('SetOutPath "$PROGRAMFILES64\\Nimi\\Product\\0.4.0-rc.1"'));
+  assert.ok(script.includes('CreateShortcut "$DESKTOP\\Nimi.lnk" "$PROGRAMFILES64\\Nimi\\Product\\0.4.0-rc.1\\Nimi.exe"'));
+  assert.ok(script.includes('CreateShortcut "$SMPROGRAMS\\Nimi.lnk" "$PROGRAMFILES64\\Nimi\\Product\\0.4.0-rc.1\\Nimi.exe"'));
+  assert.ok(script.includes('Delete "$DESKTOP\\Nimi.lnk"'));
+  assert.ok(script.includes('Delete "$SMPROGRAMS\\Nimi.lnk"'));
   assert.doesNotMatch(script, /\$INSTDIR|\/REBOOTOK|RMDir \/r/iu);
+});
+
+test('standalone install shows progress and bilingual outcomes while updates and /S stay silent', () => {
+  const script = windowsNsisScript({ root: 'C:\\payload', output: 'C:\\Nimi.exe', version: '0.4.0', extraction: { logicalBytes: 4096, entries: 8 } });
+  assert.ok(script.includes('SilentInstall normal'));
+  assert.ok(!script.includes('SilentInstall silent'));
+  assert.ok(script.includes('Page instfiles'));
+  assert.ok(script.includes('AutoCloseWindow true'));
+  const onInit = script.slice(script.indexOf('Function .onInit'), script.indexOf('FunctionEnd'));
+  assert.ok(onInit.includes('"/Uninstall"') && onInit.includes('"/UpdateJob="') && onInit.includes('SetSilent silent'));
+  const afterMutex = script.slice(script.indexOf('aftermutex:'));
+  assert.ok(afterMutex.includes('StrCmp $updateMode 1 done'));
+  assert.ok(afterMutex.includes('IfSilent done'));
+  for (const key of [
+    'StatusPreparing', 'StatusExtracting', 'StatusConfiguring', 'Installed',
+    'DiskSpace', 'InstallInUse', 'InstallStopFailed', 'InstallStartFailed',
+    'UnsupportedArch', 'InstallerBusy', 'PriorServiceConflict', 'VersionConflict', 'InstallFailed',
+  ]) {
+    assert.ok(script.includes(`LangString ${key} \${LANG_ENGLISH}`), `missing English LangString ${key}`);
+    assert.ok(script.includes(`LangString ${key} \${LANG_SIMPCHINESE}`), `missing Chinese LangString ${key}`);
+    assert.ok(script.includes(`$(${key})`), `unreferenced LangString ${key}`);
+  }
+  for (const code of ['30', '31', '33', '34', '36', '37', '38', '39']) {
+    assert.ok(afterMutex.includes(`$2 = ${code}`), `missing interactive handler for exit code ${code}`);
+  }
+  assert.ok(script.includes('IntCmp $2 258 busy fail fail'));
+  assert.ok(script.includes('SetErrorLevel 36') && script.includes('SetErrorLevel 37'));
 });
 
 test('NSIS embeds a standalone uninstaller with only the protected bootstrap payload', { skip: process.platform !== 'win32' }, async t => {

@@ -336,7 +336,7 @@ async function buildFormalProduct(packagedRoot, version, sourceRevision, transac
   await writeFile(overlaySource, `package productrelease\nconst PublicKey = ${JSON.stringify(PRODUCT_UPDATE_POLICY.publicKey)}\n`);
   const overlayPath = path.join(transactionRoot, 'go-overlay.json');
   await writeFile(overlayPath, JSON.stringify({ Replace: { [path.join(repoRoot, 'runtime/internal/productrelease/policy.go')]: overlaySource } }));
-  for (const [relative, pkg, flags] of [['runtime/nimi.exe', './cmd/nimi', `-s -w -X main.Version=${version}`], ['NimiProductUpdater.exe', './tools/windows-product-updater', '-s -w']]) {
+  for (const [relative, pkg, flags] of [['runtime/nimi.exe', './cmd/nimi', `-s -w -X main.Version=${version}`], ['NimiProductUpdater.exe', './tools/windows-product-updater', '-s -w -H=windowsgui']]) {
     runLayoutCommand('go', ['build', '-trimpath', '-overlay', overlayPath, '-ldflags', flags, '-o', path.join(packagedRoot, relative), pkg], { cwd: path.join(repoRoot, 'runtime'), inherit: true, env: { ...process.env, GOOS: 'windows', GOARCH: 'amd64', CGO_ENABLED: '0' } });
   }
   for (const relative of ['Nimi.exe', 'NimiAppHost.exe', 'runtime/nimi.exe', 'NimiProductUpdater.exe']) {
