@@ -16,19 +16,11 @@ import {
 } from './settings-layout-components.js';
 import { MailIcon } from './settings-assets.js';
 import { HomeMessagesSettingsSection } from './settings-home-messages-section.js';
+import type { InlineFeedbackState } from '../../ui/feedback/inline-feedback.js';
+import { toDesktopErrorFeedback } from '../../ui/feedback/user-facing-error.js';
 import {
   BellIcon,
 } from './settings-preferences-panel-parts.js';
-
-function toErrorMessage(error: unknown, fallback: string): string {
-  if (error instanceof Error) {
-    const next = error.message.trim();
-    if (next) {
-      return next;
-    }
-  }
-  return fallback;
-}
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -39,12 +31,7 @@ export function NotificationsPage() {
   const [baseline, setBaseline] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
-  const [feedback, setFeedback] = useState<{
-    kind: 'info' | 'success' | 'warning' | 'error';
-    message: string;
-    actionLabel?: string;
-    onAction?: () => void;
-  } | null>(null);
+  const [feedback, setFeedback] = useState<InlineFeedbackState | null>(null);
   const autosaveTimerRef = useRef<(() => void) | null>(null);
   // Monotonic counter bumped on every user edit; a save snapshots it so that
   // server data landing after the save can be ignored when newer edits exist.
@@ -114,11 +101,10 @@ export function NotificationsPage() {
     } catch (error) {
       saveSnapshotRef.current = null;
       setSaveStatus('error');
-      setFeedback({
-        kind: 'error',
-        message: toErrorMessage(error, t('Notifications.updateError')),
-        actionLabel: t('Common.retry'), onAction: () => { void handleSave(); },
-      });
+      setFeedback(toDesktopErrorFeedback(error, t('Notifications.updateError'), t, {
+        actionLabel: t('Common.retry'),
+        onAction: () => { void handleSave(); },
+      }));
       return false;
     } finally {
       setSaving(false);
@@ -143,10 +129,7 @@ export function NotificationsPage() {
       autosaveTimerRef.current = null;
       if (!result.ok) {
         setSaveStatus('error');
-        setFeedback({
-          kind: 'error',
-          message: result.error,
-        });
+        setFeedback(toDesktopErrorFeedback(result.error, t('Notifications.updateError'), t));
         return;
       }
       void handleSave();

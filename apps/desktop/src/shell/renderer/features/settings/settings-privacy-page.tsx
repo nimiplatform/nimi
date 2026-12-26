@@ -26,6 +26,8 @@ import {
   ZapIcon,
 } from './settings-privacy-controls.js';
 import { InfoIcon, MailIcon } from './settings-assets.js';
+import type { InlineFeedbackState } from '../../ui/feedback/inline-feedback.js';
+import { toDesktopErrorFeedback } from '../../ui/feedback/user-facing-error.js';
 
 type UpdateUserSettingsDto = RealmModel<'UpdateUserSettingsDto'>;
 type UserSettingsDto = RealmModel<'UserSettingsDto'>;
@@ -102,16 +104,6 @@ export function toUpdatePayload(form: PrivacyForm, baseline: PrivacyForm): Updat
 
 }
 
-function toErrorMessage(error: unknown, fallback: string): string {
-  if (error instanceof Error) {
-    const next = error.message.trim();
-    if (next) {
-      return next;
-    }
-  }
-  return fallback;
-}
-
 function formsEqual(left: PrivacyForm, right: PrivacyForm): boolean {
   return (
     left.profileVisibility === right.profileVisibility
@@ -148,12 +140,7 @@ function AccountPrivacyPage({ accountId, realmBaseUrl }: { accountId: string; re
   const [form, setForm] = useState<PrivacyForm>({ ...DEFAULT_FORM });
   const [baseline, setBaseline] = useState<PrivacyForm>({ ...DEFAULT_FORM });
   const [saveState, setSaveState] = useState<SaveState>('idle');
-  const [feedback, setFeedback] = useState<{
-    kind: 'error';
-    message: string;
-    actionLabel?: string;
-    onAction?: () => void;
-  } | null>(null);
+  const [feedback, setFeedback] = useState<InlineFeedbackState | null>(null);
   const autosaveTimerRef = useRef<(() => void) | null>(null);
   // Edit-version race guard: every user edit bumps editVersionRef; a save
   // snapshots it on start. When the save+refetch resolves, the server-data
@@ -249,12 +236,11 @@ function AccountPrivacyPage({ accountId, realmBaseUrl }: { accountId: string; re
     } catch (error) {
       if (scope && !scope.isCurrent()) return false;
       failedEditVersionRef.current = saveStartVersionRef.current;
-      setFeedback({
-        kind: 'error',
-        message: toErrorMessage(error, t('PrivacySettings.updateError')),
+      setFeedback(toDesktopErrorFeedback(error, t('PrivacySettings.updateError'), t, {
+        allowLocalizedErrorMessage: true,
         actionLabel: t('Common.retry', { defaultValue: 'Retry' }),
         onAction: () => { void handleSaveRef.current(); },
-      });
+      }));
       setSaveState('error');
       return false;
     } finally {
@@ -285,7 +271,7 @@ function AccountPrivacyPage({ accountId, realmBaseUrl }: { accountId: string; re
     autosaveTimerRef.current = bindings.clock.schedule(700, (result) => {
       autosaveTimerRef.current = null;
       if (!result.ok) {
-        setFeedback({ kind: 'error', message: result.error });
+        setFeedback(toDesktopErrorFeedback(result.error, t('PrivacySettings.updateError'), t));
         return;
       }
       void handleSave();

@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NimiText } from '@nimiplatform/kit/ui';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
-import { InlineFeedback } from '../../ui/feedback/inline-feedback';
+import { InlineFeedback, type InlineFeedbackState } from '../../ui/feedback/inline-feedback';
+import { toDesktopErrorFeedback } from '../../ui/feedback/user-facing-error.js';
 import { Button, Card, PageShell, Section } from './settings-layout-components.js';
 import { ShieldIcon } from './settings-assets.js';
 import { HomeLoginSessions } from './home-login-sessions.js';
@@ -12,16 +13,16 @@ export function SecurityPage() {
   const { t } = useTranslation();
   const bindings = useDesktopRendererBindings();
   const [opening, setOpening] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorFeedback, setErrorFeedback] = useState<InlineFeedbackState | null>(null);
 
   const openAccountManagement = async () => {
     if (opening) return;
     setOpening(true);
-    setError(null);
+    setErrorFeedback(null);
     try {
       await bindings.app.commands.openAccountManagement();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason || t('SecuritySettings.accountManagementUnavailable')));
+      setErrorFeedback(toDesktopErrorFeedback(reason, t('SecuritySettings.accountManagementUnavailable'), t));
     } finally {
       setOpening(false);
     }
@@ -44,10 +45,10 @@ export function SecurityPage() {
               {opening ? t('SecuritySettings.openingAccount') : t('SecuritySettings.manageAccount')}
             </Button>
           </div>
-          {error ? (
+          {errorFeedback ? (
             <InlineFeedback
-              feedback={{ kind: 'error', message: error }}
-              onDismiss={() => setError(null)}
+              feedback={errorFeedback}
+              onDismiss={() => setErrorFeedback(null)}
               className="mt-4"
             />
           ) : null}

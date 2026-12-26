@@ -201,9 +201,14 @@ export function SupportTroubleshooting({ recovery }: { recovery?: RecoveryEntryC
           }
         >
           {state.error || state.record?.repair.reason ? (
-            <p className="break-words text-xs text-[var(--nimi-text-secondary)]">
-              {state.error || state.record?.repair.reason}
-            </p>
+            <details className="text-xs text-[var(--nimi-text-secondary)]">
+              <summary className="cursor-pointer font-medium text-[var(--nimi-text-primary)]">
+                {t('Feedback.technicalDetails')}
+              </summary>
+              <p className="mt-2 break-words font-mono text-[11px]">
+                {state.error || state.record?.repair.reason}
+              </p>
+            </details>
           ) : null}
         </SupportCard>
       )}

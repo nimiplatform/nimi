@@ -5,6 +5,7 @@ import type { DesktopRendererStorageDirs as DesktopStorageDirs } from '../../ren
 import { NIMI_DATA_DESTRUCTIVE_CLEANUP_CONFIRMATION, type NimiAppHostCachePlan, type NimiDataCleanupPlan } from '../../renderer/support-repair-port.js';
 import { useDesktopRendererCommands } from '../../renderer/binding-context.js';
 import { formatBytes } from '../../components/download-format.js';
+import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 import { SupportCard, SupportInfoRow } from './support-section-shell.js';
 // @nimi-authority: rule.nimi.desktop.product-surfaces.r024
 /**
@@ -18,7 +19,7 @@ export function SupportAppHostCacheCard() {
   const repair = useDesktopRendererCommands().supportRepair;
   const [plan, setPlan] = useState<NimiAppHostCachePlan | null>(null);
   const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState<{ tone: 'error' | 'success'; message: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ tone: 'error' | 'success'; message: string; technicalDetail?: string } | null>(null);
 
   const handlePlan = useCallback(async () => {
     setBusy(true);
@@ -27,9 +28,11 @@ export function SupportAppHostCacheCard() {
     try {
       setPlan(await repair.planAppHostCacheCleanup());
     } catch (error) {
+      const described = toDesktopUserFacingError(error, t('Support.repairAppCachePlanFailed'), t);
       setFeedback({
         tone: 'error',
-        message: error instanceof Error ? error.message : t('Support.repairAppCachePlanFailed'),
+        message: described.message,
+        ...(described.technicalDetail ? { technicalDetail: described.technicalDetail } : {}),
       });
     } finally {
       setBusy(false);
@@ -52,9 +55,11 @@ export function SupportAppHostCacheCard() {
           }),
         });
     } catch (error) {
+      const described = toDesktopUserFacingError(error, t('Support.repairAppCacheClearFailed'), t);
       setFeedback({
         tone: 'error',
-        message: error instanceof Error ? error.message : t('Support.repairAppCacheClearFailed'),
+        message: described.message,
+        ...(described.technicalDetail ? { technicalDetail: described.technicalDetail } : {}),
       });
     } finally {
       setBusy(false);
@@ -106,7 +111,7 @@ export function SupportAppHostCacheCard() {
         </div>
       ) : null}
       {feedback ? (
-        <p
+        <div
           role={feedback.tone === 'error' ? 'alert' : 'status'}
           data-testid="support-repair-app-cache-feedback"
           className={
@@ -115,8 +120,14 @@ export function SupportAppHostCacheCard() {
               : 'mt-3 break-words rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3 py-2 text-xs text-[var(--nimi-text-primary)]'
           }
         >
-          {feedback.message}
-        </p>
+          <p>{feedback.message}</p>
+          {feedback.technicalDetail ? (
+            <details className="mt-1 text-[var(--nimi-text-muted)]">
+              <summary className="cursor-pointer">{t('Feedback.technicalDetails')}</summary>
+              <pre className="mt-1 whitespace-pre-wrap break-words font-mono text-[11px]">{feedback.technicalDetail}</pre>
+            </details>
+          ) : null}
+        </div>
       ) : null}
     </SupportCard>
   );
@@ -165,7 +176,7 @@ export function SupportDataRootCleanupCard(props: {
     } catch (error) {
       setFeedback({
         tone: 'error',
-        message: error instanceof Error ? error.message : t('Support.repairCleanupPlanFailed'),
+        message: toDesktopUserFacingError(error, t('Support.repairCleanupPlanFailed'), t).message,
       });
     } finally {
       setBusy(false);
@@ -202,7 +213,7 @@ export function SupportDataRootCleanupCard(props: {
     } catch (error) {
       setFeedback({
         tone: 'error',
-        message: error instanceof Error ? error.message : t('Support.repairCleanupExecuteFailed'),
+        message: toDesktopUserFacingError(error, t('Support.repairCleanupExecuteFailed'), t).message,
       });
     } finally {
       setBusy(false);
@@ -212,9 +223,13 @@ export function SupportDataRootCleanupCard(props: {
   const body = (
     <>
       {props.dirsError ? (
-        <p role="alert" className="mb-3 break-words rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3 py-2 text-xs text-[var(--nimi-status-danger)]">
-          {props.dirsError}
-        </p>
+        <div role="alert" className="mb-3 break-words rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3 py-2 text-xs text-[var(--nimi-status-danger)]">
+          <p>{toDesktopUserFacingError(props.dirsError, t('DataManagement.dataRootReadFailed'), t).message}</p>
+          <details className="mt-1 text-[var(--nimi-text-muted)]">
+            <summary className="cursor-pointer">{t('Feedback.technicalDetails')}</summary>
+            <pre className="mt-1 whitespace-pre-wrap break-words font-mono text-[11px]">{props.dirsError}</pre>
+          </details>
+        </div>
       ) : null}
       {props.dirs ? (
         <p className="mb-3 break-all text-xs text-[var(--nimi-text-secondary)]">

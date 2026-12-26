@@ -19,6 +19,7 @@ import {
 } from './settings-layout-components.js';
 import { TrashIcon } from './settings-assets.js';
 import type { InlineFeedbackState } from '../../ui/feedback/inline-feedback';
+import { toDesktopErrorFeedback } from '../../ui/feedback/user-facing-error.js';
 import { isExecutableCheckSyncNextAction } from '../../../shared/check-sync-next-action.js';
 import { useCheckSyncPolling } from './check-sync-polling.js';
 
@@ -206,10 +207,7 @@ export function DataManagementPage() {
     try {
       setCheckSync(await bindings.app.commands.settings.startCheckSync());
     } catch (error) {
-      setFeedback({
-        kind: 'error',
-        message: error instanceof Error ? error.message : t('DataManagement.checkSyncFailed'),
-      });
+      setFeedback(toDesktopErrorFeedback(error, t('DataManagement.checkSyncFailed'), t));
     } finally {
       setDataRootBusy(false);
     }
@@ -310,7 +308,11 @@ export function DataManagementPage() {
             {checkSync?.run ? (
               <div className="space-y-3 border-t border-[var(--nimi-border-subtle)] pt-4" data-testid="data-management-check-sync">
                 <p className="text-[length:var(--nimi-type-body-sm-size)] text-[var(--nimi-text-secondary)]">
-                  {t('DataManagement.checkSyncState', { state: checkSync.run.state })}
+                  {t('DataManagement.checkSyncState', {
+                    state: t(`DataManagement.checkSyncRunState.${checkSync.run.state}`, {
+                      defaultValue: checkSync.run.state,
+                    }),
+                  })}
                 </p>
                 {checkSync.run.owners.map((owner) => {
                   const adoptedCount = owner.resources.filter((resource) => resource.change === 'adopted').length;

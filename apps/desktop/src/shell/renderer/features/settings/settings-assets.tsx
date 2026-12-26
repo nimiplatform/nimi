@@ -1,4 +1,4 @@
-import { LifeBuoy, FileText } from 'lucide-react';
+import { Wrench, FileText } from 'lucide-react';
 import React from 'react';
 
 export const ICON_USER = (
@@ -167,7 +167,7 @@ const BASE_MENU_SECTIONS: SettingsMenuSection[] = [
     { id: 'developer', icon: ICON_ZAP, title: 'Developer' },
   ] },
   { label: 'Support', items: [
-    { id: 'troubleshooting', icon: <LifeBuoy size={18} />, title: 'Troubleshooting' },
+    { id: 'troubleshooting', icon: <Wrench size={18} />, title: 'Troubleshooting' },
     { id: 'logs', icon: <FileText size={18} />, title: 'Export Logs' },
   ] },
 ];

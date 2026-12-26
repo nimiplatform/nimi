@@ -23,13 +23,10 @@ import {
   type AppearanceTheme,
 } from './settings-device-preferences.js';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
+import type { InlineFeedbackState } from '../../ui/feedback/inline-feedback.js';
+import { toDesktopErrorFeedback } from '../../ui/feedback/user-facing-error.js';
 
-type FeedbackState = {
-  kind: 'info' | 'success' | 'warning' | 'error';
-  message: string;
-  actionLabel?: string;
-  onAction?: () => void;
-} | null;
+type FeedbackState = InlineFeedbackState | null;
 
 /**
  * Result of resolving the appearance projection at mount.
@@ -120,10 +117,7 @@ export function AppearancePage() {
       await i18n.changeLocale(locale);
       setFeedback(null);
     } catch (error) {
-      setFeedback({
-        kind: 'error',
-        message: error instanceof Error ? error.message : t('Appearance.changeLanguageError'),
-      });
+      setFeedback(toDesktopErrorFeedback(error, t('Appearance.changeLanguageError'), t));
     } finally {
       setChangingLocale(false);
     }
@@ -150,13 +144,19 @@ export function AppearancePage() {
       setFeedback(null);
       return true;
     } catch (error) {
-      setFeedback({
-        kind: 'error',
-        message: error instanceof DevicePreferenceProjectionError
-          ? t('Appearance.saveFailClosed')
-          : (error instanceof Error ? error.message : t('Appearance.saveFailClosed')),
-        actionLabel: t('Common.retry'), onAction: () => { void handleSave(); },
-      });
+      setFeedback(
+        error instanceof DevicePreferenceProjectionError
+          ? {
+              kind: 'error',
+              message: t('Appearance.saveFailClosed'),
+              actionLabel: t('Common.retry'),
+              onAction: () => { void handleSave(); },
+            }
+          : toDesktopErrorFeedback(error, t('Appearance.saveFailClosed'), t, {
+              actionLabel: t('Common.retry'),
+              onAction: () => { void handleSave(); },
+            }),
+      );
       return false;
     } finally {
       setSaving(false);
@@ -178,7 +178,7 @@ export function AppearancePage() {
     autosaveTimerRef.current?.();
     autosaveTimerRef.current = bindings.clock.schedule(0, (result) => {
       if (result.ok) void handleSave();
-      else setFeedback({ kind: 'error', message: result.error });
+      else setFeedback(toDesktopErrorFeedback(result.error, t('Appearance.saveFailClosed'), t));
     });
     return () => {
       autosaveTimerRef.current?.();

@@ -159,12 +159,15 @@ export function SupportFailClosed(props: {
       <p className="mt-1 break-words text-xs text-[var(--nimi-text-secondary)]">
         {t('Support.failClosedBody')}
       </p>
-      <p
+      <details
         data-testid={`${props.testId}-reason`}
-        className="mt-3 break-words rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3 py-2 text-xs text-[var(--nimi-text-primary)]"
+        className="mt-3 break-words rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3 py-2 text-xs text-[var(--nimi-text-secondary)]"
       >
-        {props.reason}
-      </p>
+        <summary className="cursor-pointer font-medium text-[var(--nimi-text-primary)]">
+          {t('Feedback.technicalDetails')}
+        </summary>
+        <p className="mt-2 break-words font-mono text-[11px]">{props.reason}</p>
+      </details>
       {props.onRetry ? (
         <Button
           tone="secondary"
