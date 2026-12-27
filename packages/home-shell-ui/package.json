@@ -14,6 +14,14 @@
       "import": "./src/explore/index.ts",
       "default": "./src/explore/index.ts"
     },
+    "./partner": {
+      "types": "./src/partner/index.ts",
+      "import": "./src/partner/index.ts"
+    },
+    "./messages": {
+      "types": "./src/messages/index.ts",
+      "import": "./src/messages/index.ts"
+    },
     "./world-reader": {
       "types": "./src/explore/reader/index.ts",
       "import": "./src/explore/reader/index.ts",
