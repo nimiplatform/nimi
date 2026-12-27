@@ -107,7 +107,10 @@ func TestRemoteAppRevalidationAndStorageNeverNeedNativeProcessProof(t *testing.T
 			scope := localappkernel.RemoteAccessScope{RealmEnvironmentID: "realm-1", AccountID: "account-1", BindingID: "binding-1"}
 			input := localappkernel.RegisterRemoteInput{AppID: "nimi.test.remote", DisplayName: "Remote unit", RealmEnvironmentID: "realm-1", ClientID: "remote.unit",
 				Origin: "https://lab.example", RedirectURI: "https://lab.example/", Role: "app", SourceRevision: 1, RawDeclaration: []string{"runtime.consume", "agent.local"}}
-			if invalidation != "peer" {
+			if invalidation == "peer" {
+				input.Origin, input.RedirectURI = "https://nimi.ai", "https://nimi.ai/account"
+				input.RawDeclaration = append(input.RawDeclaration, "agent.personal")
+			} else {
 				input.RawDeclaration = append(input.RawDeclaration, "agent.work")
 			}
 			if err := kernel.RemoteAccess().ConfirmRegistration(ctx, scope, input); err != nil {
@@ -143,6 +146,9 @@ func TestRemoteAppRevalidationAndStorageNeverNeedNativeProcessProof(t *testing.T
 				t.Fatal(err)
 			}
 			decision, ok := accountservice.AuthorizedLocalAppDecisionFromContext(admitted)
+			if decision.HasActivatedDomain("agent.personal") != (invalidation == "peer") {
+				t.Fatal("personal access did not follow the confirmed declaration")
+			}
 			if !service.RemoteAppSubjectLive(ctx, registration.RegisteredAppSubject) || service.RemoteAppSubjectLive(ctx, "foreign-subject") {
 				t.Fatal("remote consumer eligibility did not follow the verified subject")
 			}

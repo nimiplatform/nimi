@@ -420,7 +420,14 @@ func (s *Service) deriveLocalAppRuntimeSession(ctx context.Context, connection *
 		AccountGeneration:     accountGeneration,
 		RuntimeGeneration:     runtimeGeneration,
 	}
-	snapshot, err := localappop.NewEffectiveAppAccessSnapshot(binding, registration.ActivatedDomains)
+	domains := registration.ActivatedDomains
+	if slices.Contains(domains, string(localappop.DomainAgentPersonal)) &&
+		(connection.TrustClass() != protectedlocal.LocalAppTrustBuiltIn || !accountservice.VerifiedDesktopTransport(ctx)) {
+		domains = slices.DeleteFunc(slices.Clone(domains), func(domain string) bool {
+			return domain == string(localappop.DomainAgentPersonal)
+		})
+	}
+	snapshot, err := localappop.NewEffectiveAppAccessSnapshot(binding, domains)
 	if err != nil {
 		return localAppRuntimeSession{}, fmt.Errorf("derive Effective App Access Snapshot: %w", err)
 	}
@@ -1016,6 +1023,8 @@ func appOperationCapability(admission localappop.Admission) (string, bool) {
 		localappop.OperationCharacterSourceList,
 		localappop.OperationCharacterSourceConnect,
 		localappop.OperationAgentReferenceList,
+		localappop.OperationPersonalAgentReadiness,
+		localappop.OperationPersonalAgentPin,
 		localappop.OperationConversationOpen,
 		localappop.OperationConversationTurnSend,
 		localappop.OperationConversationTurnInterrupt,
@@ -1067,6 +1076,10 @@ func appOperationCapability(admission localappop.Admission) (string, bool) {
 	case localappop.OperationAgentSessionHandoffReceiverGet,
 		localappop.OperationAgentSessionRouteSubmit,
 		localappop.OperationAgentSessionSplitRedirect,
+		localappop.OperationAgentSessionSubmissionLookup,
+		localappop.OperationAgentSessionAttachmentUpload,
+		localappop.OperationAgentSessionAttachmentRead,
+		localappop.OperationAgentBodyPCAttachmentRead,
 		localappop.OperationAgentSessionGet,
 		localappop.OperationAgentSessionList,
 		localappop.OperationAgentSessionUpdate,

@@ -132,6 +132,8 @@ func (s *Service) authorizedAppDecisionContext(ctx context.Context, decision acc
 		ingress = localappop.IngressArtifactUpload
 	case localappop.OperationArtifactUploadStream:
 		ingress = localappop.IngressArtifactUploadStream
+	case localappop.OperationAgentSessionAttachmentUpload:
+		ingress = localappop.IngressAgentSessionAttachmentUpload
 	default:
 		return ctx
 	}

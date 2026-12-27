@@ -149,6 +149,35 @@ func loopbackFramePeer(t *testing.T, dispatch Dispatcher) (context.Context, *Pee
 	return ctx, server, frames, send
 }
 
+func TestSubscriptionRegistrationPrecedesDataAndPreservesOverflow(t *testing.T) {
+	ctx, _, frames, send := loopbackFramePeer(t, func(_ context.Context, _ *Peer, call Call, emit func([]byte) error) ([]byte, bool, error) {
+		if err := call.Ready(); err != nil {
+			return nil, true, err
+		}
+		if err := emit([]byte("first")); err != nil {
+			return nil, true, err
+		}
+		return nil, true, grpcerr.WithReasonCodeOptions(codes.ResourceExhausted, runtimev1.ReasonCode_LOCAL_APP_OWNER_UNAVAILABLE,
+			grpcerr.ReasonOptions{Retryable: proto.Bool(true)})
+	})
+	send(&runtimev1.RemoteTransportFrame{Kind: runtimev1.RemoteTransportFrameKind_REMOTE_TRANSPORT_FRAME_KIND_REQUEST, RequestId: 1, Method: "/transport/observe", ChunkEnd: true})
+	for _, kind := range []runtimev1.RemoteTransportFrameKind{
+		runtimev1.RemoteTransportFrameKind_REMOTE_TRANSPORT_FRAME_KIND_STREAM_READY,
+		runtimev1.RemoteTransportFrameKind_REMOTE_TRANSPORT_FRAME_KIND_STREAM_DATA,
+		runtimev1.RemoteTransportFrameKind_REMOTE_TRANSPORT_FRAME_KIND_ERROR,
+	} {
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case frame := <-frames:
+			if frame.Kind != kind || frame.RequestId != 1 || !frame.ChunkEnd ||
+				(kind == runtimev1.RemoteTransportFrameKind_REMOTE_TRANSPORT_FRAME_KIND_ERROR && !frame.GetRetryable()) {
+				t.Fatalf("expected %v, got %v", kind, frame)
+			}
+		}
+	}
+}
+
 func TestLiveDirectDataChannelFragmentsAndRejectsRequestReplay(t *testing.T) {
 	var dispatched atomic.Int32
 	ctx, server, frames, send := loopbackFramePeer(t, func(_ context.Context, _ *Peer, call Call, _ func([]byte) error) ([]byte, bool, error) {

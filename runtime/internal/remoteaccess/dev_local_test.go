@@ -12,6 +12,7 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
+	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"github.com/pion/webrtc/v4"
@@ -133,6 +134,22 @@ func assertAppFeatures(t *testing.T, ctx context.Context, frames <-chan *runtime
 		}
 	case <-ctx.Done():
 		t.Fatal("missing App availability")
+	}
+}
+
+func TestPersonalWorkspaceFeatureRequiresConfirmedSourceAndPartnerAccess(t *testing.T) {
+	info := PeerInfo{Registration: localappkernel.Registration{ActivatedDomains: []string{"agent.personal", "agent.local"}}}
+	if !localappop.FeatureAvailability(info.AppDomains()).GetPersonalWorkspace() {
+		t.Fatal("approved personal workspace is missing from feature frame")
+	}
+	info.DevLocal = true
+	if localappop.FeatureAvailability(info.AppDomains()).GetPersonalWorkspace() {
+		t.Fatal("local preview inherited personal workspace access")
+	}
+	info.DevLocal = false
+	info.Registration.ActivatedDomains = []string{"agent.personal"}
+	if localappop.FeatureAvailability(info.AppDomains()).GetPersonalWorkspace() {
+		t.Fatal("supplementary scope cannot activate agent.local")
 	}
 }
 

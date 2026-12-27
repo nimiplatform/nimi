@@ -57,7 +57,7 @@ func TestFormalDesktopAppUsesRegisteredReleaseSessionAndEffectiveAccess(t *testi
 	release := FormalAppRelease{
 		AppID: "nimi.desktop", DisplayName: "Nimi Desktop", SourceRef: "platform-app-release:nimi.desktop",
 		InstallRoot: t.TempDir(), ManifestRef: "formal-release:nimi.desktop",
-		Declaration:        []string{"realm.data", "runtime.consume", "agent.local", "agent.configure"},
+		Declaration:        []string{"realm.data", "runtime.consume", "agent.local", "agent.personal", "agent.configure"},
 		ImmutableLineageID: "lineage:desktop:1", ProvenanceAttestationRefs: []string{"attestation:desktop:1"},
 		ProvenanceRevision: 1, ExecutionProfileRef: "execution:desktop", PayloadRootDigest: "release-payload:desktop",
 	}
@@ -86,6 +86,14 @@ func TestFormalDesktopAppUsesRegisteredReleaseSessionAndEffectiveAccess(t *testi
 		t.Fatalf("repeat formal Desktop session open: %v", err)
 	}
 	releaseFormalSession()
+	personal, err := service.AuthorizeFormalAppIngress(desktopCtx, "nimi.desktop", protectedlocal.DesktopAccountProductProfileID, boot, localappop.IngressPersonalAgentReadiness)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader, ok := accountservice.AuthorizedLocalAppDecisionFromContext(personal)
+	if !ok || reader.OperationCapability != "agent.local" || !reader.HasActivatedDomain("agent.personal") {
+		t.Fatal("personal read did not use the formal Desktop declaration")
+	}
 	authorized, err := service.AuthorizeFormalAppIngress(
 		desktopCtx, "nimi.desktop", protectedlocal.DesktopAccountProductProfileID, boot, localappop.IngressAgentManagerSnapshotGet,
 	)

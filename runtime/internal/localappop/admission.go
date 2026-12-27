@@ -56,11 +56,15 @@ func NewEffectiveAppAccessSnapshot(binding SnapshotBinding, declaredDomains []st
 // FeatureAvailability projects controls for the current connection. The caller
 // cannot use the projection to select a principal or admit an operation.
 func FeatureAvailability(activated []string) *runtimev1.AppFeatureAvailability {
-	return &runtimev1.AppFeatureAvailability{
+	features := &runtimev1.AppFeatureAvailability{
 		ModelSettings:   slices.Contains(activated, "runtime.consume"),
 		LocalAgents:     slices.Contains(activated, "agent.local"),
 		AgentManagement: slices.Contains(activated, "agent.configure"),
 	}
+	if features.LocalAgents && slices.Contains(activated, string(DomainAgentPersonal)) {
+		features.PersonalWorkspace = new(true)
+	}
+	return features
 }
 
 // Domains returns a deterministic sorted copy of all activated AppAccess domains

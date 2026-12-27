@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -66,6 +67,14 @@ type PeerInfo struct {
 	DevSupervisorRunID      []byte
 }
 
+// Use the same admitted domain set for the feature frame and the App session.
+// A development peer never inherits the reviewed site's personal workspace.
+func (info PeerInfo) AppDomains() []string {
+	return slices.DeleteFunc(slices.Clone(info.Registration.ActivatedDomains), func(domain string) bool {
+		return domain == "agent.body.pc" || (info.DevLocal && domain == string(localappop.DomainAgentPersonal))
+	})
+}
+
 type Call struct {
 	Method         string
 	Payload        []byte
@@ -75,6 +84,7 @@ type Call struct {
 	IdempotencyKey string
 	// Input receives subsequent method messages; Payload is the first.
 	Input func(context.Context) ([]byte, error)
+	Ready func() error
 }
 type Dispatcher func(context.Context, *Peer, Call, func([]byte) error) (payload []byte, stream bool, err error)
 
@@ -192,7 +202,7 @@ func newPeer(ctx context.Context, negotiation context.Context, api *webrtc.API, 
 			p.mu.Unlock()
 			if p.info.Source.Role == "app" {
 				// Only the ordinary App's primary ordered channel receives this frame.
-				payload, err := proto.Marshal(localappop.FeatureAvailability(p.info.Registration.ActivatedDomains))
+				payload, err := proto.Marshal(localappop.FeatureAvailability(p.info.AppDomains()))
 				if err != nil || p.sendFrame(p.ctx, &runtimev1.RemoteTransportFrame{
 					Kind:    runtimev1.RemoteTransportFrameKind_REMOTE_TRANSPORT_FRAME_KIND_APP_FEATURES,
 					Payload: payload, ChunkEnd: true,
@@ -407,7 +417,7 @@ func (p *Peer) handleConnectionStateChange(state webrtc.PeerConnectionState) {
 }
 
 func (p *Peer) receive(frame *runtimev1.RemoteTransportFrame) error {
-	if frame.RequestId == 0 || len(frame.Payload) > chunkBytes || frame.GrpcCode != 0 || frame.ErrorInfo != nil || frame.Diagnostic != nil || frame.Message != "" || frame.InputCredits != 0 {
+	if frame.RequestId == 0 || len(frame.Payload) > chunkBytes || frame.GrpcCode != 0 || frame.ErrorInfo != nil || frame.Diagnostic != nil || frame.Retryable != nil || frame.Message != "" || frame.InputCredits != 0 {
 		return errors.New("invalid direct frame")
 	}
 	p.mu.Lock()
@@ -520,6 +530,9 @@ func (p *Peer) execute(ctx context.Context, cancel context.CancelFunc, call Call
 	// Keep successive messages in this call contiguous with respect to each
 	// other. Other request IDs can use the channel between their fragments.
 	var streamMessages sync.Mutex
+	call.Ready = func() error {
+		return p.sendFrame(ctx, &runtimev1.RemoteTransportFrame{Kind: runtimev1.RemoteTransportFrameKind_REMOTE_TRANSPORT_FRAME_KIND_STREAM_READY, RequestId: call.RequestID, ChunkEnd: true})
+	}
 	payload, stream, err := p.dispatch(ContextWithPeer(ctx, p), p, call, func(payload []byte) error {
 		streamMessages.Lock()
 		defer streamMessages.Unlock()
@@ -563,6 +576,9 @@ func remoteErrorFrame(id uint32, err error) *runtimev1.RemoteTransportFrame {
 	// typed ErrorInfo projection; it is not the gRPC detail message itself.
 	if reason, ok := grpcerr.ExtractReasonCode(err); ok {
 		metadata, _ := grpcerr.ExtractReasonMetadata(err)
+		if retryable, ok := metadata["retryable"]; ok {
+			frame.Retryable = proto.Bool(retryable == "true")
+		}
 		message, explicit := grpcerr.ExtractPublicMessage(err)
 		if !explicit {
 			message = reason.String()

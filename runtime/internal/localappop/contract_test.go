@@ -144,6 +144,8 @@ func TestCanonicalAppOperationContractIsExactUniqueAndExplicit(t *testing.T) {
 		{id: AppOperationIDAgentRealtimeClose, class: AuthorityClassAppAccess, domain: "agent.local"},
 		{id: "runtime.agent.introduction.get", class: AuthorityClassAppAccess, domain: "agent.local"},
 		{id: "runtime.agent.reference.list", class: AuthorityClassAppAccess, domain: "agent.local"},
+		{id: "runtime.agent.personal.readiness.get", class: AuthorityClassAppAccess, domain: "agent.local"},
+		{id: "runtime.agent.personal.pin.set", class: AuthorityClassAppAccess, domain: "agent.local"},
 		{id: "runtime.agent.character-source.list", class: AuthorityClassAppAccess, domain: "agent.acquire"},
 		{id: "runtime.agent.character-source.connect", class: AuthorityClassAppAccess, domain: "agent.acquire"},
 		{id: "runtime.agent.conversation.open", class: AuthorityClassAppAccess, domain: "agent.local"},
@@ -187,6 +189,10 @@ func TestCanonicalAppOperationContractIsExactUniqueAndExplicit(t *testing.T) {
 		{id: AppOperationIDAgentSessionHandoffReceiverGet, class: AuthorityClassAppAccess, domain: "agent.local"},
 		{id: AppOperationIDAgentSessionRouteSubmit, class: AuthorityClassAppAccess, domain: "agent.local"},
 		{id: AppOperationIDAgentSessionSplitRedirect, class: AuthorityClassAppAccess, domain: "agent.local"},
+		{id: AppOperationIDAgentSessionSubmissionLookup, class: AuthorityClassAppAccess, domain: "agent.local"},
+		{id: AppOperationIDAgentSessionAttachmentUpload, class: AuthorityClassAppAccess, domain: "agent.local"},
+		{id: AppOperationIDAgentSessionAttachmentRead, class: AuthorityClassAppAccess, domain: "agent.local"},
+		{id: AppOperationIDAgentBodyPCAttachmentRead, class: AuthorityClassAppAccess, domain: "agent.body.pc"},
 		{id: AppOperationIDAgentSessionGet, class: AuthorityClassAppAccess, domain: "agent.local"},
 		{id: AppOperationIDAgentSessionList, class: AuthorityClassAppAccess, domain: "agent.local"},
 		{id: AppOperationIDAgentSessionUpdate, class: AuthorityClassAppAccess, domain: "agent.local"},
@@ -214,7 +220,7 @@ func TestCanonicalAppOperationContractIsExactUniqueAndExplicit(t *testing.T) {
 		{id: AppOperationIDRemoteAppTunnelStatusGet, class: AuthorityClassAppAccess, domain: "remote.tunnel"},
 		{id: AppOperationIDRemoteAppWakeRequest, class: AuthorityClassAppAccess, domain: "remote.tunnel"},
 	}
-	for _, domain := range []string{"agent.session.manage", "agent.companion", "agent.body.pc", "agent.body.app", "remote.tunnel"} {
+	for _, domain := range []string{"agent.session.manage", "agent.personal", "agent.companion", "agent.body.pc", "agent.body.app", "remote.tunnel"} {
 		if !IsSupportedDomain(domain) {
 			t.Fatalf("expected closed static domain %q to be supported", domain)
 		}

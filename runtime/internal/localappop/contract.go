@@ -287,6 +287,12 @@ const (
 	IngressPersonaMediaInspect
 	IngressPersonaMediaAccess
 	IngressPersonaReadiness
+	IngressPersonalAgentReadiness
+	IngressPersonalAgentPin
+	IngressAgentSessionSubmissionLookup
+	IngressAgentSessionAttachmentUpload
+	IngressAgentSessionAttachmentRead
+	IngressAgentBodyPCAttachmentRead
 )
 
 const (
@@ -467,6 +473,12 @@ const (
 	OperationPersonaMediaInspect
 	OperationPersonaMediaAccess
 	OperationPersonaReadiness
+	OperationPersonalAgentReadiness
+	OperationPersonalAgentPin
+	OperationAgentSessionSubmissionLookup
+	OperationAgentSessionAttachmentUpload
+	OperationAgentSessionAttachmentRead
+	OperationAgentBodyPCAttachmentRead
 )
 
 const (
@@ -500,6 +512,10 @@ const (
 	AppOperationIDAgentSessionHandoffReceiverGet   = "runtime.agent.session.handoff-receiver.get"
 	AppOperationIDAgentSessionRouteSubmit          = "runtime.agent.session.route-submit"
 	AppOperationIDAgentSessionSplitRedirect        = "runtime.agent.session.split-redirect"
+	AppOperationIDAgentSessionSubmissionLookup     = "runtime.agent.session.submission.lookup"
+	AppOperationIDAgentSessionAttachmentUpload     = "runtime.agent.session.attachment.upload"
+	AppOperationIDAgentSessionAttachmentRead       = "runtime.agent.session.attachment.read"
+	AppOperationIDAgentBodyPCAttachmentRead        = "runtime.agent.body.pc.attachment.read"
 	AppOperationIDAgentSessionGet                  = "runtime.agent.session.get"
 	AppOperationIDAgentSessionList                 = "runtime.agent.session.list"
 	AppOperationIDAgentSessionUpdate               = "runtime.agent.session.update"
@@ -649,6 +665,8 @@ var canonicalAppOperationContract = [...]contractRow{
 	{IngressAgentRealtimeClose, OperationAgentRealtimeClose, AppOperationIDAgentRealtimeClose, AuthorityClassAppAccess, "agent.local"},
 	{IngressAgentIntroductionGet, OperationAgentIntroductionGet, "runtime.agent.introduction.get", AuthorityClassAppAccess, "agent.local"},
 	{IngressAgentReferenceList, OperationAgentReferenceList, "runtime.agent.reference.list", AuthorityClassAppAccess, "agent.local"},
+	{IngressPersonalAgentReadiness, OperationPersonalAgentReadiness, "runtime.agent.personal.readiness.get", AuthorityClassAppAccess, "agent.local"},
+	{IngressPersonalAgentPin, OperationPersonalAgentPin, "runtime.agent.personal.pin.set", AuthorityClassAppAccess, "agent.local"},
 	{IngressCharacterSourceList, OperationCharacterSourceList, "runtime.agent.character-source.list", AuthorityClassAppAccess, "agent.acquire"},
 	{IngressCharacterSourceConnect, OperationCharacterSourceConnect, "runtime.agent.character-source.connect", AuthorityClassAppAccess, "agent.acquire"},
 	{IngressConversationOpen, OperationConversationOpen, "runtime.agent.conversation.open", AuthorityClassAppAccess, "agent.local"},
@@ -693,6 +711,10 @@ var canonicalAppOperationContract = [...]contractRow{
 	{IngressAgentSessionHandoffReceiverGet, OperationAgentSessionHandoffReceiverGet, AppOperationIDAgentSessionHandoffReceiverGet, AuthorityClassAppAccess, "agent.local"},
 	{IngressAgentSessionRouteSubmit, OperationAgentSessionRouteSubmit, AppOperationIDAgentSessionRouteSubmit, AuthorityClassAppAccess, "agent.local"},
 	{IngressAgentSessionSplitRedirect, OperationAgentSessionSplitRedirect, AppOperationIDAgentSessionSplitRedirect, AuthorityClassAppAccess, "agent.local"},
+	{IngressAgentSessionSubmissionLookup, OperationAgentSessionSubmissionLookup, AppOperationIDAgentSessionSubmissionLookup, AuthorityClassAppAccess, "agent.local"},
+	{IngressAgentSessionAttachmentUpload, OperationAgentSessionAttachmentUpload, AppOperationIDAgentSessionAttachmentUpload, AuthorityClassAppAccess, "agent.local"},
+	{IngressAgentSessionAttachmentRead, OperationAgentSessionAttachmentRead, AppOperationIDAgentSessionAttachmentRead, AuthorityClassAppAccess, "agent.local"},
+	{IngressAgentBodyPCAttachmentRead, OperationAgentBodyPCAttachmentRead, AppOperationIDAgentBodyPCAttachmentRead, AuthorityClassAppAccess, "agent.body.pc"},
 	{IngressAgentSessionGet, OperationAgentSessionGet, AppOperationIDAgentSessionGet, AuthorityClassAppAccess, "agent.local"},
 	{IngressAgentSessionList, OperationAgentSessionList, AppOperationIDAgentSessionList, AuthorityClassAppAccess, "agent.local"},
 	{IngressAgentSessionUpdate, OperationAgentSessionUpdate, AppOperationIDAgentSessionUpdate, AuthorityClassAppAccess, "agent.local"},
@@ -726,6 +748,7 @@ var canonicalAppOperationContract = [...]contractRow{
 // agent.local. They carry no built-in app_id privilege.
 const (
 	DomainAgentSessionManage Domain = "agent.session.manage"
+	DomainAgentPersonal      Domain = "agent.personal"
 	DomainAgentCompanion     Domain = "agent.companion"
 )
 
@@ -762,6 +785,7 @@ func compileContractRows(rows []contractRow) compiledAppOperationContract {
 	byOperation := make(map[Operation]Classification, len(rows))
 	supportedDomains := map[string]struct{}{
 		string(DomainAgentSessionManage): {},
+		string(DomainAgentPersonal):      {},
 		string(DomainAgentCompanion):     {},
 	}
 	for _, row := range rows {
