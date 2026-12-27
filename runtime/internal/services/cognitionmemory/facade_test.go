@@ -16,12 +16,6 @@ func TestFacadeProcessesCommittedCustodyAndRecallsWithoutRuntimeMemoryStore(t *t
 	store := NewStore(backend)
 	binding := createTestBinding(t, backend, store, "agent-a", true)
 	ctx := context.Background()
-	if err := backend.WriteTx(ctx, func(tx *sql.Tx) error {
-		_, err := store.EnqueueCommittedEventTx(tx, "agent-a", testEnvelope("event-a", "operation-a", "I prefer jasmine tea"))
-		return err
-	}); err != nil {
-		t.Fatalf("enqueue committed event: %v", err)
-	}
 	owner, err := memoryv1.Open(t.TempDir())
 	if err != nil {
 		t.Fatalf("open Cognition owner: %v", err)
@@ -30,13 +24,25 @@ func TestFacadeProcessesCommittedCustodyAndRecallsWithoutRuntimeMemoryStore(t *t
 	authorize := func(context.Context, Binding) error { return nil }
 	ownerPort := newTestOwnerPort(store, owner, nil)
 	bridge := NewBridge(store, ownerPort, authorize)
+	capabilityCalls := 0
+	facade := NewFacade(store, ownerPort, bridge, authorize, func(context.Context, Binding) (memoryv1.CapabilitySnapshot, memoryv1.EmbeddingPort, error) {
+		capabilityCalls++
+		return memoryv1.CapabilitySnapshot{ConfigRevision: 1, Available: []memoryv1.Capability{memoryv1.CapabilityFTSIndex}}, nil, nil
+	})
+	initial, err := facade.Recall(ctx, RecallIntent{LocalAgentRef: "agent-a", Query: "jasmine tea"})
+	if err != nil || initial.Outcome != memoryv1.OutcomeUnconfigured || len(initial.Hits) != 0 || capabilityCalls != 0 {
+		t.Fatalf("Recall before first event: result=%+v err=%v capability calls=%d", initial, err, capabilityCalls)
+	}
+	if err := backend.WriteTx(ctx, func(tx *sql.Tx) error {
+		_, err := store.EnqueueCommittedEventTx(tx, "agent-a", testEnvelope("event-a", "operation-a", "I prefer jasmine tea"))
+		return err
+	}); err != nil {
+		t.Fatalf("enqueue committed event: %v", err)
+	}
 	drained, err := bridge.DrainOne(ctx, "agent-a")
 	if err != nil || !drained.Drained || drained.Outcome != memoryv1.OutcomeReceived {
 		t.Fatalf("transfer committed custody: result=%+v err=%v", drained, err)
 	}
-	facade := NewFacade(store, ownerPort, bridge, authorize, func(context.Context, Binding) (memoryv1.CapabilitySnapshot, memoryv1.EmbeddingPort, error) {
-		return memoryv1.CapabilitySnapshot{ConfigRevision: 1, Available: []memoryv1.Capability{memoryv1.CapabilityFTSIndex}}, nil, nil
-	})
 	remembered, err := facade.ProcessRemember(ctx, "agent-a", drained.OperationID)
 	if err != nil || remembered.Outcome != memoryv1.OutcomeAdmitted {
 		t.Fatalf("process Remember: result=%+v err=%v", remembered, err)
@@ -80,6 +86,13 @@ func TestFacadeOptionalRecallFailureAndDisabledStateRemainTyped(t *testing.T) {
 	disabled, err := facade.Recall(context.Background(), RecallIntent{LocalAgentRef: "existing-agent", Query: "anything"})
 	if err != nil || disabled.Outcome != memoryv1.OutcomeUnconfigured || len(disabled.Hits) != 0 {
 		t.Fatalf("disabled Recall was not typed zero-hit behavior: result=%+v err=%v", disabled, err)
+	}
+	createTestBinding(t, backend, store, "new-agent", true)
+	revoked := errors.New("binding revoked")
+	facade.authorize = func(context.Context, Binding) error { return revoked }
+	denied, err := facade.Recall(context.Background(), RecallIntent{LocalAgentRef: "new-agent", Query: "anything", NoModelWork: true})
+	if !errors.Is(err, revoked) || denied.Outcome != memoryv1.OutcomeInvalid {
+		t.Fatalf("Recall before first event bypassed authorization: result=%+v err=%v", denied, err)
 	}
 }
 

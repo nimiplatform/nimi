@@ -184,6 +184,10 @@ func (f *Facade) Recall(ctx context.Context, intent RecallIntent) (RecallOutcome
 	if err := f.authorize(ctx, binding); err != nil {
 		return RecallOutcome{Outcome: memoryv1.OutcomeInvalid}, err
 	}
+	// A new agent can be enabled before the bridge binds its first bank.
+	if binding.BankRef == "" && binding.LifecycleRef == "" {
+		return RecallOutcome{Outcome: memoryv1.OutcomeUnconfigured}, nil
+	}
 	snapshot := memoryv1.CapabilitySnapshot{Available: []memoryv1.Capability{memoryv1.CapabilityFTSIndex}}
 	var port memoryv1.EmbeddingPort
 	if !intent.NoModelWork {
