@@ -101,7 +101,7 @@ func (d *OpenAIResponsesDialect) CustodyBudget(quirks *DialectQuirks) mediacusto
 }
 
 func (d *OpenAIResponsesDialect) NormalizeError(status int, body []byte, hdr http.Header) *aidiagnostic.Error {
-	base := NormalizeDialectHTTPError(DialectOpenAIResponses, status, body, hdr)
+	base := normalizeOpenAITextHTTPError(d.ID(), status, body, hdr)
 	code := strings.TrimSpace(base.Diagnostic.UpstreamCode)
 	switch code {
 	case "subscription_sharing_usage_limit_exceeded":
@@ -815,12 +815,6 @@ func encodeOpenAIResponsesReasoning(dialectID string, body map[string]any, opt *
 // Responses JSON & SSE Decoding
 // ---------------------------------------------------------------------------
 
-type openAIResponsesWireError struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
-	Type    string `json:"type"`
-}
-
 type openAIResponsesWireUsage struct {
 	InputTokens        *int64 `json:"input_tokens"`
 	OutputTokens       *int64 `json:"output_tokens"`
@@ -855,7 +849,7 @@ type openAIResponsesWireEnvelope struct {
 	ID                string                    `json:"id"`
 	Status            string                    `json:"status"`
 	Output            []openAIResponsesWireItem `json:"output"`
-	Error             *openAIResponsesWireError `json:"error"`
+	Error             *openAITextWireError      `json:"error"`
 	IncompleteDetails *struct {
 		Reason string `json:"reason"`
 	} `json:"incomplete_details"`
@@ -1113,7 +1107,8 @@ func (d *OpenAIResponsesDialect) collectResponsesSSE(
 			Arguments   string                       `json:"arguments"`
 			Code        string                       `json:"code"`
 			Message     string                       `json:"message"`
-			Error       *openAIResponsesWireError    `json:"error"`
+			Param       json.RawMessage              `json:"param"`
+			Error       *openAITextWireError         `json:"error"`
 			Item        *openAIResponsesWireItem     `json:"item"`
 			Response    *openAIResponsesWireEnvelope `json:"response"`
 		}
@@ -1134,12 +1129,12 @@ func (d *OpenAIResponsesDialect) collectResponsesSSE(
 		case "error":
 			errObj := ev.Error
 			if errObj == nil && (ev.Code != "" || ev.Message != "") {
-				errObj = &openAIResponsesWireError{Code: ev.Code, Message: ev.Message}
+				errObj = &openAITextWireError{Code: ev.Code, Message: ev.Message, Param: ev.Param}
 			}
 			return d.upstreamStreamError(errObj, []byte(rawEvent))
 
 		case "response.failed":
-			var errObj *openAIResponsesWireError
+			var errObj *openAITextWireError
 			if ev.Response != nil {
 				errObj = ev.Response.Error
 			}
@@ -1598,7 +1593,10 @@ func (d *OpenAIResponsesDialect) collectResponsesSSE(
 	}, nil
 }
 
-func (d *OpenAIResponsesDialect) upstreamStreamError(errObj *openAIResponsesWireError, raw []byte) *aidiagnostic.Error {
+func (d *OpenAIResponsesDialect) upstreamStreamError(errObj *openAITextWireError, raw []byte) *aidiagnostic.Error {
+	if rejection := errObj.embeddedParameterError(d.ID()); rejection != nil {
+		return rejection
+	}
 	statusCode := http.StatusServiceUnavailable
 	if errObj != nil {
 		switch strings.ToLower(strings.TrimSpace(errObj.Code)) {

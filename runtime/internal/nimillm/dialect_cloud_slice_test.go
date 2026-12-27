@@ -1614,6 +1614,146 @@ func TestCloudDialectsSanitizedUpstreamHTTPErrors(t *testing.T) {
 	}
 }
 
+func TestOpenAITextUnsupportedParameterAcrossTransports(t *testing.T) {
+	const rejection = `{"code":"unsupported_parameter","param":"top_p","message":"Rejected control sk-proj-supersecret9876543210"}`
+	const envelope = `{"error":` + rejection + `}`
+	responses, chat := NewOpenAIResponsesDialect(), NewOpenAIChatCompletionsDialect()
+	for _, tc := range []struct {
+		name    string
+		dialect TextDialect
+		status  int
+		stream  bool
+		body    string
+	}{
+		{"responses-http", responses, 400, false, envelope},
+		{"responses-http-stream", responses, 422, true, envelope},
+		{"responses-json", responses, 200, false, envelope},
+		{"responses-sse-error", responses, 200, true, `data: {"type":"error",` + rejection[1:]},
+		{"responses-sse-failed", responses, 200, false, `data: {"type":"response.failed","response":` + envelope + `}`},
+		{"chat-http", chat, 422, false, envelope},
+		{"chat-json", chat, 200, false, envelope},
+		{"chat-sse", chat, 200, true, "data: " + envelope},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls.Add(1)
+				var body map[string]json.RawMessage
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil || string(body["top_p"]) != "0.95" || body["temperature"] != nil {
+					t.Errorf("unexpected sampling fields: top_p=%s temperature=%s err=%v", body["top_p"], body["temperature"], err)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				if strings.HasPrefix(tc.body, "data:") {
+					w.Header().Set("Content-Type", "text/event-stream")
+				}
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, tc.body+"\n\n")
+			}))
+			defer server.Close()
+			target := DialectTarget{Provider: "openai_compatible", Endpoint: server.URL, ModelID: "test", APIKey: "test"}
+			req := &TextRequest{
+				Messages: []TextMessage{{Role: TextMessageRoleUser, Parts: []TextContentPart{{Kind: TextContentPartKindText, Text: "test"}}}},
+				TopP:     new(float32(0.95)),
+			}
+			var err error
+			if tc.stream {
+				err = tc.dialect.GenerateStream(cloudLoopbackCtx(), target, req, nil, TextStreamEmitterFunc(func(TextStreamDelta) error {
+					t.Error("emitted output on rejection")
+					return nil
+				}))
+			} else {
+				_, err = tc.dialect.GenerateSync(cloudLoopbackCtx(), target, req, nil)
+			}
+			e := requireDiagnosticLayer(t, err, aidiagnostic.UpstreamOrEngine, "top_p")
+			d := e.Diagnostic
+			if calls.Load() != 1 || e.ReasonCode != runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED || e.ActionHint == "" ||
+				d.Retryable || d.Dialect != tc.dialect.ID() || d.UpstreamCode != "unsupported_parameter" {
+				t.Fatalf("calls=%d error=%v diagnostic=%+v", calls.Load(), e, d)
+			}
+			if tc.status == 200 && d.UpstreamStatus != nil || tc.status != 200 && (d.UpstreamStatus == nil || *d.UpstreamStatus != int32(tc.status)) {
+				t.Fatalf("wrong status for HTTP %d: %v", tc.status, d.UpstreamStatus)
+			}
+			if !strings.Contains(d.UpstreamMessage, "Rejected control") || strings.Contains(d.UpstreamMessage, "supersecret") {
+				t.Fatalf("expected sanitized diagnostic: %q", d.UpstreamMessage)
+			}
+		})
+	}
+}
+
+func TestOpenAITextParameterClassificationRequiresStructuredEvidence(t *testing.T) {
+	const rejected = `{"error":{"code":"unsupported_parameter","param":"temperature"}}`
+	for _, d := range []TextDialect{NewOpenAIResponsesDialect(), NewOpenAIChatCompletionsDialect()} {
+		for _, tc := range []struct {
+			status int
+			body   string
+			reason runtimev1.ReasonCode
+			field  string
+		}{
+			{400, rejected, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED, "temperature"},
+			{400, `{"error":{"code":"unsupported_parameter","param":"max_output_tokens"}}`, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED, "max_tokens"},
+			{400, `{"error":{"code":"unsupported_parameter","param":"response_format"}}`, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED, "structured_output"},
+			{400, `{"error":{"code":"unsupported_parameter","param":"reasoning_effort"}}`, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED, "reasoning.effort"},
+			{400, `{"error":{"code":"invalid_request_error","param":"temperature","message":"Unsupported parameter: temperature"}}`, runtimev1.ReasonCode_AI_INPUT_INVALID, ""},
+			{400, `{"error":{"code":"unsupported_parameter","param":"private-user-text"}}`, runtimev1.ReasonCode_AI_INPUT_INVALID, ""},
+			{400, `{"error":{"code":"unsupported_parameter","param":["temperature"]}}`, runtimev1.ReasonCode_AI_INPUT_INVALID, ""},
+			{422, `{"error":{"code":"unsupported_value","param":"temperature"}}`, runtimev1.ReasonCode_AI_INPUT_INVALID, ""},
+			{400, `{"error":{"code":"invalid_parameter_error","message":"Unknown format of response_format. Invalid JSON schema."}}`, runtimev1.ReasonCode_AI_INPUT_INVALID, ""},
+			{400, `{"error":{"code":"invalid_parameter_error","message":"The request must contain JSON to use response_format."}}`, runtimev1.ReasonCode_AI_INPUT_INVALID, ""},
+			{400, `{"error":{"code":"unsupported_parameter","param":"temperature","message":"Blocked by safety filter"}}`, runtimev1.ReasonCode_AI_CONTENT_FILTER_BLOCKED, ""},
+			{401, rejected, runtimev1.ReasonCode_AI_PROVIDER_AUTH_FAILED, ""},
+			{429, rejected, runtimev1.ReasonCode_AI_PROVIDER_RATE_LIMITED, ""},
+			{503, rejected, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE, ""},
+		} {
+			got := d.NormalizeError(tc.status, []byte(tc.body), nil)
+			if got.ReasonCode != tc.reason || got.Diagnostic.Field != tc.field {
+				t.Errorf("%s %d %s: got %v", d.ID(), tc.status, tc.body, got)
+			}
+		}
+	}
+}
+
+func TestOpenAITextAbortedJSONGenerationIsAnUpstreamOutputFailure(t *testing.T) {
+	const message = "Model output became abnormal while generating a JSON response for response_format. The generation was aborted because the partial output may be incomplete or invalid JSON."
+	const body = `{"error":{"code":"invalid_parameter_error","message":"` + message + `"}}`
+	d := NewOpenAIChatCompletionsDialect()
+	got := d.NormalizeError(http.StatusBadRequest, []byte(body), nil)
+	if got.ReasonCode != runtimev1.ReasonCode_AI_OUTPUT_INVALID || got.Diagnostic.Layer != aidiagnostic.UpstreamOrEngine ||
+		got.Diagnostic.Field != "structured_output" || got.Diagnostic.Retryable || got.Diagnostic.UpstreamCode != "invalid_parameter_error" ||
+		got.Diagnostic.UpstreamStatus == nil || *got.Diagnostic.UpstreamStatus != 400 {
+		t.Fatalf("generation failure lost its origin: %v %+v", got, got.Diagnostic)
+	}
+	for _, raw := range []string{
+		strings.Replace(body, "invalid_parameter_error", "invalid_request_error", 1),
+		strings.Replace(body, message, "Invalid schema. Example: "+message, 1),
+		strings.Replace(body, "The generation was aborted", "The request was rejected", 1),
+	} {
+		if err := d.NormalizeError(400, []byte(raw), nil); err.ReasonCode != runtimev1.ReasonCode_AI_INPUT_INVALID {
+			t.Errorf("ambiguous request became an output error: %v", err)
+		}
+	}
+}
+
+func TestOpenAITextEmbeddedParameterFailureWithoutKnownControlDoesNotAdviseRetry(t *testing.T) {
+	for _, code := range []string{"unsupported_parameter", "unsupported_value", "invalid_parameter_error"} {
+		body := []byte(`{"error":{"code":"` + code + `","param":"unknown"}}`)
+		_, err := NewOpenAIChatCompletionsDialect().decodeSyncResponse(body, &TextRequest{}, nil)
+		got := requireDiagnosticLayer(t, err, aidiagnostic.UpstreamOrEngine, "")
+		if got.ReasonCode != runtimev1.ReasonCode_AI_INPUT_INVALID || got.Diagnostic.Retryable ||
+			got.Diagnostic.UpstreamStatus != nil || got.Diagnostic.Field != "" {
+			t.Fatalf("unexpected embedded %s diagnostic: %v %+v", code, got, got.Diagnostic)
+		}
+	}
+}
+
+func TestOpenAITextEmbeddedFailurePreservesContentFilter(t *testing.T) {
+	body := []byte(`{"error":{"code":"invalid_parameter_error","message":"Blocked by safety filter"}}`)
+	_, err := NewOpenAIChatCompletionsDialect().decodeSyncResponse(body, &TextRequest{}, nil)
+	got := requireDiagnosticLayer(t, err, aidiagnostic.UpstreamOrEngine, "")
+	if got.ReasonCode != runtimev1.ReasonCode_AI_CONTENT_FILTER_BLOCKED || got.Diagnostic.Retryable {
+		t.Fatalf("lost content filter: %v", got)
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Test helper utilities
 // ---------------------------------------------------------------------------

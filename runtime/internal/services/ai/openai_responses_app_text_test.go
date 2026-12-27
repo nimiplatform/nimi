@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
@@ -233,8 +234,82 @@ func TestOpenAIResponsesAppToolRoundTripReplaysContinuityInBothModes(t *testing.
 	}
 }
 
+func TestOpenAIResponsesAppPreservesSamplingIntentAndProviderRejection(t *testing.T) {
+	const model = "gpt-6.2-sol"
+	var calls atomic.Int32
+	fixture, decision := openAIResponsesAppFixture(t, model, func(w http.ResponseWriter, r *http.Request) {
+		n := calls.Add(1)
+		body := decodeOpenAIResponsesRequest(t, r, model)
+		temperature, hasTemperature := body["temperature"]
+		topP, hasTopP := body["top_p"]
+		if body["max_output_tokens"] != float64(128) {
+			t.Errorf("caller limit changed: %v", body["max_output_tokens"])
+		}
+		switch {
+		case n == 1 && temperature == 0.15 && !hasTopP, n == 2 && topP == 0.95 && !hasTemperature:
+			field := "temperature"
+			if hasTopP {
+				field = "top_p"
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": "unsupported_parameter", "param": field}})
+		case n == 3 && !hasTemperature && !hasTopP, n == 4 && temperature == float64(0) && !hasTopP:
+			output := []map[string]any{openAIResponsesText("msg_ok", "OK")}
+			writeChatGPTPlanResponse(t, w, output, chatGPTPlanCompleted(output))
+		default:
+			t.Errorf("unexpected dispatch %d temperature=%v top_p=%v", n, temperature, topP)
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	})
+	input := &runtimev1.LocalAppTextTurnSpec{
+		Messages:  []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Reply OK"}},
+		MaxTokens: new(int32(128)),
+	}
+	execute := func() (*runtimev1.ExecuteLocalAppScenarioResponse, error) {
+		return fixture.service.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute),
+			&runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: input}})
+	}
+	assertRejection := func(field string, reason runtimev1.ReasonCode, diag *runtimev1.ExecutionDiagnostic) {
+		t.Helper()
+		if reason != runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED || diag.GetField() != field ||
+			diag.GetLayer() != runtimev1.RejectionLayer_REJECTION_LAYER_UPSTREAM_OR_ENGINE ||
+			diag.GetUpstreamCode() != "unsupported_parameter" || diag.GetUpstreamStatus() != 400 || diag.GetRetryable() {
+			t.Fatalf("rejected %s: reason=%v diagnostic=%v", field, reason, diag)
+		}
+	}
+	input.Temperature = new(float32(0.15))
+	_, err := execute()
+	err = aidiagnostic.ToGRPCError(err)
+	reason, _ := grpcerr.ExtractReasonCode(err)
+	assertRejection("temperature", reason, aidiagnostic.ExtractProto(err))
+
+	input.Temperature, input.TopP = nil, new(float32(0.95))
+	stream := &mockLocalAppTextTurnStream{ctx: decision(accountservice.LocalAppOperationTextTurnStream, localappop.AppOperationIDTextTurnStream)}
+	if err := fixture.service.StreamLocalAppTextTurn(&runtimev1.StreamLocalAppTextTurnRequest{Spec: input}, stream); err != nil || len(stream.events) == 0 {
+		t.Fatalf("stream events=%v err=%v", stream.events, err)
+	}
+	failed := stream.events[len(stream.events)-1].GetFailed()
+	assertRejection("top_p", failed.GetReasonCode(), failed.GetDiagnostic())
+	if failed.GetActionHint() == "" {
+		t.Fatal("stream lost the recovery hint")
+	}
+
+	input.TopP = nil
+	for _, temperature := range []*float32{nil, new(float32(0))} {
+		input.Temperature = temperature
+		response, err := execute()
+		if err != nil || len(response.GetTextGenerate().GetItems()) != 1 || response.GetTextGenerate().GetItems()[0].GetText().GetText() != "OK" {
+			t.Fatalf("unblocked request returned %v, %v", response, err)
+		}
+	}
+	if calls.Load() != 4 {
+		t.Fatalf("got %d calls, expected one per request", calls.Load())
+	}
+}
+
 // Named tool choice, the output limit and strict JSON Schema reach the
-// provider; sampling controls and another route's carrier fail before dispatch.
+// provider; unencodable controls and another route's carrier fail before dispatch.
 func TestOpenAIResponsesAppAdmitsStandardControlsOnly(t *testing.T) {
 	var requests atomic.Int32
 	fixture, decision := openAIResponsesAppFixture(t, "gpt-6.3-astra", func(w http.ResponseWriter, r *http.Request) {

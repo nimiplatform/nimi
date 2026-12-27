@@ -102,7 +102,17 @@ func (d *OpenAIChatCompletionsDialect) CustodyBudget(quirks *DialectQuirks) medi
 }
 
 func (d *OpenAIChatCompletionsDialect) NormalizeError(status int, body []byte, hdr http.Header) *aidiagnostic.Error {
-	return NormalizeDialectHTTPError(DialectOpenAIChatCompletions, status, body, hdr)
+	return normalizeOpenAITextHTTPError(d.ID(), status, body, hdr)
+}
+
+func (d *OpenAIChatCompletionsDialect) embeddedError(rawError json.RawMessage, body []byte, hdr http.Header) *aidiagnostic.Error {
+	var wire openAITextWireError
+	if json.Unmarshal(rawError, &wire) == nil {
+		if rejection := wire.embeddedParameterError(d.ID()); rejection != nil {
+			return rejection
+		}
+	}
+	return d.NormalizeError(http.StatusBadGateway, body, hdr)
 }
 
 func resolveOpenAIChatDialectURL(dialectID string, target DialectTarget) (string, error) {
@@ -971,7 +981,7 @@ func (d *OpenAIChatCompletionsDialect) decodeSyncResponse(
 		return nil, dialectWireDecodeError(d.ID(), "response", "chat completion response is not valid JSON", err)
 	}
 	if len(bytes.TrimSpace(env.Error)) > 0 && string(bytes.TrimSpace(env.Error)) != "null" {
-		return nil, d.NormalizeError(http.StatusBadGateway, rawResp, nil)
+		return nil, d.embeddedError(env.Error, rawResp, nil)
 	}
 	usage, usageErr := decodeOpenAIChatUsage(d.ID(), env.effectiveUsage())
 	rejected := rejectedTextResponse(usage)
@@ -1146,7 +1156,7 @@ func (d *OpenAIChatCompletionsDialect) decodeSSEStream(
 			return dialectWireDecodeError(d.ID(), "sse", "chat completion SSE frame is not valid JSON", err)
 		}
 		if len(bytes.TrimSpace(env.Error)) > 0 && string(bytes.TrimSpace(env.Error)) != "null" {
-			return d.NormalizeError(http.StatusBadGateway, []byte(rawEvent), resp.Header)
+			return d.embeddedError(env.Error, []byte(rawEvent), resp.Header)
 		}
 		if id := strings.TrimSpace(env.ID); id != "" {
 			respID = id
