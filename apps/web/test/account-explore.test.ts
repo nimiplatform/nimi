@@ -112,28 +112,15 @@ test('Explore defaults to worlds and preserves independent detail URLs', () => {
   );
 });
 
-test('CharacterAction honestly maps all 3 viewerRelation states (connected, connectable, unavailable)', () => {
-  const unavailableHtml = renderToStaticMarkup(
-    createElement(
-      MemoryRouter,
-      {},
-      createElement(CharacterAction, { relation: 'unavailable', locale: 'zh' }),
-    ),
-  );
+test('only available characters offer Home chat', () => {
+  const props = { sourceRef: sampleRef, open() {} };
+  const unavailableHtml = renderToStaticMarkup(createElement(CharacterAction, { ...props, relation: 'unavailable', locale: 'zh' }));
   assert.ok(unavailableHtml.includes('暂不可建立伙伴关系'));
-
-  const pcFallbackHtml = renderToStaticMarkup(
-    createElement(
-      MemoryRouter,
-      {},
-      createElement(CharacterAction, {
-        relation: 'connectable',
-        locale: 'en',
-      }),
-    ),
-  );
-  assert.ok(pcFallbackHtml.includes('Add companion on PC'));
-  assert.ok(!pcFallbackHtml.includes('Download Nimi Home'));
+  assert.doesNotMatch(unavailableHtml, /<button|<a /);
+  const connectable = renderToStaticMarkup(createElement(CharacterAction, { ...props, relation: 'connectable', locale: 'en' }));
+  assert.match(connectable, /Chat in Home/);
+  const connected = renderToStaticMarkup(createElement(CharacterAction, { ...props, relation: 'connected', locale: 'en' }));
+  assert.match(connected, /Continue in Home/);
 });
 
 test('loadCharacter blocks non-public drafts while loading public character relationships', async () => {
@@ -203,24 +190,30 @@ async function mountExplore(t: TestContext) {
   return { host, root, dom };
 }
 
-test('character actions stay gated by the current publication, including after the detail opens', async t => {
+test('Home chat works independently of the optional, current published App', async t => {
   const { host, root } = await mountExplore(t);
   const product = makeZhiyuProduct();
-  t.mock.method(publicStorefrontDirectory, 'detail', async () => {
+  const detail = t.mock.method(publicStorefrontDirectory, 'detail', async () => {
     observeProducts([product], Date.now() + 60_000, startPublicationRead());
     return product;
   });
-  const render = (relation: 'connected' | 'connectable') => act(async () => {
-    root.render(createElement(MemoryRouter, {}, createElement(CharacterAction, { relation, sourceRef: sampleRef, locale: 'zh' })));
-  });
-  await render('connected');
-  assert.match(host.textContent, /已建立伙伴关系.*在织羽网页版查看/);
-  await render('connectable');
-  assert.match(host.textContent, /在织羽网页版认识 TA/);
+  const open = t.mock.fn();
+  await act(async () => root.render(createElement(CharacterAction, { relation: 'connected', sourceRef: sampleRef, locale: 'zh', open })));
+  const primary = host.querySelector('button')!;
+  assert.match(host.textContent, /已建立伙伴关系.*在 Home 继续对话/);
+  await act(async () => primary.click());
+  assert.equal(open.mock.callCount(), 1);
+  assert.equal(detail.mock.callCount(), 0);
+  assert.equal(host.querySelector('a'), null);
+  await act(async () => host.querySelector<HTMLButtonElement>('button[aria-expanded=false]')!.click());
+  assert.equal(detail.mock.callCount(), 1);
+  assert.match(host.textContent, /在织羽中打开此角色/);
   assert.match(host.querySelector('a')!.href, /#sourceRef=/);
   await act(async () => withdrawProduct('zhiyu'));
   assert.equal(host.querySelector('a'), null);
-  assert.match(host.textContent, /在电脑端添加为伙伴/);
+  assert.match(host.textContent, /其他聊天应用暂不可用/);
+  await act(async () => primary.click());
+  assert.equal(open.mock.callCount(), 2);
 });
 
 test('Explore restores the entire matching list, refreshes atomically and drops inaccessible content', async (t) => {
@@ -605,7 +598,7 @@ test('an unavailable character source retains the authored profile without openi
     },
   } as never;
   await act(async () => root.render(createElement(MemoryRouter, {},
-    createElement(ExploreCharacter, { realm, location, locale: 'en' }),
+    createElement(ExploreCharacter, { realm, location, locale: 'en', onOpenCharacterChat: () => assert.fail() }),
   )));
   assert.match(host.textContent, /Lin.*Gardener.*Unavailable as a companion.*Public narrative.*Patient.*First bloom/);
   assert.equal(host.querySelectorAll('a').length, 1);
@@ -619,6 +612,7 @@ test('public character presents the matching world cover, ordered gallery, voice
   host.classList.add('home-stage-scroll-viewport');
   const directory = t.mock.method(publicStorefrontDirectory, 'detail', async () => { throw new Error('Offline'); });
   const location = { id: 'lin', kind: 'personaCharacter' as const, worldId: 'garden' };
+  const sourceRef = { ...location, sourceHash: 'a'.repeat(64), ownerAccountId: 'author' };
   const portrait = { id: 'portrait', kind: 'portrait', externalUrl: 'https://example.test/portrait.jpg' };
   const moment = { id: 'story', kind: 'referenceImage', purpose: 'scene_moment', externalUrl: 'https://example.test/story.jpg' };
   const realm = {
@@ -639,7 +633,7 @@ test('public character presents the matching world cover, ordered gallery, voice
         { ...worldDetail, id: 'garden', media: { assets: {}, external: { bannerUrl: 'https://example.test/garden.jpg' } } },
       ],
       worldPublicControllerGetCharacterSource: async () => ({
-        sourceRef: location, sourceKind: location.kind, displayName: 'Lin', worldName: 'Garden',
+        sourceRef, sourceKind: location.kind, displayName: 'Lin', worldName: 'Garden',
         summary: 'Short card', relation: { state: 'connectable' }, traits: [], topics: [],
         media: {
           assets: {
@@ -651,9 +645,13 @@ test('public character presents the matching world cover, ordered gallery, voice
       }),
     },
   } as never;
-  await act(async () => root.render(createElement(MemoryRouter, {},
-    createElement(ExploreCharacter, { realm, location, locale: 'en' }),
-  )));
+  const open = t.mock.fn();
+  const router = createMemoryRouter([
+    { path: '/account', element: createElement('div') },
+    { path: characterPath(location), element: createElement(ExploreCharacter, { realm, location, locale: 'en', onOpenCharacterChat: open }) },
+  ], { initialEntries: [characterPath(location)] });
+  t.after(() => router.dispose());
+  await act(async () => root.render(createElement(RouterProvider, { router })));
   assert.equal(host.querySelector('[data-testid=world-character-hero-banner] img')?.getAttribute('src'), 'https://example.test/garden.jpg');
   const images = Array.from(host.querySelectorAll('[data-testid=world-character-gallery-strip] img'));
   assert.deepEqual(images.map(image => image.getAttribute('src')), [portrait.externalUrl, moment.externalUrl]);
@@ -672,11 +670,18 @@ test('public character presents the matching world cover, ordered gallery, voice
   sentinel.getBoundingClientRect = () => new dom.window.DOMRect(0, 20, 900, 1);
   await act(async () => host.dispatchEvent(new dom.window.Event('scroll')));
   const sticky = host.querySelector<HTMLElement>('[data-testid=world-character-sticky-bar]')!;
-  const action = Array.from(sticky.querySelectorAll('button')).find(item => item.textContent === 'Add companion on PC')!;
+  const action = Array.from(sticky.querySelectorAll('button')).find(item => item.textContent === 'Chat in Home')!;
   await act(async () => action.click());
-  assert.equal(action.getAttribute('aria-expanded'), 'true');
-  assert.match(sticky.textContent!, /Open Nimi Home on your primary PC/);
-  assert.equal(directory.mock.callCount(), 1, 'scrolling keeps the same product admission read');
+  assert.equal(directory.mock.callCount(), 0);
+  assert.deepEqual(open.mock.calls.map(call => call.arguments), [[{
+    displayName: 'Lin', avatarUrl: portrait.externalUrl, sourceRef,
+    agentHandle: null, agentBinding: null, lifecycleStatus: 'available',
+  }]]);
+  assert.equal(router.state.location.pathname + router.state.location.search, '/account?lang=en');
+  assert.equal(router.state.location.state, null);
+  await act(async () => router.navigate(-1));
+  assert.equal(router.state.location.pathname, characterPath(location));
+  assert.equal(open.mock.callCount(), 1);
 });
 
 function accessError(status: number) {

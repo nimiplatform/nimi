@@ -1,8 +1,8 @@
 import React, { useEffect, useState, type MouseEventHandler, type ReactNode } from 'react';
-import { ArrowRight, ArrowUp, LoaderCircle, Plus, Search, Settings } from 'lucide-react';
+import { ArrowUp, LoaderCircle, Plus, Search, Settings } from 'lucide-react';
 import { Tooltip } from '@nimiplatform/kit/ui';
 import { COMPOSER_FOCUS_WITHIN_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
-import { HomeQuickJumpModal, type HomeQuickJumpItem, type QuickJumpLabels } from './quick-jump.js';
+import { HomeQuickJumpModal, type HomeQuickJumpItem, type HomeQuickJumpSearch, type QuickJumpLabels } from './quick-jump.js';
 
 export type HomeDockItem = {
   id: string;
@@ -104,16 +104,7 @@ export function homeGreetingPeriod(hour: number) {
   return hour < 18 ? 'Afternoon' : 'Evening';
 }
 
-export type HomeSearchScope = {
-  id: string;
-  label: string;
-  prompt: string;
-  icon: ReactNode;
-  maxLength: number;
-  search: (query: string) => void;
-};
-
-// The surrounding form owns the focus treatment for both the editor and search.
+// The surrounding form owns the focus treatment for the editor.
 export const HOME_TASK_FIELD_CLASS_NAME =
   'min-w-0 w-full bg-transparent text-[0.96875rem] leading-6 text-[var(--nimi-text-primary)] placeholder:text-[var(--nimi-text-muted)] outline-none focus:outline-none focus-visible:outline-none';
 
@@ -133,45 +124,11 @@ export function HomeTaskPanel({ className, draggingFiles, ...props }: React.Comp
   );
 }
 
-export function HomeDestinationSearch({ scopes, label }: {
-  scopes: readonly [HomeSearchScope, ...HomeSearchScope[]];
-  label: string;
-}) {
-  const [selected, setSelected] = useState(scopes[0].id);
-  const scope = scopes.find((item) => item.id === selected) ?? scopes[0];
-  const [draft, setDraft] = useState('');
-  const field = React.useRef<HTMLInputElement>(null);
-  return (
-    <HomeTaskPanel className="home-destination-search" role="search" aria-label={label}
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (draft.length <= scope.maxLength) scope.search(draft.trim());
-      }}>
-      <input ref={field} className={HOME_TASK_FIELD_CLASS_NAME} type="search" value={draft} onChange={(event) => setDraft(event.target.value)}
-        placeholder={scope.prompt} aria-label={scope.prompt} maxLength={scope.maxLength} />
-      <div className="home-search-actions">
-        <div role="group" aria-label={label}>
-          {scopes.map((target) => (
-            <button type="button" key={target.id} aria-pressed={target.id === scope.id}
-              onClick={() => { setSelected(target.id); field.current?.focus(); }}>
-              {target.icon}{target.label}
-            </button>
-          ))}
-        </div>
-        <button type="submit" aria-label={scope.prompt} disabled={draft.length > scope.maxLength}>
-          <ArrowRight size={17} aria-hidden="true" />
-        </button>
-      </div>
-      {draft.length > scope.maxLength && <span role="alert">{draft.length} / {scope.maxLength}</span>}
-    </HomeTaskPanel>
-  );
-}
-
 export function HomeOverview({ date, greeting, attention, jump, task, dock, receivers, status }: {
   date: string;
   greeting: string;
   attention?: ReactNode;
-  jump: { items: readonly HomeQuickJumpItem[]; labels: QuickJumpLabels; shortcut: string };
+  jump: { items: readonly HomeQuickJumpItem[]; labels: QuickJumpLabels; shortcut: string; search: HomeQuickJumpSearch };
   task: ReactNode;
   dock: ReactNode;
   receivers?: ReactNode;
@@ -195,7 +152,7 @@ export function HomeOverview({ date, greeting, attention, jump, task, dock, rece
         {attention}
         <button type="button" className="home-jump-trigger" data-testid="home-quick-jump-trigger" aria-label={jump.labels.title}
           aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
-          <Search size={13} aria-hidden="true" /><kbd>{jump.shortcut}</kbd>
+          <Search size={13} aria-hidden="true" />{jump.labels.title}<kbd>{jump.shortcut}</kbd>
         </button>
       </header>
       <div className="home-personal-center">
@@ -207,7 +164,7 @@ export function HomeOverview({ date, greeting, attention, jump, task, dock, rece
         </div>
       </div>
       {status}
-      <HomeQuickJumpModal open={open} items={jump.items} labels={jump.labels} onClose={() => setOpen(false)} />
+      <HomeQuickJumpModal open={open} items={jump.items} labels={jump.labels} search={jump.search} onClose={() => setOpen(false)} />
     </div>
   );
 }

@@ -69,8 +69,13 @@ Production builds consume non-secret configuration:
 - `NIMI_REALM_URL=https://realm.nimi.ai`
 - `VITE_NIMI_REALM_ENVIRONMENT_ID=production`
 - `VITE_NIMI_RUNTIME_MANAGER_CLIENT_ID=nimiplatform.runtime-manager.web`
+- `VITE_NIMI_RUNTIME_HOME_CLIENT_ID=nimiplatform.runtime-manager.home`
 
-The manager client ID requires the Registry-approved exact origin `https://nimi.ai` and callback `https://nimi.ai/account/runtime`. Realm owns host-only HttpOnly cookies, exact credentialed CORS, and official Web URL `https://nimi.ai`.
+Both clients belong to the existing `nimiplatform.runtime-manager` product on `https://nimi.ai`. Realm owns host-only HttpOnly cookies and exact credentialed CORS. Keep the manager's `official_manager` role and `https://nimi.ai/account/runtime` callback. Personal Home uses the `app` role, exact callback `https://nimi.ai/account`, access to `agent.local`, `agent.personal`, `agent.acquire` and `app.activity`, and no capability contract references.
+
+Before enabling personal Home, deploy Realm support for first-party App authorization. Merge Registry validation and test changes first. In a separate Registry PR, a human maintainer reviews the product name and Web source, records the decision and includes the regenerated [Realm snapshot](https://github.com/nimiplatform/nimi-app-registry#remote-application-sources). Once published, check the [Home registration](https://realm.nimi.ai/api/auth/runtime-clients/nimiplatform.runtime-manager.home) and [manager registration](https://realm.nimi.ai/api/auth/runtime-clients/nimiplatform.runtime-manager.web) against those roles and callbacks. The owner still confirms personal access on the PC. A Pages preview cannot grant that access.
+
+For first use, set the public repository variable `NIMI_HOME_CHARACTER_SOURCE` to the complete JSON `sourceRef` returned by Realm for the reviewed, public and connectable nimi character. The Web, Windows and production macOS builds pass this value to `VITE_NIMI_HOME_CHARACTER_SOURCE`. Verify the original world, character and published revision before rebuilding both clients. A missing source leaves character selection available but blocks first use of nimi.
 
 ## CI Release & Rollback Workflow
 

@@ -29,6 +29,28 @@ export function webRealmOrigin(): string {
   return realmOrigin(window.location.search);
 }
 
+// A cross-tab notification only requests a fresh Realm account read.
+const accountChannel = 'nimi:browser-session';
+function announceSessionChange() {
+  if (typeof BroadcastChannel !== 'function') return;
+  const channel = new BroadcastChannel(accountChannel);
+  channel.postMessage('changed');
+  channel.close();
+}
+
+export function onBrowserSessionChange(refresh: () => void) {
+  const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(accountChannel) : null;
+  if (channel) channel.onmessage = refresh;
+  const show = (event: PageTransitionEvent) => {
+    if (event.persisted) refresh();
+  };
+  window.addEventListener('pageshow', show);
+  return () => {
+    channel?.close();
+    window.removeEventListener('pageshow', show);
+  };
+}
+
 // @nimi-authority: rule.nimi.sdks.realm-consumer.r046
 export function createWebBrowserRealm(search = window.location.search, expectedAccountId?: string): Realm {
   return new Realm({
@@ -45,6 +67,7 @@ export async function logoutWebBrowserSession(expectedAccountId: string): Promis
   const logout = () => createWebBrowserRealm(search, expectedAccountId).auth.logout({ path: {}, body: {} });
   if (navigator.locks) await navigator.locks.request('nimi:browser-session:' + realmOrigin(search), logout);
   else await logout();
+  announceSessionChange();
 }
 
 export function createWebAccountRealm(expectedAccountId: string): Realm {
@@ -84,6 +107,7 @@ export async function runWebBrowserSessionLogin<T extends NimiRealmOAuthLoginRes
     const result = await authenticate(realm);
     if (!result || result.loginState === 'ok' || result.loginState === 'needs_onboarding') {
       const account = await browserSessionRenewal(origin, realm).confirmLogin(() => realm.account.getMe({ path: {} }));
+      announceSessionChange();
       onConfirmed?.(account);
     }
     return result;

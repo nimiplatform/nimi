@@ -75,6 +75,7 @@ jobs:
       NIMI_REALM_URL: https://realm.nimi.ai
       VITE_NIMI_REALM_ENVIRONMENT_ID: production
       VITE_NIMI_RUNTIME_MANAGER_CLIENT_ID: nimiplatform.runtime-manager.web
+      VITE_NIMI_RUNTIME_HOME_CLIENT_ID: nimiplatform.runtime-manager.home
     steps:
       - name: Checkout verified tag commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -103,6 +104,7 @@ jobs:
         id: compose
         env:
           PORTAL_TAG: ${{ needs.admit.outputs.portal_tag }}
+          VITE_NIMI_HOME_CHARACTER_SOURCE: ${{ vars.NIMI_HOME_CHARACTER_SOURCE }}
         run: |
           set -euo pipefail
           pnpm install --frozen-lockfile

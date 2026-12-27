@@ -2,7 +2,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { TooltipProvider } from '@nimiplatform/kit/ui';
 import { expect, it, vi } from 'vitest';
-import { HomeApplicationDock, HomeDestinationSearch, HomeOverview, HomeStatusStrip } from '../src/overview.js';
+import { HomeApplicationDock, HomeOverview, HomeStatusStrip } from '../src/overview.js';
 
 it('preserves the active task across Quick Jump and keeps dock management separate from launching', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -13,6 +13,15 @@ it('preserves the active task across Quick Jump and keeps dock management separa
   const launch = vi.fn();
   const details = vi.fn();
   const connections = vi.fn();
+  const search = vi.fn();
+  const type = async (value: string) => {
+    const input = document.querySelector<HTMLInputElement>('[role="combobox"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    return input;
+  };
   const key = (target: EventTarget, value: string, options?: KeyboardEventInit) =>
     act(async () => { target.dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true, ...options })); });
   try {
@@ -22,16 +31,14 @@ it('preserves the active task across Quick Jump and keeps dock management separa
           jump={{
             shortcut: 'Ctrl+K',
             labels: { title: 'Jump', description: 'Choose a destination', placeholder: 'Search', clear: 'Clear', empty: 'Empty',
-              groups: { apps: 'Apps', pages: 'Pages', partners: 'Partners', capabilities: 'Capabilities' } },
+              groups: { apps: 'Apps', pages: 'Pages', partners: 'Partners', capabilities: 'Capabilities', search: 'Search in' } },
+            search: { labels: { apps: 'Apps', worlds: 'Worlds', characters: 'Characters' }, appMaxLength: 160, onSearch: search },
             items: [
               { id: 'garden', group: 'apps', label: 'Garden', keywords: 'garden', icon: null, onSelect: details },
               { id: 'remote', group: 'pages', label: 'Connections', keywords: 'pc', icon: null, onSelect: connections },
             ],
           }}
-          task={<HomeDestinationSearch label="Search" scopes={[
-            { id: 'apps', label: 'Apps', prompt: 'Find an App', icon: null, maxLength: 50, search: vi.fn() },
-            { id: 'worlds', label: 'Worlds', prompt: 'Find a world', icon: null, maxLength: 50, search: vi.fn() },
-          ]} />}
+          task={<textarea defaultValue="private draft" />}
           dock={<HomeApplicationDock title="Apps" manageLabel="Details" allLabel="All" onOpenAll={vi.fn()}
             items={[{ id: 'garden', name: 'Garden', label: 'Open Garden', artwork: null, manage: details,
               action: { onActivate: launch } }]} />}
@@ -39,11 +46,13 @@ it('preserves the active task across Quick Jump and keeps dock management separa
         />
       </TooltipProvider>,
     ));
-    await act(async () => host.querySelector<HTMLButtonElement>('[aria-pressed="false"]')!.click());
+    const draft = host.querySelector('textarea')!;
+    draft.focus();
     await key(window, 'k', { ctrlKey: true, isComposing: true });
     expect(document.querySelector('[role="combobox"]')).toBeNull();
     await key(window, 'k', { ctrlKey: true });
     const input = document.querySelector<HTMLInputElement>('[role="combobox"]')!;
+    expect(input.value).toBe('');
     await key(input, 'ArrowDown', { isComposing: true });
     await key(input, 'Enter', { isComposing: true });
     expect(document.getElementById(input.getAttribute('aria-activedescendant')!)?.textContent).toBe('Garden');
@@ -53,7 +62,22 @@ it('preserves the active task across Quick Jump and keeps dock management separa
     expect(document.getElementById(input.getAttribute('aria-activedescendant')!)?.textContent).toBe('Connections');
     await key(input, 'Enter');
     expect(connections).toHaveBeenCalledTimes(1);
-    expect(host.querySelector('input[type="search"]')?.getAttribute('aria-label')).toBe('Find a world');
+    await key(window, 'k', { ctrlKey: true });
+    const catalog = await type('  霜雪 & C++  ');
+    await key(catalog, 'ArrowDown');
+    await key(catalog, 'Enter', { isComposing: true });
+    expect(search).not.toHaveBeenCalled();
+    await key(catalog, 'Enter');
+    expect(search).toHaveBeenCalledWith('worlds', '霜雪 & C++');
+    await key(window, 'k', { metaKey: true });
+    expect(document.querySelector<HTMLInputElement>('[role="combobox"]')?.value).toBe('');
+    const long = await type('雪'.repeat(101));
+    await key(long, 'ArrowDown');
+    expect(document.querySelector<HTMLButtonElement>('[data-testid="home-quick-jump-item:search:characters"]')!.disabled).toBe(true);
+    await key(long, 'Enter');
+    expect(search).toHaveBeenLastCalledWith('apps', '雪'.repeat(101));
+    expect(host.querySelector('textarea')).toBe(draft);
+    expect(draft.value).toBe('private draft');
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Garden · Details"]')!.click());
     expect(details).toHaveBeenCalledTimes(1);
     expect(launch).not.toHaveBeenCalled();

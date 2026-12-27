@@ -1,5 +1,6 @@
 import { AuthParticleBackground } from '@nimiplatform/home-shell-ui/particle-background';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, Navigate, Route, Routes, useBeforeUnload, useBlocker, useLocation, useOutletContext } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ConfirmDialog, InlineAlert, NimiText } from '@nimiplatform/kit/ui';
@@ -7,7 +8,7 @@ import { HomeRecessedWell, HomeSettingsSection, HomeSettingsHeading as AccountHe
 import { LoaderCircle } from 'lucide-react';
 import { WebAccountAuthPage } from '@nimiplatform/kit/auth';
 import { fetchNimiRealmPendingFriendRequests, isNimiRealmExpectedAnonymousSessionError } from '@nimiplatform/sdk/realm';
-import { createWebAccountRealm, createWebBrowserRealm, logoutWebBrowserSession, webRealmOrigin } from './browser-realm.js';
+import { createWebAccountRealm, createWebBrowserRealm, logoutWebBrowserSession, onBrowserSessionChange, webRealmOrigin } from './browser-realm.js';
 import { createWebAccountAuthAdapter, loadWebCurrentAccount } from './web-account-adapter.js';
 import { AccountSecurityControls } from './account-security-controls.js';
 import { AccountExport } from './account-export.js';
@@ -23,6 +24,7 @@ import {
   AccountSignedOut,
 } from './account-center-layout.js';
 import { AccountManagerProvider, useAccountManager } from './account-manager-session.js';
+import { rememberPartnerIntent } from './account-partner-intent.js';
 import { AccountOverview } from './account-overview.js';
 import { AccountApps } from './account-apps.js';
 import { AccountProfile } from './account-profile.js';
@@ -44,6 +46,7 @@ import { onAccountForeground } from './account-foreground.js';
 import { AccountCatalogProvider, clearPublicCatalog } from '../shared/catalog-cache.js';
 import { ExploreCatalogSkeleton } from '@nimiplatform/home-shell-ui';
 import { resolveExploreTab } from '../shared/catalog-query.js';
+import type { CharacterChatTarget } from '../explore/account-explore.js';
 import type { AccountRouteContext } from '../account-router.js';
 import './account-center.css';
 
@@ -52,6 +55,15 @@ const AccountExplore = lazy(() =>
     default: module.AccountExplore,
   })),
 );
+
+const AccountPartner = lazy(() => import('./account-partner.js').catch(() => ({
+  default: function PartnerLoadError() {
+    const { i18n } = useTranslation();
+    return <InlineAlert tone="danger">{i18n.language.startsWith('zh')
+      ? '伙伴暂时无法加载，请刷新页面重试。'
+      : 'Partners could not load. Refresh this page to try again.'}</InlineAlert>;
+  },
+})));
 
 function UnauthenticatedSilentConnectReturn({
   request,
@@ -167,6 +179,17 @@ export function AccountManagementPage() {
   const [pendingSignOut, setPendingSignOut] = useState<{ owner: string; verify: boolean } | null>(null);
   const [receivedRequests, setReceivedRequests] = useState<{ owner: string; total: number } | null>(null);
   const [friendsRevision, setFriendsRevision] = useState(0);
+  // Keep one tab-local composer and its scroll position while the route outlet changes.
+  const [partnerHost, setPartnerHost] = useState<HTMLDivElement | null>(null);
+  const [messageHost, setMessageHost] = useState<HTMLDivElement | null>(null);
+  const [characterChat, setCharacterChat] = useState<{ owner: string; target: CharacterChatTarget }>();
+  const mountPartner = useCallback((slot: HTMLDivElement | null) => {
+    if (!slot) return;
+    const host = partnerHost ?? document.createElement('div');
+    slot.append(host);
+    if (!partnerHost) setPartnerHost(host);
+    return () => host.remove();
+  }, [partnerHost]);
   const request = useRef(0);
   const mounted = useRef(true);
   const blocker = useBlocker(
@@ -234,18 +257,24 @@ export function AccountManagementPage() {
         void refresh();
       }
     }
-    const stopForeground = onAccountForeground(() => {
+    const refreshSession = () => {
       if (!verifyingOwner) void refresh();
-    });
+    };
+    const stopForeground = onAccountForeground(refreshSession);
+    const stopSession = onBrowserSessionChange(refreshSession);
     return () => {
       mounted.current = false;
       request.current += 1;
       stopForeground();
+      stopSession();
     };
   }, [confirmation, refresh, verifyingOwner]);
   const currentOwnerId = user ? String(user.id) : null;
   useEffect(() => {
-    if (!checking && !currentOwnerId && !error) clearPublicCatalog();
+    if (!checking && !currentOwnerId && !error) {
+      clearPublicCatalog();
+      rememberPartnerIntent(null);
+    }
   }, [checking, currentOwnerId, error]);
   const pendingReceivedCount = receivedRequests && receivedRequests.owner === currentOwnerId ? receivedRequests.total : null;
   useEffect(() => {
@@ -474,6 +503,13 @@ export function AccountManagementPage() {
 
   return (
     <AccountManagerProvider key={owner} accountId={owner}>
+      {partnerHost && createPortal(
+        <Suspense fallback={<p className="ac-muted" role="status">{c('loading')}</p>}>
+          <AccountPartner messageHost={messageHost} pendingReceivedCount={pendingReceivedCount}
+            character={characterChat?.owner === owner ? characterChat.target : undefined}
+            onCharacterHandled={() => setCharacterChat(undefined)} />
+        </Suspense>, partnerHost,
+      )}
       <ManagedAccountFrame
         user={user}
         working={working || savingDraft}
@@ -487,7 +523,7 @@ export function AccountManagementPage() {
           </button>
         ) : null}
         <Routes>
-          <Route index element={<AccountOverview user={user} pendingReceivedCount={pendingReceivedCount} />} />
+          <Route index element={<AccountOverview user={user} mountMessages={setMessageHost} mountPartner={mountPartner} />} />
           <Route
             path="explore/*"
             element={
@@ -497,7 +533,7 @@ export function AccountManagementPage() {
                   locale={i18n.language.startsWith('zh') ? 'zh' : 'en'}
                 />
               )}>
-                <AccountExplore accountId={owner} />
+                <AccountExplore accountId={owner} onOpenCharacterChat={target => setCharacterChat({ owner, target })} />
               </Suspense>
             }
           />

@@ -1,6 +1,7 @@
 import { IconButton, InlineAlert } from '@nimiplatform/kit/ui';
 import { lazy, Suspense, useMemo } from 'react';
 import { ExploreSourceSkeleton, ExploreWorldSkeleton } from '@nimiplatform/home-shell-ui/explore';
+import type { HomePartner } from '@nimiplatform/home-shell-ui/partner';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft } from 'lucide-react';
@@ -51,7 +52,12 @@ function parseExploreRoute(splat: string): ExploreRoute {
   return { kind: 'invalid' };
 }
 
-export function AccountExplore({ accountId }: { accountId: string }) {
+export type CharacterChatTarget = Extract<HomePartner, { agentBinding: null }>;
+
+export function AccountExplore({ accountId, onOpenCharacterChat }: {
+  accountId: string;
+  onOpenCharacterChat(target: CharacterChatTarget): void;
+}) {
   const { i18n } = useTranslation();
   const locale: ExploreLocale = i18n.language.startsWith('zh') ? 'zh' : 'en';
   const zh = locale === 'zh';
@@ -95,7 +101,8 @@ export function AccountExplore({ accountId }: { accountId: string }) {
 
       {route.kind === 'character' && (
         <Suspense fallback={<ExploreSourceSkeleton />}>
-          <ExploreCharacter key={location.pathname} realm={realm} location={route.location} locale={locale} />
+          <ExploreCharacter key={location.pathname} realm={realm} location={route.location} locale={locale}
+            onOpenCharacterChat={onOpenCharacterChat} />
         </Suspense>
       )}
 

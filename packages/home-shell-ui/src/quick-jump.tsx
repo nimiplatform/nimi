@@ -1,14 +1,24 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { DialogDescription, DialogTitle, OverlayShell, ScrollArea, SearchField } from '@nimiplatform/kit/ui';
+import { AppWindow, Globe2, UserRound } from 'lucide-react';
 import { useHomeViewport } from './shell-frame.js';
 
-export type HomeQuickJumpGroup = 'apps' | 'partners' | 'capabilities' | 'pages';
+export type HomeQuickJumpGroup = 'apps' | 'partners' | 'capabilities' | 'pages' | 'search';
+
+const catalogs = [['apps', AppWindow], ['worlds', Globe2], ['characters', UserRound]] as const;
+type Catalog = typeof catalogs[number][0];
+export type HomeQuickJumpSearch = {
+  labels: Record<Catalog, string>;
+  appMaxLength: number;
+  onSearch: (catalog: Catalog, term: string) => void;
+};
 
 export type HomeQuickJumpItem = Readonly<{
   id: string;
   group: HomeQuickJumpGroup;
   label: string;
   badge?: string;
+  disabled?: boolean;
   keywords: string;
   icon: ReactNode;
   onSelect: () => void;
@@ -44,9 +54,11 @@ export function HomeQuickJumpModal({
   open,
   onClose,
   items,
+  search,
   labels,
 }: {
   labels: QuickJumpLabels;
+  search: HomeQuickJumpSearch;
   open: boolean;
   onClose: () => void;
   items: readonly HomeQuickJumpItem[];
@@ -64,22 +76,37 @@ export function HomeQuickJumpModal({
     }
   }, [open]);
 
-  const filtered = useMemo(() => filterHomeQuickJumpItems(items, query), [items, query]);
-  const boundedIndex = filtered.length === 0 ? -1 : Math.min(activeIndex, filtered.length - 1);
-  const selectedItem = filtered[boundedIndex];
-  useLayoutEffect(() => {
-    if (open) activeOption.current?.scrollIntoView({ block: 'nearest' });
-  }, [open, selectedItem?.id]);
-
   const grouped = useMemo(() => {
-    const order: readonly HomeQuickJumpGroup[] = ['apps', 'partners', 'capabilities', 'pages'];
+    const filtered = filterHomeQuickJumpItems(items, query);
+    const term = query.trim();
+    if (term) {
+      for (const [catalog, Icon] of catalogs) {
+        const limit = catalog === 'apps' ? search.appMaxLength : 100;
+        const disabled = term.length > limit;
+        filtered.push({
+          id: `search:${catalog}`, group: 'search', keywords: '',
+          label: `${search.labels[catalog]} · ${term}`,
+          icon: <Icon size={15} aria-hidden="true" />,
+          disabled, badge: disabled ? `${term.length} / ${limit}` : undefined,
+          onSelect: () => search.onSearch(catalog, term),
+        });
+      }
+    }
+    const order: readonly HomeQuickJumpGroup[] = ['apps', 'partners', 'capabilities', 'pages', 'search'];
     return order
       .map((group) => ({
         group,
         entries: filtered.filter((item) => item.group === group),
       }))
       .filter((section) => section.entries.length > 0);
-  }, [filtered]);
+  }, [items, query, search]);
+
+  const options = grouped.flatMap(section => section.entries.filter(item => !item.disabled));
+  const boundedIndex = Math.min(activeIndex, options.length - 1);
+  const selectedItem = options[boundedIndex];
+  useLayoutEffect(() => {
+    if (open) activeOption.current?.scrollIntoView({ block: 'nearest' });
+  }, [open, selectedItem?.id]);
 
   const commitItem = (item: HomeQuickJumpItem) => {
     onClose();
@@ -87,25 +114,24 @@ export function HomeQuickJumpModal({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing) return;
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
     if (event.key === 'ArrowDown') {
       event.preventDefault();
-      if (filtered.length > 0) {
-        setActiveIndex((boundedIndex + 1) % filtered.length);
+      if (options.length > 0) {
+        setActiveIndex((boundedIndex + 1) % options.length);
       }
       return;
     }
     if (event.key === 'ArrowUp') {
       event.preventDefault();
-      if (filtered.length > 0) {
-        setActiveIndex((boundedIndex - 1 + filtered.length) % filtered.length);
+      if (options.length > 0) {
+        setActiveIndex((boundedIndex - 1 + options.length) % options.length);
       }
       return;
     }
-    if (event.key === 'Enter' && boundedIndex >= 0) {
+    if (event.key === 'Enter' && selectedItem) {
       event.preventDefault();
-      const target = filtered[boundedIndex];
-      if (target) commitItem(target);
+      commitItem(selectedItem);
     }
   };
 
@@ -160,12 +186,15 @@ export function HomeQuickJumpModal({
                     ref={selected ? activeOption : undefined}
                     role="option"
                     aria-selected={selected}
+                    disabled={item.disabled}
                     tabIndex={-1}
                     type="button"
-                    onPointerMove={() => { if (!selected) setActiveIndex(filtered.indexOf(item)); }}
+                    onPointerMove={(event) => {
+                      if (!selected && !item.disabled && event.pointerType === 'mouse') setActiveIndex(options.indexOf(item));
+                    }}
                     onClick={() => commitItem(item)}
                     data-testid={`home-quick-jump-item:${item.id}`}
-                    className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm transition-colors ${
+                    className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm transition-colors disabled:opacity-60 ${
                       selected
                         ? 'bg-[var(--nimi-surface-active)] font-medium text-[var(--nimi-text-primary)]'
                         : 'text-[var(--nimi-text-primary)] hover:bg-[var(--nimi-surface-panel)]'

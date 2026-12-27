@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useState, type Ref } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { AppWindow, Bell, Blocks, Download, Globe2, Network, RefreshCw, ShieldCheck, UserRound, UsersRound } from 'lucide-react';
+import { AppWindow, Blocks, Download, Globe2, Network, RefreshCw, ShieldCheck, UserRound, UsersRound } from 'lucide-react';
 import {
   HomeApplicationDock,
-  HomeDestinationSearch,
   HomeOverview,
   HomeStatusStrip,
   homeGreetingPeriod,
@@ -107,9 +106,10 @@ function DeviceStatus({ locale }: { locale: WebLocale }) {
 }
 
 // @nimi-authority: rule.nimi.platform.product-lifecycle.home-overview
-export function AccountOverview({ user, pendingReceivedCount }: {
+export function AccountOverview({ user, mountMessages, mountPartner }: {
   user: Record<string, unknown>;
-  pendingReceivedCount?: number | null;
+  mountMessages?: Ref<HTMLDivElement>;
+  mountPartner?: Ref<HTMLDivElement>;
 }) {
   const { i18n } = useTranslation();
   const locale = i18n.language.startsWith('zh') ? 'zh' : 'en';
@@ -122,11 +122,6 @@ export function AccountOverview({ user, pendingReceivedCount }: {
   const name = String(user.displayName || user.handle || '').trim();
   const greeting = c(`greeting${homeGreetingPeriod(now.getHours())}`);
   const go = (path: string) => () => void navigate(withLocaleQuery(path, locale));
-  const discover = (tab: 'worlds' | 'characters') => (q: string) => {
-    const params = new URLSearchParams({ lang: locale, tab });
-    if (q) params.set('q', q);
-    void navigate(`/account/explore?${params}`);
-  };
   const apps = catalog.apps.map((app) => ({
     app, entry: resolve(app),
     name: storefrontText(app.names, locale, app.default_locale) || app.display_name,
@@ -154,32 +149,26 @@ export function AccountOverview({ user, pendingReceivedCount }: {
     <HomeOverview
       date={now.toLocaleDateString(locale, { month: 'long', day: 'numeric', weekday: 'long' })}
       greeting={name ? `${greeting}${zh ? '，' : ', '}${name}` : greeting}
-      attention={pendingReceivedCount != null && pendingReceivedCount > 0 && (
-        <Link to={withLocaleQuery('/account/friends?view=received', locale)} className="home-attention">
-          <Bell size={14} aria-hidden="true" />{pendingReceivedCount} {c('overviewPendingRequests')}
-        </Link>
-      )}
+      attention={<div ref={mountMessages} className="empty:hidden" />}
       jump={{
         items: jumpItems,
+        search: {
+          labels: { apps: c('navApps'), worlds: c('worlds'), characters: c('characters') },
+          appMaxLength: STOREFRONT_SEARCH_MAX_LENGTH,
+          onSearch: (catalog, q) => {
+            const params = new URLSearchParams({ lang: locale, q });
+            if (catalog !== 'apps') params.set('tab', catalog);
+            void navigate(`/account/${catalog === 'apps' ? 'apps' : 'explore'}?${params}`);
+          },
+        },
         shortcut: typeof navigator !== 'undefined' && /Mac/.test(navigator.platform) ? '⌘K' : 'Ctrl+K',
         labels: {
           title: c('quickJump'), description: c('quickJumpHint'), placeholder: c('quickJumpHint'),
           clear: c('clearSearch'), empty: c('quickJumpEmpty'),
-          groups: { apps: c('navApps'), pages: c('workspace'), partners: c('discoverCharacters'), capabilities: c('runtimeNav') },
+          groups: { apps: c('navApps'), pages: c('workspace'), partners: c('discoverCharacters'), capabilities: c('runtimeNav'), search: c('searchCatalogs') },
         },
       }}
-      task={<HomeDestinationSearch label={c('searchScope')} scopes={[
-        { id: 'apps', label: c('navApps'), prompt: c('searchAvailableApps'), icon: <AppWindow size={15} aria-hidden="true" />,
-          maxLength: STOREFRONT_SEARCH_MAX_LENGTH, search: (q) => {
-            const params = new URLSearchParams({ lang: locale });
-            if (q) params.set('q', q);
-            void navigate(`/account/apps?${params}`);
-          } },
-        { id: 'worlds', label: c('worlds'), prompt: c('searchWorlds'), icon: <Globe2 size={15} aria-hidden="true" />,
-          maxLength: 100, search: discover('worlds') },
-        { id: 'characters', label: c('discoverCharacters'), prompt: c('searchCharacters'), icon: <UserRound size={15} aria-hidden="true" />,
-          maxLength: 100, search: discover('characters') },
-      ]} />}
+      task={<div className="w-full min-w-0 empty:hidden" ref={mountPartner} />}
       dock={<HomeApplicationDock
         title={c('webApps')}
         manageLabel={c('overviewAppDetails')}

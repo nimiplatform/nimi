@@ -14,6 +14,8 @@ test('Web public env resolver admits only exact non-secret client keys', () => {
       VITE_NIMI_GOOGLE_CLIENT_ID: allowedCanary,
       VITE_NIMI_REALM_ENVIRONMENT_ID: 'realm-local',
       VITE_NIMI_RUNTIME_MANAGER_CLIENT_ID: 'nimi.manager.web',
+      VITE_NIMI_RUNTIME_HOME_CLIENT_ID: 'nimi.home.web',
+      VITE_NIMI_HOME_CHARACTER_SOURCE: '{"id":"nimi","worldId":"example"}',
       VITE_LANDING_DEFAULT_LOCALE: 'zh',
       VITE_LANDING_DOCS_SOURCE_URL: forbiddenCanary,
       NIMI_FIRST_PARTY_ACCOUNT_PASSWORD: forbiddenCanary,
@@ -29,6 +31,8 @@ test('Web public env resolver admits only exact non-secret client keys', () => {
   assert.equal(resolved.VITE_NIMI_GOOGLE_CLIENT_ID, allowedCanary);
   assert.equal(resolved.VITE_NIMI_REALM_ENVIRONMENT_ID, 'realm-local');
   assert.equal(resolved.VITE_NIMI_RUNTIME_MANAGER_CLIENT_ID, 'nimi.manager.web');
+  assert.equal(resolved.VITE_NIMI_RUNTIME_HOME_CLIENT_ID, 'nimi.home.web');
+  assert.equal(resolved.VITE_NIMI_HOME_CHARACTER_SOURCE, '{"id":"nimi","worldId":"example"}');
   assert.equal(
     createWebPublicEnvDefines(resolved)['import.meta.env.VITE_LANDING_DEFAULT_LOCALE'],
     JSON.stringify('zh'),

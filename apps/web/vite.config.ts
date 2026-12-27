@@ -12,6 +12,10 @@ const repoRootNormalized = repoRoot.replaceAll('\\', '/');
 function chunkName(id: string): string | undefined {
   const normalized = id.replaceAll('\\', '/');
 
+  // Shared lazy imports need the loader without pulling in the account router
+  // and all of its other destinations (including PC management).
+  if (normalized === '\0vite/preload-helper.js') return 'preload-helper';
+
   if (normalized === `${repoRootNormalized}/apps/web/src/shared/use-page-locale.ts`) {
     return 'web-locale';
   }
@@ -19,6 +23,8 @@ function chunkName(id: string): string | undefined {
   if (
     normalized.includes('/node_modules/react/')
     || normalized.includes('/node_modules/react-dom/')
+    // Keep react-i18next's store subscription out of the Realm client chunk.
+    || normalized.includes('/node_modules/use-sync-external-store/')
     || normalized.includes('/node_modules/scheduler/')
   ) {
     return 'vendor-react';

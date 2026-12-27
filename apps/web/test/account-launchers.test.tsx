@@ -4,6 +4,7 @@ import { compile } from 'tailwindcss';
 import { act, StrictMode } from 'react';
 import { publicStorefrontDirectory } from '../src/shared/storefront.js';
 import { TooltipProvider } from '@nimiplatform/kit/ui';
+import { HomePartnerPanel } from '@nimiplatform/home-shell-ui/partner';
 import { isPublished, observeProducts, startPublicationRead } from '../src/shared/publication.js';
 import { createRoot } from 'react-dom/client';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
@@ -137,9 +138,10 @@ function publication(age = 0) {
 const launch = () => host.querySelector<HTMLAnchorElement>('a[data-testid="home-app:studio.garden"]');
 
 it.each(['light', 'dark'])('keeps a single Home focus treatment after the account CSS loads (%s)', async scheme => {
-  vi.stubGlobal('fetch', async () => publication());
-  await mount();
-  const field = host.querySelector<HTMLInputElement>('input[type="search"]')!;
+  await act(async () => root.render(
+    <HomePartnerPanel scopeKey="reader" client={null} locale="en" connecting={false} onConnect={() => {}} />,
+  ));
+  const field = host.querySelector<HTMLTextAreaElement>('textarea')!;
   const form = field.form!;
   const css = document.createElement('style');
   const utilities = await compile('@layer utilities { @tailwind utilities; }');
@@ -164,7 +166,7 @@ it.each(['light', 'dark'])('keeps a single Home focus treatment after the accoun
     const restingShadow = getComputedStyle(field).boxShadow;
     const restingPanel = getComputedStyle(form).boxShadow;
     expect(getComputedStyle(host).backgroundImage).toBe('none');
-    await act(async () => form.querySelector<HTMLButtonElement>('[aria-pressed=false]')!.click());
+    await act(async () => field.focus());
     expect(document.activeElement).toBe(field);
     expect(form.matches(':focus-within')).toBe(true);
     expect(getComputedStyle(field).outlineStyle).toBe('none');
@@ -190,7 +192,8 @@ it('keeps the task overview usable when unbound and shares directory eligibility
   vi.stubGlobal('fetch', fetch);
   await mount();
   expect(host.querySelectorAll('.home-dock-loading span')).toHaveLength(6);
-  expect(host.querySelector('form[role=search]')).not.toBeNull();
+  expect(host.querySelector('form[role=search]')).toBeNull();
+  expect(host.querySelector('[data-testid=home-quick-jump-trigger]')).toBeTruthy();
   expect(host.textContent).toContain('Bind primary PC');
   await act(async () => products.resolve(publication()));
   expect(launch()?.href).toBe('https://garden.nimi.xyz/?nimi_launch=1&lang=en');
@@ -267,23 +270,34 @@ it('keeps the card but withdraws stale launches after refresh failure and rechec
   expect(host.querySelector('[role=alert]')).toBeNull();
 });
 
-it('keeps the same search and destinations while binding fails, without presenting a fake composer', async () => {
+it.each(['apps', 'worlds', 'characters'])('quick jump opens %s with the typed term while the PC is unavailable', async catalog => {
   manager.primaryStatus = 'error';
   vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }));
   await mount();
   expect(host.querySelector('[role=alert]')?.textContent).toContain('could not be loaded');
   expect(host.textContent).toContain('PC status unavailable');
   expect(host.textContent).not.toContain('Bind primary PC');
-  expect(host.querySelector('textarea')).toBeNull();
-  await act(async () => host.querySelector<HTMLButtonElement>('button[aria-pressed=false]')!.click());
-  const input = host.querySelector<HTMLInputElement>('input[type=search]')!;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '  星河 & C++ ');
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  await act(async () => input.form!.requestSubmit());
-  expect(router.state.location.pathname).toBe('/account/explore');
-  expect(new URLSearchParams(router.state.location.search).get('q')).toBe('星河 & C++');
+  const scroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+  try {
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="home-quick-jump-trigger"]')!.click());
+    const input = document.querySelector<HTMLInputElement>('[role=combobox]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '  星河 & C++ ');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(router.state.location.search).toBe('');
+    await act(async () => document.querySelector<HTMLButtonElement>(`[data-testid="home-quick-jump-item:search:${catalog}"]`)!.click());
+    expect(router.state.location.pathname).toBe(catalog === 'apps' ? '/account/apps' : '/account/explore');
+    const params = new URLSearchParams(router.state.location.search);
+    expect(Object.fromEntries(params)).toEqual({ lang: 'en', q: '星河 & C++', ...(catalog === 'apps' ? {} : { tab: catalog }) });
+    await act(async () => router.navigate(-1));
+    expect(router.state.location.pathname).toBe('/account');
+    expect(router.state.location.search).toBe('');
+  } finally {
+    if (scroll) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', scroll);
+    else Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+  }
 });
 
 it('uses the remaining response lifetime and never caches blocked responses as launchable', () => {

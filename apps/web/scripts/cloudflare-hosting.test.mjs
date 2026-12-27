@@ -57,7 +57,7 @@ test('only the canonical Runtime connection form retains its Origin without expo
     assert.equal(response.headers.get('set-cookie'), null);
     assert.equal(response.headers.get('access-control-allow-origin'), null);
   }
-  for (const pathname of ['/account/runtime?code=private-code&state=private-state', '/login', '/account/connectivity']) {
+  for (const pathname of ['/account/runtime?intent=private-intent', '/login', '/account/connectivity']) {
     const response = await worker.fetch(new Request(`https://nimi.ai${pathname}`), env);
     assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
   }
@@ -505,7 +505,7 @@ test('composed portal mode isolates Account Web, Creative Public Web, /window.ht
   for (const accountUrl of [
     'https://nimi.ai/login?oauth_next=https%3A%2F%2Frealm.nimi.ai',
     'https://nimi.ai/register',
-    'https://nimi.ai/account/runtime?code=abc&state=xyz',
+    'https://nimi.ai/account/runtime?intent=bind-pc',
     'https://nimi.ai/account/oauth/callback?code=123',
     'https://nimi.ai/account/connect?state=desktop',
   ]) {
@@ -513,6 +513,7 @@ test('composed portal mode isolates Account Web, Creative Public Web, /window.ht
     assert.equal(res.status, 200, accountUrl);
     assert.equal(res.headers.get('cache-control'), 'no-store');
     assert.equal(res.headers.get('x-frame-options'), 'DENY');
+    assert.match(res.headers.get('permissions-policy'), /microphone=\(self\)/u, accountUrl);
     const expectedRef = new URL(accountUrl).pathname === '/account/connect' ? 'strict-origin' : 'no-referrer';
     assert.equal(res.headers.get('referrer-policy'), expectedRef);
     assert.match(await res.text(), /\/account-assets\/account-abc12345\.js/u);

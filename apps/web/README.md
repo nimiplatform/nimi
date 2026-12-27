@@ -6,13 +6,13 @@ Work here on the trusted browser account surface, edge routing (`public/_worker.
 | --- | --- |
 | Public site (`/zh/*`, `/en/*`) and `/apps/<slug>` | Served from verified `nimi-creative` public Web release artifacts composed with live `APP_HOST` catalog bindings at the edge. |
 | `/login`, `/register`, recovery and two-factor authentication | Sign in with Realm, including the browser step of Desktop sign-in. |
-| `/account` | Start in Nimi Home. Find an App, world or character, revisit a Web App, check the primary PC or open account settings. |
+| `/account` | Start in Nimi Home. Ask a partner, find an App, world or character, revisit a Web App, check the primary PC or open account settings. |
 | `/account/apps` and `/account/explore` | Browse the public App catalog and authorized worlds and characters. The address records the active search or detail. |
 | `/account/runtime` | Manage an approved PC over a verified direct connection. |
 
 ## Nimi Home on the Web
 
-The browser and [Desktop](../desktop/README.md) use the [same workspace, overview and exploration views](../../packages/home-shell-ui/README.md) and [App discovery and detail components](../../packages/storefront-ui/README.md). Keep browser URLs, account sessions, focus restoration and authorized actions here. Desktop owns its composer, local Runtime and installed Apps. The browser searches destinations and opens available Web Apps on their own origins.
+The browser and [Desktop](../desktop/README.md) share the [Home composer, personal tasks, messages and exploration views](../../packages/home-shell-ui/README.md) and [App discovery and detail components](../../packages/storefront-ui/README.md). Keep browser URLs, account sessions, focus restoration and authorized actions here. Desktop owns local workspace selection, Runtime management and installed Apps. The browser opens available Web Apps on their own origins.
 
 Web can reuse public catalog cards for display. A shortcut needs a current publication from the [Hosted Web Worker](../hosted-web/README.md). Opening details does not launch an App. When debugging a catalog mismatch, check that the public v2 detail includes its top-level catalog `revision`. The App's `active_revision` describes a different fact.
 
@@ -20,6 +20,7 @@ Web can reuse public catalog cards for display. A shortcut needs a current publi
 
 - **Browser sessions** use `WebAccountAuthPage` from `@nimiplatform/kit/auth` with Realm’s `HttpOnly`, `SameSite` cookies in `browser-session` mode. Keep access and refresh tokens out of URLs and browser storage.
 - **Desktop OAuth handoff**: Validates origin integrity before delegating browser login back to Desktop's loopback callback.
+- **Partners and personal work** require a Registry-approved first-party `app` source on the Web origin with the exact HTTPS callback `/account`. Use `agent.local` and `agent.personal` for partners, tasks and task files, `agent.acquire` for character discovery and connection, and `app.activity` for public App messages. Set `VITE_NIMI_REALM_ENVIRONMENT_ID` and, for an approved alternate client, `VITE_NIMI_RUNTIME_HOME_CLIENT_ID` (default `nimiplatform.runtime-manager.home`). Supply the official nimi character’s complete Realm `sourceRef` as JSON in `VITE_NIMI_HOME_CHARACTER_SOURCE`. Realm verifies your current login and the PC confirms first access. Only the intent to reconnect survives a refresh in the same tab. Disconnecting clears it.
 - **PC management** requires a Registry-approved `official_manager` HTTPS source (`VITE_NIMI_RUNTIME_MANAGER_CLIENT_ID`, `VITE_NIMI_REALM_ENVIRONMENT_ID`). Confirm it in Home on the PC. The scoped connection session stays in memory. Actions go directly to the primary PC over WebRTC.
 
 ## Local Development

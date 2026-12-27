@@ -11,11 +11,11 @@ import {
   WorldSceneViewer, worldArticleContent, worldIllustrations, worldStoryPreview,
   type WorldSceneViewerProps,
 } from '@nimiplatform/home-shell-ui/world-reader';
-import type { StorefrontDetail } from '@nimiplatform/storefront-ui/core';
+import { storefrontText, type StorefrontDetail } from '@nimiplatform/storefront-ui/core';
 import { isPublished, publicationRevision, subscribePublication } from '../shared/publication.js';
 import { Button, InlineAlert, LoadingSkeleton, NimiText, StatusBadge } from '@nimiplatform/kit/ui';
 import { type ReactNode, useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import type { Realm } from '@nimiplatform/sdk/realm';
 import type { RealmModel } from '@nimiplatform/sdk/realm/generated';
 import {
@@ -23,10 +23,11 @@ import {
   ArrowUpRight,
   ChevronDown,
   ChevronRight,
-  Monitor,
+  MessageCircle,
 } from 'lucide-react';
 import { publicStorefrontDirectory } from '../shared/storefront.js';
 import { withLocaleQuery } from '../shared/locale.js';
+import type { CharacterChatTarget } from './account-explore.js';
 import {
   characterPath,
   loadCharacter,
@@ -79,149 +80,72 @@ function Loading({ locale, cover }: { locale: ExploreLocale; cover?: 'world' | '
   );
 }
 
-type Relation = SourceCard['relation']['state'];
-
 type CharacterActionProps = {
-  relation: Relation;
+  relation: SourceCard['relation']['state'];
   locale: ExploreLocale;
-  sourceRef?: SourceCard['sourceRef'];
+  sourceRef: SourceCard['sourceRef'];
+  open(): void;
+  compact?: boolean;
 };
 
-export function CharacterAction({ renderProfile, ...props }: CharacterActionProps & {
-  renderProfile?: (slots: { actions: ReactNode; stickyActions: ReactNode }) => ReactNode;
-}) {
-  const { relation, sourceRef } = props;
-  const [product, setProduct] = useState<StorefrontDetail>();
-  useSyncExternalStore(subscribePublication, publicationRevision, publicationRevision);
-
-  useEffect(() => {
-    if (!sourceRef || relation === 'unavailable') return;
-    const stop = new AbortController();
-    publicStorefrontDirectory.detail('zhiyu', stop.signal)
-      .then(result => { if (!stop.signal.aborted) setProduct(result); })
-      .catch(() => { /* The PC instructions remain available without a published Web release. */ });
-    return () => stop.abort();
-  }, [relation, sourceRef]);
-
-  const actions = <CharacterActionControl {...props} product={product} />;
-  return renderProfile ? renderProfile({
-    actions,
-    stickyActions: relation === 'unavailable' ? null : <CharacterActionControl {...props} product={product} compact />,
-  }) : actions;
-}
-
-function CharacterActionControl({ relation, locale, sourceRef, product, compact }: CharacterActionProps & {
-  product?: StorefrontDetail;
-  compact?: boolean;
-}) {
+export function CharacterAction({ relation, locale, sourceRef, open, compact }: CharacterActionProps) {
   const zh = locale === 'zh';
   const [expanded, setExpanded] = useState(false);
-  const handoff = sourceRef && product && isPublished(product) ? publishedCharacterHandoff(product, sourceRef, locale) : null;
   if (relation === 'unavailable') {
-    return (
-      <div className="flex flex-wrap items-center gap-2">
-        <StatusBadge tone="neutral">
-          {zh ? '暂不可建立伙伴关系' : 'Unavailable as a companion'}
-        </StatusBadge>
-      </div>
-    );
-  }
-
-  if (handoff) {
-    return (
-      <div className="flex flex-wrap items-center gap-2.5">
-        {!compact && relation === 'connected' ? (
-          <StatusBadge tone="success">{zh ? '已建立伙伴关系' : 'Connected companion'}</StatusBadge>
-        ) : null}
-        <a
-          className="inline-flex h-9 items-center gap-1.5 rounded-[var(--nimi-radius-full)] bg-[var(--nimi-action-primary-bg)] px-4 text-sm font-semibold text-[var(--nimi-action-primary-text)] transition-opacity hover:opacity-90"
-          href={handoff}
-          onClick={event => { if (!product || !isPublished(product)) event.preventDefault(); }}
-          onAuxClick={event => { if (!product || !isPublished(product)) event.preventDefault(); }}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <span>
-            {relation === 'connected'
-              ? zh
-                ? '在织羽网页版查看'
-                : 'View in Zhiyu Web'
-              : zh
-                ? '在织羽网页版认识 TA'
-                : 'Meet in Zhiyu Web'}
-          </span>
-          <ArrowUpRight size={15} aria-hidden="true" />
-        </a>
-      </div>
-    );
+    return <StatusBadge tone="neutral">{zh ? '暂不可建立伙伴关系' : 'Unavailable as a companion'}</StatusBadge>;
   }
 
   return (
-    <div className={compact ? 'relative' : 'max-w-sm space-y-2.5'}>
-      <div className="flex flex-wrap items-center justify-end gap-2.5 max-[760px]:justify-start">
-        {!compact && relation === 'connected' ? (
-          <StatusBadge tone="success">{zh ? '已建立伙伴关系' : 'Connected companion'}</StatusBadge>
-        ) : null}
-        <Button
-          type="button"
-          tone="primary"
-          size={compact ? 'sm' : 'lg'}
-          className={compact ? 'justify-center gap-1.5 px-4' : 'justify-center gap-2 px-5'}
-          aria-expanded={expanded}
-          onClick={() => setExpanded((value) => !value)}
-        >
-          <Monitor size={15} aria-hidden="true" />
-          <span>
-            {relation === 'connected'
-              ? zh
-                ? '在电脑端 Home 查看'
-                : 'View in Home on PC'
-              : zh
-                ? '在电脑端添加为伙伴'
-                : 'Add companion on PC'}
-          </span>
-          {expanded ? (
-            <ChevronDown size={14} aria-hidden="true" />
-          ) : (
-            <ChevronRight size={14} aria-hidden="true" />
-          )}
+    <div className="flex flex-wrap items-center gap-2.5">
+      {!compact && relation === 'connected' && (
+        <StatusBadge tone="success">{zh ? '已建立伙伴关系' : 'Connected companion'}</StatusBadge>
+      )}
+      <Button type="button" tone="primary" size={compact ? 'sm' : 'lg'} className="gap-2" onClick={open}>
+        <MessageCircle size={15} aria-hidden="true" />
+        {relation === 'connected'
+          ? zh ? '在 Home 继续对话' : 'Continue in Home'
+          : zh ? '在 Home 聊天' : 'Chat in Home'}
+      </Button>
+      {!compact && (
+        <Button type="button" tone="ghost" size="sm" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+          {zh ? '其他聊天应用' : 'Other chat apps'}
+          <ChevronDown size={14} aria-hidden="true" />
         </Button>
-      </div>
-
-      {expanded ? (
-        <HomeRecessedWell className={`space-y-3 p-4 text-sm text-[var(--nimi-text-secondary)] ${compact
-          ? 'absolute right-0 top-full mt-2 max-h-[60dvh] w-[min(384px,calc(100vw-72px))] overflow-y-auto shadow-lg' : ''}`}>
-          <ol className="list-decimal space-y-1.5 pl-5">
-            <li>
-              {zh
-                ? '在主电脑上打开 Nimi Home，确认登录的是当前 Nimi 账号。'
-                : 'Open Nimi Home on your primary PC signed in with this Nimi account.'}
-            </li>
-            <li>
-              {zh
-                ? '打开「探索」，找到这个世界和角色。'
-                : 'Open Explore and find this world and character.'}
-            </li>
-            <li>
-              {relation === 'connected'
-                ? zh
-                  ? '选择「打开伙伴」，继续你们的对话。'
-                  : 'Open the companion to continue your conversation.'
-                : zh
-                  ? '核对角色档案后，选择「添加为伙伴」。'
-                  : 'Review the profile and add the character as a companion.'}
-            </li>
-          </ol>
-          <Link
-            className="inline-flex items-center gap-1 text-sm font-semibold text-[var(--nimi-status-info-soft-text)] hover:underline"
-            to={withLocaleQuery('/account/download', locale)}
-          >
-            <span>{zh ? '下载 Nimi' : 'Download Nimi'}</span>
-            <ArrowUpRight size={14} aria-hidden="true" />
-          </Link>
-        </HomeRecessedWell>
-      ) : null}
+      )}
+      {expanded && <CharacterAppChoice sourceRef={sourceRef} locale={locale} />}
     </div>
+  );
+}
+
+function CharacterAppChoice({ sourceRef, locale }: Pick<CharacterActionProps, 'sourceRef' | 'locale'>) {
+  const zh = locale === 'zh';
+  const [product, setProduct] = useState<StorefrontDetail | null>();
+  useSyncExternalStore(subscribePublication, publicationRevision, publicationRevision);
+  useEffect(() => {
+    const stop = new AbortController();
+    void publicStorefrontDirectory.detail('zhiyu', stop.signal).then(
+      result => { if (!stop.signal.aborted) setProduct(result); },
+      () => { if (!stop.signal.aborted) setProduct(null); },
+    );
+    return () => stop.abort();
+  }, []);
+
+  const handoff = product && isPublished(product) ? publishedCharacterHandoff(product, sourceRef, locale) : null;
+  if (!handoff || !product) {
+    return <span role="status" className="text-sm text-[var(--nimi-text-secondary)]">
+      {product === undefined ? zh ? '正在查找应用…' : 'Checking apps…'
+        : zh ? '其他聊天应用暂不可用' : 'Other chat apps are unavailable'}
+    </span>;
+  }
+  const name = storefrontText(product.names, locale, product.default_locale) || product.display_name;
+  return (
+    <a className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--nimi-status-info-soft-text)] hover:underline"
+      href={handoff} target="_blank" rel="noopener noreferrer"
+      onClick={event => { if (!isPublished(product)) event.preventDefault(); }}
+      onAuxClick={event => { if (!isPublished(product)) event.preventDefault(); }}>
+      {zh ? `在${name}中打开此角色` : `Open this character in ${name}`}
+      <ArrowUpRight size={15} aria-hidden="true" />
+    </a>
   );
 }
 
@@ -229,10 +153,12 @@ export function ExploreCharacter({
   realm,
   location,
   locale,
+  onOpenCharacterChat,
 }: {
   realm: Realm;
   location: CharacterLocation;
   locale: ExploreLocale;
+  onOpenCharacterChat(target: CharacterChatTarget): void;
 }) {
   const { kind, id, worldId } = location;
   const navigate = useNavigate();
@@ -282,11 +208,22 @@ export function ExploreCharacter({
   const tags = [...new Set([...card.traits.map(tag => sourceStyleLabel(tag, locale)), ...card.topics])]
     .filter(tag => !hero.heroTraits.includes(tag));
   const href = worldPath(worldId) + '?lang=' + locale;
+  const action = {
+    relation: card.relation.state, sourceRef: card.sourceRef, locale,
+    open() {
+      onOpenCharacterChat({
+        agentBinding: null, agentHandle: null, lifecycleStatus: 'available',
+        displayName: card.displayName, sourceRef: card.sourceRef, avatarUrl: avatarUrl ?? null,
+      });
+      void navigate(withLocaleQuery('/account', locale));
+    },
+  };
 
   return (
     <article className="char-profile-root @container min-w-0" data-testid="character-source-detail-page" data-source-kind={card.sourceKind}>
-      <CharacterAction relation={card.relation.state} sourceRef={card.sourceRef} locale={locale} renderProfile={slots => (
-        <ExploreSourceDetail locale={locale} displayName={card.displayName} {...hero} {...slots}
+        <ExploreSourceDetail locale={locale} displayName={card.displayName} {...hero}
+          actions={<CharacterAction {...action} />}
+          stickyActions={action.relation !== 'unavailable' && <CharacterAction {...action} compact />}
           world={{ name: card.worldName, target: { href, open: () => navigate(href, { state: { exploreOrigin: 'character' } }) } }}
           bannerMedia={assets.profileCover?.delivery ?? data.banner?.bannerMedia ?? assets.referenceImage?.delivery}
           bannerUrl={assets.profileCover?.externalUrl ?? external.profileCoverUrl ?? data.banner?.bannerUrl
@@ -337,7 +274,6 @@ export function ExploreCharacter({
             ) : null}
           </> : null}
         />
-      )} />
     </article>
   );
 }

@@ -215,6 +215,11 @@ function useManagerController(accountId: string) {
   const refreshPrimary = useCallback(
     async (options?: { silent?: boolean }) => {
       const sequence = ++reading.current;
+      const forgetPrimary = () => {
+        disconnect();
+        primaryId.current = undefined;
+        setPrimarySnapshot(null);
+      };
       if (!options?.silent && primaryId.current === undefined) {
         setPrimaryStatus('loading');
       }
@@ -222,23 +227,19 @@ function useManagerController(accountId: string) {
         const snapshot = await createWebBrowserRealm().generated.getMyPrimaryRuntime({ path: {} });
         if (!mounted.current || sequence !== reading.current) return;
         if (snapshot.accountId !== accountId) {
-          disconnect();
-          primaryId.current = undefined;
-          setPrimarySnapshot(null);
-          setPrimaryStatus('error');
-          setPrimaryError(accountChanged);
+          forgetPrimary();
           throw new Error(accountChanged);
         }
         applyPrimarySnapshot(snapshot);
         return snapshot;
       } catch (cause) {
+        // A failed lookup does not replace a confirmed binding. The requesting
+        // action still fails, while the independent partner session stays live.
         if (mounted.current && sequence === reading.current) {
-          if (!options?.silent) {
-            primaryId.current = undefined;
-            setPrimarySnapshot(null);
+          if (extractNimiErrorFields(cause).reasonCode === 'AUTH_SESSION_REVOKED') forgetPrimary();
+          if (primaryId.current === undefined) {
             setPrimaryStatus('error');
             setPrimaryError(cause instanceof Error ? cause.message : String(cause));
-            disconnect();
           }
         }
         throw cause;

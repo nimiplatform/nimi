@@ -59,9 +59,7 @@ function applySecurityHeaders(response, url, productionHost, accountPath, option
   response.headers.set('Referrer-Policy', runtimeConnectDocument ? 'strict-origin' : 'no-referrer');
   response.headers.set(
     'Permissions-Policy',
-    options.includePaymentPolicy
-      ? 'camera=(), microphone=(), geolocation=(), payment=()'
-      : 'camera=(), microphone=(), geolocation=()',
+    `camera=(), microphone=(${accountPath ? 'self' : ''}), geolocation=()${options.includePaymentPolicy ? ', payment=()' : ''}`,
   );
   response.headers.set('Strict-Transport-Security', 'max-age=31536000');
   const cspParts = [

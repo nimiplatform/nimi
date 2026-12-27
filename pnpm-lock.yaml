@@ -435,6 +435,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@nimiplatform/app-shell':
+        specifier: workspace:*
+        version: link:../../packages/app-shell
       '@nimiplatform/home-shell-ui':
         specifier: workspace:*
         version: link:../../packages/home-shell-ui

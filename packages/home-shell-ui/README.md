@@ -9,7 +9,7 @@ Both clients render the same navigation body, stage, task overview and discovery
 | Shared owner | Input supplied by each carrier |
 | --- | --- |
 | Home shell | Current destination, logo, admitted links and utility controls. Desktop retains its window chrome and navigation controller. Web retains URLs, history, focused confirmations and browser authentication. |
-| Overview | Date, greeting, attention, primary task, application dock and device facts. Desktop supplies its composer and receivers. The browser supplies destination lookup and verified browser actions. |
+| Overview | Date, greeting, shared composer, personal work, messages, quick jump, application dock and device facts. Each host supplies its connection and navigation. Desktop also supplies native workspace and receiver controls. |
 | Explore | Authorized worlds, characters, common ordering and detail content. The client performs Realm reads, owns position and binds allowed actions. |
 | Settings | Account menu destinations, settings search, detail headings, profile fields and preview, privacy choices, friend requests and login sessions. Each client supplies account values, save operations and its own navigation. |
 | Connections | Device facts, availability, access filters and source rows. Desktop owns approval. A browser presents controls only when its verified session admits them. |

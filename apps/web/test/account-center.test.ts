@@ -90,12 +90,15 @@ test('sign-in returns to an admitted account page and preserves the selected req
   );
 });
 
-test('manager callback survives ordinary login only with the exact bounded code and state', () => {
-  const callback = `?code=${'c'.repeat(43)}&state=${'s'.repeat(43)}`;
-  const login = accountLoginUrl('/account/runtime', callback);
-  assert.equal(accountReturnTo(new URL(login, 'https://nimi.test').search), '/account/runtime' + callback);
-  assert.equal(accountReturnTo(`?returnTo=${encodeURIComponent('/account/runtime' + callback + '&token=unsafe')}`), '/account/runtime');
-  assert.equal(accountReturnTo(`?returnTo=${encodeURIComponent('/account/runtime?code=invalid&state=invalid')}`), '/account/runtime');
+test('ordinary runtime navigation retains only the binding intent through login', () => {
+  const intent = '267f007f-c62f-4408-ab35-89cd89fa6116';
+  for (const rejected of [`code=${'c'.repeat(43)}`, 'error=access_denied']) {
+    const query = `?${rejected}&state=${'s'.repeat(43)}`;
+    const login = accountLoginUrl('/account/runtime', query);
+    assert.equal(accountReturnTo(new URL(login, 'https://nimi.test').search), '/account/runtime');
+    assert.equal(postLoginAccountPath('/account/runtime' + query, 'zh'), '/account/runtime?lang=zh');
+    assert.equal(postLoginAccountPath(`/account/runtime${query}&intent=${intent}`, 'en'), `/account/runtime?intent=${intent}&lang=en`);
+  }
 });
 
 test('profile editing sends only changed fields and explicitly clears optional information', () => {
@@ -869,10 +872,6 @@ test('admittedDestination, postLoginAccountPath, and buildAppLaunchUrl handle de
   );
   assert.equal(admittedDestination('/account/explore/worlds/..'), '/account');
   assert.equal(postLoginAccountPath('/account/apps/zhiyu', 'zh'), '/account/apps/zhiyu?lang=zh');
-  assert.equal(
-    postLoginAccountPath(`/account/runtime?code=${'c'.repeat(43)}&state=${'s'.repeat(43)}`, 'zh'),
-    `/account/runtime?code=${'c'.repeat(43)}&state=${'s'.repeat(43)}`,
-  );
   assert.equal(buildAppLaunchUrl('https://shijing.nimi.xyz/', 'zh'), 'https://shijing.nimi.xyz/?nimi_launch=1&lang=zh');
   assert.equal(buildAppLaunchUrl('https://shijing.nimi.xyz/', 'en-US'), 'https://shijing.nimi.xyz/?nimi_launch=1&lang=en');
 });

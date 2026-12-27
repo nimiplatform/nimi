@@ -1,6 +1,6 @@
 export { ExploreCatalogSkeleton } from './explore/loading.js';
 export * from './overview.js';
-export { filterHomeQuickJumpItems, type HomeQuickJumpItem, type QuickJumpLabels } from './quick-jump.js';
+export { filterHomeQuickJumpItems, type HomeQuickJumpItem, type HomeQuickJumpSearch, type QuickJumpLabels } from './quick-jump.js';
 export {
   HOME_STAGE_CONTENT_COLUMN_CLASS,
   HomeRecessedWell,

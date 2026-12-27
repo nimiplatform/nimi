@@ -139,18 +139,6 @@ export function admittedDestination(value: string | null): string {
   }
   const view = new URLSearchParams(search).get('view');
   const intent = new URLSearchParams(search).get('intent');
-  if (admitted === '/account/runtime') {
-    const callback = new URLSearchParams(search);
-    const state = callback.get('state');
-    if (
-      [...callback].length === 2
-      && state
-      && /^[A-Za-z0-9_-]{43}$/.test(state)
-      && (/^[A-Za-z0-9_-]{43}$/.test(callback.get('code') || '') || callback.get('error') === 'access_denied')
-    ) {
-      return `${admitted}?${callback.toString()}`;
-    }
-  }
   if (
     admitted === '/account/runtime'
     && intent
@@ -171,10 +159,6 @@ export function accountReturnTo(search: string): string {
 
 export function postLoginAccountPath(returnTo: string | undefined, lang: string | undefined): string {
   const path = admittedDestination(returnTo ?? null);
-  // Runtime consumes the exact code/state callback. Locale belongs to ordinary navigation.
-  if (path.startsWith('/account/runtime?') && new URLSearchParams(path.split('?')[1]).has('state')) {
-    return path;
-  }
   return lang === 'zh' || lang === 'en' ? withLocaleQuery(path, lang) : path;
 }
 

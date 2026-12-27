@@ -54,24 +54,8 @@
   background:color-mix(in srgb,var(--nimi-action-primary-bg) 6%,var(--nimi-surface-panel));
   box-shadow:0 0 0 3px color-mix(in srgb,var(--nimi-focus-ring-color) 12%,transparent),var(--nimi-home-composer-shadow-focus);
 }
-.home-destination-search {
-  padding:18px 14px 12px; justify-content:space-between; gap:16px;
-}
-.home-destination-search input { padding-inline:6px; }
-.home-search-actions,.home-search-actions > div {display:flex; align-items:center; flex-wrap:wrap; gap:4px;}
-.home-search-actions { justify-content:space-between; }
-.home-search-actions button {
-  display:inline-flex; align-items:center; justify-content:center; gap:5px; padding:6px 10px;
-  border-radius:999px; color:var(--nimi-text-secondary); font-size:13px; line-height:1.5;
-}
-.home-search-actions button:is(:hover,[aria-pressed="true"]) {background:var(--nimi-surface-card); box-shadow:var(--nimi-elevation-base); color:var(--nimi-text-primary);}
-.home-search-actions button[type="submit"] { width:34px; height:34px; padding:0; border-radius:50%; color:var(--nimi-action-primary-text); background:var(--nimi-action-primary-bg); }
-.home-search-actions button[type="submit"]:hover { background:var(--nimi-action-primary-bg-hover); }
 @media (max-width:460px) {
-  .home-search-actions > div button {padding-inline:7px;}
-  .home-search-actions > div svg {display:none;}
   .home-task-panel { min-height:120px; }
-  .home-destination-search { padding:14px 12px 12px; }
 }
 .home-applications { position:relative; display:flex; flex-direction:column; gap:10px; align-items:center; min-width:0; max-width:100%; }
 /* Use the space below the dock so an expiring shortcut never moves the task field. */
@@ -106,6 +90,8 @@
   .home-dock-tile:not(:hover,:focus-within) .home-dock-manage {opacity:0;}
 }
 @media (pointer:coarse) {
+  .home-personal .home-jump-trigger { height:40px; }
+  .home-jump-trigger kbd { display:none; }
   .home-dock .home-dock-manage { width:24px; height:24px; top:-6px; right:-9px; }
   .home-dock .home-dock-tile {margin:5px 6px;}
 }
