@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowUpRight, Check, ChevronDown, Copy, Globe2, RefreshCw, X } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronDown, Copy, RefreshCw, X } from 'lucide-react';
 import { Button, IconButton, NimiText, Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@nimiplatform/kit/ui';
 import { DesktopUnifiedStageLayout } from '../../components/desktop-unified-stage-shell.js';
 import { PageShell } from './settings-layout-components.js';
@@ -19,41 +19,33 @@ function ConnectionsHeaderActions() {
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [opening, setOpening] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const copyTimerRef = useRef<number | null>(null);
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const copied = copyStatus === 'copied';
 
   useEffect(() => {
-    return () => {
-      if (copyTimerRef.current !== null) {
-        window.clearTimeout(copyTimerRef.current);
-      }
-    };
-  }, []);
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopyStatus('idle'), 1600);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
 
-  const isThisRuntime = primaryQuery.isSuccess && Boolean(primaryQuery.data?.thisRuntime);
-  const otherPrimaryName =
-    primaryQuery.isSuccess && primaryQuery.data?.bindingId && !primaryQuery.data?.thisRuntime
-      ? primaryQuery.data.displayName || (t('Settings.connections.anotherPC'))
-      : '';
-  const isUnbound = primaryQuery.isSuccess && !primaryQuery.data?.bindingId;
-  const remoteEnabled = Boolean(
-    isThisRuntime &&
-      primaryQuery.data?.bindingId &&
-      remoteQuery.data?.bindingId === primaryQuery.data.bindingId &&
-      remoteQuery.data?.enabled,
-  );
-
-  const webHelperText = !entry
-    ? t('Settings.connections.managerUnavailable')
-    : entry.localOnly
-      ? t('Settings.connections.localPreviewHint')
-      : otherPrimaryName
-        ? t('Settings.connections.otherPrimaryHint', { otherPrimaryName })
-        : isUnbound
-          ? t('Settings.connections.unboundHint')
-          : remoteEnabled
-            ? t('Settings.connections.approvedManagerHint')
-            : t('Settings.connections.enableManagerHint');
+  function managerHint() {
+    if (!entry) return t('Settings.connections.managerUnavailable');
+    if (entry.localOnly) return t('Settings.connections.localPreviewHint');
+    if (!primaryQuery.isSuccess) return t('Settings.connections.managerStatusUnknown');
+    const primary = primaryQuery.data;
+    if (!primary?.bindingId) return t('Settings.connections.unboundHint');
+    if (!primary.thisRuntime) {
+      return t('Settings.connections.otherPrimaryHint', {
+        otherPrimaryName: primary.displayName || t('Settings.connections.anotherPC'),
+      });
+    }
+    if (!remoteQuery.isSuccess || remoteQuery.data.bindingId !== primary.bindingId) {
+      return t('Settings.connections.managerStatusUnknown');
+    }
+    return remoteQuery.data.enabled
+      ? t('Settings.connections.approvedManagerHint')
+      : t('Settings.connections.enableManagerHint');
+  }
 
   async function openManager() {
     if (!entry || opening) return;
@@ -71,16 +63,12 @@ function ConnectionsHeaderActions() {
   }
 
   async function copyEntryUrl() {
-    if (!entry?.url) return;
+    if (!entry) return;
     try {
-      await navigator.clipboard?.writeText(entry.url);
-      setCopied(true);
-      if (copyTimerRef.current !== null) {
-        window.clearTimeout(copyTimerRef.current);
-      }
-      copyTimerRef.current = window.setTimeout(() => setCopied(false), 1600);
+      await bindings.app.commands.writeClipboardText(entry.url);
+      setCopyStatus('copied');
     } catch {
-      setCopied(false);
+      setCopyStatus('failed');
     }
   }
 
@@ -90,47 +78,40 @@ function ConnectionsHeaderActions() {
   }
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex min-w-0 max-w-full items-center gap-2">
       <Popover
         open={popoverOpen}
         onOpenChange={(nextOpen) => {
           setPopoverOpen(nextOpen);
           if (nextOpen) {
-            setCopied(false);
+            setCopyStatus('idle');
+            setFailed(false);
           }
         }}
       >
         {entry ? (
           <PopoverAnchor asChild>
-            <div className="inline-flex items-stretch overflow-hidden rounded-[var(--nimi-radius-action)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)]">
+            <div className="inline-flex min-w-0 items-stretch">
               <Button
-                tone="ghost"
+                tone="secondary"
                 size="sm"
                 disabled={opening}
                 onClick={() => void openManager()}
-                className="rounded-none border-0 pr-2.5 pl-3"
-                leadingIcon={(
-                  <Globe2
-                    size={14}
-                    className={entry.localOnly ? 'text-[var(--nimi-status-warning)]' : 'text-[var(--nimi-action-primary-bg)]'}
-                    aria-hidden="true"
-                  />
-                )}
-                trailingIcon={<ArrowUpRight size={13} className="text-[var(--nimi-text-muted)]" aria-hidden="true" />}
+                className="min-w-0 shrink gap-1.5 rounded-r-none pr-2.5 focus-visible:z-10"
+                trailingIcon={<ArrowUpRight size={14} aria-hidden="true" />}
               >
-                <span>{opening ? (t('Settings.connections.opening')) : t('Settings.connections.webManager')}</span>
-                {entry.localOnly ? (
-                  <span className="rounded-full bg-[var(--nimi-status-warning-soft-bg)] px-1.5 py-0.5 text-[0.6875rem] font-medium leading-none text-[var(--nimi-status-warning-soft-text)]">
-                    {t('Settings.connections.devPreview')}
-                  </span>
-                ) : null}
+                {opening
+                  ? t('Settings.connections.opening')
+                  : entry.localOnly
+                    ? t('Settings.connections.previewWebManager')
+                    : t('Settings.connections.webManager')}
               </Button>
               <PopoverTrigger asChild>
                 <IconButton
-                  tone="ghost"
+                  tone="secondary"
                   size="sm"
                   aria-label={t('Settings.connections.managerDetails')}
-                  className="rounded-none border-l border-[var(--nimi-border-subtle)] px-2 text-[var(--nimi-text-secondary)]"
+                  className="-ml-px rounded-l-none text-[var(--nimi-text-secondary)]"
                   icon={(
                     <ChevronDown
                       size={13}
@@ -144,44 +125,29 @@ function ConnectionsHeaderActions() {
           </PopoverAnchor>
         ) : (
           <PopoverTrigger asChild>
-            <Button
-              tone="secondary"
-              size="sm"
-              leadingIcon={<Globe2 size={14} className="text-[var(--nimi-text-muted)]" aria-hidden="true" />}
-            >
+            <Button tone="secondary" size="sm" trailingIcon={<ChevronDown size={13} aria-hidden="true" />}>
               {t('Settings.connections.webManager')}
             </Button>
           </PopoverTrigger>
         )}
 
         <PopoverContent
+          aria-label={t('Settings.connections.webManager')}
           align="end"
           side="bottom"
           sideOffset={10}
-          className="w-[336px] space-y-3.5 rounded-[var(--nimi-radius-md)] border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-overlay)] p-4 shadow-[var(--nimi-elevation-floating)]"
+          className="w-[336px] max-w-[calc(100vw-1.5rem)]"
         >
-          <div role="dialog" aria-label={t('Settings.connections.webManager')} className="space-y-3.5">
+          <div className="space-y-3.5">
             <div className="space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <NimiText as="h3" role="label" className="text-sm">
                     {t('Settings.connections.webManager')}
                   </NimiText>
-                  {entry ? (
-                    <span
-                      className={`inline-flex items-center gap-1.5 text-xs font-medium ${
-                        entry.localOnly ? 'text-[var(--nimi-status-warning-soft-text)]' : 'text-[var(--nimi-action-primary-bg)]'
-                      }`}
-                    >
-                      <span
-                        className={`size-1.5 rounded-full ${
-                          entry.localOnly ? 'bg-[var(--nimi-status-warning)]' : 'bg-[var(--nimi-action-primary-bg)]'
-                        }`}
-                        aria-hidden="true"
-                      />
-                      {entry.localOnly
-                        ? t('Settings.connections.localOnlyDevPreview')
-                        : t('Settings.connections.remoteWebEntry')}
+                  {entry && !entry.localOnly ? (
+                    <span className="text-xs font-medium text-[var(--nimi-action-primary-bg)]">
+                      {t('Settings.connections.remoteWebEntry')}
                     </span>
                   ) : null}
                 </div>
@@ -194,7 +160,7 @@ function ConnectionsHeaderActions() {
                 />
               </div>
               <NimiText role="helper" className="leading-relaxed">
-                {webHelperText}
+                {managerHint()}
               </NimiText>
             </div>
 
@@ -216,12 +182,17 @@ function ConnectionsHeaderActions() {
                         <Copy size={12} aria-hidden="true" />
                       )}
                     >
-                      {copied ? (t('Settings.connections.copied')) : t('Settings.connections.copy')}
+                      {copied ? t('Settings.connections.copied') : t('Settings.connections.copy')}
                     </Button>
                   </div>
                   <div className="font-mono text-xs leading-relaxed break-all select-all text-[var(--nimi-text-secondary)]">
                     {entry.url}
                   </div>
+                  {copyStatus === 'failed' && (
+                    <p role="alert" className="text-xs text-[var(--nimi-status-danger-soft-text)]">
+                      {t('Settings.connections.copyFailed')}
+                    </p>
+                  )}
                 </div>
 
                 <Button

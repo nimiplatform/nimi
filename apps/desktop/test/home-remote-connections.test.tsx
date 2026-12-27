@@ -276,7 +276,7 @@ test('Home exposes the appropriate access controls before and after this PC beco
   }
 });
 
-test('ConnectionsPanel renders Plan A header Web Manager popover with explicit dev preview label and refresh', async () => {
+test('ConnectionsPanel offers one-click local preview, web manager details and status refresh', async () => {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost', pretendToBeVisual: true });
   class ResizeObserverStub { observe() {} unobserve() {} disconnect() {} }
   const globals: Record<string, unknown> = {
@@ -315,6 +315,11 @@ test('ConnectionsPanel renders Plan A header Web Manager popover with explicit d
   store.getState().setAuthSession({ id: 'account', realmEnvironmentId: 'realm' });
   await store.navigation.push({ id: 'connections' });
   const openedTargets: string[] = [];
+  const previewUrl = 'http://127.0.0.1:4173/account/runtime';
+  let entry: { url: string; localOnly: boolean } | null = { url: previewUrl, localOnly: true };
+  let copiedUrl = '';
+  let clipboardAvailable = false;
+  let remoteBinding = 'b1';
   let primaryReads = 0;
   let remoteReads = 0;
   const primaryRuntime = {
@@ -329,7 +334,7 @@ test('ConnectionsPanel renders Plan A header Web Manager popover with explicit d
       remoteReads += 1;
       return {
         enabled: true,
-        bindingId: 'b1',
+        bindingId: remoteBinding,
         connectionState: RemoteAccessConnectionState.LISTENING,
         reasonCode: '',
         sources: [],
@@ -342,10 +347,14 @@ test('ConnectionsPanel renders Plan A header Web Manager popover with explicit d
     sdk: { accountProduct: () => ({ primaryRuntime, remoteAccess }) },
     app: {
       projection: {
-        runtimeManagerEntry: () => ({ url: 'http://127.0.0.1:4173/runtime', localOnly: true }),
+        runtimeManagerEntry: () => entry,
       },
       commands: {
         openAccountManagement: async (section: string) => { openedTargets.push(section); },
+        writeClipboardText: async (text: string) => {
+          if (!clipboardAvailable) throw new Error('Clipboard unavailable');
+          copiedUrl = text;
+        },
       },
     },
   };
@@ -355,31 +364,74 @@ test('ConnectionsPanel renders Plan A header Web Manager popover with explicit d
     for (let i = 0; i < 40 && !predicate(); i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
     assert.ok(predicate());
   };
-  try {
-    await act(async () => root.render(<QueryClientProvider client={client}><AppStoreProvider store={store}>
+  const renderPanel = () => act(async () => root.render(
+    <QueryClientProvider client={client}><AppStoreProvider store={store}>
       <DesktopMotionProvider><DesktopRendererBindingProvider bindings={bindings as never}>
-        <ConnectionsPanel />
+        <ConnectionsPanel key={entry?.url} />
       </DesktopRendererBindingProvider></DesktopMotionProvider>
-    </AppStoreProvider></QueryClientProvider>));
+    </AppStoreProvider></QueryClientProvider>,
+  ));
+  const openDetails = async () => {
+    const trigger = document.querySelector<HTMLButtonElement>('header button[aria-haspopup="dialog"]');
+    assert.ok(trigger);
+    await act(async () => trigger.click());
+    const dialogs = document.querySelectorAll('[role="dialog"]');
+    assert.equal(dialogs.length, 1);
+    assert.equal(dialogs[0]?.getAttribute('aria-label'), 'Web manager');
+    return dialogs[0]!;
+  };
+  try {
+    await renderPanel();
     await settle(() => Boolean(document.body.textContent?.includes('Studio PC')));
-    assert.ok(document.body.textContent?.includes('Dev preview'));
-    const popoverTrigger = document.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]');
-    assert.ok(popoverTrigger);
-    await act(async () => popoverTrigger.click());
-    const dialog = document.querySelector('[role="dialog"]');
-    assert.ok(dialog);
-    assert.ok(dialog.textContent?.includes('http://127.0.0.1:4173/runtime'));
-    assert.ok(dialog.textContent?.includes('Local only · Dev preview'));
+    const preview = [...document.querySelectorAll<HTMLButtonElement>('header button')].find(
+      button => button.textContent === 'Preview web manager on this PC',
+    );
+    assert.ok(preview);
+    await act(async () => preview.click());
+    assert.deepEqual(openedTargets, ['runtime']);
+    const dialog = await openDetails();
+    assert.ok(dialog.textContent?.includes(previewUrl));
+    assert.ok(dialog.textContent?.includes('This development preview only works in a browser on this PC.'));
+    const copy = [...dialog.querySelectorAll('button')].find(button => button.textContent === 'Copy');
+    assert.ok(copy);
+    await act(async () => copy.click());
+    assert.equal(copy.textContent, 'Copy');
+    assert.match(dialog.querySelector('[role="alert"]')?.textContent ?? '', /copy.*manually/i);
+    clipboardAvailable = true;
+    await act(async () => copy.click());
+    assert.equal(copiedUrl, previewUrl);
+    assert.equal(copy.textContent, 'Copied');
+    assert.equal(dialog.querySelector('[role="alert"]'), null);
     const openBtn = [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(btn => btn.textContent?.includes('Open local preview'));
     assert.ok(openBtn);
     await act(async () => openBtn.click());
-    assert.deepEqual(openedTargets, ['runtime']);
+    assert.deepEqual(openedTargets, ['runtime', 'runtime']);
     const readsBefore = primaryReads;
     const remoteBefore = remoteReads;
     const refreshBtn = document.querySelector<HTMLButtonElement>('button[aria-label="Refresh status"]');
     assert.ok(refreshBtn);
     await act(async () => refreshBtn.click());
     await settle(() => primaryReads > readsBefore && remoteReads > remoteBefore);
+
+    entry = { url: 'https://example.test/account/runtime', localOnly: false };
+    await renderPanel();
+    const remote = await openDetails();
+    assert.ok(remote.textContent?.includes('Remote web entry'));
+    assert.ok(remote.textContent?.includes(entry.url));
+    assert.ok(!remote.textContent?.includes('local preview'));
+    await settle(() => Boolean(remote.textContent?.includes('Sign in with the same Nimi account')));
+    remoteBinding = 'another-device';
+    await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Refresh status"]')!.click());
+    await settle(() => Boolean(remote.textContent?.includes('Direct access status is not confirmed')));
+    assert.ok(!remote.textContent?.includes('Enable direct remote access'));
+
+    entry = null;
+    await renderPanel();
+    const unavailable = await openDetails();
+    assert.match(unavailable.textContent ?? '', /No HTTPS web management entry/);
+    assert.equal(unavailable.querySelectorAll('button').length, 1);
+    assert.ok(unavailable.querySelector('button[aria-label="Close"]'));
+    assert.deepEqual(openedTargets, ['runtime', 'runtime']);
   } finally {
     await client.cancelQueries();
     await act(async () => root.unmount());
