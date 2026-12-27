@@ -48,8 +48,11 @@ func TestLocalAppAgentReferenceListProjectsAllCurrentAccountActiveAgents(t *test
 			strings.Contains(reference.GetAgentHandle(), "agent-") {
 			t.Fatalf("reference handle exposes owner identity: %q", reference.GetAgentHandle())
 		}
-		if reference.ProtoReflect().Descriptor().Fields().Len() != 5 {
+		if reference.ProtoReflect().Descriptor().Fields().Len() != 6 {
 			t.Fatalf("reference wire field count = %d", reference.ProtoReflect().Descriptor().Fields().Len())
+		}
+		if reference.LifecycleStatus != nil || response.PinnedAgentBinding != nil {
+			t.Fatal("ordinary list exposed personal inventory fields")
 		}
 	}
 }

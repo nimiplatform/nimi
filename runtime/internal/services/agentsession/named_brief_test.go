@@ -119,18 +119,16 @@ func TestPCWorkHandoffSelectionIsAccountScopedAndCheckedAtCommit(t *testing.T) {
 	if _, err := svc.GetPcWorkHandoffReceiver(read, &runtimev1.GetPcWorkHandoffReceiverRequest{}); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("sender requested management candidates: %v", err)
 	}
-	// A general inbox can also promote into PC work without an editable brief.
-	var promoted *runtimev1.RouteAndSubmitInputResponse
-	for _, id := range []string{"one", "two", "three", "four"} {
-		promoted, err = svc.RouteAndSubmitInput(sender, &runtimev1.RouteAndSubmitInputRequest{
+	// A selected receiver still requires explicit handoff.
+	var inbox string
+	for _, id := range []string{"one", "two", "three", "four", "five"} {
+		resp, err := svc.RouteAndSubmitInput(sender, &runtimev1.RouteAndSubmitInputRequest{
 			AgentHandle: "agent-inbox", RequestId: id, Text: "Question " + id,
 		})
-		if err != nil {
-			t.Fatal(err)
+		if err != nil || resp.GetSessionKind() != "general_inbox" || resp.GetOutboxId() != "" || (inbox != "" && resp.GetResolvedWorkSessionRef() != inbox) {
+			t.Fatalf("question %s became a PC task: %v %v", id, resp, err)
 		}
-	}
-	if promoted.GetSessionKind() != "pc_work" || promoted.GetHandoffReceiver().GetActivitySourceRef() != "src_b" || len(promoted.GetHandoffReceiver().GetLaunchSelector()) != 0 {
-		t.Fatalf("promotion returned the wrong receiver or management access: %v", promoted)
+		inbox = resp.ResolvedWorkSessionRef
 	}
 	for _, ref := range []string{"", "src_a"} {
 		_, err := svc.RouteAndSubmitInput(sender, &runtimev1.RouteAndSubmitInputRequest{
@@ -797,7 +795,8 @@ func TestNamedBriefOverviewOnlyIsolationSearchWatchAndRecall(t *testing.T) {
 
 	// Cross-session offline recall & eligible slot keys: restricted handoff MUST be excluded even for overview-only/home caller!
 	ovDecision, _ := accountservice.AuthorizedLocalAppDecisionFromContext(ovListCtx)
-	eligibleSlots, err := svc.EligibleOfflineRecallSlotKeys(ctx, ovDecision, "agent-xiaoman")
+	turn := BrainTurnExecutionInput{CallerDecision: ovDecision, Session: &runtimev1.WorkSessionRecord{AgentBinding: "agent-xiaoman"}}
+	eligibleSlots, err := svc.EligibleOfflineRecallSlotKeys(ctx, turn)
 	if err != nil {
 		t.Fatalf("EligibleOfflineRecallSlotKeys: %v", err)
 	}
@@ -806,7 +805,7 @@ func TestNamedBriefOverviewOnlyIsolationSearchWatchAndRecall(t *testing.T) {
 			t.Fatalf("restricted handoff slot leaked into EligibleOfflineRecallSlotKeys: %v", eligibleSlots)
 		}
 	}
-	frame, refs, err := svc.BuildOfflineSessionRecallInjection(ctx, ovDecision, "agent-xiaoman", []OfflineRecallPointer{
+	frame, refs, err := svc.BuildOfflineSessionRecallInjection(ctx, turn, []OfflineRecallPointer{
 		{WorkSessionRef: handoffRef, TopicSummary: "legacy " + privateWord, Score: 10},
 		{WorkSessionRef: normRef, TopicSummary: "公开迭代方案梳理", Score: 5},
 	})

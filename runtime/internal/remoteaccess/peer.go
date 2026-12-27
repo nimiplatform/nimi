@@ -27,6 +27,7 @@ import (
 
 const channelLabel = "nimi-runtime-v1"
 const channelProtocol = "nimi-runtime-protobuf-v1"
+const streamMetadataAttribute = "a=nimi-runtime-stream-metadata:1"
 const tunnelChannelLabel = "nimi-app-tunnel-v1"
 const tunnelChannelProtocol = "nimi-app-tunnel-protobuf-v1"
 const tunnelBufferLowThreshold = 64 << 10
@@ -101,6 +102,7 @@ type Peer struct {
 	cancel          context.CancelFunc
 	pc              *webrtc.PeerConnection
 	dispatch        Dispatcher
+	streamMetadata  bool
 	tunnelAttach    func(*Peer, *webrtc.DataChannel)
 	mu              sync.Mutex
 	info            PeerInfo
@@ -141,6 +143,10 @@ func newPeer(ctx context.Context, negotiation context.Context, api *webrtc.API, 
 	}
 	peerCtx, cancel := context.WithCancel(ctx)
 	p := &Peer{ctx: peerCtx, cancel: cancel, pc: pc, info: info, dispatch: dispatch, calls: make(map[uint32]context.CancelFunc), bufferLow: make(chan struct{}, 1), disconnectGrace: defaultDisconnectGrace}
+	// Published v1 decoders close the channel on unknown frame kinds or
+	// fields. Agree on the wire extension before the first frame is sent.
+	session, _, _ := strings.Cut(strings.ReplaceAll(offer, "\r\n", "\n"), "\nm=")
+	p.streamMetadata = slices.Contains(strings.Split(session, "\n"), streamMetadataAttribute)
 	if _, err = rand.Read(p.info.SessionID[:]); err != nil {
 		p.Close()
 		return nil, "", fmt.Errorf("create peer correlation: %w", err)
@@ -202,7 +208,11 @@ func newPeer(ctx context.Context, negotiation context.Context, api *webrtc.API, 
 			p.mu.Unlock()
 			if p.info.Source.Role == "app" {
 				// Only the ordinary App's primary ordered channel receives this frame.
-				payload, err := proto.Marshal(localappop.FeatureAvailability(p.info.AppDomains()))
+				features := localappop.FeatureAvailability(p.info.AppDomains())
+				if !p.streamMetadata {
+					features.PersonalWorkspace = nil
+				}
+				payload, err := proto.Marshal(features)
 				if err != nil || p.sendFrame(p.ctx, &runtimev1.RemoteTransportFrame{
 					Kind:    runtimev1.RemoteTransportFrameKind_REMOTE_TRANSPORT_FRAME_KIND_APP_FEATURES,
 					Payload: payload, ChunkEnd: true,
@@ -250,13 +260,19 @@ func newPeer(ctx context.Context, negotiation context.Context, api *webrtc.API, 
 		p.Close()
 		return nil, "", errors.New("direct candidate discovery timed out")
 	}
-	local := pc.LocalDescription()
-	if local == nil || len(local.SDP) > 32768 || relayCandidate(local.SDP) {
+	var answerSDP string
+	if local := pc.LocalDescription(); local != nil {
+		answerSDP = local.SDP
+		if p.streamMetadata {
+			answerSDP = strings.Replace(answerSDP, "\nm=", "\n"+streamMetadataAttribute+"\r\nm=", 1)
+		}
+	}
+	if answerSDP == "" || len(answerSDP) > 32768 || relayCandidate(answerSDP) {
 		p.Close()
 		return nil, "", errors.New("direct answer unavailable")
 	}
 	go p.watchLifetime()
-	return p, local.SDP, nil
+	return p, answerSDP, nil
 }
 
 func (p *Peer) Snapshot() (PeerInfo, bool) {
@@ -530,8 +546,10 @@ func (p *Peer) execute(ctx context.Context, cancel context.CancelFunc, call Call
 	// Keep successive messages in this call contiguous with respect to each
 	// other. Other request IDs can use the channel between their fragments.
 	var streamMessages sync.Mutex
-	call.Ready = func() error {
-		return p.sendFrame(ctx, &runtimev1.RemoteTransportFrame{Kind: runtimev1.RemoteTransportFrameKind_REMOTE_TRANSPORT_FRAME_KIND_STREAM_READY, RequestId: call.RequestID, ChunkEnd: true})
+	if p.streamMetadata {
+		call.Ready = func() error {
+			return p.sendFrame(ctx, &runtimev1.RemoteTransportFrame{Kind: runtimev1.RemoteTransportFrameKind_REMOTE_TRANSPORT_FRAME_KIND_STREAM_READY, RequestId: call.RequestID, ChunkEnd: true})
+		}
 	}
 	payload, stream, err := p.dispatch(ContextWithPeer(ctx, p), p, call, func(payload []byte) error {
 		streamMessages.Lock()
@@ -559,6 +577,9 @@ func (p *Peer) sendInputCredit(ctx context.Context, id, credits uint32) error {
 
 func (p *Peer) sendError(id uint32, err error) {
 	frame := remoteErrorFrame(id, err)
+	if !p.streamMetadata {
+		frame.Retryable = nil
+	}
 	sendErr := p.sendFrame(p.ctx, frame)
 	if sendErr != nil {
 		go p.Close()

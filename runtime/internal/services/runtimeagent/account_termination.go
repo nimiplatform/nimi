@@ -321,6 +321,9 @@ func (s *Service) resumeRealmAccountTerminationItems(ctx context.Context, termin
 		if err := appactivity.RemoveAccountActivityTx(ctx, tx, termination.AccountID); err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM runtime_local_agent_meta WHERE key=?`, personalAgentPinKey(termination.AccountID)); err != nil {
+			return fmt.Errorf("remove account Agent pin: %w", err)
+		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM runtime_agent_utopia_settings WHERE account_id=?`, termination.AccountID); err != nil {
 			return fmt.Errorf("remove account LifeSpace settings: %w", err)
 		}

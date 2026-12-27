@@ -92,6 +92,50 @@ func TestLocalAppConfigureWireCarriesNoCallerAssertionOrOwnerIdentity(t *testing
 	}
 }
 
+func TestPersonalAgentReadinessShowsPostureWithoutConfigurationAccess(t *testing.T) {
+	svc, accountID, _ := newLocalAppConfigureTestService(t)
+	decision := localAppConfigureDecision(localappop.OperationPersonalAgentReadiness, 0x21, accountID)
+	decision.OperationCapability = "agent.local"
+	decision.ActivatedDomains = "agent.local"
+	request := &runtimev1.GetPersonalAgentReadinessRequest{}
+	ctx := accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), decision)
+	if _, err := svc.GetPersonalAgentReadiness(ctx, request); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("ordinary partner read: %v", err)
+	}
+	decision.ActivatedDomains += ",agent.personal"
+	ctx = accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), decision)
+	if _, err := svc.GetLocalAppSharedLocalAgentAIConfig(ctx, &runtimev1.GetLocalAppSharedLocalAgentAIConfigRequest{}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("personal read acquired configuration: %v", err)
+	}
+	read := func() *runtimev1.PersonalAgentReadiness {
+		t.Helper()
+		result, err := svc.GetPersonalAgentReadiness(ctx, request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range result.Capabilities {
+			if entry.CapabilityContract == "text.generate" {
+				return entry
+			}
+		}
+		t.Fatal("missing text posture")
+		return nil
+	}
+	if entry := read(); entry.Route != runtimev1.RoutePolicy_ROUTE_POLICY_UNSPECIFIED {
+		t.Fatalf("inferred a route for missing configuration: %v", entry)
+	}
+	_, owner := localAppConfigureContext(accountservice.LocalAppOperationSharedAIConfigOverwrite, 0x22, accountID)
+	_, err := svc.OverwriteLocalAppSharedLocalAgentAIConfig(owner, &runtimev1.OverwriteLocalAppSharedLocalAgentAIConfigRequest{
+		ExpectedRevision: "0", Capabilities: []*runtimev1.AIConfigCapabilityIntent{sharedLocalIntent("text.generate")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entry := read(); entry.Route != runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL || entry.State == runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_UNSPECIFIED {
+		t.Fatalf("expected effective local configuration: %v", entry)
+	}
+}
+
 func TestLocalAppSharedAIConfigGetMissingAndWholeOverwrite(t *testing.T) {
 	svc, accountID, _ := newLocalAppConfigureTestService(t)
 	_, getCtx := localAppConfigureContext(accountservice.LocalAppOperationSharedAIConfigGet, 0x21, accountID)

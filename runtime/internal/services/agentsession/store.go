@@ -28,6 +28,7 @@ const sessionsSchemaVersion = 3
 var (
 	errSessionNotFound           = errors.New("work session not found")
 	errSessionConflict           = errors.New("work session state conflict")
+	errReceiverLookup            = errors.New("work receiver lookup failed")
 	errLeaseConflict             = errors.New("body carrier lease conflict")
 	errTombstoneFence            = errors.New("pending purge or invalidate tombstones must be drained first")
 	errSubmissionPayloadConflict = errors.New("idempotent submission payload mismatch")
@@ -189,6 +190,7 @@ func verifyAndInitStore(db *sql.DB) error {
 	}
 
 	ddl := []string{
+		workAttachmentSchema,
 		`CREATE TABLE IF NOT EXISTS pc_work_handoff_selection (account_id TEXT PRIMARY KEY, subject TEXT NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS partner_chat_selection (account_id TEXT PRIMARY KEY, subject TEXT NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS runtime_session (
@@ -252,6 +254,9 @@ func verifyAndInitStore(db *sql.DB) error {
 			payload_hash TEXT NOT NULL DEFAULT '',
 			state TEXT NOT NULL DEFAULT 'pending',
 			result_state TEXT NOT NULL DEFAULT '',
+            instruction_status TEXT NOT NULL DEFAULT '',
+            result_text TEXT NOT NULL DEFAULT '',
+            instruction_updated_at TEXT NOT NULL DEFAULT '',
 			created_at TEXT NOT NULL,
 			acked_at TEXT NOT NULL DEFAULT '',
 			input_committed INTEGER NOT NULL DEFAULT 0,
@@ -391,6 +396,19 @@ func verifyAndInitStore(db *sql.DB) error {
 	for _, stmt := range ddl {
 		if _, err := db.ExecContext(ctx, stmt); err != nil {
 			return fmt.Errorf("init sessions.db ddl: %w", err)
+		}
+	}
+	// Existing v3 rows already distinguish ACK from pending delivery. Extend
+	// their outbox in place without replaying or discarding those receipts.
+	for _, column := range []string{"instruction_status", "result_text", "instruction_updated_at"} {
+		var present bool
+		if err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pragma_table_info('runtime_body_outbox') WHERE name = ?)`, column).Scan(&present); err != nil {
+			return fmt.Errorf("inspect instruction fields: %w", err)
+		}
+		if !present {
+			if _, err := db.ExecContext(ctx, `ALTER TABLE runtime_body_outbox ADD COLUMN `+column+` TEXT NOT NULL DEFAULT ''`); err != nil {
+				return fmt.Errorf("extend outbox instruction: %w", err)
+			}
 		}
 	}
 	var rawVersion string
@@ -576,7 +594,7 @@ type sessionRow struct {
 	ContentRestricted       bool
 }
 
-func scanSessionRow(scanner interface{ Scan(dest ...any) error }) (*sessionRow, error) {
+func scanSessionRow(scanner interface{ Scan(dest ...any) error }, extra ...any) (*sessionRow, error) {
 	rec := &runtimev1.WorkSessionRecord{}
 	var (
 		accountID               string
@@ -593,7 +611,7 @@ func scanSessionRow(scanner interface{ Scan(dest ...any) error }) (*sessionRow, 
 		handoffRecipientAppID   string
 		contentRestricted       int
 	)
-	err := scanner.Scan(
+	fields := []any{
 		&rec.WorkSessionRef,
 		&accountID,
 		&rec.AgentBinding,
@@ -627,8 +645,8 @@ func scanSessionRow(scanner interface{ Scan(dest ...any) error }) (*sessionRow, 
 		&handoffRecipientSubject,
 		&handoffRecipientAppID,
 		&contentRestricted,
-	)
-	if err != nil {
+	}
+	if err := scanner.Scan(append(fields, extra...)...); err != nil {
 		return nil, err
 	}
 	rec.IsPrimaryCompanion = isPrimaryCompanion != 0
@@ -820,49 +838,21 @@ func (st *Store) HasPendingRecovery(ctx context.Context, includeMilestones bool)
 	return pending, err
 }
 
-// ListRecentBrainEvents returns the LATEST `limit` brain events in ascending
-// chronological seq order (never the oldest N events!).
-func (st *Store) ListRecentBrainEvents(ctx context.Context, workSessionRef string, limit int) ([]*runtimev1.BrainSessionEventEnvelope, error) {
-	if limit <= 0 {
-		limit = 64
-	}
-	rows, err := st.readDB.QueryContext(ctx, `
-		SELECT work_session_ref, seq, event_id, event_type, payload_json, moved_to_work_session_ref, created_at
-		FROM runtime_brain_event
-		WHERE work_session_ref = ?
-		ORDER BY seq DESC
-		LIMIT ?`,
-		workSessionRef, limit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	var desc []*runtimev1.BrainSessionEventEnvelope
-	for rows.Next() {
-		ev := &runtimev1.BrainSessionEventEnvelope{}
-		if err := rows.Scan(&ev.WorkSessionRef, &ev.Seq, &ev.EventId, &ev.EventType, &ev.PayloadJson, &ev.MovedToWorkSessionRef, &ev.CreatedAt); err != nil {
-			return nil, err
-		}
-		desc = append(desc, ev)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	for i, j := 0, len(desc)-1; i < j; i, j = i+1, j-1 {
-		desc[i], desc[j] = desc[j], desc[i]
-	}
-	return desc, nil
-}
-
 type readerVisibilityFilter struct {
+	PersonalOnly        bool
+	ContentOnly         bool
 	FullAccount         bool
 	IncludeCompanion    bool
 	SubjectScopeKey     string
 	ChannelPrefix       string
 	ReaderSubject       string
 	RecipientAuthorized bool
+	RecipientAppID      string
 }
+
+const personalSessionPredicate = `publisher_scope_key = ? AND ((session_kind='general_inbox' AND owner_body_kind='brain')
+        OR (session_kind='pc_work' AND owner_body_kind='` + DefaultPCNamespace + `'))
+	AND trust_tier = 'trusted' AND content_restricted = 0`
 
 func encodeSessionPageToken(updatedAt, workSessionRef string) string {
 	raw, _ := json.Marshal(struct {
@@ -891,31 +881,51 @@ func decodeSessionPageToken(token string) (updatedAt, workSessionRef string, ok 
 	return cursor.UpdatedAt, cursor.WorkSessionRef, true
 }
 
+func (v readerVisibilityFilter) predicate(content bool) (string, []any) {
+	if v.PersonalOnly {
+		return personalSessionPredicate, []any{personalScopeKey}
+	}
+	var args []any
+	scope := "1"
+	if !v.FullAccount {
+		var parts []string
+		if v.IncludeCompanion {
+			parts = append(parts, "(session_kind = 'companion' OR is_primary_companion = 1)")
+		}
+		if v.SubjectScopeKey != "" {
+			parts = append(parts, "publisher_scope_key = ?")
+			args = append(args, v.SubjectScopeKey)
+		}
+		if v.ChannelPrefix != "" {
+			parts = append(parts, "substr(publisher_scope_key,1,length(?)) = ?")
+			args = append(args, v.ChannelPrefix, v.ChannelPrefix)
+		}
+		if len(parts) == 0 {
+			return "0", nil
+		}
+		scope = "(" + strings.Join(parts, " OR ") + ")"
+	}
+	if v.ContentOnly {
+		// An ordinary native heuristic cannot select another scope's personal work.
+		scope += " AND publisher_scope_key != ?"
+		args = append(args, personalScopeKey)
+	}
+	if content {
+		scope += ` AND (content_restricted=0 OR (handoff_sender_subject!='' AND handoff_sender_subject=?)
+                   OR (? AND handoff_recipient_subject!='' AND handoff_recipient_subject=? AND handoff_recipient_app_id=?))`
+		args = append(args, v.ReaderSubject, v.RecipientAuthorized, v.ReaderSubject, v.RecipientAppID)
+	}
+	return scope, args
+}
+
 func (st *Store) ListSessions(ctx context.Context, accountID, agentBinding string, includeArchived bool, sessionKinds []string, statusFilter string, searchQuery string, visibility readerVisibilityFilter, pageSize int, pageToken string) ([]*sessionRow, int32, string, error) {
 	var args []any
 	var where []string
 	where = append(where, `account_id = ?`, `deleted_at = ''`, `status != 'deleting'`, `status != 'deleted'`)
 	args = append(args, accountID)
-	if !visibility.FullAccount {
-		var scopeParts []string
-		if visibility.IncludeCompanion {
-			scopeParts = append(scopeParts, `(session_kind = 'companion' OR is_primary_companion = 1)`)
-		}
-		if strings.TrimSpace(visibility.SubjectScopeKey) != "" {
-			scopeParts = append(scopeParts, `publisher_scope_key = ?`)
-			args = append(args, strings.TrimSpace(visibility.SubjectScopeKey))
-		}
-		if strings.TrimSpace(visibility.ChannelPrefix) != "" {
-			scopeParts = append(scopeParts, `substr(publisher_scope_key, 1, length(?)) = ?`)
-			prefix := strings.TrimSpace(visibility.ChannelPrefix)
-			args = append(args, prefix, prefix)
-		}
-		if len(scopeParts) == 0 {
-			where = append(where, `1 = 0`)
-		} else {
-			where = append(where, `(`+strings.Join(scopeParts, " OR ")+`)`)
-		}
-	}
+	predicate, params := visibility.predicate(visibility.ContentOnly || strings.TrimSpace(searchQuery) != "")
+	where = append(where, predicate)
+	args = append(args, params...)
 	if strings.TrimSpace(agentBinding) != "" {
 		where = append(where, `agent_binding = ?`)
 		args = append(args, strings.TrimSpace(agentBinding))
@@ -935,21 +945,17 @@ func (st *Store) ListSessions(ctx context.Context, accountID, agentBinding strin
 		}
 		where = append(where, `session_kind IN (`+strings.Join(placeholders, ",")+`)`)
 	}
-	if q := strings.TrimSpace(searchQuery); q != "" {
+	if q := strings.TrimSpace(searchQuery); q != "" && visibility.PersonalOnly {
+		// The account-wide FTS index also contains local directory names and
+		// internal summaries. Only the displayed title is searchable here.
+		terms, _ := json.Marshal(strings.Fields(q))
+		where = append(where, `NOT EXISTS (SELECT 1 FROM json_each(?) WHERE instr(lower(title),lower(value)) = 0)`)
+		args = append(args, string(terms))
+	} else if q != "" {
 		fq := ftsQuery(q)
 		if fq != "" {
-			// Match, sort, paginate and count search results strictly using fields
-			// visible to this reader: content_restricted handoffs only match for
-			// the bound sender or currently-authorized bound recipient.
-			recipientFlag := 0
-			if visibility.RecipientAuthorized {
-				recipientFlag = 1
-			}
-			where = append(where,
-				`(content_restricted = 0 OR (handoff_sender_subject != '' AND handoff_sender_subject = ?) OR (? = 1 AND handoff_recipient_subject != '' AND handoff_recipient_subject = ?))`,
-				`work_session_ref IN (SELECT work_session_ref FROM runtime_session_fts WHERE account_id = ? AND indexed_text MATCH ?)`,
-			)
-			args = append(args, strings.TrimSpace(visibility.ReaderSubject), recipientFlag, strings.TrimSpace(visibility.ReaderSubject), accountID, fq)
+			where = append(where, `work_session_ref IN (SELECT work_session_ref FROM runtime_session_fts WHERE account_id = ? AND indexed_text MATCH ?)`)
+			args = append(args, accountID, fq)
 		}
 	}
 	whereClause := strings.Join(where, " AND ")
@@ -1011,93 +1017,46 @@ func (st *Store) QueryFTSCandidates(ctx context.Context, accountID, agentBinding
 	if fq == "" {
 		return nil, nil
 	}
-	recipientFlag := 0
-	if visibility.RecipientAuthorized {
-		recipientFlag = 1
+	predicate, params := visibility.predicate(true)
+	rank := "bm25(runtime_session_fts)"
+	queryLimit := limit
+	if visibility.PersonalOnly {
+		// The FTS index includes private directory names and summaries. Neither
+		// may affect which displayed titles match, rank or exhaust the quota.
+		predicate += " AND session_kind = 'pc_work'"
+		rank = "0.0"
+		queryLimit = -1
 	}
+	args := append([]any{accountID, agentBinding}, params...)
+	args = append(args, fq, queryLimit)
 	rows, err := st.readDB.QueryContext(ctx, `
-		SELECT `+sessionSelectColumnsRuntimeTable+`, bm25(runtime_session_fts) AS rank
-		FROM runtime_session_fts
-		JOIN runtime_session USING (work_session_ref)
-		WHERE runtime_session_fts.account_id = ?
-		  AND runtime_session_fts.agent_binding = ?
-		  AND runtime_session.deleted_at = ''
-		  AND runtime_session.archived_at = ''
-		  AND runtime_session.status NOT IN ('deleting', 'deleted', 'archived')
-		  AND runtime_session.is_general_inbox = 0
-		  AND runtime_session.session_kind != 'channel_external'
-		  AND (runtime_session.content_restricted = 0
-		       OR (runtime_session.handoff_sender_subject != '' AND runtime_session.handoff_sender_subject = ?)
-		       OR (? = 1 AND runtime_session.handoff_recipient_subject != '' AND runtime_session.handoff_recipient_subject = ?))
-		  AND runtime_session_fts.indexed_text MATCH ?
-		ORDER BY rank ASC, runtime_session.updated_at DESC
-		LIMIT ?`,
-		accountID, agentBinding, strings.TrimSpace(visibility.ReaderSubject), recipientFlag, strings.TrimSpace(visibility.ReaderSubject), fq, limit,
-	)
+        SELECT `+sessionSelectColumnsRuntimeTable+`, `+rank+` AS rank
+        FROM runtime_session_fts
+        JOIN runtime_session USING (work_session_ref)
+        WHERE runtime_session_fts.account_id = ?
+          AND runtime_session_fts.agent_binding = ?
+          AND runtime_session.deleted_at = ''
+          AND runtime_session.archived_at = ''
+          AND runtime_session.status NOT IN ('deleting', 'deleted', 'archived')
+          AND runtime_session.is_general_inbox = 0
+          AND runtime_session.session_kind != 'channel_external'
+          AND `+predicate+`
+          AND runtime_session_fts.indexed_text MATCH ?
+        ORDER BY rank ASC, runtime_session.updated_at DESC
+        LIMIT ?`, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
 	var matches []ftsMatch
+	queryTokens := extractSearchTokens(inputText)
 	for rows.Next() {
-		rec := &runtimev1.WorkSessionRecord{}
-		var (
-			accID                   string
-			isPrimaryCompanion      int
-			isGeneralInbox          int
-			topicSummary            string
-			projectionLeaseEpoch    int64
-			inboxTurnCount          int
-			lastActiveAtRaw         string
-			bodyPurgePending        int
-			deletedAt               string
-			handoffSenderSubject    string
-			handoffRecipientSubject string
-			handoffRecipientAppID   string
-			contentRestricted       int
-			rank                    float64
-		)
-		if err := rows.Scan(
-			&rec.WorkSessionRef,
-			&accID,
-			&rec.AgentBinding,
-			&rec.SessionKind,
-			&rec.OwnerBodyKind,
-			&rec.DeviceId,
-			&rec.PublisherScopeKey,
-			&rec.ParentSessionRef,
-			&rec.ForkedFromSessionRef,
-			&rec.ForkedAtSeq,
-			&isPrimaryCompanion,
-			&isGeneralInbox,
-			&rec.Title,
-			&rec.Status,
-			&rec.TrustTier,
-			&rec.WorkspaceRoot,
-			&rec.PermissionMode,
-			&rec.LatestReceiptJson,
-			&topicSummary,
-			&rec.ProjectionSeq,
-			&projectionLeaseEpoch,
-			&rec.HeadSeq,
-			&inboxTurnCount,
-			&lastActiveAtRaw,
-			&rec.CreatedAt,
-			&rec.UpdatedAt,
-			&rec.ArchivedAt,
-			&bodyPurgePending,
-			&deletedAt,
-			&handoffSenderSubject,
-			&handoffRecipientSubject,
-			&handoffRecipientAppID,
-			&contentRestricted,
-			&rank,
-		); err != nil {
+		var rank float64
+		session, err := scanSessionRow(rows, &rank)
+		if err != nil {
 			return nil, err
 		}
-		rec.IsPrimaryCompanion = isPrimaryCompanion != 0
-		rec.IsGeneralInbox = isGeneralInbox != 0
-		rec.BodyPurgePending = bodyPurgePending != 0
+		rec := session.Record
 		// Combine SQLite FTS5 BM25 rank with deterministic query-bigram overlap so
 		// small corpora (e.g. N=2 where SQLite FTS5 BM25 IDF ln((2-1+0.5)/(1+0.5)) == 0)
 		// still produce accurate calibrated confidence scores.
@@ -1106,8 +1065,10 @@ func (st *Store) QueryFTSCandidates(ctx context.Context, accountID, agentBinding
 			absRank = 0
 		}
 		bm25Score := absRank / (absRank + 1.0)
-		queryTokens := extractSearchTokens(inputText)
-		docText := strings.Join([]string{rec.GetTitle(), topicSummary, filepath.Base(strings.TrimSpace(rec.GetWorkspaceRoot()))}, " ")
+		docText := strings.Join([]string{rec.GetTitle(), session.TopicSummary, filepath.Base(strings.TrimSpace(rec.GetWorkspaceRoot()))}, " ")
+		if visibility.PersonalOnly {
+			docText = rec.GetTitle()
+		}
 		docTokenList := extractSearchTokens(docText)
 		docTokenSet := make(map[string]struct{}, len(docTokenList))
 		for _, tok := range docTokenList {
@@ -1118,6 +1079,9 @@ func (st *Store) QueryFTSCandidates(ctx context.Context, accountID, agentBinding
 			if _, ok := docTokenSet[tok]; ok {
 				matchedCount++
 			}
+		}
+		if visibility.PersonalOnly && matchedCount == 0 {
+			continue
 		}
 		tokenRecall := 0.0
 		if len(queryTokens) > 0 {
@@ -1135,21 +1099,7 @@ func (st *Store) QueryFTSCandidates(ctx context.Context, accountID, agentBinding
 		if normTitle != "" && (strings.Contains(normInput, normTitle) || strings.Contains(normTitle, normInput)) {
 			score = 0.92
 		}
-		matches = append(matches, ftsMatch{
-			Row: &sessionRow{
-				Record:                  rec,
-				AccountID:               accID,
-				TopicSummary:            topicSummary,
-				InboxTurnCount:          inboxTurnCount,
-				LastActiveAt:            parseRFC3339(lastActiveAtRaw),
-				DeletedAt:               deletedAt,
-				HandoffSenderSubject:    handoffSenderSubject,
-				HandoffRecipientSubject: handoffRecipientSubject,
-				HandoffRecipientAppID:   handoffRecipientAppID,
-				ContentRestricted:       contentRestricted != 0,
-			},
-			Score: score,
-		})
+		matches = append(matches, ftsMatch{Row: session, Score: score})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1160,18 +1110,23 @@ func (st *Store) QueryFTSCandidates(ctx context.Context, accountID, agentBinding
 		}
 		return matches[i].Row.Record.GetUpdatedAt() > matches[j].Row.Record.GetUpdatedAt()
 	})
+	if len(matches) > limit {
+		matches = matches[:limit]
+	}
 	return matches, nil
 }
 
 // FindActiveSessionByWorkspace looks up an active pc_work session bound to the exact workspace root.
-func (st *Store) FindActiveSessionByWorkspace(ctx context.Context, accountID, agentBinding, workspaceRoot string) (*sessionRow, error) {
+func (st *Store) FindActiveSessionByWorkspace(ctx context.Context, accountID, agentBinding, workspaceRoot string, visibility readerVisibilityFilter) (*sessionRow, error) {
+	visibility.ContentOnly = true
+	predicate, params := visibility.predicate(true)
 	rows, err := st.readDB.QueryContext(ctx,
 		`SELECT `+sessionSelectColumns+` FROM runtime_session
-		 WHERE account_id = ? AND agent_binding = ? AND workspace_root = ?
-		   AND session_kind = 'pc_work' AND deleted_at = '' AND archived_at = ''
+		 WHERE account_id = ? AND agent_binding = ? AND workspace_root = ? AND `+predicate+`
+           AND session_kind = 'pc_work' AND deleted_at = '' AND archived_at = ''
 		   AND status NOT IN ('deleting', 'deleted', 'archived')
 		 ORDER BY updated_at DESC LIMIT 2`,
-		accountID, agentBinding, workspaceRoot,
+		append([]any{accountID, agentBinding, workspaceRoot}, params...)...,
 	)
 	if err != nil {
 		return nil, err
@@ -1192,18 +1147,30 @@ func (st *Store) FindActiveSessionByWorkspace(ctx context.Context, accountID, ag
 }
 
 // FindActiveGeneralInbox returns the active general_inbox session visible to
-// filter if still within the 2h / 10-turn sliding window.
+// filter within the 2h window. The router enforces the turn limit on write.
 func (st *Store) FindActiveGeneralInbox(ctx context.Context, accountID, agentBinding string, filter readerVisibilityFilter, now time.Time) (*sessionRow, error) {
 	query := `SELECT ` + sessionSelectColumns + ` FROM runtime_session
 		 WHERE account_id = ? AND agent_binding = ? AND is_general_inbox = 1
-		   AND deleted_at = '' AND archived_at = '' AND status NOT IN ('deleting', 'deleted', 'archived')`
+		   AND session_kind = 'general_inbox' AND owner_body_kind = 'brain'`
 	args := []any{accountID, agentBinding}
-	if !filter.FullAccount {
-		query += ` AND publisher_scope_key = ?`
-		args = append(args, filter.SubjectScopeKey)
+	if filter.PersonalOnly {
+		// Pick the newest personal window first. Closing it cannot make an
+		// older window current again, even if that window was edited later.
+		query += ` AND ` + personalSessionPredicate + ` ORDER BY created_at DESC, rowid DESC`
+		args = append(args, personalScopeKey)
+	} else {
+		// Management visibility does not make another publisher's personal
+		// inbox the destination for an ordinary native submission.
+		query += ` AND deleted_at = '' AND archived_at = '' AND status NOT IN ('deleting', 'deleted', 'archived')
+			AND publisher_scope_key != ?`
+		args = append(args, personalScopeKey)
+		if !filter.FullAccount {
+			query += ` AND publisher_scope_key = ?`
+			args = append(args, filter.SubjectScopeKey)
+		}
+		query += ` ORDER BY updated_at DESC`
 	}
-	query += ` ORDER BY updated_at DESC LIMIT 1`
-	row := st.readDB.QueryRowContext(ctx, query, args...)
+	row := st.readDB.QueryRowContext(ctx, query+` LIMIT 1`, args...)
 	item, err := scanSessionRow(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -1211,7 +1178,10 @@ func (st *Store) FindActiveGeneralInbox(ctx context.Context, accountID, agentBin
 	if err != nil {
 		return nil, err
 	}
-	if item.InboxTurnCount >= 10 || now.Sub(item.LastActiveAt) > 2*time.Hour {
+	if filter.PersonalOnly && (item.DeletedAt != "" || item.Record.ArchivedAt != "" || item.Record.Status != "active") {
+		return nil, nil
+	}
+	if now.Sub(item.LastActiveAt) > 2*time.Hour {
 		return nil, nil
 	}
 	return item, nil
@@ -1296,9 +1266,10 @@ type routedCommitInput struct {
 	RouteReason              string
 	OutboxEnvelope           *runtimev1.BodyOutboxEnvelope
 	OutboxPayloadHash        string
-	OutboxRecipientSubject   string
-	OutboxRecipientAppID     string
-	OutboxRecipientRequired  bool
+	VerifyRecipient          func(context.Context, string, string, string) (bool, error)
+	WorkArtifactIDs          []string
+	EffectivePermissionMode  string
+	InterruptedTurn          *runtimev1.BrainSessionEventEnvelope
 	BrainEvent               *runtimev1.BrainSessionEventEnvelope
 	PromotedTurns            int32
 	Now                      time.Time
@@ -1370,10 +1341,22 @@ func (st *Store) CommitRoutedSubmission(ctx context.Context, in routedCommitInpu
 		if liveDeletedAt != "" || liveStatus == "deleting" || liveStatus == "deleted" {
 			return nil, false, errSessionNotFound
 		}
+		if isPersonalInbox(rec) && liveStatus != rec.Status {
+			return nil, false, errSessionConflict
+		}
+		if in.ExistingSessionUpdate && isPersonalSession(in.Session) && rec.SessionKind == "pc_work" {
+			rec.ArchivedAt = ""
+			if rec.Status == "archived" {
+				rec.Status = "active"
+			}
+		}
 		rec.HeadSeq = liveHeadSeq
 		rec.ProjectionSeq = liveProjSeq
 		in.Session.ProjectionLeaseEpoch = liveProjEpoch
 		if in.ExistingSessionUpdate && !in.ExplicitPermissionChange && livePermissionMode != "" {
+			if in.OutboxEnvelope != nil && rec.PermissionMode != livePermissionMode {
+				return nil, false, errSessionConflict
+			}
 			rec.PermissionMode = livePermissionMode
 		}
 		if liveReceiptJSON != "" {
@@ -1393,25 +1376,42 @@ func (st *Store) CommitRoutedSubmission(ctx context.Context, in routedCommitInpu
 		return nil, false, existsErr
 	}
 
+	if in.VerifyRecipient != nil {
+		// Registration can change independently of the saved preference
+		// while this submission waits for the SQLite writer.
+		ok, err := in.VerifyRecipient(ctx, in.AccountID, in.Session.HandoffRecipientSubject, in.Session.HandoffRecipientAppID)
+		if err != nil {
+			return nil, false, fmt.Errorf("%w: %w", errReceiverLookup, err)
+		}
+		if !ok {
+			return nil, false, errSessionConflict
+		}
+	}
+
 	if rec.CreatedAt == "" {
 		rec.CreatedAt = nowStr
 	}
 	rec.UpdatedAt = nowStr
-	if in.BrainEvent != nil {
-		rec.HeadSeq++
-		in.BrainEvent.Seq = rec.HeadSeq
-		in.BrainEvent.WorkSessionRef = rec.WorkSessionRef
-		if in.BrainEvent.CreatedAt == "" {
-			in.BrainEvent.CreatedAt = nowStr
+	// A superseded inbox turn and the new question commit together, preserving
+	// the prior terminal event before the next user event on recovery.
+	for _, event := range []*runtimev1.BrainSessionEventEnvelope{in.InterruptedTurn, in.BrainEvent} {
+		if event == nil {
+			continue
 		}
-		if in.BrainEvent.EventId == "" {
-			in.BrainEvent.EventId = newID("ev")
+		rec.HeadSeq++
+		event.Seq = rec.HeadSeq
+		event.WorkSessionRef = rec.WorkSessionRef
+		if event.CreatedAt == "" {
+			event.CreatedAt = nowStr
+		}
+		if event.EventId == "" {
+			event.EventId = newID("ev")
 		}
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO runtime_brain_event(work_session_ref, seq, event_id, event_type, payload_json, moved_to_work_session_ref, created_at)
 			VALUES (?, ?, ?, ?, ?, '', ?)`,
-			in.BrainEvent.WorkSessionRef, in.BrainEvent.Seq, in.BrainEvent.EventId,
-			in.BrainEvent.EventType, in.BrainEvent.PayloadJson, in.BrainEvent.CreatedAt,
+			event.WorkSessionRef, event.Seq, event.EventId,
+			event.EventType, event.PayloadJson, event.CreatedAt,
 		); err != nil {
 			return nil, false, err
 		}
@@ -1445,6 +1445,7 @@ func (st *Store) CommitRoutedSubmission(ctx context.Context, in routedCommitInpu
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?)
 		ON CONFLICT(work_session_ref) DO UPDATE SET
 			device_id = CASE WHEN excluded.device_id != '' THEN excluded.device_id ELSE runtime_session.device_id END,
+			archived_at = excluded.archived_at,
 			status = excluded.status,
 			permission_mode = excluded.permission_mode,
 			head_seq = excluded.head_seq,
@@ -1481,23 +1482,23 @@ func (st *Store) CommitRoutedSubmission(ctx context.Context, in routedCommitInpu
 	}
 
 	if strings.TrimSpace(in.MoveSourceEventSession) != "" && in.MoveSourceEventSeq > 0 {
-		if _, err := tx.ExecContext(ctx, `
+		moved, err := tx.ExecContext(ctx, `
 			UPDATE runtime_brain_event
 			SET moved_to_work_session_ref = ?
-			WHERE work_session_ref = ? AND seq = ?`,
+			WHERE work_session_ref = ? AND seq = ? AND moved_to_work_session_ref = ''`,
 			rec.WorkSessionRef, strings.TrimSpace(in.MoveSourceEventSession), in.MoveSourceEventSeq,
-		); err != nil {
+		)
+		if err != nil {
 			return nil, false, err
+		}
+		if count, _ := moved.RowsAffected(); count != 1 {
+			return nil, false, errSessionConflict
 		}
 	}
 
 	outboxID := ""
 	if in.OutboxEnvelope != nil {
 		outboxID = in.OutboxEnvelope.OutboxId
-		recipientRequired := 0
-		if in.OutboxRecipientRequired {
-			recipientRequired = 1
-		}
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO runtime_body_outbox(
 				outbox_id, account_id, device_id, capability_namespace, work_session_ref,
@@ -1508,12 +1509,16 @@ func (st *Store) CommitRoutedSubmission(ctx context.Context, in routedCommitInpu
 			in.OutboxEnvelope.CapabilityNamespace, in.OutboxEnvelope.WorkSessionRef,
 			in.OutboxEnvelope.AgentBinding, int32(in.OutboxEnvelope.CommandKind),
 			in.OutboxEnvelope.PayloadJson, in.OutboxPayloadHash, in.OutboxEnvelope.CreatedAt,
-			in.OutboxRecipientSubject, in.OutboxRecipientAppID, recipientRequired,
+			in.Session.HandoffRecipientSubject, in.Session.HandoffRecipientAppID, in.VerifyRecipient != nil,
 		); err != nil {
+			return nil, false, err
+		}
+		if err := bindWorkAttachments(ctx, tx, in.AccountID, in.CallerSubject, rec.WorkSessionRef, outboxID, in.WorkArtifactIDs); err != nil {
 			return nil, false, err
 		}
 	}
 
+	effective := firstNonEmpty(in.EffectivePermissionMode, rec.PermissionMode)
 	if in.ClientSubmissionID != "" {
 		var splitRecord []byte
 		if in.RouteReason == "split_or_redirect" {
@@ -1529,7 +1534,7 @@ func (st *Store) CommitRoutedSubmission(ctx context.Context, in routedCommitInpu
 				outbox_id, promoted_handoff_turns, created_at, split_record
 			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			in.AccountID, in.CallerSubject, in.ClientSubmissionID, in.SubmissionPayloadHash, rec.WorkSessionRef, int32(in.Outcome),
-			in.RouteReason, rec.SessionKind, rec.OwnerBodyKind, rec.PermissionMode,
+			in.RouteReason, rec.SessionKind, rec.OwnerBodyKind, effective,
 			outboxID, in.PromotedTurns, nowStr, splitRecord,
 		); err != nil {
 			return nil, false, err
@@ -1545,7 +1550,7 @@ func (st *Store) CommitRoutedSubmission(ctx context.Context, in routedCommitInpu
 		RouteReason:             in.RouteReason,
 		SessionKind:             rec.SessionKind,
 		OwnerBodyKind:           rec.OwnerBodyKind,
-		EffectivePermissionMode: rec.PermissionMode,
+		EffectivePermissionMode: effective,
 		OutboxId:                outboxID,
 		Deduplicated:            false,
 		PromotedHandoffTurns:    in.PromotedTurns,
@@ -1581,11 +1586,13 @@ func (st *Store) ListBrainEvents(ctx context.Context, workSessionRef string, aft
 	return scanBrainEvents(rows, err)
 }
 
-func (st *Store) listRecentBrainEvents(ctx context.Context, ref string, limit int) ([]*runtimev1.BrainSessionEventEnvelope, error) {
+// Bound the read to the head already observed by the snapshot or executing
+// turn. Newer events belong to the subscription that resumes at that cursor.
+func (st *Store) listRecentBrainEvents(ctx context.Context, ref string, head int64, limit int) ([]*runtimev1.BrainSessionEventEnvelope, error) {
 	return scanBrainEvents(st.readDB.QueryContext(ctx, `SELECT * FROM (
 		SELECT work_session_ref, seq, event_id, event_type, payload_json, created_at, moved_to_work_session_ref
-		FROM runtime_brain_event WHERE work_session_ref = ? ORDER BY seq DESC LIMIT ?
-	) ORDER BY seq ASC`, ref, limit))
+		FROM runtime_brain_event WHERE work_session_ref = ? AND seq <= ? ORDER BY seq DESC LIMIT ?
+	) ORDER BY seq ASC`, ref, head, limit))
 }
 
 func scanBrainEvents(rows *sql.Rows, err error) ([]*runtimev1.BrainSessionEventEnvelope, error) {
@@ -1607,7 +1614,41 @@ func scanBrainEvents(rows *sql.Rows, err error) ([]*runtimev1.BrainSessionEventE
 	return out, rows.Err()
 }
 
+// A detached Brain turn cannot survive a host restart. Resolve only an
+// unanswered head before accepting traffic, without replaying the question.
+func (st *Store) recoverInterruptedInboxTurns(ctx context.Context, now time.Time) error {
+	rows, err := st.readDB.QueryContext(ctx, `
+		SELECT s.account_id, s.work_session_ref, e.event_id, json_extract(e.payload_json, '$.requestId')
+		FROM runtime_session s
+		JOIN runtime_brain_event e ON e.work_session_ref = s.work_session_ref AND e.seq = s.head_seq
+		WHERE s.publisher_scope_key = ? AND s.session_kind = 'general_inbox' AND s.owner_body_kind = 'brain'
+		  AND s.trust_tier = 'trusted' AND s.content_restricted = 0 AND s.deleted_at = ''
+		  AND s.status NOT IN ('deleting', 'deleted') AND e.event_type = 'user_message'
+		  AND e.moved_to_work_session_ref = '' AND json_extract(e.payload_json, '$.requestId') != ''`, personalScopeKey)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var accountID, ref, turnRef, requestID string
+		if err := rows.Scan(&accountID, &ref, &turnRef, &requestID); err != nil {
+			return err
+		}
+		payload, _ := jsonMarshalNoEscape(map[string]string{
+			"requestId": requestID, "turnRef": turnRef, "reasonCode": runtimev1.ReasonCode_AI_EXECUTION_INTERRUPTED.String(),
+		})
+		if _, err := st.appendBrainEvent(ctx, accountID, ref, "turn_error", payload, now, false); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+
 func (st *Store) AppendBrainEvent(ctx context.Context, accountID, workSessionRef, eventType, payloadJSON string, now time.Time) (*runtimev1.BrainSessionEventEnvelope, error) {
+	return st.appendBrainEvent(ctx, accountID, workSessionRef, eventType, payloadJSON, now, true)
+}
+
+func (st *Store) appendBrainEvent(ctx context.Context, accountID, workSessionRef, eventType, payloadJSON string, now time.Time, activity bool) (*runtimev1.BrainSessionEventEnvelope, error) {
 	tx, err := st.writeDB.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -1639,7 +1680,10 @@ func (st *Store) AppendBrainEvent(ctx context.Context, accountID, workSessionRef
 	); err != nil {
 		return nil, err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE runtime_session SET head_seq = ?, updated_at = ?, last_active_at = ? WHERE work_session_ref = ? AND deleted_at = '' AND status NOT IN ('deleting', 'deleted')`, nextSeq, nowStr, nowStr, workSessionRef); err != nil {
+	// Crash recovery records an interruption without extending the Q&A window.
+	if _, err := tx.ExecContext(ctx, `UPDATE runtime_session SET head_seq = ?, updated_at = ?,
+		last_active_at = CASE WHEN ? THEN ? ELSE last_active_at END
+		WHERE work_session_ref = ? AND deleted_at = '' AND status NOT IN ('deleting', 'deleted')`, nextSeq, nowStr, activity, nowStr, workSessionRef); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -2352,7 +2396,10 @@ func (st *Store) ListEligibleOfflineRecallSessionRefs(ctx context.Context, accou
 		where = append(where, `agent_binding = ?`)
 		args = append(args, strings.TrimSpace(agentBinding))
 	}
-	if !visibility.FullAccount {
+	if visibility.PersonalOnly {
+		where = append(where, personalSessionPredicate)
+		args = append(args, personalScopeKey)
+	} else if !visibility.FullAccount {
 		var scopeParts []string
 		if visibility.IncludeCompanion {
 			scopeParts = append(scopeParts, `(session_kind = 'companion' OR is_primary_companion = 1)`)
@@ -2399,20 +2446,20 @@ func (st *Store) EnqueueOutbox(ctx context.Context, accountID string, env *runti
 	return err
 }
 
-func (st *Store) AckOutbox(ctx context.Context, accountID, deviceID, ns, carrierSubject string, leaseEpoch int64, outboxID, resultState string, now time.Time, verifyRecipient func(subject, appID string) bool) (bool, error) {
+func (st *Store) AckOutbox(ctx context.Context, accountID, deviceID, ns, carrierSubject string, leaseEpoch int64, outboxID, resultState string, now time.Time, verifyRecipient func(subject, appID string) bool) (bool, string, error) {
 	tx, err := st.writeDB.BeginTx(ctx, nil)
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
 	defer func() { _ = tx.Rollback() }()
 
 	// Verify active lease inside the write transaction so a fenced carrier cannot ACK outbox items.
 	activeLease, leaseErr := verifyActiveLeaseTx(ctx, tx, st, accountID, deviceID, ns, carrierSubject, leaseEpoch, now)
 	if leaseErr != nil {
-		return false, leaseErr
+		return false, "", leaseErr
 	}
 	if !activeLease {
-		return false, errLeaseConflict
+		return false, "", errLeaseConflict
 	}
 
 	var workSessionRef, agentBinding, payloadJSON, recipientSubject, recipientAppID string
@@ -2426,17 +2473,17 @@ func (st *Store) AckOutbox(ctx context.Context, accountID, deviceID, ns, carrier
 		accountID, outboxID, ns, deviceID,
 	).Scan(&workSessionRef, &agentBinding, &cmdKind, &payloadJSON, &recipientSubject, &recipientAppID, &recipientRequired)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+		return false, "", nil
 	}
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
 	if recipientRequired != 0 || strings.TrimSpace(recipientSubject) != "" {
 		if strings.TrimSpace(recipientSubject) == "" || strings.TrimSpace(recipientSubject) != strings.TrimSpace(carrierSubject) {
-			return false, errBodyNamespaceMismatch
+			return false, "", errBodyNamespaceMismatch
 		}
 		if verifyRecipient != nil && !verifyRecipient(recipientSubject, recipientAppID) {
-			return false, errBodyNamespaceMismatch
+			return false, "", errBodyNamespaceMismatch
 		}
 	}
 	nowStr := formatRFC3339(now)
@@ -2445,11 +2492,13 @@ func (st *Store) AckOutbox(ctx context.Context, accountID, deviceID, ns, carrier
 		WHERE account_id = ? AND outbox_id = ? AND capability_namespace = ?`,
 		resultState, nowStr, accountID, outboxID, ns,
 	); err != nil {
-		return false, err
+		return false, "", err
 	}
+	var changed string
 	switch runtimev1.BodyOutboxCommandKind(cmdKind) {
 	case runtimev1.BodyOutboxCommandKind_BODY_OUTBOX_COMMAND_KIND_NEW_INTENT:
-		_, err = tx.ExecContext(ctx, `UPDATE runtime_session SET status = 'active' WHERE account_id = ? AND work_session_ref = ? AND status = 'queued_body_offline' AND deleted_at = '' `, accountID, workSessionRef)
+		changed = workSessionRef
+		_, err = tx.ExecContext(ctx, "UPDATE runtime_session SET status=CASE WHEN status='queued_body_offline' THEN 'active' ELSE status END, updated_at=? WHERE account_id=? AND work_session_ref=? AND deleted_at=''", nowStr, accountID, workSessionRef)
 	case runtimev1.BodyOutboxCommandKind_BODY_OUTBOX_COMMAND_KIND_PURGE_SESSION:
 		_, err = tx.ExecContext(ctx, `UPDATE runtime_session SET body_purge_pending = 0 WHERE account_id = ? AND work_session_ref = ?`, accountID, workSessionRef)
 	case runtimev1.BodyOutboxCommandKind_BODY_OUTBOX_COMMAND_KIND_PURGE_AGENT:
@@ -2461,7 +2510,7 @@ func (st *Store) AckOutbox(ctx context.Context, accountID, deviceID, ns, carrier
 			Generation    *int64 `json:"generation,omitempty"`
 		}
 		if err := json.Unmarshal([]byte(payloadJSON), &inv); err != nil || inv.Epoch < 0 || workSessionRef == "" {
-			return false, errSessionConflict
+			return false, "", errSessionConflict
 		}
 		var prev, gen any
 		if inv.PreviousEpoch != nil {
@@ -2475,11 +2524,11 @@ func (st *Store) AckOutbox(ctx context.Context, accountID, deviceID, ns, carrier
 			WHERE account_id=? AND work_session_ref=? AND (? IS NULL OR read_set_epoch=?) AND (? IS NULL OR generation=?)`,
 			inv.Epoch, nowStr, accountID, workSessionRef, prev, prev, gen, gen)
 		if err != nil {
-			return false, err
+			return false, "", err
 		}
 		n, err := res.RowsAffected()
 		if err != nil {
-			return false, err
+			return false, "", err
 		}
 		if n == 1 {
 			for _, sql := range []string{
@@ -2488,18 +2537,18 @@ func (st *Store) AckOutbox(ctx context.Context, accountID, deviceID, ns, carrier
 				"UPDATE runtime_body_issued_tool_call SET revoked=1 WHERE account_id=? AND work_session_ref=?",
 			} {
 				if _, err := tx.ExecContext(ctx, sql, accountID, workSessionRef); err != nil {
-					return false, err
+					return false, "", err
 				}
 			}
 		}
 	}
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
 	if err := tx.Commit(); err != nil {
-		return false, err
+		return false, "", err
 	}
-	return true, nil
+	return true, changed, nil
 }
 
 func hasPendingTombstonesTx(ctx context.Context, q interface {
@@ -3235,8 +3284,32 @@ func (st *Store) ApplyBodyProjection(ctx context.Context, accountID, verifiedNS,
 	// - Newer epoch resets sequence baseline (so Body restart starting at seq=1 is accepted!).
 	incomingEpoch := req.GetLeaseEpoch()
 	incomingSeq := req.GetProjectionSeq()
-	if incomingEpoch < existing.ProjectionLeaseEpoch ||
-		(incomingEpoch == existing.ProjectionLeaseEpoch && incomingSeq <= existing.Record.ProjectionSeq) {
+	stale := incomingEpoch < existing.ProjectionLeaseEpoch || incomingEpoch == existing.ProjectionLeaseEpoch && incomingSeq <= existing.Record.ProjectionSeq
+	nowStr := formatRFC3339(now)
+	if req.GetOutboxId() != "" {
+		duplicate, ignored, err := applyInstruction(ctx, tx, existing, req, nowStr, stale)
+		if err != nil {
+			return nil, nil, err
+		}
+		// Repeating a status at a newer cursor still fences earlier reports.
+		// Do not reapply stale session fields from the duplicate payload.
+		if duplicate && !stale {
+			if _, err := tx.ExecContext(ctx, `UPDATE runtime_session SET projection_lease_epoch=?, projection_seq=?
+				WHERE account_id=? AND work_session_ref=?`, incomingEpoch, incomingSeq, accountID, existing.Record.WorkSessionRef); err != nil {
+				return nil, nil, err
+			}
+			if err := tx.Commit(); err != nil {
+				return nil, nil, err
+			}
+			existing.Record.ProjectionSeq = incomingSeq
+		}
+		if duplicate || ignored {
+			return &runtimev1.ReportBodySessionProjectionResponse{
+				Applied: duplicate, CurrentProjectionSeq: existing.Record.ProjectionSeq, StaleIgnored: ignored,
+			}, nil, nil
+		}
+	}
+	if stale {
 		return &runtimev1.ReportBodySessionProjectionResponse{
 			Applied:              false,
 			CurrentProjectionSeq: existing.Record.ProjectionSeq,
@@ -3244,7 +3317,6 @@ func (st *Store) ApplyBodyProjection(ctx context.Context, accountID, verifiedNS,
 		}, existing, nil
 	}
 
-	nowStr := formatRFC3339(now)
 	existing.ProjectionLeaseEpoch = incomingEpoch
 	existing.Record.ProjectionSeq = incomingSeq
 	if req.GetDeviceId() != "" {
@@ -3259,7 +3331,7 @@ func (st *Store) ApplyBodyProjection(ctx context.Context, accountID, verifiedNS,
 	if w := strings.TrimSpace(req.GetWorkspaceRoot()); w != "" {
 		existing.Record.WorkspaceRoot = w
 	}
-	if pm := strings.TrimSpace(req.GetPermissionMode()); pm != "" {
+	if pm := strings.TrimSpace(req.GetPermissionMode()); pm != "" && req.GetOutboxId() == "" {
 		// Bodies may preserve or downgrade permission_mode, never escalate it!
 		if !canBodyUpdatePermissionMode(existing.Record.PermissionMode, pm) {
 			return nil, nil, errBodyNamespaceMismatch

@@ -1002,7 +1002,7 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 			}
 			projection, _, ok := accountSvc.AuthenticatedRuntimeSecurityContext(ctx)
 			return projection.GetAccountId(), ok
-		})
+		}, artifactStore)
 		if sessionErr != nil {
 			return nil, fmt.Errorf("initialize AgentSession owner: %w", sessionErr)
 		}

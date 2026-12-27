@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -24,8 +25,48 @@ const (
 	ftsHighConfidenceThreshold = 0.65
 	ftsAmbiguityMargin         = 0.15
 	maxHandoffHistoryTurns     = 6
-	lightQAPromoteTurnNumber   = 4
+
+	// The store always partitions sessions by account_id. This scope never
+	// substitutes for the registered subject used to deduplicate submissions.
+	personalScopeKey = "personal"
 )
+
+func hasPersonalScope(decision accountservice.LocalAppCallerDecision) bool {
+	return decision.HasActivatedDomain(DomainAgentLocal) && decision.HasActivatedDomain(string(localappop.DomainAgentPersonal))
+}
+
+func isPersonalSession(row *sessionRow) bool {
+	kind := row.Record.GetSessionKind()
+	return row.Record.GetPublisherScopeKey() == personalScopeKey && !row.ContentRestricted &&
+		row.Record.GetTrustTier() == "trusted" && ((kind == "general_inbox" && row.Record.GetOwnerBodyKind() == "brain") || (kind == "pc_work" && row.Record.GetOwnerBodyKind() == DefaultPCNamespace))
+}
+
+// A fork may carry the source's title and history. Keep private sources private
+// even when the caller can also manage the entire account.
+func ordinarySessionScope(decision accountservice.LocalAppCallerDecision, source *sessionRow) string {
+	if hasPersonalScope(decision) && (source == nil || isPersonalSession(source)) {
+		return personalScopeKey
+	}
+	return subjectScopeKey(decision)
+}
+
+func (s *Service) authorizeSessionView(ctx context.Context, op localappop.Operation, personalOnly bool) (accountservice.LocalAppCallerDecision, error) {
+	decision, err := s.authorize(ctx, op)
+	if err != nil {
+		return decision, err
+	}
+	if (decision.TrustClass == accountservice.LocalAppTrustClassRemote && !personalOnly) || (personalOnly && !hasPersonalScope(decision)) {
+		return accountservice.LocalAppCallerDecision{}, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
+	}
+	return decision, nil
+}
+
+func canReadSessionView(decision accountservice.LocalAppCallerDecision, row *sessionRow, personalOnly bool) bool {
+	if personalOnly {
+		return isPersonalSession(row)
+	}
+	return readerCanAccessSession(decision, row.Record)
+}
 
 func readerCanAccessSession(decision accountservice.LocalAppCallerDecision, rec *runtimev1.WorkSessionRecord) bool {
 	if rec == nil {
@@ -61,7 +102,10 @@ func (s *Service) authorizeFork(ctx context.Context, decision accountservice.Loc
 	return nil
 }
 
-func (s *Service) visibilityForReader(ctx context.Context, decision accountservice.LocalAppCallerDecision) readerVisibilityFilter {
+func (s *Service) visibilityForReader(ctx context.Context, decision accountservice.LocalAppCallerDecision, personalOnly bool) readerVisibilityFilter {
+	if personalOnly {
+		return readerVisibilityFilter{PersonalOnly: true}
+	}
 	readerSub := strings.TrimSpace(decision.RegisteredAppSubject)
 	recipientAuthorized := false
 	if readerSub != "" && decision.HasActivatedDomain(DomainAgentBodyPC) {
@@ -72,12 +116,14 @@ func (s *Service) visibilityForReader(ctx context.Context, decision accountservi
 	if hasSessionManage(decision) {
 		return readerVisibilityFilter{
 			FullAccount:         true,
+			RecipientAppID:      decision.AppID,
 			ReaderSubject:       readerSub,
 			RecipientAuthorized: recipientAuthorized,
 		}
 	}
 	return readerVisibilityFilter{
 		IncludeCompanion:    hasCompanionScope(decision),
+		RecipientAppID:      decision.AppID,
 		SubjectScopeKey:     subjectScopeKey(decision),
 		ChannelPrefix:       "channel:" + readerSub + ":",
 		ReaderSubject:       readerSub,
@@ -94,6 +140,24 @@ func readerCanAccessAttention(decision accountservice.LocalAppCallerDecision, at
 	}
 	scopeKey := subjectScopeKey(decision)
 	return scopeKey != "" && att.GetTrustScope() == scopeKey
+}
+
+func routeCandidates(matches []ftsMatch, personal bool, reason string) *runtimev1.RouteAndSubmitInputResponse {
+	response := &runtimev1.RouteAndSubmitInputResponse{
+		Outcome:     runtimev1.RouteAndSubmitOutcome_ROUTE_AND_SUBMIT_OUTCOME_AMBIGUOUS_CANDIDATES,
+		RouteReason: reason,
+	}
+	for _, m := range matches[:min(len(matches), 3)] {
+		rec := m.Row.Record
+		candidate := &runtimev1.SessionRouteCandidate{
+			WorkSessionRef: rec.WorkSessionRef, Title: rec.Title, SessionKind: rec.SessionKind, UpdatedAt: rec.UpdatedAt, Score: m.Score,
+		}
+		if !personal {
+			candidate.OwnerBodyKind = rec.OwnerBodyKind
+		}
+		response.Candidates = append(response.Candidates, candidate)
+	}
+	return response
 }
 
 func deriveSessionTitle(text, workspaceRoot string) string {
@@ -171,6 +235,7 @@ func looksLikePCWorkIntent(req *runtimev1.RouteAndSubmitInputRequest) bool {
 func computeSubmissionPayloadHash(agentBinding string, req *runtimev1.RouteAndSubmitInputRequest) string {
 	raw, _ := json.Marshal(struct {
 		AgentBinding           string   `json:"agentBinding"`
+		PersonalOnly           bool     `json:"personalOnly,omitempty"`
 		Text                   string   `json:"text"`
 		ExplicitWorkSessionRef string   `json:"explicitWorkSessionRef"`
 		SelectedCandidateRef   string   `json:"selectedCandidateRef"`
@@ -179,14 +244,17 @@ func computeSubmissionPayloadHash(agentBinding string, req *runtimev1.RouteAndSu
 		WorkspaceRoot          string   `json:"workspaceRoot"`
 		WorkspaceWritable      bool     `json:"workspaceWritable"`
 		AttachmentPaths        []string `json:"attachmentPaths"`
+		WorkArtifactIDs        []string `json:"workArtifactIds,omitempty"`
 		CardSourceSessionRef   string   `json:"cardSourceSessionRef"`
 		CardSourceMaxSeq       int64    `json:"cardSourceMaxSeq"`
+		CardSourceTurnRefs     []string `json:"cardSourceTurnRefs,omitempty"`
 		HandoffBriefText       string   `json:"handoffBriefText"`
 		ConfirmedReceiverRef   string   `json:"confirmedHandoffReceiverRef,omitempty"`
 		ReplyToMessageRef      string   `json:"replyToMessageRef"`
 		DelegationObjectID     string   `json:"delegationObjectId"`
 	}{
 		AgentBinding:           agentBinding,
+		PersonalOnly:           req.GetPersonalOnly(),
 		Text:                   req.GetText(),
 		ExplicitWorkSessionRef: strings.TrimSpace(req.GetExplicitWorkSessionRef()),
 		SelectedCandidateRef:   strings.TrimSpace(req.GetSelectedCandidateRef()),
@@ -195,8 +263,10 @@ func computeSubmissionPayloadHash(agentBinding string, req *runtimev1.RouteAndSu
 		WorkspaceRoot:          strings.TrimSpace(req.GetWorkspaceRoot()),
 		WorkspaceWritable:      req.GetWorkspaceWritable(),
 		AttachmentPaths:        req.GetAttachmentPaths(),
+		WorkArtifactIDs:        req.GetWorkArtifactIds(),
 		CardSourceSessionRef:   strings.TrimSpace(req.GetCardSourceSessionRef()),
 		CardSourceMaxSeq:       req.GetCardSourceMaxSeq(),
+		CardSourceTurnRefs:     req.GetCardSourceTurnRefs(),
 		HandoffBriefText:       req.GetHandoffBriefText(),
 		ConfirmedReceiverRef:   req.GetConfirmedHandoffReceiverRef(),
 		ReplyToMessageRef:      strings.TrimSpace(req.GetReplyToMessageRef()),
@@ -230,9 +300,17 @@ func extractCommittedHandoffEvents(events []*runtimev1.BrainSessionEventEnvelope
 			committed = append(committed, ev)
 		}
 	}
-	maxEvents := maxHandoffHistoryTurns * 2
-	if len(committed) > maxEvents {
-		committed = committed[len(committed)-maxEvents:]
+	// Interrupted questions may have no assistant message. Count actual
+	// user turns rather than assuming every pair is a complete round.
+	var turns int32
+	for i := len(committed) - 1; i >= 0; i-- {
+		if strings.EqualFold(strings.TrimSpace(committed[i].EventType), "user_message") {
+			turns++
+			if turns == maxHandoffHistoryTurns {
+				committed = committed[i:]
+				break
+			}
+		}
 	}
 	out := make([]map[string]any, 0, len(committed))
 	for _, ev := range committed {
@@ -245,34 +323,36 @@ func extractCommittedHandoffEvents(events []*runtimev1.BrainSessionEventEnvelope
 			"createdAt": ev.GetCreatedAt(),
 		})
 	}
-	turns := int32((len(out) + 1) / 2)
-	if turns > maxHandoffHistoryTurns {
-		turns = maxHandoffHistoryTurns
-	}
 	return out, turns
 }
 
 // RouteAndSubmitInput implements the Zero-Cloud-Model Three-Layer Router:
 //   - External channel isolation (always runs before explicit anchor!)
 //   - L1: explicit work_session_ref / selected_candidate_ref / handoff / promotion
-//   - L2: deterministic rules (workspace binding, general_inbox 2h/10-turn sliding window, 4th-turn promotion)
+//   - L2: deterministic rules (workspace binding, general_inbox 2h/10-turn sliding window)
 //   - L3: local SQLite FTS5 Chinese overlapping-bigram BM25 + low-entropy follow-up gate (strictly outside write tx!)
 //
 // AMBIGUOUS_CANDIDATES returns a pure read-only preflight and NEVER writes runtime_session_submission.
 // @nimi-authority: rule.nimi.runtime.agent-participation.multi-session-router
 func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteAndSubmitInputRequest) (*runtimev1.RouteAndSubmitInputResponse, error) {
-	decision, err := s.authorize(ctx, localappop.OperationAgentSessionRouteSubmit)
+	personalOnly := req.GetPersonalOnly()
+	decision, err := s.authorizeSessionView(ctx, localappop.OperationAgentSessionRouteSubmit, personalOnly)
 	if err != nil {
 		return nil, err
 	}
 	if req == nil || strings.TrimSpace(req.GetAgentHandle()) == "" || strings.TrimSpace(req.GetRequestId()) == "" {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
-	if strings.TrimSpace(req.GetText()) == "" && strings.TrimSpace(req.GetHandoffBriefText()) == "" && len(req.GetAttachmentPaths()) == 0 {
+	if strings.TrimSpace(req.GetText()) == "" && strings.TrimSpace(req.GetHandoffBriefText()) == "" && len(req.GetAttachmentPaths()) == 0 && len(req.GetWorkArtifactIds()) == 0 {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+	}
+	// Only explicit personal work may carry uploaded artifacts. Validate the
+	// entire envelope before a receipt lookup, external routing or Body selection.
+	if (personalOnly && !validPersonalInput(req, decision)) || (!personalOnly && (len(req.WorkArtifactIds) != 0 || len(req.CardSourceTurnRefs) != 0)) {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
 	now := s.now().UTC()
-	agentBinding, err := s.resolveAgentBinding(ctx, decision, req.GetAgentHandle())
+	agentBinding, err := s.resolveAgentBinding(ctx, decision, req.GetAgentHandle(), personalOnly)
 	if err != nil {
 		return nil, err
 	}
@@ -290,6 +370,9 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 		}
 		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
 	} else if existing != nil {
+		if personalOnly {
+			return s.personalReceipt(ctx, decision, existing, nil, requestID)
+		}
 		s.projectSubmittedSession(ctx, decision, existing)
 		return existing, nil
 	}
@@ -306,6 +389,12 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 	)
 
 	callerScope := subjectScopeKey(decision)
+	ordinaryScope := ordinarySessionScope(decision, nil)
+	titleRoot := req.GetWorkspaceRoot()
+	if ordinaryScope == personalScopeKey {
+		// A file-only submission must not expose a local directory as its title.
+		titleRoot = ""
+	}
 
 	// --- Layer 0 / 2A: External channel isolation MUST run BEFORE explicit anchor for ALL callers ---
 	entrySurface := strings.TrimSpace(req.GetEntrySurface())
@@ -372,8 +461,19 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 			if err != nil {
 				return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
 			}
-			if !s.canRouteToSession(ctx, decision, sess) {
+			if isPersonalSession(sess) && sess.Record.AgentBinding != agentBinding {
 				return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AGENT_SESSION_NOT_FOUND)
+			}
+			if (personalOnly && (!isPersonalSession(sess) || sess.Record.GetSessionKind() != "pc_work")) ||
+				(!personalOnly && !s.canRouteToSession(ctx, decision, sess)) {
+				return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AGENT_SESSION_NOT_FOUND)
+			}
+			if isPersonalInbox(sess.Record) {
+				release, err := s.lockSessionStepContext(ctx, "inbox:"+sess.Record.AgentBinding)
+				if err != nil {
+					return nil, err
+				}
+				defer release()
 			}
 			targetRow = sess
 			existingTargetUpdate = true
@@ -410,7 +510,14 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 		if err != nil {
 			return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
 		}
-		if err := s.authorizeFork(ctx, decision, src); err != nil {
+		if personalOnly {
+			if !isPersonalSession(src) || !isPersonalInbox(src.Record) || src.Record.AgentBinding != agentBinding {
+				return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AGENT_SESSION_NOT_FOUND)
+			}
+			if req.GetCardSourceMaxSeq() > src.Record.HeadSeq {
+				return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+			}
+		} else if err := s.authorizeFork(ctx, decision, src); err != nil {
 			return nil, err
 		}
 		// Never promote untrusted/external channel sessions into a trusted PC workspace!
@@ -422,7 +529,13 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 		if err != nil {
 			return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
 		}
+		if personalOnly {
+			events = selectedInboxHistory(events, req.CardSourceTurnRefs)
+		}
 		handoffHistoryPayload, promotedTurns = extractCommittedHandoffEvents(events)
+		if personalOnly && int(promotedTurns) != len(req.CardSourceTurnRefs) {
+			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AGENT_SESSION_CONFLICT)
+		}
 		permMode := "plan-readonly"
 		if req.GetWorkspaceWritable() && strings.TrimSpace(req.GetWorkspaceRoot()) != "" && hasSessionManage(decision) {
 			permMode = "workspace-edit"
@@ -432,16 +545,16 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 		}
 		targetRow = &sessionRow{
 			AccountID:    decision.AccountID,
-			TopicSummary: deriveSessionTitle(req.GetText(), req.GetWorkspaceRoot()),
+			TopicSummary: deriveSessionTitle(req.GetText(), titleRoot),
 			Record: &runtimev1.WorkSessionRecord{
 				WorkSessionRef:       newID("ws"),
 				AgentBinding:         agentBinding,
 				SessionKind:          "pc_work",
 				OwnerBodyKind:        DefaultPCNamespace,
-				PublisherScopeKey:    callerScope,
+				PublisherScopeKey:    ordinarySessionScope(decision, src),
 				ForkedFromSessionRef: sourceRef,
 				ForkedAtSeq:          maxSeq,
-				Title:                deriveSessionTitle(req.GetText(), req.GetWorkspaceRoot()),
+				Title:                deriveSessionTitle(req.GetText(), titleRoot),
 				Status:               "active",
 				TrustTier:            src.Record.GetTrustTier(),
 				WorkspaceRoot:        strings.TrimSpace(req.GetWorkspaceRoot()),
@@ -496,9 +609,9 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 	if targetRow == nil && !forceGeneralInbox && strings.TrimSpace(req.GetWorkspaceRoot()) != "" {
 		wsRoot := strings.TrimSpace(req.GetWorkspaceRoot())
 		var existing *sessionRow
-		if !forceNewSession {
+		if !forceNewSession && ordinaryScope != personalScopeKey {
 			var err error
-			existing, err = s.store.FindActiveSessionByWorkspace(ctx, decision.AccountID, agentBinding, wsRoot)
+			existing, err = s.store.FindActiveSessionByWorkspace(ctx, decision.AccountID, agentBinding, wsRoot, s.visibilityForReader(ctx, decision, false))
 			if err != nil {
 				return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
 			}
@@ -511,20 +624,22 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 			permMode := "plan-readonly"
 			if req.GetWorkspaceWritable() && hasSessionManage(decision) {
 				permMode = "workspace-edit"
-				if entrySurface == "pc_work_new_session" {
+				// Personal work already carries the user's local folder grant.
+				// A native Body starting its own session still starts in strict mode.
+				if !personalOnly && entrySurface == "pc_work_new_session" {
 					permMode = "strict"
 				}
 			}
 			targetRow = &sessionRow{
 				AccountID:    decision.AccountID,
-				TopicSummary: deriveSessionTitle(req.GetText(), wsRoot),
+				TopicSummary: deriveSessionTitle(req.GetText(), titleRoot),
 				Record: &runtimev1.WorkSessionRecord{
 					WorkSessionRef:    newID("ws"),
 					AgentBinding:      agentBinding,
 					SessionKind:       "pc_work",
 					OwnerBodyKind:     DefaultPCNamespace,
-					PublisherScopeKey: callerScope,
-					Title:             deriveSessionTitle(req.GetText(), wsRoot),
+					PublisherScopeKey: ordinaryScope,
+					Title:             deriveSessionTitle(req.GetText(), titleRoot),
 					Status:            "active",
 					TrustTier:         "trusted",
 					WorkspaceRoot:     wsRoot,
@@ -538,40 +653,16 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 
 	// --- Layer 3: Local FTS5 Chinese Bigram BM25 + low-entropy short follow-up gate (strictly OUTSIDE write tx!) ---
 	if targetRow == nil && !forceGeneralInbox && strings.TrimSpace(req.GetText()) != "" && !forceNewSession {
-		readerVis := s.visibilityForReader(ctx, decision)
-		matches, err := s.store.QueryFTSCandidates(ctx, decision.AccountID, agentBinding, req.GetText(), readerVis, 5)
+		readerVis := s.visibilityForReader(ctx, decision, ordinaryScope == personalScopeKey)
+		readerVis.ContentOnly = true
+		visible, err := s.store.QueryFTSCandidates(ctx, decision.AccountID, agentBinding, req.GetText(), readerVis, 5)
 		if err != nil {
 			return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
 		}
-		var visible []ftsMatch
-		for _, m := range matches {
-			if s.canRouteToSession(ctx, decision, m.Row) {
-				visible = append(visible, m)
-			}
+		if len(visible) > 0 && visible[0].Score >= 0.45 && (readerVis.PersonalOnly || (len(visible) >= 2 && visible[0].Score-visible[1].Score < ftsAmbiguityMargin)) {
+			return routeCandidates(visible, readerVis.PersonalOnly, "l3_fts5_ambiguous_candidates"), nil
 		}
-		if len(visible) >= 2 && visible[0].Score >= 0.45 && (visible[0].Score-visible[1].Score) < ftsAmbiguityMargin {
-			topN := len(visible)
-			if topN > 3 {
-				topN = 3
-			}
-			candidates := make([]*runtimev1.SessionRouteCandidate, 0, topN)
-			for _, m := range visible[:topN] {
-				candidates = append(candidates, &runtimev1.SessionRouteCandidate{
-					WorkSessionRef: m.Row.Record.GetWorkSessionRef(),
-					Title:          m.Row.Record.GetTitle(),
-					SessionKind:    m.Row.Record.GetSessionKind(),
-					OwnerBodyKind:  m.Row.Record.GetOwnerBodyKind(),
-					UpdatedAt:      m.Row.Record.GetUpdatedAt(),
-					Score:          m.Score,
-				})
-			}
-			return &runtimev1.RouteAndSubmitInputResponse{
-				Outcome:     runtimev1.RouteAndSubmitOutcome_ROUTE_AND_SUBMIT_OUTCOME_AMBIGUOUS_CANDIDATES,
-				RouteReason: "l3_fts5_ambiguous_candidates",
-				Candidates:  candidates,
-			}, nil
-		}
-		if len(visible) >= 1 && visible[0].Score >= ftsHighConfidenceThreshold &&
+		if !readerVis.PersonalOnly && len(visible) >= 1 && visible[0].Score >= ftsHighConfidenceThreshold &&
 			(len(visible) == 1 || (visible[0].Score-visible[1].Score) >= ftsAmbiguityMargin) {
 			targetRow = visible[0].Row
 			existingTargetUpdate = true
@@ -582,41 +673,25 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 				heuristicDowngraded = true
 			}
 		} else if isLowEntropyShortFollowUp(req.GetText()) {
-			recentRows, _, _, listErr := s.store.ListSessions(ctx, decision.AccountID, agentBinding, false, []string{"pc_work"}, "active", "", readerVis, 8, "")
-			if listErr == nil {
-				var contentVisible []*sessionRow
-				for _, r := range recentRows {
-					if !r.ContentRestricted || s.readerCanAccessSessionContent(ctx, decision, r) {
-						contentVisible = append(contentVisible, r)
-					}
+			statusFilter := "active"
+			if readerVis.PersonalOnly {
+				statusFilter = ""
+			}
+			recent, _, _, err := s.store.ListSessions(ctx, decision.AccountID, agentBinding, false, []string{"pc_work"}, statusFilter, "", readerVis, 3, "")
+			if err != nil {
+				return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+			}
+			if len(recent) >= 2 || (readerVis.PersonalOnly && len(recent) == 1) {
+				var candidates []ftsMatch
+				for _, r := range recent {
+					candidates = append(candidates, ftsMatch{Row: r, Score: 0.5})
 				}
-				if len(contentVisible) >= 2 {
-					topN := len(contentVisible)
-					if topN > 3 {
-						topN = 3
-					}
-					candidates := make([]*runtimev1.SessionRouteCandidate, 0, topN)
-					for _, r := range contentVisible[:topN] {
-						candidates = append(candidates, &runtimev1.SessionRouteCandidate{
-							WorkSessionRef: r.Record.GetWorkSessionRef(),
-							Title:          r.Record.GetTitle(),
-							SessionKind:    r.Record.GetSessionKind(),
-							OwnerBodyKind:  r.Record.GetOwnerBodyKind(),
-							UpdatedAt:      r.Record.GetUpdatedAt(),
-							Score:          0.5,
-						})
-					}
-					return &runtimev1.RouteAndSubmitInputResponse{
-						Outcome:     runtimev1.RouteAndSubmitOutcome_ROUTE_AND_SUBMIT_OUTCOME_AMBIGUOUS_CANDIDATES,
-						RouteReason: "l3_low_entropy_followup_ambiguous",
-						Candidates:  candidates,
-					}, nil
-				}
+				return routeCandidates(candidates, readerVis.PersonalOnly, "l3_low_entropy_followup_ambiguous"), nil
 			}
 		}
 	}
 
-	// --- Layer 2D: Fallback to general_inbox (2h / 10-turn sliding window, 4th-turn auto-promotion) or new pc_work ---
+	// --- Layer 2D: Fallback to general_inbox (2h / 10-turn sliding window) or new pc_work ---
 	if targetRow == nil {
 		if !forceGeneralInbox && looksLikePCWorkIntent(req) {
 			permMode := "plan-readonly"
@@ -625,14 +700,14 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 			}
 			targetRow = &sessionRow{
 				AccountID:    decision.AccountID,
-				TopicSummary: deriveSessionTitle(req.GetText(), req.GetWorkspaceRoot()),
+				TopicSummary: deriveSessionTitle(req.GetText(), titleRoot),
 				Record: &runtimev1.WorkSessionRecord{
 					WorkSessionRef:    newID("ws"),
 					AgentBinding:      agentBinding,
 					SessionKind:       "pc_work",
 					OwnerBodyKind:     DefaultPCNamespace,
-					PublisherScopeKey: callerScope,
-					Title:             deriveSessionTitle(req.GetText(), req.GetWorkspaceRoot()),
+					PublisherScopeKey: ordinaryScope,
+					Title:             deriveSessionTitle(req.GetText(), titleRoot),
 					Status:            "active",
 					TrustTier:         "trusted",
 					WorkspaceRoot:     strings.TrimSpace(req.GetWorkspaceRoot()),
@@ -642,43 +717,24 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 			}
 			routeReason = "l2_new_pc_work"
 		} else {
-			inbox, err := s.store.FindActiveGeneralInbox(ctx, decision.AccountID, agentBinding, s.visibilityForReader(ctx, decision), now)
+			// Keep discovery, commit and turn registration in the same order on
+			// simultaneous first questions from the two personal entry points.
+			if ordinaryScope == personalScopeKey {
+				release, err := s.lockSessionStepContext(ctx, "inbox:"+agentBinding)
+				if err != nil {
+					return nil, err
+				}
+				defer release()
+			}
+			inbox, err := s.store.FindActiveGeneralInbox(ctx, decision.AccountID, agentBinding, s.visibilityForReader(ctx, decision, ordinaryScope == personalScopeKey), now)
 			if err != nil {
 				return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
 			}
-			var receiver InstalledPCWorkReceiver
-			if inbox != nil && !forceGeneralInbox && inbox.InboxTurnCount+1 >= lightQAPromoteTurnNumber {
-				receiver, err = s.currentPCWorkReceiver(ctx, decision.AccountID)
-				if err != nil && !errors.Is(err, ErrNamedRecipientUnavailable) {
-					return nil, err
-				}
+			// The tenth turn is still readable. Only the next submission rolls over.
+			if inbox != nil && inbox.InboxTurnCount >= 10 {
+				inbox = nil
 			}
-			if receiver.Subject != "" {
-				events, _ := s.store.ListBrainEvents(ctx, inbox.Record.GetWorkSessionRef(), 0, inbox.Record.GetHeadSeq(), 128)
-				handoffHistoryPayload, promotedTurns = extractCommittedHandoffEvents(events)
-				closeSourceInboxRef = inbox.Record.GetWorkSessionRef()
-				targetRow = &sessionRow{
-					AccountID:               decision.AccountID,
-					HandoffRecipientSubject: receiver.Subject,
-					HandoffRecipientAppID:   receiver.Projection.GetAppId(),
-					TopicSummary:            deriveSessionTitle(req.GetText(), ""),
-					Record: &runtimev1.WorkSessionRecord{
-						WorkSessionRef:       newID("ws"),
-						AgentBinding:         agentBinding,
-						SessionKind:          "pc_work",
-						OwnerBodyKind:        DefaultPCNamespace,
-						PublisherScopeKey:    callerScope,
-						ForkedFromSessionRef: inbox.Record.GetWorkSessionRef(),
-						ForkedAtSeq:          inbox.Record.GetHeadSeq(),
-						Title:                deriveSessionTitle(req.GetText(), ""),
-						Status:               "active",
-						TrustTier:            "trusted",
-						PermissionMode:       "plan-readonly",
-						LatestReceiptJson:    "{}",
-					},
-				}
-				routeReason = "l2_general_inbox_4th_turn_promoted"
-			} else if inbox != nil {
+			if inbox != nil {
 				targetRow = inbox
 				existingTargetUpdate = true
 				routeReason = "l2_general_inbox_continue"
@@ -692,7 +748,7 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 						AgentBinding:      agentBinding,
 						SessionKind:       "general_inbox",
 						OwnerBodyKind:     "brain",
-						PublisherScopeKey: callerScope,
+						PublisherScopeKey: ordinaryScope,
 						IsGeneralInbox:    true,
 						Title:             deriveSessionTitle(req.GetText(), ""),
 						Status:            "active",
@@ -706,11 +762,6 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 		}
 	}
 
-	if !existingTargetUpdate {
-		if err := s.bindHomePCWorkReceiver(ctx, targetRow); err != nil {
-			return nil, err
-		}
-	}
 	if heuristicDowngraded {
 		routeReason += "+downgraded_plan_readonly"
 	}
@@ -727,59 +778,16 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 		Outcome:                  runtimev1.RouteAndSubmitOutcome_ROUTE_AND_SUBMIT_OUTCOME_ACCEPTED,
 		RouteReason:              routeReason,
 		PromotedTurns:            promotedTurns,
+		WorkArtifactIDs:          req.GetWorkArtifactIds(),
 		Now:                      now,
 	}
 
 	if targetRow.Record.GetOwnerBodyKind() != "" && targetRow.Record.GetOwnerBodyKind() != "brain" {
-		ns := targetRow.Record.GetOwnerBodyKind()
-		var (
-			deviceID string
-			online   bool
-		)
-		if targetRow.ContentRestricted || targetRow.HandoffRecipientSubject != "" {
-			targetSub := strings.TrimSpace(targetRow.HandoffRecipientSubject)
-			targetApp := targetRow.HandoffRecipientAppID
-			ok, vErr := s.verifyNamedRecipient(ctx, decision.AccountID, targetSub, targetApp)
-			if vErr != nil {
-				return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
-			}
-			if !ok {
-				return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AGENT_SESSION_CONFLICT)
-			}
-			deviceID, online, err = s.store.FindActiveCarrierForSubject(ctx, decision.AccountID, ns, targetSub, now)
-			commitIn.OutboxRecipientSubject = targetSub
-			commitIn.OutboxRecipientAppID = targetApp
-			commitIn.OutboxRecipientRequired = true
-		} else {
-			deviceID, online, err = s.store.FindActiveCarrierDevice(ctx, decision.AccountID, ns, now)
-		}
-		if err != nil {
-			return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
-		}
-		existingBoundDev := strings.TrimSpace(targetRow.Record.GetDeviceId())
-		if existingTargetUpdate && existingBoundDev != "" && existingBoundDev != "local-default" {
-			// Preserve an existing session's bound device rather than silently overwriting it.
-			online = online && deviceID == existingBoundDev
-			deviceID = existingBoundDev
-		} else if deviceID == "" {
-			deviceID = existingBoundDev
-		}
-		if deviceID == "" {
-			deviceID = "local-default"
-		}
-		targetRow.Record.DeviceId = deviceID
-		if !online {
-			commitIn.Outcome = runtimev1.RouteAndSubmitOutcome_ROUTE_AND_SUBMIT_OUTCOME_DEFERRED_BODY_OFFLINE
-			targetRow.Record.Status = "queued_body_offline"
-		}
 		payloadMap := map[string]any{
 			"bodyInputText":     bodyIntentText(req.GetText(), req.GetHandoffBriefText(), targetRow.Record.GetWorkspaceRoot(), req.GetAttachmentPaths(), handoffHistoryPayload),
-			"requestId":         requestID,
 			"text":              req.GetText(),
 			"entrySurface":      entrySurface,
-			"workspaceRoot":     targetRow.Record.GetWorkspaceRoot(),
 			"workspaceWritable": req.GetWorkspaceWritable(),
-			"permissionMode":    targetRow.Record.GetPermissionMode(),
 			"attachmentPaths":   req.GetAttachmentPaths(),
 			"handoffBriefText":  req.GetHandoffBriefText(),
 			"replyToMessageRef": req.GetReplyToMessageRef(),
@@ -788,20 +796,10 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 		if len(handoffHistoryPayload) > 0 {
 			payloadMap["handoffHistory"] = handoffHistoryPayload
 		}
-		payloadBytes, _ := json.Marshal(payloadMap)
-		payloadStr := string(payloadBytes)
-		outboxEnv := &runtimev1.BodyOutboxEnvelope{
-			OutboxId:            newID("outbox"),
-			DeviceId:            deviceID,
-			CapabilityNamespace: ns,
-			WorkSessionRef:      targetRow.Record.GetWorkSessionRef(),
-			CommandKind:         runtimev1.BodyOutboxCommandKind_BODY_OUTBOX_COMMAND_KIND_NEW_INTENT,
-			PayloadJson:         payloadStr,
-			CreatedAt:           formatRFC3339(now),
-			AgentBinding:        targetRow.Record.GetAgentBinding(),
+		bodyContinuation := !personalOnly && req.GetExplicitWorkSessionRef() == targetRow.Record.WorkSessionRef && decision.HasActivatedDomain(DomainAgentBodyPC)
+		if err := s.prepareBodyIntent(ctx, decision, &commitIn, req.GetConfirmedHandoffReceiverRef(), bodyContinuation, payloadMap); err != nil {
+			return nil, err
 		}
-		commitIn.OutboxEnvelope = outboxEnv
-		commitIn.OutboxPayloadHash = sha256HexString(payloadStr)
 	} else {
 		payloadBytes, _ := json.Marshal(map[string]any{
 			"role":            "user",
@@ -814,30 +812,40 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 			EventType:   "user_message",
 			PayloadJson: string(payloadBytes),
 		}
+		if isPersonalInbox(targetRow.Record) {
+			commitIn.BrainEvent.EventId = personalTurnRef(decision, targetRow.Record.WorkSessionRef, requestID)
+		}
+		if existingTargetUpdate && isPersonalInbox(targetRow.Record) {
+			s.mu.Lock()
+			previous, active := s.brainTurnCancels[targetRow.Record.WorkSessionRef]
+			s.mu.Unlock()
+			if active {
+				commitIn.InterruptedTurn = previous.stoppedEvent()
+			}
+		}
 	}
 
 	resp, deduplicated, err := s.store.CommitRoutedSubmission(ctx, commitIn)
 	if err != nil {
-		if errors.Is(err, errSubmissionPayloadConflict) {
-			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
-		}
-		if errors.Is(err, errSessionConflict) {
-			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AGENT_SESSION_CONFLICT)
-		}
-		if errors.Is(err, errSessionNotFound) {
-			return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AGENT_SESSION_NOT_FOUND)
-		}
-		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+		return nil, routedCommitError(err)
 	}
 	if !deduplicated {
 		if commitIn.OutboxEnvelope != nil {
 			s.notifyOutboxSubscribers(decision.AccountID, commitIn.OutboxEnvelope.GetDeviceId(), commitIn.OutboxEnvelope.GetCapabilityNamespace(), commitIn.OutboxEnvelope)
 		}
 		if commitIn.BrainEvent != nil {
+			s.notifyBrainEventSubscribers(commitIn.InterruptedTurn, 0)
 			s.notifyBrainEventSubscribers(commitIn.BrainEvent, 0)
-			s.maybeStartBrainTurn(decision, targetRow.Record, req.GetText(), requestID)
+			s.maybeStartBrainTurn(decision, targetRow.Record, req.GetText(), requestID, commitIn.BrainEvent.EventId)
 		}
-		s.notifyOverviewChange(decision.AccountID, []*runtimev1.WorkSessionRecord{targetRow.Record}, nil)
+		changed := []*runtimev1.WorkSessionRecord{targetRow.Record}
+		if closeSourceInboxRef != "" {
+			changed = append(changed, &runtimev1.WorkSessionRecord{WorkSessionRef: closeSourceInboxRef})
+		}
+		s.notifyOverviewChange(decision.AccountID, changed, nil)
+	}
+	if personalOnly {
+		return s.personalReceipt(ctx, decision, resp, targetRow, requestID)
 	}
 	if deduplicated {
 		s.projectSubmittedSession(ctx, decision, resp)
@@ -859,7 +867,8 @@ func (s *Service) projectSubmittedSession(ctx context.Context, decision accounts
 }
 
 func (s *Service) SplitOrRedirectInput(ctx context.Context, req *runtimev1.SplitOrRedirectInputRequest) (*runtimev1.SplitOrRedirectInputResponse, error) {
-	decision, err := s.authorize(ctx, localappop.OperationAgentSessionSplitRedirect)
+	personalOnly := req.GetPersonalOnly()
+	decision, err := s.authorizeSessionView(ctx, localappop.OperationAgentSessionSplitRedirect, personalOnly)
 	if err != nil {
 		return nil, err
 	}
@@ -870,6 +879,22 @@ func (s *Service) SplitOrRedirectInput(ctx context.Context, req *runtimev1.Split
 		return nil, grpcerr.WithReasonCodeOptions(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID, grpcerr.ReasonOptions{Message: "Splitting creates a new session. Leave target_work_session_ref empty."})
 	}
 	sourceRef := strings.TrimSpace(req.GetSourceWorkSessionRef())
+	reqID := strings.TrimSpace(req.GetRequestId())
+	sourceOutbox := strings.TrimSpace(req.GetSourceOutboxId())
+	var agent string
+	if personalOnly {
+		if reqID == "" || req.GetTargetSessionKind() != "" && req.GetTargetSessionKind() != "pc_work" ||
+			(req.GetWorkspaceRoot() != "" || req.GetWorkspaceWritable()) &&
+				(decision.TrustClass == accountservice.LocalAppTrustClassRemote || !hasSessionManage(decision) || strings.TrimSpace(req.GetWorkspaceRoot()) == "") {
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+		}
+		agent, err = s.resolveAgentBinding(ctx, decision, req.GetAgentHandle(), true)
+		if err != nil {
+			return nil, err
+		}
+	} else if req.SourceOutboxId != nil || len(req.GetWorkArtifactIds()) != 0 {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+	}
 	src, err := s.store.GetSessionIncludingDeleting(ctx, decision.AccountID, sourceRef)
 	if errors.Is(err, errSessionNotFound) {
 		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AGENT_SESSION_NOT_FOUND)
@@ -877,7 +902,15 @@ func (s *Service) SplitOrRedirectInput(ctx context.Context, req *runtimev1.Split
 	if err != nil {
 		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
 	}
-	if err := s.authorizeFork(ctx, decision, src); err != nil {
+	if personalOnly {
+		if !isPersonalSession(src) || src.Record.AgentBinding != agent {
+			return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AGENT_SESSION_NOT_FOUND)
+		}
+		if (src.Record.SessionKind == "pc_work" && (sourceOutbox == "" || req.GetSourceEventSeq() != 0)) ||
+			(src.Record.SessionKind == "general_inbox" && req.SourceOutboxId != nil) {
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+		}
+	} else if err := s.authorizeFork(ctx, decision, src); err != nil {
 		return nil, err
 	}
 	targetKind := strings.ToLower(strings.TrimSpace(req.GetTargetSessionKind()))
@@ -897,8 +930,11 @@ func (s *Service) SplitOrRedirectInput(ctx context.Context, req *runtimev1.Split
 		return nil, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
 	}
 	// The source tombstone retains visibility, while the submission owns the original receipt.
-	reqID := strings.TrimSpace(req.GetRequestId())
-	splitPayload, err := json.Marshal([]any{"split", sourceRef, req.GetSourceEventSeq(), targetKind, strings.TrimSpace(req.GetTitle()), strings.TrimSpace(req.GetWorkspaceRoot()), req.GetWorkspaceWritable()})
+	fields := []any{"split", sourceRef, req.GetSourceEventSeq(), targetKind, strings.TrimSpace(req.GetTitle()), strings.TrimSpace(req.GetWorkspaceRoot()), req.GetWorkspaceWritable()}
+	if personalOnly || req.ConfirmedHandoffReceiverRef != nil {
+		fields = append(fields, personalOnly, agent, sourceOutbox, req.GetConfirmedHandoffReceiverRef(), req.GetWorkArtifactIds())
+	}
+	splitPayload, err := json.Marshal(fields)
 	if err != nil {
 		return nil, err
 	}
@@ -911,62 +947,94 @@ func (s *Service) SplitOrRedirectInput(ctx context.Context, req *runtimev1.Split
 		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
 	}
 	if receipt != nil {
-		return s.splitReceipt(ctx, decision, receipt), nil
+		return s.splitReceipt(ctx, decision, receipt, personalOnly)
 	}
 	if src.DeletedAt != "" || src.Record.GetStatus() == "deleting" || src.Record.GetStatus() == "deleted" {
 		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AGENT_SESSION_NOT_FOUND)
 	}
 	now := s.now().UTC()
 	sourceSeq := req.GetSourceEventSeq()
+	personalInbox := isPersonalInbox(src.Record)
+	if personalInbox && (sourceSeq <= 0 || sourceSeq > src.Record.HeadSeq) {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+	}
 	if sourceSeq <= 0 {
 		sourceSeq = src.Record.GetHeadSeq()
 	}
-	events, err := s.store.ListBrainEvents(ctx, src.Record.GetWorkSessionRef(), max(0, sourceSeq-64), sourceSeq, 64)
-	if err != nil {
-		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
-	}
-	movedText := ""
-	var fallbackSeq, movedSeq int64
-	fallbackText := ""
-	for i := len(events) - 1; i >= 0; i-- {
-		ev := events[i]
-		if ev == nil {
-			continue
+	var movedText string
+	var movedSeq int64
+	if sourceOutbox != "" {
+		instructions, err := s.store.workInstructions(ctx, decision.AccountID, sourceRef, sourceOutbox)
+		if err != nil {
+			return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
 		}
-		var payload map[string]any
-		_ = json.Unmarshal([]byte(ev.GetPayloadJson()), &payload)
-		text, _ := payload["text"].(string)
-		text = strings.TrimSpace(text)
-		if text == "" {
-			continue
+		if len(instructions) == 0 {
+			return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AGENT_SESSION_NOT_FOUND)
 		}
-		if fallbackText == "" {
-			fallbackText = text
-			fallbackSeq = ev.GetSeq()
+		movedText = instructions[0].Text
+		if strings.TrimSpace(movedText) == "" {
+			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AGENT_SESSION_CONFLICT)
 		}
-		if strings.EqualFold(strings.TrimSpace(ev.GetEventType()), "user_message") {
-			movedText = text
-			movedSeq = ev.GetSeq()
-			break
+	} else {
+		// Keep the moved marker when locating the displayed question. Filtering
+		// it out first would let a second split silently pick the previous turn.
+		events, err := s.store.listRecentBrainEvents(ctx, sourceRef, sourceSeq, 64)
+		if err != nil {
+			return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
 		}
-	}
-	if movedText == "" {
-		movedText = fallbackText
-		movedSeq = fallbackSeq
+		var fallbackSeq int64
+		fallbackText := ""
+		for i := len(events) - 1; i >= 0; i-- {
+			ev := events[i]
+			if ev == nil || (!personalInbox && ev.MovedToWorkSessionRef != "") {
+				continue
+			}
+			var payload map[string]any
+			_ = json.Unmarshal([]byte(ev.GetPayloadJson()), &payload)
+			text, _ := payload["text"].(string)
+			text = strings.TrimSpace(text)
+			if text == "" {
+				continue
+			}
+			if fallbackText == "" {
+				fallbackText = text
+				fallbackSeq = ev.GetSeq()
+			}
+			if strings.EqualFold(strings.TrimSpace(ev.GetEventType()), "user_message") {
+				movedText = text
+				movedSeq = ev.GetSeq()
+				break
+			}
+		}
+		if movedText == "" {
+			if personalInbox {
+				return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AGENT_SESSION_CONFLICT)
+			}
+			movedText = fallbackText
+			movedSeq = fallbackSeq
+		}
 	}
 
 	ownerBodyKind := DefaultPCNamespace
 	if targetKind != "pc_work" {
 		ownerBodyKind = "brain"
 	}
+	scope := subjectScopeKey(decision)
+	titleRoot := req.GetWorkspaceRoot()
+	if targetKind != "channel_external" {
+		scope = ordinarySessionScope(decision, src)
+		if scope == personalScopeKey {
+			titleRoot = ""
+		}
+	}
 	title := strings.TrimSpace(req.GetTitle())
 	if title == "" {
 		if strings.TrimSpace(movedText) != "" {
-			title = deriveSessionTitle(movedText, req.GetWorkspaceRoot())
+			title = deriveSessionTitle(movedText, titleRoot)
 		} else if srcTitle := strings.TrimSpace(src.Record.GetTitle()); srcTitle != "" && srcTitle != "Untitled Session" {
 			title = srcTitle
 		} else {
-			title = deriveSessionTitle(movedText, req.GetWorkspaceRoot())
+			title = deriveSessionTitle(movedText, titleRoot)
 		}
 	}
 	permMode := "plan-readonly"
@@ -985,7 +1053,7 @@ func (s *Service) SplitOrRedirectInput(ctx context.Context, req *runtimev1.Split
 			AgentBinding:         src.Record.GetAgentBinding(),
 			SessionKind:          targetKind,
 			OwnerBodyKind:        ownerBodyKind,
-			PublisherScopeKey:    subjectScopeKey(decision),
+			PublisherScopeKey:    scope,
 			ForkedFromSessionRef: src.Record.GetWorkSessionRef(),
 			ForkedAtSeq:          sourceSeq,
 			Title:                title,
@@ -997,9 +1065,6 @@ func (s *Service) SplitOrRedirectInput(ctx context.Context, req *runtimev1.Split
 		},
 	}
 
-	if err := s.bindHomePCWorkReceiver(ctx, targetRow); err != nil {
-		return nil, err
-	}
 	if reqID == "" {
 		reqID = newID("split")
 	}
@@ -1013,63 +1078,35 @@ func (s *Service) SplitOrRedirectInput(ctx context.Context, req *runtimev1.Split
 		MoveSourceEventSeq:     movedSeq,
 		Outcome:                runtimev1.RouteAndSubmitOutcome_ROUTE_AND_SUBMIT_OUTCOME_ACCEPTED,
 		RouteReason:            "split_or_redirect",
+		WorkArtifactIDs:        req.GetWorkArtifactIds(),
 		Now:                    now,
 	}
 	if ownerBodyKind != "brain" {
-		var deviceID string
-		if targetRow.HandoffRecipientSubject != "" {
-			deviceID, _, err = s.store.FindActiveCarrierForSubject(ctx, decision.AccountID, ownerBodyKind, targetRow.HandoffRecipientSubject, now)
-			commitIn.OutboxRecipientSubject = targetRow.HandoffRecipientSubject
-			commitIn.OutboxRecipientAppID = targetRow.HandoffRecipientAppID
-			commitIn.OutboxRecipientRequired = true
-		} else {
-			deviceID, _, err = s.store.FindActiveCarrierDevice(ctx, decision.AccountID, ownerBodyKind, now)
+		payload := map[string]any{
+			"text": movedText, "bodyInputText": movedText,
+			"forkedFromSessionRef": src.Record.WorkSessionRef, "forkedAtSeq": sourceSeq,
+			"workspaceWritable": req.GetWorkspaceWritable(),
 		}
-		if err != nil {
-			return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+		if sourceOutbox != "" {
+			payload["forkedFromOutboxId"] = sourceOutbox
 		}
-		if deviceID == "" {
-			deviceID = "local-default"
-			targetRow.Record.Status = "queued_body_offline"
+		if err := s.prepareBodyIntent(ctx, decision, &commitIn, req.GetConfirmedHandoffReceiverRef(), false, payload); err != nil {
+			return nil, err
 		}
-		targetRow.Record.DeviceId = deviceID
-		payloadBytes, _ := json.Marshal(map[string]any{
-			"requestId":            reqID,
-			"text":                 movedText,
-			"forkedFromSessionRef": src.Record.GetWorkSessionRef(),
-			"forkedAtSeq":          sourceSeq,
-			"workspaceRoot":        targetRow.Record.GetWorkspaceRoot(),
-			"permissionMode":       targetRow.Record.GetPermissionMode(),
-		})
-		payloadStr := string(payloadBytes)
-		commitIn.OutboxEnvelope = &runtimev1.BodyOutboxEnvelope{
-			OutboxId:            newID("outbox"),
-			DeviceId:            deviceID,
-			CapabilityNamespace: ownerBodyKind,
-			WorkSessionRef:      targetRow.Record.GetWorkSessionRef(),
-			CommandKind:         runtimev1.BodyOutboxCommandKind_BODY_OUTBOX_COMMAND_KIND_NEW_INTENT,
-			PayloadJson:         payloadStr,
-			CreatedAt:           formatRFC3339(now),
-			AgentBinding:        targetRow.Record.GetAgentBinding(),
-		}
-		commitIn.OutboxPayloadHash = sha256HexString(payloadStr)
 	} else {
-		payloadBytes, _ := json.Marshal(map[string]any{"role": "user", "text": movedText, "redirectedFrom": src.Record.GetWorkSessionRef()})
+		payloadBytes, _ := json.Marshal(map[string]any{"role": "user", "requestId": reqID, "text": movedText, "redirectedFrom": src.Record.GetWorkSessionRef()})
 		commitIn.BrainEvent = &runtimev1.BrainSessionEventEnvelope{
 			EventType:   "user_message",
 			PayloadJson: string(payloadBytes),
+		}
+		if isPersonalInbox(targetRow.Record) {
+			commitIn.BrainEvent.EventId = personalTurnRef(decision, targetRow.Record.WorkSessionRef, reqID)
 		}
 	}
 
 	resp, deduplicated, err := s.store.CommitRoutedSubmission(ctx, commitIn)
 	if err != nil {
-		if errors.Is(err, errSubmissionPayloadConflict) {
-			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
-		}
-		if errors.Is(err, errSessionNotFound) {
-			return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AGENT_SESSION_NOT_FOUND)
-		}
-		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+		return nil, routedCommitError(err)
 	}
 	if !deduplicated {
 		if commitIn.OutboxEnvelope != nil {
@@ -1077,14 +1114,48 @@ func (s *Service) SplitOrRedirectInput(ctx context.Context, req *runtimev1.Split
 		}
 		if commitIn.BrainEvent != nil {
 			s.notifyBrainEventSubscribers(commitIn.BrainEvent, 0)
-			s.maybeStartBrainTurn(decision, targetRow.Record, movedText, reqID)
+			s.maybeStartBrainTurn(decision, targetRow.Record, movedText, reqID, commitIn.BrainEvent.EventId)
 		}
-		s.notifyOverviewChange(decision.AccountID, []*runtimev1.WorkSessionRecord{targetRow.Record}, nil)
+		changed := []*runtimev1.WorkSessionRecord{targetRow.Record}
+		if movedSeq > 0 {
+			changed = append(changed, src.Record)
+		}
+		s.notifyOverviewChange(decision.AccountID, changed, nil)
 	}
-	return s.splitReceipt(ctx, decision, resp), nil
+	return s.splitReceipt(ctx, decision, resp, personalOnly)
 }
 
-func (s *Service) splitReceipt(ctx context.Context, decision accountservice.LocalAppCallerDecision, resp *runtimev1.RouteAndSubmitInputResponse) *runtimev1.SplitOrRedirectInputResponse {
+func routedCommitError(err error) error {
+	switch {
+	case errors.Is(err, errWorkAttachmentNotFound):
+		return grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_ARTIFACT_NOT_FOUND)
+	case errors.Is(err, errReceiverLookup):
+		return grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+	case errors.Is(err, errSessionConflict):
+		return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AGENT_SESSION_CONFLICT)
+	case errors.Is(err, errSubmissionPayloadConflict):
+		return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+	case errors.Is(err, errSessionNotFound):
+		return grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AGENT_SESSION_NOT_FOUND)
+	default:
+		return grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+	}
+}
+
+func (s *Service) splitReceipt(ctx context.Context, decision accountservice.LocalAppCallerDecision, resp *runtimev1.RouteAndSubmitInputResponse, personalOnly bool) (*runtimev1.SplitOrRedirectInputResponse, error) {
+	if personalOnly {
+		row, err := s.store.GetSession(ctx, decision.AccountID, resp.GetResolvedWorkSessionRef())
+		if err != nil && !errors.Is(err, errSessionNotFound) {
+			return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+		}
+		if row == nil || !isPersonalSession(row) || row.Record.SessionKind != "pc_work" {
+			return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AGENT_SESSION_NOT_FOUND)
+		}
+		if original := resp.GetWorkSessionRecord(); original != nil {
+			row.Record = original
+		}
+		return &runtimev1.SplitOrRedirectInputResponse{TargetWorkSessionRef: row.Record.WorkSessionRef, OutboxId: resp.GetOutboxId(), WorkSessionRecord: s.projectSessionView(ctx, decision, row, true)}, nil
+	}
 	// Preserve the committed receipt across retries; only the receiver's launch
 	// selector is a live projection of the subject selected at submission.
 	if rec := resp.GetWorkSessionRecord(); rec != nil {
@@ -1097,37 +1168,65 @@ func (s *Service) splitReceipt(ctx context.Context, decision accountservice.Loca
 		TargetWorkSessionRef: resp.GetResolvedWorkSessionRef(),
 		OutboxId:             resp.GetOutboxId(),
 		WorkSessionRecord:    resp.GetWorkSessionRecord(),
-	}
+	}, nil
 }
 
 func (s *Service) GetSession(ctx context.Context, req *runtimev1.GetSessionRequest) (*runtimev1.GetSessionResponse, error) {
-	decision, err := s.authorize(ctx, localappop.OperationAgentSessionGet)
+	personalOnly := req.GetPersonalOnly()
+	decision, err := s.authorizeSessionView(ctx, localappop.OperationAgentSessionGet, personalOnly)
 	if err != nil {
 		return nil, err
 	}
-	if req == nil || strings.TrimSpace(req.GetWorkSessionRef()) == "" {
+	ref := strings.TrimSpace(req.GetWorkSessionRef())
+	var sess *sessionRow
+	if req != nil && req.InboxAgentHandle != nil {
+		if !personalOnly || ref != "" || strings.TrimSpace(req.GetInboxAgentHandle()) == "" {
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+		}
+		agent, resolveErr := s.resolveAgentBinding(ctx, decision, req.GetInboxAgentHandle(), true)
+		if resolveErr != nil {
+			return nil, resolveErr
+		}
+		sess, err = s.store.FindActiveGeneralInbox(ctx, decision.AccountID, agent, readerVisibilityFilter{PersonalOnly: true}, s.now().UTC())
+		if err == nil && sess == nil {
+			return &runtimev1.GetSessionResponse{}, nil
+		}
+	} else if ref != "" {
+		sess, err = s.store.GetSession(ctx, decision.AccountID, ref)
+	} else {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
-	sess, err := s.store.GetSession(ctx, decision.AccountID, strings.TrimSpace(req.GetWorkSessionRef()))
 	if errors.Is(err, errSessionNotFound) {
 		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AGENT_SESSION_NOT_FOUND)
 	}
 	if err != nil {
 		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
 	}
-	if !readerCanAccessSession(decision, sess.Record) {
+	if !canReadSessionView(decision, sess, personalOnly) {
 		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AGENT_SESSION_NOT_FOUND)
 	}
-	contentAllowed := s.readerCanAccessSessionContent(ctx, decision, sess)
-	out := &runtimev1.GetSessionResponse{WorkSessionRecord: s.projectSessionForReader(ctx, decision, sess)}
-	if req.GetIncludeRecentEvents() && contentAllowed {
+	out := &runtimev1.GetSessionResponse{WorkSessionRecord: s.projectSessionView(ctx, decision, sess, personalOnly)}
+	if personalOnly && sess.Record.SessionKind == "pc_work" {
+		out.Instructions, err = s.store.workInstructions(ctx, decision.AccountID, ref, "")
+		if err != nil {
+			return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+		}
+		out.AttentionItems, err = s.store.personalAttention(ctx, decision.AccountID, "", ref, true, s.now().UTC())
+		if err != nil {
+			return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+		}
+	}
+	if req.GetIncludeRecentEvents() && s.canReadBrainEvents(ctx, decision, sess, personalOnly) {
 		limit := int(req.GetMaxEvents())
 		if limit <= 0 || limit > 200 {
 			limit = 50
 		}
-		events, err := s.store.listRecentBrainEvents(ctx, sess.Record.GetWorkSessionRef(), limit)
+		events, err := s.store.listRecentBrainEvents(ctx, sess.Record.GetWorkSessionRef(), sess.Record.HeadSeq, limit)
 		if err != nil {
 			return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+		}
+		if personalOnly {
+			events = projectInboxHistory(events)
 		}
 		out.RecentEvents = events
 	}
@@ -1135,13 +1234,14 @@ func (s *Service) GetSession(ctx context.Context, req *runtimev1.GetSessionReque
 }
 
 func (s *Service) ListSessions(ctx context.Context, req *runtimev1.ListSessionsRequest) (*runtimev1.ListSessionsResponse, error) {
-	decision, err := s.authorize(ctx, localappop.OperationAgentSessionList)
+	personalOnly := req.GetPersonalOnly()
+	decision, err := s.authorizeSessionView(ctx, localappop.OperationAgentSessionList, personalOnly)
 	if err != nil {
 		return nil, err
 	}
 	agentFilter := strings.TrimSpace(req.GetAgentHandle())
 	if agentFilter != "" {
-		resolved, rErr := s.resolveAgentBinding(ctx, decision, agentFilter)
+		resolved, rErr := s.resolveAgentBinding(ctx, decision, agentFilter, personalOnly)
 		if rErr != nil {
 			return nil, rErr
 		}
@@ -1155,7 +1255,7 @@ func (s *Service) ListSessions(ctx context.Context, req *runtimev1.ListSessionsR
 		req.GetSessionKinds(),
 		req.GetStatusFilter(),
 		req.GetSearchQuery(),
-		s.visibilityForReader(ctx, decision),
+		s.visibilityForReader(ctx, decision, personalOnly),
 		int(req.GetPageSize()),
 		req.GetPageToken(),
 	)
@@ -1164,7 +1264,7 @@ func (s *Service) ListSessions(ctx context.Context, req *runtimev1.ListSessionsR
 	}
 	items := make([]*runtimev1.WorkSessionRecord, 0, len(rows))
 	for _, r := range rows {
-		items = append(items, s.projectSessionForReader(ctx, decision, r))
+		items = append(items, s.projectSessionView(ctx, decision, r, personalOnly))
 	}
 	return &runtimev1.ListSessionsResponse{
 		Items:             items,
@@ -1248,6 +1348,9 @@ func (s *Service) completeSessionDeletion(ctx context.Context, accountID string,
 	if existing.DeletedAt == "" {
 		s.notifyOverviewChange(accountID, nil, []*runtimev1.WorkSessionRecord{deleted.Record})
 	}
+	if err := s.deleteWorkAttachments(ctx, accountID, ref); err != nil {
+		return nil, "", 0, err
+	}
 	var count sql.NullInt64
 	var outboxID string
 	err = s.store.readDB.QueryRowContext(ctx, `SELECT forgotten_memory_count,
@@ -1317,13 +1420,14 @@ func (s *Service) DeleteSession(ctx context.Context, req *runtimev1.DeleteSessio
 
 func (s *Service) WatchSessionOverview(req *runtimev1.WatchSessionOverviewRequest, stream grpc.ServerStreamingServer[runtimev1.SessionOverviewDelta]) error {
 	ctx := stream.Context()
-	decision, err := s.authorize(ctx, localappop.OperationAgentSessionOverviewWatch)
+	personalOnly := req.GetPersonalOnly()
+	decision, err := s.authorizeSessionView(ctx, localappop.OperationAgentSessionOverviewWatch, personalOnly)
 	if err != nil {
 		return err
 	}
 	agentFilter := strings.TrimSpace(req.GetAgentHandle())
 	if agentFilter != "" {
-		resolved, rErr := s.resolveAgentBinding(ctx, decision, agentFilter)
+		resolved, rErr := s.resolveAgentBinding(ctx, decision, agentFilter, personalOnly)
 		if rErr != nil {
 			return rErr
 		}
@@ -1332,12 +1436,16 @@ func (s *Service) WatchSessionOverview(req *runtimev1.WatchSessionOverviewReques
 	sub := &overviewSubscriber{
 		ctx:             ctx,
 		includeArchived: req.GetIncludeArchived(),
+		personalOnly:    personalOnly,
 		accountID:       decision.AccountID,
 		decision:        decision,
 		agentRef:        agentFilter,
 		seq:             1,
 		overflow:        make(chan struct{}, 1),
 		ch:              make(chan *runtimev1.SessionOverviewDelta, 32),
+	}
+	if personalOnly {
+		sub.personalRefs = make(map[string]watchedSession)
 	}
 	defer func() {
 		s.mu.Lock()
@@ -1353,32 +1461,44 @@ func (s *Service) WatchSessionOverview(req *runtimev1.WatchSessionOverviewReques
 		s.overviewMu.Lock()
 		defer s.overviewMu.Unlock()
 		token := ""
-		readerVis := s.visibilityForReader(ctx, decision)
+		readerVis := s.visibilityForReader(ctx, decision, personalOnly)
 		for {
 			rows, _, next, err := s.store.ListSessions(ctx, decision.AccountID, agentFilter, req.GetIncludeArchived(), nil, "", "", readerVis, 200, token)
 			if err != nil {
 				return err
 			}
 			for _, row := range rows {
-				visibleSessions = append(visibleSessions, s.projectSessionForReader(ctx, decision, row))
+				view := s.projectSessionView(ctx, decision, row, personalOnly)
+				visibleSessions = append(visibleSessions, view)
+				if personalOnly {
+					sub.personalRefs[row.Record.WorkSessionRef] = watchedSession{row, view.GetReceiverOnline()}
+				}
 			}
 			if next == "" {
 				break
 			}
 			token = next
 		}
-		att, err := s.store.ListPendingAttention(ctx, decision.AccountID, s.now().UTC())
-		if err != nil {
-			return err
-		}
-		for _, item := range att {
-			if (agentFilter == "" || agentFilter == item.GetAgentBinding()) && readerCanAccessAttention(decision, item) {
-				visibleAtt = append(visibleAtt, s.projectAttentionForReader(ctx, decision, item))
+		if personalOnly {
+			visibleAtt, err = s.store.personalAttention(ctx, decision.AccountID, agentFilter, "", sub.includeArchived, s.now().UTC())
+			if err != nil {
+				return err
 			}
-		}
-		_, activePCCarrierAppID, carrierOnline, err = s.store.FindActiveCarrier(ctx, decision.AccountID, DefaultPCNamespace, s.now().UTC())
-		if err != nil {
-			return err
+			sub.attention = visibleAtt
+		} else {
+			att, err := s.store.ListPendingAttention(ctx, decision.AccountID, s.now().UTC())
+			if err != nil {
+				return err
+			}
+			for _, item := range att {
+				if (agentFilter == "" || agentFilter == item.GetAgentBinding()) && readerCanAccessAttention(decision, item) {
+					visibleAtt = append(visibleAtt, s.projectAttentionForReader(ctx, decision, item))
+				}
+			}
+			_, activePCCarrierAppID, carrierOnline, err = s.store.FindActiveCarrier(ctx, decision.AccountID, DefaultPCNamespace, s.now().UTC())
+			if err != nil {
+				return err
+			}
 		}
 		s.mu.Lock()
 		s.overviewSubscribers[sub] = struct{}{}
@@ -1398,9 +1518,16 @@ func (s *Service) WatchSessionOverview(req *runtimev1.WatchSessionOverviewReques
 	}); err != nil {
 		return fmt.Errorf("send overview baseline: %w", err)
 	}
-
+	var refresh <-chan time.Time
+	if personalOnly {
+		ticker := time.NewTicker(DefaultHeartbeatMs * time.Millisecond)
+		defer ticker.Stop()
+		refresh = ticker.C
+	}
 	for {
 		select {
+		case <-refresh:
+			s.dispatchOverviewChange(decision.AccountID, nil, nil, sub)
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-decision.SessionInvalidated:
@@ -1420,11 +1547,12 @@ func (s *Service) WatchSessionOverview(req *runtimev1.WatchSessionOverviewReques
 
 func (s *Service) SubscribeBrainSessionEvents(req *runtimev1.SubscribeBrainSessionEventsRequest, stream grpc.ServerStreamingServer[runtimev1.BrainSessionEventEnvelope]) error {
 	ctx := stream.Context()
-	decision, err := s.authorize(ctx, localappop.OperationAgentSessionBrainEventsSubscribe)
+	personalOnly := req.GetPersonalOnly()
+	decision, err := s.authorizeSessionView(ctx, localappop.OperationAgentSessionBrainEventsSubscribe, personalOnly)
 	if err != nil {
 		return err
 	}
-	if req == nil || strings.TrimSpace(req.GetWorkSessionRef()) == "" {
+	if req == nil || strings.TrimSpace(req.GetWorkSessionRef()) == "" || (personalOnly && req.GetAfterSeq() < 0) {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
 	ref := strings.TrimSpace(req.GetWorkSessionRef())
@@ -1435,7 +1563,7 @@ func (s *Service) SubscribeBrainSessionEvents(req *runtimev1.SubscribeBrainSessi
 	if err != nil {
 		return grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
 	}
-	if !readerCanAccessSession(decision, sess.Record) || (sess.ContentRestricted && !s.readerCanAccessSessionContent(ctx, decision, sess)) {
+	if !s.canReadBrainEvents(ctx, decision, sess, personalOnly) {
 		return grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AGENT_SESSION_NOT_FOUND)
 	}
 
@@ -1459,6 +1587,18 @@ func (s *Service) SubscribeBrainSessionEvents(req *runtimev1.SubscribeBrainSessi
 		return err
 	}
 	lastSeq := req.GetAfterSeq()
+	send := func(event *runtimev1.BrainSessionEventEnvelope) error {
+		if isClosed(decision.SessionInvalidated) {
+			return grpcerr.WithReasonCode(codes.Unauthenticated, runtimev1.ReasonCode_LOCAL_APP_SESSION_REVOKED)
+		}
+		if personalOnly {
+			event = projectInboxEvent(event)
+			if event == nil {
+				return nil
+			}
+		}
+		return stream.Send(event)
+	}
 	catchUp := func(through int64) error {
 		for {
 			select {
@@ -1474,7 +1614,7 @@ func (s *Service) SubscribeBrainSessionEvents(req *runtimev1.SubscribeBrainSessi
 				if through > 0 && ev.GetSeq() > through {
 					return nil
 				}
-				if err := stream.Send(ev); err != nil {
+				if err := send(ev); err != nil {
 					return err
 				}
 				lastSeq = ev.GetSeq()
@@ -1507,7 +1647,7 @@ func (s *Service) SubscribeBrainSessionEvents(req *runtimev1.SubscribeBrainSessi
 			if (seq > 0 && seq <= lastSeq) || (seq == 0 && notice.turnSeq != lastSeq) {
 				continue
 			}
-			if err := stream.Send(notice.event); err != nil {
+			if err := send(notice.event); err != nil {
 				return err
 			}
 			lastSeq = max(lastSeq, seq)
@@ -1516,11 +1656,12 @@ func (s *Service) SubscribeBrainSessionEvents(req *runtimev1.SubscribeBrainSessi
 }
 
 func (s *Service) StopBrainSessionTurn(ctx context.Context, req *runtimev1.StopBrainSessionTurnRequest) (*runtimev1.StopBrainSessionTurnResponse, error) {
-	decision, err := s.authorize(ctx, localappop.OperationAgentSessionBrainTurnStop)
+	personalOnly := req.GetPersonalOnly()
+	decision, err := s.authorizeSessionView(ctx, localappop.OperationAgentSessionBrainTurnStop, personalOnly)
 	if err != nil {
 		return nil, err
 	}
-	if req == nil || strings.TrimSpace(req.GetWorkSessionRef()) == "" {
+	if req == nil || strings.TrimSpace(req.GetWorkSessionRef()) == "" || (personalOnly && strings.TrimSpace(req.GetExpectedTurnRef()) == "") {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
 	ref := strings.TrimSpace(req.GetWorkSessionRef())
@@ -1531,10 +1672,13 @@ func (s *Service) StopBrainSessionTurn(ctx context.Context, req *runtimev1.StopB
 	if err != nil {
 		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
 	}
-	if !readerCanAccessSession(decision, sess.Record) || (sess.ContentRestricted && !s.readerCanAccessSessionContent(ctx, decision, sess)) {
+	if !s.canReadBrainEvents(ctx, decision, sess, personalOnly) {
 		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AGENT_SESSION_NOT_FOUND)
 	}
-	stopped := s.cancelBrainTurnExpected(ref, req.GetExpectedTurnRef())
+	stopped, err := s.stopBrainTurn(ctx, decision.AccountID, sess.Record, req.GetExpectedTurnRef(), personalOnly)
+	if err != nil {
+		return nil, err
+	}
 	return &runtimev1.StopBrainSessionTurnResponse{
 		WorkSessionRef: ref,
 		Stopped:        stopped,

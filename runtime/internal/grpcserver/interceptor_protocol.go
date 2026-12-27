@@ -139,7 +139,8 @@ func hashRequest(req any) (string, error) {
 
 func isWriteMethod(fullMethod string) bool {
 	switch fullMethod {
-	case "/nimi.runtime.v1.RuntimeAgentService/StartLocalAppAgentWork",
+	case "/nimi.runtime.v1.AgentSessionService/UploadWorkAttachment",
+		"/nimi.runtime.v1.RuntimeAgentService/StartLocalAppAgentWork",
 		"/nimi.runtime.v1.RuntimeAgentService/SubmitLocalAppAgentWorkToolResult",
 		"/nimi.runtime.v1.RuntimeAgentService/CancelLocalAppAgentWork",
 		"/nimi.runtime.v1.RuntimeIntegrationService/InvokeIntegrationCall",
@@ -184,6 +185,7 @@ func isWriteMethod(fullMethod string) bool {
 		"/nimi.runtime.v1.RuntimeAiRealtimeService/CloseRealtimeSession",
 		"/nimi.runtime.v1.RuntimeAgentService/MaterializeRealmSource",
 		"/nimi.runtime.v1.RuntimeAgentService/ConnectLocalAppCharacterSource",
+		"/nimi.runtime.v1.RuntimeAgentService/SetPersonalAgentPin",
 		"/nimi.runtime.v1.RuntimeAgentService/DisableAutonomy",
 		"/nimi.runtime.v1.RuntimeAgentService/EnableAutonomy",
 		"/nimi.runtime.v1.RuntimeAgentService/TranscribeAgentVoiceInput",

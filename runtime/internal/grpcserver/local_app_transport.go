@@ -70,6 +70,8 @@ const (
 	protectedAdoptLocalAppArtifactMethod          = "/nimi.runtime.v1.RuntimeAppService/AdoptLocalAppArtifact"
 	protectedAgentIntroductionGetMethod           = "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentIntroduction"
 	protectedAgentReferenceListMethod             = "/nimi.runtime.v1.RuntimeAgentService/ListLocalAppAgentReferences"
+	protectedPersonalReadinessMethod              = "/nimi.runtime.v1.RuntimeAgentService/GetPersonalAgentReadiness"
+	protectedPersonalPinMethod                    = "/nimi.runtime.v1.RuntimeAgentService/SetPersonalAgentPin"
 	protectedCharacterSourceListMethod            = "/nimi.runtime.v1.RuntimeAgentService/ListLocalAppCharacterSources"
 	protectedCharacterSourceConnectMethod         = "/nimi.runtime.v1.RuntimeAgentService/ConnectLocalAppCharacterSource"
 	protectedDesktopAgentReferenceResolveMethod   = "/nimi.runtime.v1.RuntimeAgentService/ResolveDesktopAgentReference"
@@ -163,6 +165,9 @@ const (
 	protectedAgentSessionHandoffReceiverGetMethod = "/nimi.runtime.v1.AgentSessionService/GetSelectedPcWorkHandoffReceiver"
 	protectedAgentSessionRouteSubmitMethod        = "/nimi.runtime.v1.AgentSessionService/RouteAndSubmitInput"
 	protectedAgentSessionSplitRedirectMethod      = "/nimi.runtime.v1.AgentSessionService/SplitOrRedirectInput"
+	protectedAgentSessionSubmissionLookupMethod   = "/nimi.runtime.v1.AgentSessionService/LookupSessionSubmission"
+	protectedAgentSessionAttachmentUploadMethod   = "/nimi.runtime.v1.AgentSessionService/UploadWorkAttachment"
+	protectedAgentSessionAttachmentReadMethod     = "/nimi.runtime.v1.AgentSessionService/ReadWorkAttachment"
 	protectedAgentSessionGetMethod                = "/nimi.runtime.v1.AgentSessionService/GetSession"
 	protectedAgentSessionListMethod               = "/nimi.runtime.v1.AgentSessionService/ListSessions"
 	protectedAgentSessionUpdateMethod             = "/nimi.runtime.v1.AgentSessionService/UpdateSession"
@@ -240,6 +245,8 @@ var protectedLocalAppUnaryMethodPolicies = map[string]protectedLocalAppMethodPol
 	protectedAdoptLocalAppArtifactMethod:          localAppSessionMethodPolicy(),
 	protectedAgentIntroductionGetMethod:           localAppSessionMethodPolicy(),
 	protectedAgentReferenceListMethod:             localAppSessionMethodPolicy(),
+	protectedPersonalReadinessMethod:              localAppSessionMethodPolicy(),
+	protectedPersonalPinMethod:                    localAppSessionMethodPolicy(),
 	protectedCharacterSourceListMethod:            localAppSessionMethodPolicy(),
 	protectedCharacterSourceConnectMethod:         localAppSessionMethodPolicy(),
 	protectedDisplayRequestMethod:                 localAppSessionMethodPolicy(),
@@ -315,6 +322,9 @@ var protectedLocalAppUnaryMethodPolicies = map[string]protectedLocalAppMethodPol
 	protectedAgentSessionHandoffReceiverGetMethod: localAppSessionMethodPolicy(),
 	protectedAgentSessionRouteSubmitMethod:        localAppSessionMethodPolicy(),
 	protectedAgentSessionSplitRedirectMethod:      localAppSessionMethodPolicy(),
+	protectedAgentSessionSubmissionLookupMethod:   localAppSessionMethodPolicy(),
+	protectedAgentSessionAttachmentUploadMethod:   localAppSessionMethodPolicy(),
+	protectedAgentSessionAttachmentReadMethod:     localAppSessionMethodPolicy(),
 	protectedAgentSessionGetMethod:                localAppSessionMethodPolicy(),
 	protectedAgentSessionListMethod:               localAppSessionMethodPolicy(),
 	protectedAgentSessionUpdateMethod:             localAppSessionMethodPolicy(),
@@ -641,6 +651,15 @@ func protectedLocalAppUnaryIngress(method string, request any) localappop.Ingres
 		return localappop.IngressAgentSessionRouteSubmit
 	case protectedAgentSessionSplitRedirectMethod:
 		return localappop.IngressAgentSessionSplitRedirect
+	case protectedAgentSessionSubmissionLookupMethod:
+		return localappop.IngressAgentSessionSubmissionLookup
+	case protectedAgentSessionAttachmentUploadMethod:
+		return localappop.IngressAgentSessionAttachmentUpload
+	case protectedAgentSessionAttachmentReadMethod:
+		if r, ok := request.(*runtimev1.ReadWorkAttachmentRequest); ok && (r.DeviceId != "" || r.CapabilityNamespace != "" || r.LeaseEpoch != 0) {
+			return localappop.IngressAgentBodyPCAttachmentRead
+		}
+		return localappop.IngressAgentSessionAttachmentRead
 	case protectedAgentSessionGetMethod:
 		return localappop.IngressAgentSessionGet
 	case protectedAgentSessionListMethod:
@@ -798,6 +817,10 @@ func protectedLocalAppUnaryIngress(method string, request any) localappop.Ingres
 		return localappop.IngressCharacterSourceConnect
 	case protectedAgentReferenceListMethod, protectedDesktopAgentReferenceResolveMethod:
 		return localappop.IngressAgentReferenceList
+	case protectedPersonalReadinessMethod:
+		return localappop.IngressPersonalAgentReadiness
+	case protectedPersonalPinMethod:
+		return localappop.IngressPersonalAgentPin
 	case protectedDisplayRequestMethod:
 		return localappop.IngressAgentDisplayRequest
 	case protectedDisplayReceiveMethod:
@@ -969,7 +992,7 @@ func protectedLocalAppOwnerEnabled(method string, request any, ingress localappo
 		protectedGetRemoteAppTunnelStatusMethod, protectedRequestRemoteAppWakeMethod,
 		protectedExecuteLocalAppScenarioMethod, protectedSubmitScenarioJobMethod, protectedGetScenarioJobMethod, protectedCancelScenarioJobMethod,
 		protectedReadLocalAppArtifactMethod, protectedUploadLocalAppArtifactMethod, protectedListLocalAppVoiceAssetsMethod, protectedDeleteLocalAppVoiceAssetMethod,
-		protectedAgentIntroductionGetMethod, protectedAgentReferenceListMethod, protectedDisplayRequestMethod,
+		protectedAgentIntroductionGetMethod, protectedAgentReferenceListMethod, protectedPersonalReadinessMethod, protectedPersonalPinMethod, protectedDisplayRequestMethod,
 		protectedCharacterSourceListMethod, protectedCharacterSourceConnectMethod,
 		protectedDisplayReceiveMethod,
 		protectedOpenConversationMethod, protectedSendConversationTurnMethod,
@@ -989,6 +1012,7 @@ func protectedLocalAppOwnerEnabled(method string, request any, ingress localappo
 		protectedResolveAppActivityOpenLaunch:
 		return true
 	case protectedAgentSessionHandoffReceiverGetMethod, protectedAgentSessionRouteSubmitMethod, protectedAgentSessionSplitRedirectMethod,
+		protectedAgentSessionSubmissionLookupMethod, protectedAgentSessionAttachmentUploadMethod, protectedAgentSessionAttachmentReadMethod,
 		protectedAgentSessionGetMethod, protectedAgentSessionListMethod,
 		protectedAgentSessionUpdateMethod, protectedAgentSessionDeleteMethod,
 		protectedAgentSessionBrainTurnStopMethod,

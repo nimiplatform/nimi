@@ -287,6 +287,7 @@ func TestRealmAccountDeletionWithoutAgentsClearsAccountData(t *testing.T) {
 	zone := "Asia/Shanghai"
 	commit := func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
 	for _, account := range []string{"deleted", "retained"} {
+		pinPersonalAgent(t, svc, personalAgentDecision(1, account), "")
 		if _, err := svc.updateLifeSpace(ctx, account, 1, lifeSpaceChange{Timezone: &zone}, commit); err != nil {
 			t.Fatal(err)
 		}
@@ -302,6 +303,10 @@ func TestRealmAccountDeletionWithoutAgentsClearsAccountData(t *testing.T) {
 		if runtimeAgentRowCount(t, svc, table, "account_id", "deleted") != 0 || runtimeAgentRowCount(t, svc, table, "account_id", "retained") != 1 {
 			t.Errorf("%s: cleanup must remove only the deleted account", table)
 		}
+	}
+	if runtimeAgentRowCount(t, svc, "runtime_local_agent_meta", "key", personalAgentPinKey("deleted")) != 0 ||
+		runtimeAgentRowCount(t, svc, "runtime_local_agent_meta", "key", personalAgentPinKey("retained")) != 1 {
+		t.Fatal("pin cleanup did not respect the deleted account")
 	}
 	if _, err := svc.updateLifeSpace(ctx, "deleted", 1, lifeSpaceChange{Timezone: &zone}, commit); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("deleted account could reopen its life space: %v", err)

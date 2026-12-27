@@ -3,7 +3,6 @@ package agentsession
 import (
 	"context"
 	"encoding/json"
-	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -30,11 +29,13 @@ type OfflineRecallPointer struct {
 // @nimi-authority: rule.nimi.cognition.runtime-bridge.session-pointer-and-delete-session
 func (s *Service) BuildOfflineSessionRecallInjection(
 	ctx context.Context,
-	decision accountservice.LocalAppCallerDecision,
-	agentBinding string,
+	in BrainTurnExecutionInput,
 	pointers []OfflineRecallPointer,
 ) (string, []string, error) {
-	if len(pointers) == 0 {
+	decision := in.CallerDecision
+	agentBinding := in.Session.GetAgentBinding()
+	personal := in.Session.GetPublisherScopeKey() == personalScopeKey
+	if len(pointers) == 0 || agentBinding == "" || (personal && !hasPersonalScope(decision)) {
 		return "", nil, nil
 	}
 	sorted := append([]OfflineRecallPointer(nil), pointers...)
@@ -47,7 +48,7 @@ func (s *Service) BuildOfflineSessionRecallInjection(
 		Title          string `json:"title"`
 		Status         string `json:"status"`
 		UpdatedAt      string `json:"updatedAt"`
-		Receipt        string `json:"latestReceipt"`
+		Receipt        string `json:"latestReceipt,omitempty"`
 	}
 
 	var entries []entry
@@ -65,7 +66,7 @@ func (s *Service) BuildOfflineSessionRecallInjection(
 		if err != nil || sess == nil || sess.DeletedAt != "" {
 			continue
 		}
-		if strings.TrimSpace(agentBinding) != "" && sess.Record.GetAgentBinding() != strings.TrimSpace(agentBinding) {
+		if sess.Record.GetAgentBinding() != agentBinding {
 			continue
 		}
 		if sess.ContentRestricted {
@@ -73,7 +74,7 @@ func (s *Service) BuildOfflineSessionRecallInjection(
 			// never inject them into cross-session general Q&A recall or model input.
 			continue
 		}
-		if !readerCanAccessSession(decision, sess.Record) {
+		if !canReadSessionView(decision, sess, personal) {
 			// Unauthorized pointer titles MUST NEVER enter model context!
 			continue
 		}
@@ -81,13 +82,16 @@ func (s *Service) BuildOfflineSessionRecallInjection(
 			// Taint-gated external/untrusted channel receipts are never injected into trusted recall.
 			continue
 		}
-		receipt := truncateUTF8ByBytes(strings.TrimSpace(sess.Record.GetLatestReceiptJson()), 512)
 		item := entry{
 			WorkSessionRef: ref,
 			Title:          truncateUTF8ByBytes(sess.Record.GetTitle(), 120),
 			Status:         sess.Record.GetStatus(),
 			UpdatedAt:      sess.Record.GetUpdatedAt(),
-			Receipt:        receipt,
+		}
+		// Personal readers may see task status, never raw Body receipts or
+		// workspace paths, even when the submitting host can also manage them.
+		if !personal {
+			item.Receipt = truncateUTF8ByBytes(strings.TrimSpace(sess.Record.GetLatestReceiptJson()), 512)
 		}
 		candidateEntries := append(append([]entry(nil), entries...), item)
 		candidateRaw, _ := json.Marshal(candidateEntries)

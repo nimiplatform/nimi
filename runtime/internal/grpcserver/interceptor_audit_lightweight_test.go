@@ -137,6 +137,7 @@ func TestLightweightReadAllowlistInvariantsAndFailClosedClassification(t *testin
 		"/nimi.runtime.v1.RuntimeAgentService/MaterializeRealmSource":                    true,
 		"/nimi.runtime.v1.RuntimeAgentService/TerminateAgent":                            true,
 		"/nimi.runtime.v1.RuntimeAgentService/ConnectLocalAppCharacterSource":            true,
+		"/nimi.runtime.v1.RuntimeAgentService/SetPersonalAgentPin":                       true,
 		"/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentLifeSpaceSettings":      true,
 		"/nimi.runtime.v1.RuntimeAgentService/OpenLocalAppConversation":                  true,
 		"/nimi.runtime.v1.RuntimeAgentService/SendLocalAppConversationTurn":              true,
@@ -176,6 +177,7 @@ func TestLightweightReadAllowlistInvariantsAndFailClosedClassification(t *testin
 		// AgentSessionService (mutations NOT in isWriteMethod!)
 		"/nimi.runtime.v1.AgentSessionService/RouteAndSubmitInput":         true,
 		"/nimi.runtime.v1.AgentSessionService/SplitOrRedirectInput":        true,
+		"/nimi.runtime.v1.AgentSessionService/UploadWorkAttachment":        true,
 		"/nimi.runtime.v1.AgentSessionService/SetPcWorkHandoffReceiver":    true,
 		"/nimi.runtime.v1.AgentSessionService/SetPartnerChatReceiver":      true,
 		"/nimi.runtime.v1.AgentSessionService/UpdateSession":               true,

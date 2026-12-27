@@ -95,6 +95,12 @@ func (s *Service) commitAgentProjectionDeletion(ctx context.Context, identity lo
 					return err
 				}
 			}
+			// Keep an explicit empty preference so deletion cannot re-enable
+			// first-use preselection or silently select a replacement partner.
+			if _, err := tx.ExecContext(ctx, `INSERT INTO runtime_local_agent_meta(key, value) VALUES (?, '')
+				ON CONFLICT(key) DO UPDATE SET value='' WHERE value=?`, personalAgentPinKey(identity.OwnerUserID), identity.LocalAgentRef); err != nil {
+				return fmt.Errorf("clear deleted Agent pin: %w", err)
+			}
 			if err := deleteAgentPresentationMaterials(tx, identity, false); err != nil {
 				return err
 			}

@@ -478,7 +478,9 @@ func (s *Service) checkStepMemoryReadSet(
 	if qualifier != nil {
 		valid, currentEpoch, qErr := s.qualifyLedger(stepCtx, ledger, qualifier)
 		if qErr != nil {
-			return 0, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+			// Block this step. The App session is still valid and must be
+			// able to report the failed instruction to its sender.
+			return 0, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_SERVICE_UNAVAILABLE)
 		}
 		if !valid {
 			invPayload, _ := jsonMarshalNoEscape(map[string]any{

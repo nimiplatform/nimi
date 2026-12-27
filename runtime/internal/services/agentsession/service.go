@@ -7,12 +7,14 @@ package agentsession
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/nimiplatform/nimi/runtime/internal/services/cognitionmemory"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -24,6 +26,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/scheduler"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"github.com/nimiplatform/nimi/runtime/internal/services/appactivity"
+	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/proto"
@@ -48,11 +51,12 @@ var (
 	ErrNamedRecipientUnavailable = errors.New("named handoff recipient unavailable")
 )
 
-type AgentHandleResolver func(ctx context.Context, decision accountservice.LocalAppCallerDecision, agentHandle string) (string, error)
+type AgentHandleResolver func(ctx context.Context, decision accountservice.LocalAppCallerDecision, agentHandle string, currentHandleOnly bool) (string, error)
 
 type MemoryQualifier func(context.Context, string, cognitionmemory.MemoryReadSet) (map[string]bool, error)
 
 type Options struct {
+	WorkArtifacts          runtimeartifact.Store
 	QualifyMemory          MemoryQualifier
 	BodyNamespaceOwner     func(context.Context, string) (string, error)
 	PCWorkReceivers        PCWorkReceivers
@@ -67,6 +71,7 @@ type Options struct {
 	Scheduler              *scheduler.Scheduler
 	EndpointResolver       func(agentBinding string) string
 	AgentHandleResolver    AgentHandleResolver
+	MintAgentBinding       func(accountservice.LocalAppCallerDecision, string) string
 	BodyStepExecutor       BodyStepExecutor
 	ReadSetQualifier       ReadSetQualifier
 	MilestoneHook          MilestoneHook
@@ -101,9 +106,17 @@ func (sub *outboxSubscriber) close() {
 	})
 }
 
+type watchedSession struct {
+	row    *sessionRow
+	online bool
+}
+
 type overviewSubscriber struct {
 	ctx             context.Context
 	includeArchived bool
+	personalOnly    bool
+	personalRefs    map[string]watchedSession
+	attention       []*runtimev1.PendingAttentionRecord
 	overflow        chan struct{}
 	accountID       string
 	decision        accountservice.LocalAppCallerDecision
@@ -124,6 +137,7 @@ type brainEventNotice struct {
 }
 
 type Service struct {
+	workArtifacts        runtimeartifact.Store
 	qualifyMemory        MemoryQualifier
 	stepCancels          map[uint64]context.CancelFunc
 	stepSeq              uint64
@@ -143,6 +157,7 @@ type Service struct {
 	scheduler           *scheduler.Scheduler
 	endpointResolver    func(agentBinding string) string
 	agentHandleResolver AgentHandleResolver
+	mintAgentBinding    func(accountservice.LocalAppCallerDecision, string) string
 
 	bodyStepExecutor       BodyStepExecutor
 	readSetQualifier       ReadSetQualifier
@@ -158,13 +173,13 @@ type Service struct {
 	overviewSubscribers        map[*overviewSubscriber]struct{}
 	brainEventSubscribers      map[string]map[*brainEventSubscriber]struct{}
 	brainTurnCancels           map[string]brainTurnCancelEntry
-	brainTurnSeq               uint64
 	brainTurnsWg               sync.WaitGroup
 	sessionStepLocks           map[string]*sessionLock
 	recoveryLoopParent         context.Context
 	recoveryLoopInterval       time.Duration
 	recoveryLoopCancel         context.CancelFunc
 	recoveryLoopDone           chan struct{}
+	nextWorkUploadSweep        time.Time
 	bgWakeup                   chan struct{}
 	bgSweeps                   atomic.Int64
 	reconcileTerminatedPending atomic.Bool
@@ -172,9 +187,9 @@ type Service struct {
 }
 
 type brainTurnCancelEntry struct {
-	id      uint64
-	turnRef string
-	cancel  context.CancelFunc
+	turnRef   string
+	requestID string
+	cancel    context.CancelFunc
 }
 
 // Open initializes an AgentSessionService backed by a physically isolated
@@ -209,6 +224,12 @@ func Open(opts Options) (*Service, error) {
 		}
 		store = opened
 		ownsStore = true
+		if opts.BrainTurnExecutor != nil && tempDir == "" {
+			if err := store.recoverInterruptedInboxTurns(context.Background(), now().UTC()); err != nil {
+				_ = store.Close()
+				return nil, fmt.Errorf("recover interrupted inbox turns: %w", err)
+			}
+		}
 	}
 
 	secret := append([]byte(nil), opts.LedgerSecret...)
@@ -227,6 +248,7 @@ func Open(opts Options) (*Service, error) {
 	}
 
 	return &Service{
+		workArtifacts:          opts.WorkArtifacts,
 		logger:                 opts.Logger,
 		now:                    now,
 		store:                  store,
@@ -236,6 +258,7 @@ func Open(opts Options) (*Service, error) {
 		scheduler:              opts.Scheduler,
 		endpointResolver:       opts.EndpointResolver,
 		agentHandleResolver:    opts.AgentHandleResolver,
+		mintAgentBinding:       opts.MintAgentBinding,
 		bodyStepExecutor:       opts.BodyStepExecutor,
 		readSetQualifier:       opts.ReadSetQualifier,
 		qualifyMemory:          opts.QualifyMemory,
@@ -387,6 +410,57 @@ func (s *Service) readerCanAccessSessionContent(ctx context.Context, decision ac
 	return false
 }
 
+func (s *Service) projectSessionReceiver(ctx context.Context, row *sessionRow, owner bool) *runtimev1.PcWorkHandoffReceiver {
+	receiver, err := s.installedPCWorkReceiver(ctx, row.AccountID, row.HandoffRecipientSubject)
+	if err != nil || receiver.Projection.GetAppId() != row.HandoffRecipientAppID {
+		return &runtimev1.PcWorkHandoffReceiver{
+			AppId:             row.HandoffRecipientAppID,
+			ActivitySourceRef: appactivity.AppSourceRef(row.AccountID, row.HandoffRecipientSubject),
+		}
+	}
+	if owner {
+		return receiver.Projection
+	}
+	return handoffReceiverForApp(receiver.Projection)
+}
+
+func (s *Service) receiverOnline(ctx context.Context, row *sessionRow) bool {
+	rec := row.Record
+	dev, online, err := s.store.FindActiveCarrierForSubject(ctx, row.AccountID, rec.OwnerBodyKind, row.HandoffRecipientSubject, s.now().UTC())
+	if err != nil || !online || rec.DeviceId != "" && rec.DeviceId != "local-default" && rec.DeviceId != dev {
+		return false
+	}
+	ok, err := s.verifyNamedRecipient(ctx, row.AccountID, row.HandoffRecipientSubject, row.HandoffRecipientAppID)
+	return err == nil && ok
+}
+
+func (s *Service) projectSessionView(ctx context.Context, decision accountservice.LocalAppCallerDecision, row *sessionRow, personalOnly bool) *runtimev1.WorkSessionRecord {
+	if !personalOnly {
+		return s.projectSessionForReader(ctx, decision, row)
+	}
+	rec := row.Record
+	out := &runtimev1.WorkSessionRecord{
+		WorkSessionRef: rec.WorkSessionRef,
+		SessionKind:    rec.SessionKind,
+		Title:          rec.Title,
+		Status:         rec.Status,
+		CreatedAt:      rec.CreatedAt,
+		UpdatedAt:      rec.UpdatedAt,
+		ArchivedAt:     rec.ArchivedAt,
+	}
+	if s.mintAgentBinding != nil {
+		out.AgentBinding = s.mintAgentBinding(decision, rec.AgentBinding)
+	}
+	if rec.GetSessionKind() == "general_inbox" {
+		out.HeadSeq = rec.HeadSeq
+	}
+	if row.HandoffRecipientSubject != "" {
+		out.HandoffReceiver = s.projectSessionReceiver(ctx, row, false)
+		out.ReceiverOnline = proto.Bool(s.receiverOnline(ctx, row))
+	}
+	return out
+}
+
 func (s *Service) projectSessionForReader(ctx context.Context, decision accountservice.LocalAppCallerDecision, row *sessionRow) *runtimev1.WorkSessionRecord {
 	if row == nil || row.Record == nil {
 		return nil
@@ -400,18 +474,7 @@ func (s *Service) projectSessionForReader(ctx context.Context, decision accounts
 			owner = ok && ownerAccount == decision.AccountID
 		}
 		if contentAllowed || owner {
-			receiver, err := s.installedPCWorkReceiver(ctx, decision.AccountID, row.HandoffRecipientSubject)
-			if err == nil && receiver.Projection.GetAppId() == row.HandoffRecipientAppID {
-				cloned.HandoffReceiver = receiver.Projection
-				if !owner {
-					cloned.HandoffReceiver = handoffReceiverForApp(receiver.Projection)
-				}
-			} else {
-				cloned.HandoffReceiver = &runtimev1.PcWorkHandoffReceiver{
-					AppId:             row.HandoffRecipientAppID,
-					ActivitySourceRef: appactivity.AppSourceRef(row.AccountID, row.HandoffRecipientSubject),
-				}
-			}
+			cloned.HandoffReceiver = s.projectSessionReceiver(ctx, row, owner)
 		}
 	}
 	if !contentAllowed {
@@ -459,11 +522,16 @@ func (s *Service) canDeliverOutboxIntent(ctx context.Context, decision accountse
 // EligibleOfflineRecallSlotKeys returns the Cognition session_pointer slot keys
 // eligible for cross-session general Q&A recall under decision and agentBinding.
 // Content-restricted named handoffs are excluded before matching, ranking, or quotas.
-func (s *Service) EligibleOfflineRecallSlotKeys(ctx context.Context, decision accountservice.LocalAppCallerDecision, agentBinding string) ([]string, error) {
-	if s == nil || s.store == nil {
+func (s *Service) EligibleOfflineRecallSlotKeys(ctx context.Context, in BrainTurnExecutionInput) ([]string, error) {
+	if s == nil || s.store == nil || in.Session.GetAgentBinding() == "" {
 		return nil, nil
 	}
-	refs, err := s.store.ListEligibleOfflineRecallSessionRefs(ctx, decision.AccountID, agentBinding, s.visibilityForReader(ctx, decision))
+	decision := in.CallerDecision
+	personal := in.Session.GetPublisherScopeKey() == personalScopeKey
+	if personal && !hasPersonalScope(decision) {
+		return nil, nil
+	}
+	refs, err := s.store.ListEligibleOfflineRecallSessionRefs(ctx, decision.AccountID, in.Session.GetAgentBinding(), s.visibilityForReader(ctx, decision, personal))
 	if err != nil {
 		return nil, err
 	}
@@ -501,19 +569,29 @@ func (s *Service) runBackgroundSweep(ctx context.Context, reconcileTerminated bo
 		}
 	}
 	mileErr := s.deliverMilestones(ctx, "")
-	return errors.Join(delErr, purgeErr, reconcileErr, mileErr)
+	uploadErr := s.sweepWorkUploads(ctx, reconcileTerminated)
+	return errors.Join(delErr, purgeErr, reconcileErr, mileErr, uploadErr)
 }
 
-func (s *Service) backgroundWorkPending(ctx context.Context) bool {
+func (s *Service) nextBackgroundSweep(ctx context.Context, interval time.Duration) (time.Duration, bool) {
 	s.mu.Lock()
 	includeMilestones := s.milestoneHook != nil
+	uploadSweep := s.nextWorkUploadSweep
 	s.mu.Unlock()
 	pending, err := s.store.HasPendingRecovery(ctx, includeMilestones)
-	return err != nil || pending || s.reconcileTerminatedPending.Load()
+	retry := err != nil || pending || s.reconcileTerminatedPending.Load()
+	if uploadSweep.IsZero() {
+		return interval, retry
+	}
+	delay := uploadSweep.Sub(s.now())
+	if retry {
+		delay = min(delay, interval)
+	}
+	return delay, true
 }
 
-// StartRecoveryLoop reconciles deleting sessions, agent purges and milestones
-// at startup and on demand. A failed or incomplete queue wakes again after interval.
+// StartRecoveryLoop reconciles deletes, purges, milestones and abandoned uploads.
+// Its single timer wakes for pending recovery or the earliest upload expiry.
 func (s *Service) StartRecoveryLoop(parent context.Context, interval time.Duration) {
 	if s == nil {
 		return
@@ -556,8 +634,7 @@ func (s *Service) StartRecoveryLoop(parent context.Context, interval time.Durati
 			default:
 			}
 		}
-		// Run immediate startup/resume recovery for interrupted deletes/purges,
-		// terminated agents, pending milestones, and pending milestones.
+		// Startup/resume also recovers the next upload expiry from the artifact store.
 		sweepErr := s.runBackgroundSweep(ctx, true)
 
 		var timer *time.Timer
@@ -578,10 +655,13 @@ func (s *Service) StartRecoveryLoop(parent context.Context, interval time.Durati
 			if ctx.Err() != nil {
 				return
 			}
-			useTimer := sweepErr != nil || s.backgroundWorkPending(ctx)
+			delay, useTimer := interval, true
+			if sweepErr == nil {
+				delay, useTimer = s.nextBackgroundSweep(ctx, interval)
+			}
 			var timerCh <-chan time.Time
 			if useTimer {
-				timer = time.NewTimer(interval)
+				timer = time.NewTimer(delay)
 				timerCh = timer.C
 			}
 
@@ -827,6 +907,11 @@ func (s *Service) PurgeAgent(ctx context.Context, accountID, agentBinding string
 		}
 		s.notifyOverviewChange(accountID, nil, removedRecords)
 	}
+	for _, meta := range deletedMetas {
+		if err := s.deleteWorkAttachments(ctx, accountID, meta.WorkSessionRef); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -865,7 +950,7 @@ func (s *Service) lockSessionStepContext(ctx context.Context, key string) (func(
 	}
 }
 
-func (s *Service) resolveAgentBinding(ctx context.Context, decision accountservice.LocalAppCallerDecision, rawHandle string) (string, error) {
+func (s *Service) resolveAgentBinding(ctx context.Context, decision accountservice.LocalAppCallerDecision, rawHandle string, currentHandleOnly bool) (string, error) {
 	trimmed := strings.TrimSpace(rawHandle)
 	if trimmed == "" {
 		return "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
@@ -874,7 +959,7 @@ func (s *Service) resolveAgentBinding(ctx context.Context, decision accountservi
 	resolver := s.agentHandleResolver
 	s.mu.Unlock()
 	if resolver != nil {
-		resolved, err := resolver(ctx, decision, trimmed)
+		resolved, err := resolver(ctx, decision, trimmed, currentHandleOnly)
 		if err != nil {
 			return "", err
 		}
@@ -882,6 +967,9 @@ func (s *Service) resolveAgentBinding(ctx context.Context, decision accountservi
 			return "", grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AGENT_SESSION_NOT_FOUND)
 		}
 		return strings.TrimSpace(resolved), nil
+	}
+	if currentHandleOnly {
+		return "", grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
 	}
 	return trimmed, nil
 }
@@ -1282,7 +1370,7 @@ func (s *Service) AckBodyOutbox(ctx context.Context, req *runtimev1.AckBodyOutbo
 	if resultState == "" {
 		resultState = "acked"
 	}
-	acked, err := s.store.AckOutbox(ctx, decision.AccountID, deviceID, ns, decision.RegisteredAppSubject, req.GetLeaseEpoch(), outboxID, resultState, s.now().UTC(), func(sub, appID string) bool {
+	acked, changed, err := s.store.AckOutbox(ctx, decision.AccountID, deviceID, ns, decision.RegisteredAppSubject, req.GetLeaseEpoch(), outboxID, resultState, s.now().UTC(), func(sub, appID string) bool {
 		ok, vErr := s.verifyNamedRecipient(ctx, decision.AccountID, sub, appID)
 		return vErr == nil && ok
 	})
@@ -1294,6 +1382,9 @@ func (s *Service) AckBodyOutbox(ctx context.Context, req *runtimev1.AckBodyOutbo
 	}
 	if err != nil {
 		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+	}
+	if changed != "" {
+		s.notifyOverviewChange(decision.AccountID, []*runtimev1.WorkSessionRecord{{WorkSessionRef: changed}}, nil)
 	}
 	return &runtimev1.AckBodyOutboxResponse{Acked: acked, OutboxId: outboxID}, nil
 }
@@ -1355,19 +1446,37 @@ func (s *Service) notifyOutboxSubscribers(accountID, deviceID, capabilityNamespa
 }
 
 func (s *Service) notifyOverviewChange(accountID string, upserted []*runtimev1.WorkSessionRecord, removed []*runtimev1.WorkSessionRecord) {
+	s.dispatchOverviewChange(accountID, upserted, removed, nil)
+}
+
+func (s *Service) dispatchOverviewChange(accountID string, upserted, removed []*runtimev1.WorkSessionRecord, refresh *overviewSubscriber) {
 	s.overviewMu.Lock()
 	defer s.overviewMu.Unlock()
-	_, activePCCarrierAppID, carrierOnline, carrierErr := s.store.FindActiveCarrier(context.Background(), accountID, DefaultPCNamespace, s.now().UTC())
-	allAtt, attentionErr := s.store.ListPendingAttention(context.Background(), accountID, s.now().UTC())
 
 	s.mu.Lock()
 	subs := make([]*overviewSubscriber, 0, len(s.overviewSubscribers))
+	needHostState := false
 	for sub := range s.overviewSubscribers {
-		if sub.accountID == accountID {
+		if sub.accountID == accountID && (refresh == nil || refresh == sub) {
 			subs = append(subs, sub)
+			needHostState = needHostState || !sub.personalOnly
 		}
 	}
 	s.mu.Unlock()
+	if len(subs) == 0 {
+		return
+	}
+
+	var activePCCarrierAppID string
+	var carrierOnline bool
+	var allAtt []*runtimev1.PendingAttentionRecord
+	var hostErr error
+	if needHostState {
+		_, activePCCarrierAppID, carrierOnline, hostErr = s.store.FindActiveCarrier(context.Background(), accountID, DefaultPCNamespace, s.now().UTC())
+		if hostErr == nil {
+			allAtt, hostErr = s.store.ListPendingAttention(context.Background(), accountID, s.now().UTC())
+		}
+	}
 
 	// Notifications can arrive after a newer transaction. Read the current record
 	// while serializing dispatch so an earlier callback cannot restore old state.
@@ -1386,7 +1495,7 @@ func (s *Service) notifyOverviewChange(accountID string, upserted []*runtimev1.W
 		}
 	}
 	for _, sub := range subs {
-		if carrierErr != nil || attentionErr != nil || recordErr != nil {
+		if (!sub.personalOnly && hostErr != nil) || recordErr != nil {
 			select {
 			case sub.overflow <- struct{}{}:
 			default:
@@ -1395,16 +1504,31 @@ func (s *Service) notifyOverviewChange(accountID string, upserted []*runtimev1.W
 		}
 		var visibleRemoved []string
 		var visibleSessions []*runtimev1.WorkSessionRecord
+		remove := func(rec *runtimev1.WorkSessionRecord) {
+			ref := rec.GetWorkSessionRef()
+			if sub.personalOnly {
+				// Only remove references this subscription has actually seen.
+				if _, ok := sub.personalRefs[ref]; !ok {
+					return
+				}
+				delete(sub.personalRefs, ref)
+			} else if !readerCanAccessSession(sub.decision, rec) {
+				return
+			}
+			visibleRemoved = append(visibleRemoved, ref)
+		}
 		for _, row := range current {
 			rec := row.Record
 			if sub.agentRef != "" && rec.GetAgentBinding() != sub.agentRef {
 				continue
 			}
-			if readerCanAccessSession(sub.decision, rec) {
-				if rec.GetArchivedAt() != "" && !sub.includeArchived {
-					visibleRemoved = append(visibleRemoved, rec.GetWorkSessionRef())
-				} else {
-					visibleSessions = append(visibleSessions, s.projectSessionForReader(sub.ctx, sub.decision, row))
+			if rec.GetArchivedAt() != "" && !sub.includeArchived {
+				remove(rec)
+			} else if canReadSessionView(sub.decision, row, sub.personalOnly) {
+				view := s.projectSessionView(sub.ctx, sub.decision, row, sub.personalOnly)
+				visibleSessions = append(visibleSessions, view)
+				if sub.personalOnly {
+					sub.personalRefs[rec.WorkSessionRef] = watchedSession{row, view.GetReceiverOnline()}
 				}
 			}
 		}
@@ -1412,20 +1536,35 @@ func (s *Service) notifyOverviewChange(accountID string, upserted []*runtimev1.W
 			if sub.agentRef != "" && rec.GetAgentBinding() != sub.agentRef {
 				continue
 			}
-			if readerCanAccessSession(sub.decision, rec) {
-				visibleRemoved = append(visibleRemoved, rec.GetWorkSessionRef())
-			}
+			remove(rec)
 		}
-		// Avoid leaking hidden-session activity when neither sessions nor removals are visible
-		// unless this is a carrier liveness/attention broadcast (upserted==nil && removed==nil).
-		if (len(current) > 0 || len(removed) > 0) && len(visibleSessions) == 0 && len(visibleRemoved) == 0 {
+		attentionChanged := false
+		if sub.personalOnly {
+			// Registration, disconnect, lease expiry and attention expiry can
+			// change the view without updating the underlying session row.
+			if len(upserted) == 0 && len(removed) == 0 {
+				for ref, watched := range sub.personalRefs {
+					if watched.row.HandoffRecipientSubject == "" || s.receiverOnline(sub.ctx, watched.row) == watched.online {
+						continue
+					}
+					view := s.projectSessionView(sub.ctx, sub.decision, watched.row, true)
+					visibleSessions = append(visibleSessions, view)
+					sub.personalRefs[ref] = watchedSession{watched.row, view.GetReceiverOnline()}
+				}
+			}
+			attention, err := s.store.personalAttention(sub.ctx, sub.accountID, sub.agentRef, "", sub.includeArchived, s.now().UTC())
+			if err != nil {
+				select {
+				case sub.overflow <- struct{}{}:
+				default:
+				}
+				continue
+			}
+			attentionChanged = !slices.EqualFunc(sub.attention, attention, func(a, b *runtimev1.PendingAttentionRecord) bool { return proto.Equal(a, b) })
+			sub.attention = attention
+		}
+		if !attentionChanged && (sub.personalOnly || len(current) > 0 || len(removed) > 0) && len(visibleSessions) == 0 && len(visibleRemoved) == 0 {
 			continue
-		}
-		var visibleAtt []*runtimev1.PendingAttentionRecord
-		for _, att := range allAtt {
-			if (sub.agentRef == "" || sub.agentRef == att.GetAgentBinding()) && readerCanAccessAttention(sub.decision, att) {
-				visibleAtt = append(visibleAtt, s.projectAttentionForReader(context.Background(), sub.decision, att))
-			}
 		}
 		s.mu.Lock()
 		sub.seq++
@@ -1436,9 +1575,17 @@ func (s *Service) notifyOverviewChange(accountID string, upserted []*runtimev1.W
 			FullBaseline:           false,
 			UpsertedSessions:       visibleSessions,
 			RemovedWorkSessionRefs: visibleRemoved,
-			AttentionItems:         visibleAtt,
-			CarrierOnline:          carrierOnline,
-			ActivePcCarrierAppId:   activePCCarrierAppID,
+		}
+		if sub.personalOnly {
+			delta.AttentionItems = sub.attention
+		} else {
+			delta.CarrierOnline = carrierOnline
+			delta.ActivePcCarrierAppId = activePCCarrierAppID
+			for _, att := range allAtt {
+				if (sub.agentRef == "" || sub.agentRef == att.GetAgentBinding()) && readerCanAccessAttention(sub.decision, att) {
+					delta.AttentionItems = append(delta.AttentionItems, s.projectAttentionForReader(sub.ctx, sub.decision, att))
+				}
+			}
 		}
 		select {
 		case sub.ch <- delta:
@@ -1476,7 +1623,7 @@ func (s *Service) notifyBrainEventSubscribers(env *runtimev1.BrainSessionEventEn
 	}
 }
 
-func (s *Service) maybeStartBrainTurn(decision accountservice.LocalAppCallerDecision, session *runtimev1.WorkSessionRecord, userText, requestID string) {
+func (s *Service) maybeStartBrainTurn(decision accountservice.LocalAppCallerDecision, session *runtimev1.WorkSessionRecord, userText, requestID, turnRef string) {
 	if session == nil {
 		return
 	}
@@ -1494,9 +1641,7 @@ func (s *Service) maybeStartBrainTurn(decision accountservice.LocalAppCallerDeci
 	if prev, ok := s.brainTurnCancels[ref]; ok && prev.cancel != nil {
 		prev.cancel()
 	}
-	s.brainTurnSeq++
-	turnID := s.brainTurnSeq
-	s.brainTurnCancels[ref] = brainTurnCancelEntry{id: turnID, turnRef: strings.TrimSpace(requestID), cancel: cancel}
+	s.brainTurnCancels[ref] = brainTurnCancelEntry{requestID: requestID, turnRef: turnRef, cancel: cancel}
 	// Add(1) strictly under s.mu while !s.closed so Close()/Quiesce() Wait() never races.
 	s.brainTurnsWg.Add(1)
 	s.mu.Unlock()
@@ -1506,20 +1651,24 @@ func (s *Service) maybeStartBrainTurn(decision accountservice.LocalAppCallerDeci
 		defer func() {
 			cancel()
 			s.mu.Lock()
-			if current, ok := s.brainTurnCancels[ref]; ok && current.id == turnID {
+			if current, ok := s.brainTurnCancels[ref]; ok && current.turnRef == turnRef {
 				delete(s.brainTurnCancels, ref)
 			}
 			s.mu.Unlock()
 		}()
-		history, _ := s.store.ListRecentBrainEvents(ctx, ref, 64)
-		err := executor(ctx, BrainTurnExecutionInput{
-			AccountID:      accountID,
-			CallerDecision: decision,
-			Session:        session,
-			UserText:       userText,
-			RequestID:      requestID,
-			History:        history,
-		}, func(eventType, payloadJSON string, persist bool) error {
+		personal := isPersonalInbox(session)
+		emit := func(eventType, payloadJSON string, persist bool) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if personal {
+				var payload map[string]any
+				if err := json.Unmarshal([]byte(payloadJSON), &payload); err != nil || payload == nil {
+					return grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+				}
+				payload["requestId"], payload["turnRef"] = requestID, turnRef
+				payloadJSON, _ = jsonMarshalNoEscape(payload)
+			}
 			if !persist {
 				s.notifyBrainEventSubscribers(&runtimev1.BrainSessionEventEnvelope{
 					WorkSessionRef: ref,
@@ -1531,13 +1680,42 @@ func (s *Service) maybeStartBrainTurn(decision accountservice.LocalAppCallerDeci
 				}, session.GetHeadSeq())
 				return nil
 			}
+			if personal {
+				// Serialize the terminal commit with explicit stop and replacement.
+				release, err := s.lockSessionStepContext(ctx, "inbox:"+session.AgentBinding)
+				if err != nil {
+					return err
+				}
+				defer release()
+				if !s.isCurrentBrainTurn(ref, turnRef) {
+					return context.Canceled
+				}
+			}
 			env, err := s.store.AppendBrainEvent(ctx, accountID, ref, eventType, payloadJSON, s.now().UTC())
 			if err != nil {
 				return err
 			}
+			if personal {
+				s.cancelBrainTurn(ref)
+			}
 			s.notifyBrainEventSubscribers(env, 0)
+			if personal {
+				s.notifyOverviewChange(accountID, []*runtimev1.WorkSessionRecord{session}, nil)
+			}
 			return nil
-		})
+		}
+		history, _ := s.store.listRecentBrainEvents(ctx, ref, session.HeadSeq, 64)
+		if personal {
+			history = projectInboxHistory(history)
+		}
+		err := executor(ctx, BrainTurnExecutionInput{
+			AccountID:      accountID,
+			CallerDecision: decision,
+			Session:        session,
+			UserText:       userText,
+			RequestID:      requestID,
+			History:        history,
+		}, emit)
 		if err != nil && ctx.Err() == nil {
 			payload := map[string]string{
 				"requestId": requestID,
@@ -1547,26 +1725,25 @@ func (s *Service) maybeStartBrainTurn(decision accountservice.LocalAppCallerDeci
 				payload["reasonCode"] = reason.String()
 			}
 			errPayload, _ := jsonMarshalNoEscape(payload)
-			if env, appendErr := s.store.AppendBrainEvent(ctx, accountID, ref, "turn_error", errPayload, s.now().UTC()); appendErr == nil {
-				s.notifyBrainEventSubscribers(env, 0)
-			}
+			_ = emit("turn_error", errPayload, true)
 		}
 	}()
+}
+
+func (s *Service) isCurrentBrainTurn(ref, turnRef string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.brainTurnCancels[ref].turnRef == turnRef
 }
 
 func (s *Service) cancelBrainTurn(workSessionRef string) bool {
 	return s.cancelBrainTurnExpected(workSessionRef, "")
 }
 
-func (s *Service) cancelBrainTurnExpected(workSessionRef, expectedTurnRef string) bool {
-	expected := strings.TrimSpace(expectedTurnRef)
+func (s *Service) cancelBrainTurnExpected(workSessionRef, requestID string) bool {
 	s.mu.Lock()
 	entry, ok := s.brainTurnCancels[workSessionRef]
-	if !ok {
-		s.mu.Unlock()
-		return false
-	}
-	if expected != "" && entry.turnRef != expected {
+	if !ok || (requestID != "" && entry.requestID != requestID) {
 		s.mu.Unlock()
 		return false
 	}

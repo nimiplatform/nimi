@@ -215,7 +215,7 @@ func (s *Service) executeBodyStep(stepCtx context.Context, stepCancel context.Ca
 	}
 
 	if selector := strings.TrimSpace(req.GetAgentHandle()); selector != "" {
-		resolved, err := s.resolveAgentBinding(stepCtx, decision, selector)
+		resolved, err := s.resolveAgentBinding(stepCtx, decision, selector, false)
 		if err != nil {
 			return err
 		}

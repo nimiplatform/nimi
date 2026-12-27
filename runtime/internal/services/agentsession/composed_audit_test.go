@@ -833,7 +833,7 @@ func TestAuditToolGrantNoUnconsumeAndStepReplayAcrossStreamDrop(t *testing.T) {
 			}
 			return map[string]bool{"fact-at-issuance": true}, nil
 		},
-		AgentHandleResolver: func(_ context.Context, _ accountservice.LocalAppCallerDecision, handle string) (string, error) {
+		AgentHandleResolver: func(_ context.Context, _ accountservice.LocalAppCallerDecision, handle string, _ bool) (string, error) {
 			if handle == "connection-one" || handle == "connection-two" {
 				return "agent-1", nil
 			}
@@ -1378,6 +1378,9 @@ func TestHarnessNewSessionDoesNotCollideOnSharedWorkspaceRoot(t *testing.T) {
 	}
 	if first.GetRouteReason() != "l2_workspace_new_pc_work" {
 		t.Fatalf("expected l2_workspace_new_pc_work for first harness_new_session, got %q", first.GetRouteReason())
+	}
+	if first.EffectivePermissionMode != "strict" || first.WorkSessionRecord.PermissionMode != "strict" {
+		t.Fatalf("new Harness workspace must retain strict mode: %v", first)
 	}
 	if first.GetOutcome() != runtimev1.RouteAndSubmitOutcome_ROUTE_AND_SUBMIT_OUTCOME_DEFERRED_BODY_OFFLINE ||
 		first.GetWorkSessionRecord().GetStatus() != "queued_body_offline" {

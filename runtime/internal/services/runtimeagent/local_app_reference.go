@@ -88,7 +88,7 @@ func (s *Service) ResolveDesktopAgentReference(ctx context.Context, req *runtime
 		s.mu.RUnlock()
 		return nil, localAppAgentAccessDenied()
 	}
-	item, sourceHash, err := ownedLocalAgentProjection(s.agents[req.GetLocalAgentRef()], decision.AccountID)
+	item, sourceHash, err := ownedLocalAgentProjection(s.agents[req.GetLocalAgentRef()], decision.AccountID, false)
 	s.mu.RUnlock()
 	if err != nil {
 		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_LOCAL_APP_OWNER_UNAVAILABLE)
@@ -107,27 +107,32 @@ func (s *Service) ResolveDesktopAgentReference(ctx context.Context, req *runtime
 // @nimi-authority: definition.nimi.runtime.agent-participation.app-consume-plane
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-agid-009a
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-agid-009b
-// ListLocalAppAgentReferences projects every active LocalAgent owned by the
-// current account. Raw Runtime identity remains inside this owner adapter; the
-// returned handle is derived from the private technical session and is useful
-// only as a selector under that exact current session.
+// ListLocalAppAgentReferences projects active partners by default. Only the
+// personal inventory includes inactive partners and the account's pin.
 func (s *Service) ListLocalAppAgentReferences(
 	ctx context.Context,
-	_ *runtimev1.ListLocalAppAgentReferencesRequest,
+	req *runtimev1.ListLocalAppAgentReferencesRequest,
 ) (*runtimev1.ListLocalAppAgentReferencesResponse, error) {
 	decision, ok := authorizedLocalAppAgentDecision(ctx, accountservice.LocalAppOperationReferenceList)
-	if !ok {
+	personal := req.GetPersonalOnly()
+	if !ok || (personal && !hasPersonalAgentScope(decision)) {
 		return nil, localAppAgentAccessDenied()
 	}
-	inventory, err := s.ListOwnedActiveLocalAgents(ctx, decision.AccountID)
+	inventory, err := s.listOwnedLocalAgents(ctx, decision.AccountID, personal)
 	if err != nil {
-		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_LOCAL_APP_OWNER_UNAVAILABLE)
+		return nil, localAppConversationOwnerUnavailable()
 	}
 	references, ok := projectLocalAppAgentReferences(decision, inventory)
 	if !ok {
-		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_LOCAL_APP_OWNER_UNAVAILABLE)
+		return nil, localAppConversationOwnerUnavailable()
 	}
-	return &runtimev1.ListLocalAppAgentReferencesResponse{References: references}, nil
+	response := &runtimev1.ListLocalAppAgentReferencesResponse{References: references}
+	if personal {
+		if err := s.populatePersonalAgentInventory(ctx, decision, inventory, response); err != nil {
+			return nil, err
+		}
+	}
+	return response, nil
 }
 
 func authorizedLocalAppAgentDecision(
@@ -141,6 +146,21 @@ func authorizedLocalAppAgentDecision(
 		strings.TrimSpace(decision.AccountID) != "" &&
 		strings.TrimSpace(decision.AppID) != "" &&
 		strings.TrimSpace(decision.RegisteredAppSubject) != ""
+}
+
+func (s *Service) revalidateLocalAppAgentScope(ctx context.Context, ingress localappop.Ingress, initial accountservice.LocalAppCallerDecision) (accountservice.LocalAppCallerDecision, error) {
+	if s.localAppIngressRevalidator == nil {
+		return accountservice.LocalAppCallerDecision{}, localAppConversationOwnerUnavailable()
+	}
+	current, err := s.localAppIngressRevalidator.AuthorizeLocalAppIngress(ctx, ingress)
+	if err != nil {
+		return accountservice.LocalAppCallerDecision{}, err
+	}
+	decision, ok := authorizedLocalAppAgentDecision(current, initial.Operation)
+	if !ok || decision.SessionID != initial.SessionID || decision.AccountID != initial.AccountID || decision.RegisteredAppSubject != initial.RegisteredAppSubject || decision.AccountGeneration != initial.AccountGeneration {
+		return accountservice.LocalAppCallerDecision{}, localAppAgentAccessDenied()
+	}
+	return decision, nil
 }
 
 func projectLocalAppAgentReferences(
@@ -187,7 +207,7 @@ func projectLocalAppAgentReferencesForOperation(decision accountservice.LocalApp
 		seenHandles[handle] = struct{}{}
 		reference := &runtimev1.LocalAppAgentReference{
 			AgentHandle:      handle,
-			AgentBinding:     mintLocalAppAgentBinding(decision, localAgentID),
+			AgentBinding:     MintLocalAppAgentBinding(decision, localAgentID),
 			ActivityAgentRef: appactivity.AgentAssociationRef(decision.AccountID, localAgentID),
 			DisplayName:      displayName,
 		}
@@ -200,12 +220,14 @@ func projectLocalAppAgentReferencesForOperation(decision accountservice.LocalApp
 	return references, true
 }
 
-// Stable correlation never grants access and never replaces the current handle.
-func mintLocalAppAgentBinding(decision accountservice.LocalAppCallerDecision, localAgentID string) string {
+// MintLocalAppAgentBinding provides stable correlation within an account and
+// registered App. It never grants access or replaces the current handle.
+func MintLocalAppAgentBinding(decision accountservice.LocalAppCallerDecision, localAgentID string) string {
 	mac := hmac.New(sha256.New, []byte(localAgentID))
 	_, _ = mac.Write([]byte("nimi.runtime.app-agent-binding/v1\x00" + decision.AccountID + "\x00" + decision.RegisteredAppSubject))
 	return "agent_binding_" + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
+
 func mintLocalAppAgentHandle(decision accountservice.LocalAppCallerDecision, localAgentID string) string {
 	localAgentID = strings.TrimSpace(localAgentID)
 	if !hasLocalAppSessionID(decision.SessionID[:]) || localAgentID == "" {

@@ -15,6 +15,45 @@ import (
 
 const maxSharedLocalAgentVoiceAssetOptions = 100
 
+// GetPersonalAgentReadiness returns the effective posture, without exposing
+// the shared configuration, selections, connector identities or diagnostics.
+func (s *Service) GetPersonalAgentReadiness(ctx context.Context, _ *runtimev1.GetPersonalAgentReadinessRequest) (*runtimev1.GetPersonalAgentReadinessResponse, error) {
+	decision, err := authorizedLocalAppSharedAIConfig(ctx, localappop.OperationPersonalAgentReadiness)
+	if err != nil || !decision.HasActivatedDomain(string(localappop.DomainAgentPersonal)) {
+		return nil, localAppAgentAccessDenied()
+	}
+	config, _, _, err := s.readSharedLocalAgentAIConfig(ctx, decision.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	effective := s.projectSharedAIConfigEffectiveSelections(ctx, decision.AccountID, config)
+	if err := ctx.Err(); err != nil {
+		return nil, status.FromContextError(err).Err()
+	}
+	result := &runtimev1.GetPersonalAgentReadinessResponse{}
+	for _, item := range projectLocalAgentCapabilityParticipation() {
+		key := item.GetCapabilityContract()
+		intent := sharedLocalAgentCapabilityIntent(config, key)
+		entry := &runtimev1.PersonalAgentReadiness{CapabilityContract: key}
+		switch {
+		case intent.GetLocal() != nil:
+			entry.Route = runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL
+		case intent.GetCloud() != nil:
+			entry.Route = runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD
+		case intent.GetExternal() != nil:
+			entry.Route = runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL
+		}
+		for _, selection := range effective {
+			if selection.GetCapabilityContract() == key {
+				entry.State = selection.GetState()
+				break
+			}
+		}
+		result.Capabilities = append(result.Capabilities, entry)
+	}
+	return result, nil
+}
+
 // authorizedLocalAppSharedAIConfig verifies the shared subsystem AIConfig
 // operations. They resolve the singular subsystem owner from the authorized
 // account scope and never take an Agent handle.

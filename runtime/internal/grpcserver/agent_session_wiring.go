@@ -24,6 +24,7 @@ import (
 	aiservice "github.com/nimiplatform/nimi/runtime/internal/services/ai"
 	"github.com/nimiplatform/nimi/runtime/internal/services/cognitionmemory"
 	runtimeagentservice "github.com/nimiplatform/nimi/runtime/internal/services/runtimeagent"
+	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 )
 
 func buildProductionAgentSessionService(
@@ -35,7 +36,7 @@ func buildProductionAgentSessionService(
 	kernel *localappkernel.Kernel,
 	pcWorkOwner func(context.Context) (string, bool),
 ) (*agentsession.Service, error) {
-	svc, err := openProductionAgentSessionService(cfg, logger, aiSvc, agentSvc, memoryFacade, kernel, pcWorkOwner)
+	svc, err := openProductionAgentSessionService(cfg, logger, aiSvc, agentSvc, memoryFacade, kernel, pcWorkOwner, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -51,6 +52,7 @@ func openProductionAgentSessionService(
 	memoryFacade *cognitionmemory.Facade,
 	kernel *localappkernel.Kernel,
 	pcWorkOwner func(context.Context) (string, bool),
+	artifacts runtimeartifact.Store,
 ) (*agentsession.Service, error) {
 	sessionsDBPath := ""
 	requirePersistent := false
@@ -171,7 +173,7 @@ func openProductionAgentSessionService(
 				// Authorize eligible non-restricted sessions BEFORE Cognition matches or ranks
 				// pointers so hidden brief content in legacy pointers never affects hits,
 				// ordering, or result limits.
-				eligibleSlots, slotErr := svcRef.EligibleOfflineRecallSlotKeys(ctx, in.CallerDecision, in.Session.GetAgentBinding())
+				eligibleSlots, slotErr := svcRef.EligibleOfflineRecallSlotKeys(ctx, in)
 				if slotErr == nil && len(eligibleSlots) > 0 {
 					recallRes, recallErr := memoryFacade.Recall(ctx, cognitionmemory.RecallIntent{
 						NoModelWork:     true,
@@ -197,7 +199,7 @@ func openProductionAgentSessionService(
 						}
 						if len(ptrs) > 0 {
 							// Always authorize recall strictly against the real caller decision!
-							if frame, _, err := svcRef.BuildOfflineSessionRecallInjection(ctx, in.CallerDecision, in.Session.GetAgentBinding(), ptrs); err == nil {
+							if frame, _, err := svcRef.BuildOfflineSessionRecallInjection(ctx, in, ptrs); err == nil {
 								offlineRecall = frame
 							}
 						}
@@ -231,12 +233,14 @@ func openProductionAgentSessionService(
 	}
 
 	svc, err := agentsession.Open(agentsession.Options{
+		WorkArtifacts:       artifacts,
 		Logger:              logger,
 		DBPath:              sessionsDBPath,
 		RequirePersistentDB: requirePersistent,
 		Scheduler:           aiSvc.Scheduler(),
 		EndpointResolver:    endpointResolver,
 		AgentHandleResolver: agentHandleResolver,
+		MintAgentBinding:    runtimeagentservice.MintLocalAppAgentBinding,
 		BodyStepExecutor:    bodyStepExecutor,
 		ReadSetQualifier:    readSetQualifier,
 		QualifyMemory:       qualifyMemory,
@@ -387,7 +391,7 @@ func installedPCWorkReceivers(ctx context.Context, kernel *localappkernel.Kernel
 		}
 	} else {
 		reg, err := kernel.Registrations().GetBySubject(ctx, subject)
-		if errors.Is(err, localappkernel.ErrNotFound) {
+		if errors.Is(err, localappkernel.ErrNotFound) || errors.Is(err, localappkernel.ErrRegistrationUnavailable) {
 			return nil, nil
 		}
 		if err != nil {

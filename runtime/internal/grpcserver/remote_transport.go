@@ -94,6 +94,10 @@ func remoteAppMethodSupported(method string) bool {
 		protectedStatLocalAppAssetMethod, protectedListLocalAppAssetsMethod, protectedReadLocalAppAssetMethod, protectedWriteLocalAppAssetMethod,
 		protectedRemoveLocalAppAssetMethod, protectedMoveLocalAppAssetMethod, protectedAdoptLocalAppArtifactMethod, protectedUploadLocalAppArtifactStreamMethod,
 		protectedAgentReferenceListMethod, protectedAgentIntroductionGetMethod,
+		protectedPersonalReadinessMethod, protectedPersonalPinMethod, protectedAgentSessionHandoffReceiverGetMethod,
+		protectedAgentSessionListMethod, protectedAgentSessionGetMethod, protectedAgentSessionOverviewWatchMethod,
+		protectedAgentSessionRouteSubmitMethod, protectedAgentSessionBrainEventsMethod, protectedAgentSessionBrainTurnStopMethod,
+		protectedAgentSessionSplitRedirectMethod, protectedAgentSessionSubmissionLookupMethod, protectedAgentSessionAttachmentUploadMethod, protectedAgentSessionAttachmentReadMethod,
 		protectedAgentWorkReferenceListMethod, protectedAgentWorkStartMethod, protectedAgentWorkGetMethod, protectedAgentWorkStatusGetMethod,
 		protectedAgentWorkToolCallsListMethod, protectedAgentWorkToolResultSubmitMethod, protectedAgentWorkCancelMethod, protectedAgentWorkEventsSubscribeMethod,
 		protectedCharacterSourceListMethod, protectedCharacterSourceConnectMethod,
@@ -267,6 +271,9 @@ func (d *remoteDispatcher) dispatch(ctx context.Context, peer *remoteaccess.Peer
 		reply, replied = data, true
 		return nil
 	}}
+	if serverStreaming {
+		stream.ready = call.Ready
+	}
 	err = method.stream.Handler(method.service, stream)
 	if err == nil && !serverStreaming && !replied {
 		err = grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
@@ -315,12 +322,18 @@ type remoteServerStream struct {
 	ctx    context.Context
 	decode func(any) error
 	emit   func([]byte) error
+	ready  func() error
 }
 
-func (stream *remoteServerStream) Context() context.Context     { return stream.ctx }
-func (stream *remoteServerStream) SetHeader(metadata.MD) error  { return nil }
-func (stream *remoteServerStream) SendHeader(metadata.MD) error { return nil }
-func (stream *remoteServerStream) SetTrailer(metadata.MD)       {}
+func (stream *remoteServerStream) Context() context.Context    { return stream.ctx }
+func (stream *remoteServerStream) SetHeader(metadata.MD) error { return nil }
+func (stream *remoteServerStream) SendHeader(metadata.MD) error {
+	if stream.ready != nil {
+		return stream.ready()
+	}
+	return nil
+}
+func (stream *remoteServerStream) SetTrailer(metadata.MD) {}
 
 // @nimi-authority: rule.nimi.runtime.remote-access.asset-write-stream
 func (stream *remoteServerStream) RecvMsg(value any) error {

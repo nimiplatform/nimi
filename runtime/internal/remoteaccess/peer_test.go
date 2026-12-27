@@ -14,6 +14,7 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
 	"github.com/pion/ice/v4"
 	"github.com/pion/webrtc/v4"
@@ -81,7 +82,7 @@ func TestPeerPublicationRejectsClosedExpiredOrReplacedScope(t *testing.T) {
 }
 
 // This exercises real transport on loopback; Runtime admission is tested by its own callers.
-func loopbackFramePeer(t *testing.T, dispatch Dispatcher) (context.Context, *Peer, <-chan *runtimev1.RemoteTransportFrame, func(*runtimev1.RemoteTransportFrame)) {
+func loopbackFramePeer(t *testing.T, streamMetadata bool, dispatch Dispatcher) (context.Context, *Peer, <-chan *runtimev1.RemoteTransportFrame, func(*runtimev1.RemoteTransportFrame)) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	t.Cleanup(cancel)
@@ -122,17 +123,41 @@ func loopbackFramePeer(t *testing.T, dispatch Dispatcher) (context.Context, *Pee
 		t.Fatal(ctx.Err())
 	}
 	assertLoopbackCandidates(t, client.LocalDescription().SDP)
-	server, answer, err := newPeer(ctx, ctx, api, PeerInfo{Deadline: time.Now().Add(time.Minute), AccountInvalidated: make(chan struct{})}, client.LocalDescription().SDP, nil, dispatch)
+	offer := client.LocalDescription().SDP
+	const attribute = "a=nimi-runtime-stream-metadata:1\r\n"
+	if streamMetadata {
+		offer = strings.Replace(offer, "m=application", attribute+"m=application", 1)
+	}
+	info := PeerInfo{
+		Deadline: time.Now().Add(time.Minute), AccountInvalidated: make(chan struct{}),
+		Source:       localappkernel.RemoteSource{Role: "app"},
+		Registration: localappkernel.Registration{ActivatedDomains: []string{"agent.local", "agent.personal"}},
+	}
+	server, answer, err := newPeer(ctx, ctx, api, info, offer, nil, dispatch)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { cancel(); server.Close() })
+	if strings.Contains(answer, attribute) != streamMetadata {
+		t.Fatal("stream metadata negotiation does not match the offer")
+	}
 	assertLoopbackCandidates(t, answer)
 	if err = client.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: answer}); err != nil {
 		t.Fatal(err)
 	}
 	select {
 	case <-opened:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	select {
+	case frame := <-frames:
+		var features runtimev1.AppFeatureAvailability
+		if frame.Kind != runtimev1.RemoteTransportFrameKind_REMOTE_TRANSPORT_FRAME_KIND_APP_FEATURES ||
+			proto.Unmarshal(frame.Payload, &features) != nil || !features.LocalAgents ||
+			features.GetPersonalWorkspace() != streamMetadata || (!streamMetadata && features.PersonalWorkspace != nil) {
+			t.Fatalf("incompatible opening frame: %v", frame)
+		}
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
@@ -150,7 +175,7 @@ func loopbackFramePeer(t *testing.T, dispatch Dispatcher) (context.Context, *Pee
 }
 
 func TestSubscriptionRegistrationPrecedesDataAndPreservesOverflow(t *testing.T) {
-	ctx, _, frames, send := loopbackFramePeer(t, func(_ context.Context, _ *Peer, call Call, emit func([]byte) error) ([]byte, bool, error) {
+	ctx, _, frames, send := loopbackFramePeer(t, true, func(_ context.Context, _ *Peer, call Call, emit func([]byte) error) ([]byte, bool, error) {
 		if err := call.Ready(); err != nil {
 			return nil, true, err
 		}
@@ -178,9 +203,30 @@ func TestSubscriptionRegistrationPrecedesDataAndPreservesOverflow(t *testing.T) 
 	}
 }
 
+func TestUnnegotiatedPeerKeepsPublishedStreamFrames(t *testing.T) {
+	ctx, _, frames, send := loopbackFramePeer(t, false, func(_ context.Context, _ *Peer, call Call, _ func([]byte) error) ([]byte, bool, error) {
+		if call.Ready != nil {
+			if err := call.Ready(); err != nil {
+				return nil, true, err
+			}
+		}
+		return nil, true, grpcerr.WithReasonCodeOptions(codes.ResourceExhausted, runtimev1.ReasonCode_LOCAL_APP_OWNER_UNAVAILABLE,
+			grpcerr.ReasonOptions{Retryable: proto.Bool(true)})
+	})
+	send(&runtimev1.RemoteTransportFrame{Kind: runtimev1.RemoteTransportFrameKind_REMOTE_TRANSPORT_FRAME_KIND_REQUEST, RequestId: 1, Method: "/transport/observe", ChunkEnd: true})
+	select {
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	case frame := <-frames:
+		if frame.Kind != runtimev1.RemoteTransportFrameKind_REMOTE_TRANSPORT_FRAME_KIND_ERROR || frame.Retryable != nil || frame.ErrorInfo.GetReasonCode() != runtimev1.ReasonCode_LOCAL_APP_OWNER_UNAVAILABLE {
+			t.Fatalf("v1 observer received incompatible metadata: %v", frame)
+		}
+	}
+}
+
 func TestLiveDirectDataChannelFragmentsAndRejectsRequestReplay(t *testing.T) {
 	var dispatched atomic.Int32
-	ctx, server, frames, send := loopbackFramePeer(t, func(_ context.Context, _ *Peer, call Call, _ func([]byte) error) ([]byte, bool, error) {
+	ctx, server, frames, send := loopbackFramePeer(t, false, func(_ context.Context, _ *Peer, call Call, _ func([]byte) error) ([]byte, bool, error) {
 		if call.IdempotencyKey != "direct-config-control" {
 			t.Error("lost non-authorizing idempotency control")
 		}
@@ -231,7 +277,7 @@ complete:
 
 func TestDirectControlResponseDuringLargeTransfer(t *testing.T) {
 	payload := bytes.Repeat([]byte("0123456789abcdef"), 1<<19)
-	ctx, _, frames, send := loopbackFramePeer(t, func(_ context.Context, _ *Peer, call Call, _ func([]byte) error) ([]byte, bool, error) {
+	ctx, _, frames, send := loopbackFramePeer(t, false, func(_ context.Context, _ *Peer, call Call, _ func([]byte) error) ([]byte, bool, error) {
 		if call.RequestID == 1 {
 			return payload, false, nil
 		}

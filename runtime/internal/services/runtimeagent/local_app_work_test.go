@@ -22,16 +22,16 @@ import (
 
 func TestAppAgentBindingRestoresByScopeWithoutReusingSessionHandle(t *testing.T) {
 	a, b := localAppReferenceDecision(1, "one"), localAppReferenceDecision(2, "one")
-	if mintLocalAppAgentBinding(a, "agent-one") != mintLocalAppAgentBinding(b, "agent-one") || mintLocalAppAgentHandle(a, "agent-one") == mintLocalAppAgentHandle(b, "agent-one") {
+	if MintLocalAppAgentBinding(a, "agent-one") != MintLocalAppAgentBinding(b, "agent-one") || mintLocalAppAgentHandle(a, "agent-one") == mintLocalAppAgentHandle(b, "agent-one") {
 		t.Fatal("binding/handle lifetime mismatch")
 	}
 	b.RegisteredAppSubject = "other-app"
-	if mintLocalAppAgentBinding(a, "agent-one") == mintLocalAppAgentBinding(b, "agent-one") {
+	if MintLocalAppAgentBinding(a, "agent-one") == MintLocalAppAgentBinding(b, "agent-one") {
 		t.Fatal("binding crosses App scope")
 	}
 	b = a
 	b.AccountID = "other"
-	if mintLocalAppAgentBinding(a, "agent-one") == mintLocalAppAgentBinding(b, "agent-one") {
+	if MintLocalAppAgentBinding(a, "agent-one") == MintLocalAppAgentBinding(b, "agent-one") {
 		t.Fatal("binding crosses account scope")
 	}
 }

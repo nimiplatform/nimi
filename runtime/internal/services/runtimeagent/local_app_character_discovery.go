@@ -62,7 +62,7 @@ func (s *Service) ListLocalAppCharacterSources(ctx context.Context, req *runtime
 	if err != nil {
 		return nil, localAppConversationOwnerUnavailable()
 	}
-	if _, err := s.revalidateCharacterDiscovery(ctx, localappop.IngressCharacterSourceList, decision); err != nil {
+	if _, err := s.revalidateLocalAppAgentScope(ctx, localappop.IngressCharacterSourceList, decision); err != nil {
 		return nil, err
 	}
 	result := &runtimev1.ListLocalAppCharacterSourcesResponse{NextCursor: page.NextCursor}
@@ -125,25 +125,10 @@ func (s *Service) ConnectLocalAppCharacterSource(ctx context.Context, req *runti
 		}
 		created = result.GetReasonCode() == runtimev1.RealmSourceMaterializationReasonCode_REALM_SOURCE_MATERIALIZATION_REASON_CODE_NONE && !result.GetIdempotentReplay()
 	}
-	if _, err := s.revalidateCharacterDiscovery(ctx, localappop.IngressCharacterSourceConnect, decision); err != nil {
+	if _, err := s.revalidateLocalAppAgentScope(ctx, localappop.IngressCharacterSourceConnect, decision); err != nil {
 		return nil, err
 	}
 	return &runtimev1.ConnectLocalAppCharacterSourceResponse{Partner: partner, Created: created}, nil
-}
-
-func (s *Service) revalidateCharacterDiscovery(ctx context.Context, ingress localappop.Ingress, initial accountservice.LocalAppCallerDecision) (context.Context, error) {
-	if s.localAppIngressRevalidator == nil {
-		return nil, localAppConversationOwnerUnavailable()
-	}
-	current, err := s.localAppIngressRevalidator.AuthorizeLocalAppIngress(ctx, ingress)
-	if err != nil {
-		return nil, err
-	}
-	decision, ok := accountservice.AuthorizedLocalAppDecisionFromContext(current)
-	if !ok || decision.SessionID != initial.SessionID || decision.AccountID != initial.AccountID || decision.RegisteredAppSubject != initial.RegisteredAppSubject || decision.AccountGeneration != initial.AccountGeneration {
-		return nil, localAppAgentAccessDenied()
-	}
-	return current, nil
 }
 
 func (s *Service) characterPartner(decision accountservice.LocalAppCallerDecision, ref *runtimev1.CharacterSourceRefV3) (*runtimev1.LocalAppAgentReference, error) {
@@ -160,7 +145,7 @@ func (s *Service) characterPartner(decision accountservice.LocalAppCallerDecisio
 		if agent.GetOwnerUserId() != decision.AccountID || agent.GetLifecycleStatus() == runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_TERMINATED || !sameMaterializedCharacter(agent.GetSourceContextStatus().GetSourceRef(), ref) {
 			continue
 		}
-		if agent.GetLifecycleStatus() != runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_ACTIVE {
+		if s.partnerLifecycleLocked(agent) != runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_ACTIVE {
 			return nil, status.Error(codes.FailedPrecondition, "This partner is not currently available. Manage it in Nimi Home.")
 		}
 		refs, ok := projectLocalAppAgentReferencesForOperation(decision, []accountservice.LocalAgentOwnerProjection{{LocalAgentID: agent.GetLocalAgentRef(), DisplayName: agent.GetDisplayName()}}, decision.Operation)

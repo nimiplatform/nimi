@@ -43,10 +43,10 @@ func TestLocalAppSessionWireKeepsPrivateAuthorityOutOfMessages(t *testing.T) {
 		t.Fatalf("OpenLocalAppSessionResponse fields = %d, want session posture, isolated Current User and App feature availability", response.Fields().Len())
 	}
 	features := response.Fields().ByName("features").Message().Fields()
-	if features.Len() != 3 {
+	if features.Len() != 4 {
 		t.Fatalf("unexpected App feature fields: %v", features)
 	}
-	for _, name := range []protoreflect.Name{"model_settings", "local_agents", "agent_management"} {
+	for _, name := range []protoreflect.Name{"model_settings", "local_agents", "agent_management", "personal_workspace"} {
 		if field := features.ByName(name); field == nil || field.Kind() != protoreflect.BoolKind {
 			t.Fatalf("missing boolean %s", name)
 		}

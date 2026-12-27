@@ -9,6 +9,38 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
+func TestRemotePersonalWorkspaceMethods(t *testing.T) {
+	for _, tc := range []struct {
+		method  string
+		request proto.Message
+		ingress localappop.Ingress
+	}{
+		{protectedPersonalReadinessMethod, &runtimev1.GetPersonalAgentReadinessRequest{}, localappop.IngressPersonalAgentReadiness},
+		{protectedPersonalPinMethod, &runtimev1.SetPersonalAgentPinRequest{}, localappop.IngressPersonalAgentPin},
+		{protectedAgentSessionRouteSubmitMethod, &runtimev1.RouteAndSubmitInputRequest{}, localappop.IngressAgentSessionRouteSubmit},
+		{protectedAgentSessionSplitRedirectMethod, &runtimev1.SplitOrRedirectInputRequest{}, localappop.IngressAgentSessionSplitRedirect},
+		{protectedAgentSessionSubmissionLookupMethod, &runtimev1.LookupSessionSubmissionRequest{}, localappop.IngressAgentSessionSubmissionLookup},
+		{protectedAgentSessionAttachmentUploadMethod, &runtimev1.UploadWorkAttachmentRequest{}, localappop.IngressAgentSessionAttachmentUpload},
+		{protectedAgentSessionAttachmentReadMethod, &runtimev1.ReadWorkAttachmentRequest{}, localappop.IngressAgentSessionAttachmentRead},
+		{protectedAgentSessionBrainEventsMethod, &runtimev1.SubscribeBrainSessionEventsRequest{}, localappop.IngressAgentSessionBrainEventsSubscribe},
+		{protectedAgentSessionBrainTurnStopMethod, &runtimev1.StopBrainSessionTurnRequest{}, localappop.IngressAgentSessionBrainTurnStop},
+		{protectedAgentSessionHandoffReceiverGetMethod, &runtimev1.GetSelectedPcWorkHandoffReceiverRequest{}, localappop.IngressAgentSessionHandoffReceiverGet},
+		{protectedAgentSessionGetMethod, &runtimev1.GetSessionRequest{}, localappop.IngressAgentSessionGet},
+		{protectedAgentSessionListMethod, &runtimev1.ListSessionsRequest{}, localappop.IngressAgentSessionList},
+		{protectedAgentSessionOverviewWatchMethod, &runtimev1.WatchSessionOverviewRequest{}, localappop.IngressAgentSessionOverviewWatch},
+	} {
+		ingress, enabled := remoteAppIngress(tc.method, tc.request, tc.method == protectedAgentSessionOverviewWatchMethod || tc.method == protectedAgentSessionBrainEventsMethod)
+		if !enabled || ingress != tc.ingress || !remoteAppMethodSupported(tc.method) || remoteManagerMethodSupported(tc.method) {
+			t.Fatalf("unexpected remote eligibility for %s", tc.method)
+		}
+	}
+	for _, method := range []string{protectedAgentSessionUpdateMethod, protectedAgentSessionDeleteMethod} {
+		if remoteAppMethodSupported(method) || remoteManagerMethodSupported(method) {
+			t.Fatalf("unexpected remote write: %s", method)
+		}
+	}
+}
+
 func TestRemoteStreamOwnersUseTheNativeStreamAdmissionBoundary(t *testing.T) {
 	for _, item := range []struct {
 		method  string

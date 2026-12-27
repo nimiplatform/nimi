@@ -319,6 +319,7 @@ func generatedRuntimeFullMethods() []string {
 func isKnownReadOperation(operation string) bool {
 	switch operation {
 	case "ResolveDesktopAgentReference",
+		"LookupSessionSubmission",
 		"RevealLocalAppAsset",
 		"RequestLocalAppDisplay",
 		"ReceiveLocalAppDisplay",

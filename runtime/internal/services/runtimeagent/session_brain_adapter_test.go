@@ -9,6 +9,24 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 )
 
+func TestPersonalSessionFilterOnlyAcceptsCurrentHandle(t *testing.T) {
+	svc, account, ref := newLocalAppConfigureTestService(t)
+	current := localAppReferenceDecision(1, account)
+	current.ActivatedDomains = "agent.local,agent.personal,agent.session.manage"
+	handle := mintLocalAppAgentHandle(current, ref)
+	if got, err := svc.ResolveAgentSessionBinding(t.Context(), current, handle, true); err != nil || got != ref {
+		t.Fatalf("current handle: %q %v", got, err)
+	}
+	for _, selector := range []string{ref, MintLocalAppAgentBinding(current, ref), mintLocalAppAgentHandle(localAppReferenceDecision(2, account), ref)} {
+		if _, err := svc.ResolveAgentSessionBinding(t.Context(), current, selector, true); err == nil {
+			t.Fatal("personal filter accepted a private, stable or stale selector")
+		}
+	}
+	if got, err := svc.ResolveAgentSessionBinding(t.Context(), current, ref, false); err != nil || got != ref {
+		t.Fatalf("native management lost its existing selector: %q %v", got, err)
+	}
+}
+
 func TestSessionBrainAdapterPropagatesRuntimeAccountSubjectOnDetachedContext(t *testing.T) {
 	t.Parallel()
 	svc := newRuntimeAgentServiceForPublicChatTest(t)

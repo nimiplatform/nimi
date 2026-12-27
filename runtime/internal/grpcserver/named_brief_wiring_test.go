@@ -392,7 +392,7 @@ func TestProductionUpgradeFencesLegacyCognitionOutboxAndPendingReceiptsForRestri
 	//    unremembered receipts for restricted sessions BEFORE replay!).
 	svc, err := openProductionAgentSessionService(
 		config.Config{LocalStatePath: localStatePath},
-		nil, nil, nil, facade, nil, nil,
+		nil, nil, nil, facade, nil, nil, nil,
 	)
 	if err != nil {
 		t.Fatalf("openProductionAgentSessionService: %v", err)

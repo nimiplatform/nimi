@@ -234,7 +234,7 @@ func TestHomeFourthLightQuestionContinuesWithoutSelectedReceiver(t *testing.T) {
 	}
 }
 
-func TestStage2RouterIdempotencyFTSAmbiguityAndFourthTurnPromotion(t *testing.T) {
+func TestStage2RouterIdempotencyFTSAmbiguityAndExplicitPromotion(t *testing.T) {
 	svc := newStage2Service(t, Options{})
 	routeCtx := testCallerCtx("nimi.desktop", "subj-home", DomainAgentLocal, localappop.OperationAgentSessionRouteSubmit)
 
@@ -382,7 +382,7 @@ func TestStage2RouterIdempotencyFTSAmbiguityAndFourthTurnPromotion(t *testing.T)
 		t.Fatalf("expected channel_external, got %q", extResp.GetWorkSessionRecord().GetSessionKind())
 	}
 
-	// 5. General inbox 4th-turn promotion carries <= 6 turns handoff_history!
+	// 5. Explicit promotion carries up to six turns of committed history.
 	var inboxRef string
 	for turn := 1; turn <= 3; turn++ {
 		resp, err := svc.RouteAndSubmitInput(routeCtx, &runtimev1.RouteAndSubmitInputRequest{
@@ -399,7 +399,7 @@ func TestStage2RouterIdempotencyFTSAmbiguityAndFourthTurnPromotion(t *testing.T)
 		}
 		inboxRef = resp.GetResolvedWorkSessionRef()
 	}
-	// Turn 4 promotes out of general_inbox into an independent pc_work session with handoff_history!
+	// The source card selects the inbox to promote.
 	turn4, err := svc.RouteAndSubmitInput(routeCtx, &runtimev1.RouteAndSubmitInputRequest{
 		AgentHandle:          "agent-gamma",
 		RequestId:            "req-qa-4",

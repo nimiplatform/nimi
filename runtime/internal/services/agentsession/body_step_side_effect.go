@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"unicode/utf8"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
@@ -276,6 +277,12 @@ func (s *Service) ReportBodySessionProjection(ctx context.Context, req *runtimev
 		return nil, err
 	}
 	now := s.now().UTC()
+	if req.OutboxId != nil || req.InstructionStatus != nil || req.ResultText != nil {
+		if strings.TrimSpace(req.GetOutboxId()) == "" || utf8.RuneCountInString(req.GetResultText()) > 4096 ||
+			!validInstructionReport(req.GetInstructionStatus(), req.GetResultText()) {
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+		}
+	}
 	switch strings.TrimSpace(req.GetStatus()) {
 	case "", "active", "idle", "running", "waiting", "waiting_approval", "error", "completed", "archived", "paused", "stopped":
 	default:

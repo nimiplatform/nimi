@@ -133,6 +133,7 @@ func (s *Service) ResolveAgentSessionBinding(
 	_ context.Context,
 	decision accountservice.LocalAppCallerDecision,
 	agentSelector string,
+	currentHandleOnly bool,
 ) (string, error) {
 	trimmed := strings.TrimSpace(agentSelector)
 	if s == nil || trimmed == "" || strings.TrimSpace(decision.AccountID) == "" {
@@ -166,8 +167,11 @@ func (s *Service) ResolveAgentSessionBinding(
 				continue
 			}
 		}
+		if currentHandleOnly {
+			continue
+		}
 		if strings.TrimSpace(decision.RegisteredAppSubject) != "" {
-			if binding := mintLocalAppAgentBinding(decision, ref); len(binding) == len(trimmed) && subtle.ConstantTimeCompare([]byte(binding), []byte(trimmed)) == 1 {
+			if binding := MintLocalAppAgentBinding(decision, ref); len(binding) == len(trimmed) && subtle.ConstantTimeCompare([]byte(binding), []byte(trimmed)) == 1 {
 				matchedRef = ref
 				matches++
 				continue

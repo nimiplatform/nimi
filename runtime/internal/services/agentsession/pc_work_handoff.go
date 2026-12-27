@@ -10,6 +10,7 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
+	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"google.golang.org/grpc/codes"
 )
 
@@ -101,6 +102,9 @@ func (s *Service) GetSelectedPcWorkHandoffReceiver(ctx context.Context, _ *runti
 	decision, err := s.authorize(ctx, localappop.OperationAgentSessionHandoffReceiverGet)
 	if err != nil {
 		return nil, err
+	}
+	if decision.TrustClass == accountservice.LocalAppTrustClassRemote && !hasPersonalScope(decision) {
+		return nil, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
 	}
 	// A renewed connection keeps the draft only within the same verified
 	// account, registration and admission. The receiver may change separately.

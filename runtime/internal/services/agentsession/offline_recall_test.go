@@ -52,7 +52,8 @@ func TestStage3OfflineTop2RecallAuthorizationBudgetAndTaintGate(t *testing.T) {
 		AppID:            "nimi.desktop",
 		ActivatedDomains: DomainAgentSessionManage,
 	}
-	frame, included, err := svc.BuildOfflineSessionRecallInjection(context.Background(), desktopDecision, "agent-work", pointers)
+	turn := BrainTurnExecutionInput{CallerDecision: desktopDecision, Session: &runtimev1.WorkSessionRecord{AgentBinding: "agent-work"}}
+	frame, included, err := svc.BuildOfflineSessionRecallInjection(context.Background(), turn, pointers)
 	if err != nil {
 		t.Fatalf("BuildOfflineSessionRecallInjection desktop: %v", err)
 	}
@@ -68,7 +69,8 @@ func TestStage3OfflineTop2RecallAuthorizationBudgetAndTaintGate(t *testing.T) {
 		AccountID: "acct-1",
 		AppID:     "com.untrusted.reader",
 	}
-	otherFrame, otherIncluded, err := svc.BuildOfflineSessionRecallInjection(context.Background(), otherDecision, "agent-work", pointers)
+	turn.CallerDecision = otherDecision
+	otherFrame, otherIncluded, err := svc.BuildOfflineSessionRecallInjection(context.Background(), turn, pointers)
 	if err != nil {
 		t.Fatalf("BuildOfflineSessionRecallInjection unauthorized: %v", err)
 	}

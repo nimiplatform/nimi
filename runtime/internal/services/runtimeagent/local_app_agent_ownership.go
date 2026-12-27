@@ -78,6 +78,10 @@ func (s *Service) OwnsActiveLocalAgent(_ context.Context, accountID string, loca
 // granted account scope. Account service turns these owner projections into
 // app-bound opaque handles only after the durable grant is revalidated.
 func (s *Service) ListOwnedActiveLocalAgents(ctx context.Context, accountID string) ([]accountservice.LocalAgentOwnerProjection, error) {
+	return s.listOwnedLocalAgents(ctx, accountID, false)
+}
+
+func (s *Service) listOwnedLocalAgents(ctx context.Context, accountID string, includeInactive bool) ([]accountservice.LocalAgentOwnerProjection, error) {
 	if s == nil || accountID == "" || accountID != strings.TrimSpace(accountID) {
 		return nil, fmt.Errorf("invalid Agent account scope")
 	}
@@ -89,7 +93,7 @@ func (s *Service) ListOwnedActiveLocalAgents(ctx context.Context, accountID stri
 	agents := make([]accountservice.LocalAgentOwnerProjection, 0, len(s.agents))
 	sourceHashes := make(map[string]string, len(s.agents))
 	for _, entry := range s.agents {
-		item, sourceHash, err := ownedLocalAgentProjection(entry, accountID)
+		item, sourceHash, err := ownedLocalAgentProjection(entry, accountID, includeInactive)
 		if err != nil {
 			s.mu.RUnlock()
 			return nil, err
@@ -123,16 +127,17 @@ func (s *Service) ListOwnedActiveLocalAgents(ctx context.Context, accountID stri
 	return agents, nil
 }
 
-func ownedLocalAgentProjection(entry *agentEntry, accountID string) (accountservice.LocalAgentOwnerProjection, string, error) {
+func ownedLocalAgentProjection(entry *agentEntry, accountID string, includeInactive bool) (accountservice.LocalAgentOwnerProjection, string, error) {
 	var item accountservice.LocalAgentOwnerProjection
 	if entry == nil || entry.Agent == nil || strings.TrimSpace(entry.Agent.GetOwnerUserId()) != accountID ||
-		entry.Agent.GetLifecycleStatus() != runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_ACTIVE {
+		entry.Agent.GetLifecycleStatus() == runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_TERMINATED ||
+		(!includeInactive && entry.Agent.GetLifecycleStatus() != runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_ACTIVE) {
 		return item, "", nil
 	}
 	item.LocalAgentID = entry.Agent.GetLocalAgentRef()
 	item.DisplayName = entry.Agent.GetDisplayName()
 	if item.LocalAgentID == "" || item.LocalAgentID != strings.TrimSpace(item.LocalAgentID) || item.DisplayName == "" || item.DisplayName != strings.TrimSpace(item.DisplayName) {
-		return item, "", fmt.Errorf("active Agent account projection is incomplete")
+		return item, "", fmt.Errorf("Agent account projection is incomplete")
 	}
 	return item, localAppAgentCurrentSourceHash(entry.Agent), nil
 }

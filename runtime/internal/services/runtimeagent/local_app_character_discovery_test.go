@@ -3,6 +3,7 @@ package runtimeagent
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -66,6 +67,60 @@ func TestCharacterAcquisitionCreatesThenReusesStablePartnerWithoutReplacingSnaps
 	entry, _ := svc.agentByID(refs[0].LocalAgentID)
 	if !proto.Equal(entry.Agent.GetSourceContextStatus().GetSourceRef(), source.SourceRef) {
 		t.Fatal("reuse changed original source snapshot")
+	}
+	other := proto.Clone(source.SourceRef).(*runtimev1.CharacterSourceRefV3)
+	other.GetWorldCharacter().WorldId = "another-world"
+	if _, err := svc.ConnectLocalAppCharacterSource(ctx, &runtimev1.ConnectLocalAppCharacterSourceRequest{SourceRef: other, RequestId: "inconsistent-world"}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("source with inconsistent world ownership: %v", err)
+	}
+	other.GetWorldCharacter().WorldEntityRef.WorldId = "another-world"
+	if partner, err := svc.ConnectLocalAppCharacterSource(ctx, &runtimev1.ConnectLocalAppCharacterSourceRequest{SourceRef: other, RequestId: "different-world"}); status.Code(err) != codes.FailedPrecondition || partner != nil {
+		t.Fatalf("different world reused the existing partner or mismatched issuer: %v %v", partner, err)
+	}
+	svc.beginAgentTerminationFence(refs[0].LocalAgentID)
+	defer svc.endAgentTerminationFence(refs[0].LocalAgentID)
+	if partner, err := svc.ConnectLocalAppCharacterSource(ctx, &runtimev1.ConnectLocalAppCharacterSourceRequest{SourceRef: source.SourceRef, RequestId: "terminating"}); status.Code(err) != codes.FailedPrecondition || partner != nil {
+		t.Fatalf("reused terminating partner: %v %v", partner, err)
+	}
+}
+
+func TestCharacterAcquisitionConcurrentAppsReuseOnePartnerWithFreshHandles(t *testing.T) {
+	svc, _, closeService := openRealmSourceMaterializationServiceTest(t, "world-character")
+	defer closeService()
+	_, source := realmSourceMaterializationServiceTestRequest(t, "world-character", "source")
+	svc.localAppIngressRevalidator = localAppIngressRevalidatorFunc(func(ctx context.Context, ingress localappop.Ingress) (context.Context, error) {
+		decision, _ := accountservice.AuthorizedLocalAppDecisionFromContext(ctx)
+		return discoveryFence{decision: decision}.AuthorizeLocalAppIngress(ctx, ingress)
+	})
+	var wg sync.WaitGroup
+	var results [2]*runtimev1.ConnectLocalAppCharacterSourceResponse
+	var errs [2]error
+	var callers [2]accountservice.LocalAppCallerDecision
+	for i, app := range []string{"nimi.desktop", "nimi.web"} {
+		d := localAppReferenceDecision(byte(i+1), source.Context.OwnerUserId)
+		d.AccountGeneration, d.AppID, d.RegisteredAppSubject = 1, app, "registered-"+app
+		callers[i] = d
+		ctx, err := (discoveryFence{decision: d}).AuthorizeLocalAppIngress(t.Context(), localappop.IngressCharacterSourceConnect)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wg.Go(func() {
+			results[i], errs[i] = svc.ConnectLocalAppCharacterSource(ctx, &runtimev1.ConnectLocalAppCharacterSourceRequest{SourceRef: source.SourceRef, RequestId: "first"})
+		})
+	}
+	wg.Wait()
+	refs, err := svc.ListOwnedActiveLocalAgents(t.Context(), source.Context.OwnerUserId)
+	if err != nil || len(refs) != 1 {
+		t.Fatalf("expected one partner: %v %v (call errors %v)", refs, err, errs)
+	}
+	for i, result := range results {
+		if errs[i] != nil || result.GetPartner().GetAgentHandle() != mintLocalAppAgentHandle(callers[i], refs[0].LocalAgentID) ||
+			result.GetPartner().GetAgentBinding() != MintLocalAppAgentBinding(callers[i], refs[0].LocalAgentID) {
+			t.Fatalf("caller %d received the wrong session reference: %v %v", i, result, errs[i])
+		}
+	}
+	if results[0].Created == results[1].Created {
+		t.Fatalf("expected one create and one reuse: %v", results)
 	}
 }
 
