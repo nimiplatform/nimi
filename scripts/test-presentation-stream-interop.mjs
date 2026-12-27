@@ -23,7 +23,8 @@ try {
   const lines = createInterface({ input: peer.stdout });
   try {
     const [ready] = await Promise.race([once(lines, 'line'), closed.then(() => { throw new Error('Runtime fixture exited before readiness'); })]);
-    const { address, handle } = JSON.parse(ready);
+    const { address, handle, speechRevision } = JSON.parse(ready);
+    env.NIMI_TEST_PRESENTATION_SPEECH_REVISION = speechRevision;
     env.NIMI_TEST_PRESENTATION_ADDRESS = address;
     env.NIMI_TEST_PRESENTATION_HANDLE = handle;
     run(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', '--config', 'ui/vitest.config.ts',

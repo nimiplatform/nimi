@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"google.golang.org/grpc"
 )
@@ -23,6 +24,18 @@ func TestPresentationInteropPeer(t *testing.T) {
 	}
 	svc, account, agent := newLocalAppConfigureTestService(t)
 	decision, _ := localAppConfigureContext(accountservice.LocalAppOperationCommitPresentation, 0x6d, account)
+	_, speechRevision := seedReviewedSpeech(t, svc)
+	// As in the direct stream tests, the fixture must supply the owner
+	// revalidation dependency for the actual durable write.
+	svc.SetLocalAppIngressRevalidator(localAppIngressRevalidatorFunc(func(ctx context.Context, ingress localappop.Ingress) (context.Context, error) {
+		current, ok := accountservice.AuthorizedLocalAppDecisionFromContext(ctx)
+		if !ok || ingress != localappop.IngressAgentPresentationCommit || current.Operation != decision.Operation ||
+			current.AccountID != decision.AccountID || current.SessionID != decision.SessionID ||
+			current.AppID != decision.AppID || current.RegisteredAppSubject != decision.RegisteredAppSubject {
+			return nil, localAppAgentAccessDenied()
+		}
+		return ctx, nil
+	}))
 	for _, mib := range []int{12, 40} {
 		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("%d.vrm", mib)), largePresentationVRMFixture(mib).Content, 0600); err != nil {
 			t.Fatal(err)
@@ -54,7 +67,7 @@ func TestPresentationInteropPeer(t *testing.T) {
 			t.Errorf("serve fixture: %v", err)
 		}
 	})
-	if err := json.NewEncoder(os.Stdout).Encode(map[string]string{"address": listener.Addr().String(), "handle": mintLocalAppAgentHandle(decision, agent)}); err != nil {
+	if err := json.NewEncoder(os.Stdout).Encode(map[string]string{"address": listener.Addr().String(), "handle": mintLocalAppAgentHandle(decision, agent), "speechRevision": speechRevision}); err != nil {
 		t.Fatal(err)
 	}
 	_, err = io.Copy(io.Discard, os.Stdin)

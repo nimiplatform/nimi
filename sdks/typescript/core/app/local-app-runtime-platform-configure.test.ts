@@ -1247,3 +1247,65 @@ test('presentation stale CAS failure is preserved without blind replay', async (
   );
   assert.equal(calls.length, 1);
 });
+
+test('cloud preset selection requires a precise reviewed revision and a matching closed response', async () => {
+  const base = shell([]);
+  const reference = 'preset_voice_id:station';
+  const target = { provider: 'vendor', wireDialect: 'vendor.tts', modelId: 'speech-a' };
+  const pinned = { ...PRESENTATION_PROJECTION, defaultVoiceReference: reference,
+    profile: { ...PRESENTATION_PROJECTION.profile, defaultVoiceReference: reference, presetVoiceTarget: target } };
+  const received: unknown[] = [];
+  let response: unknown = pinned;
+  const { presentation } = createNimiLocalAppAgentConfigureClient({ ...base, presentation: {
+    ...base.presentation, commit: async payload => { received.push(payload.intent); return response; },
+    snapshot: async () => response,
+  } });
+  const intent = { defaultVoiceReference: reference, expectedPresetConfigRevision: '4' };
+  const request = { agentHandle: HANDLE, expectedPresentationRevision: '2', importedAssets: [], intent };
+  for (const bad of [
+    { expectedPresetConfigRevision: '4' }, { ...intent, expectedPresetConfigRevision: '0' },
+    { ...intent, expectedPresetConfigRevision: '04' }, { ...intent, expectedPresetConfigRevision: '18446744073709551616' },
+    { ...intent, defaultVoiceReference: 'voice_asset_id:vendor' }, { ...intent, defaultVoiceReference: 'preset_voice_id:' },
+    { ...intent, presetVoiceTarget: target },
+  ]) await assert.rejects(presentation.commit({ ...request, intent: bad }));
+  assert.deepEqual(received, []);
+  const result = await presentation.commit(request);
+  assert.deepEqual(received, [intent]);
+  assert.deepEqual(result.profile?.presetVoiceTarget, target);
+  for (const invalid of [null, { ...target, modelId: '' }, { ...target, connectorRef: 'never' }, { ...target, provider: ' vendor' }]) {
+    response = { ...pinned, profile: { ...pinned.profile, presetVoiceTarget: invalid } };
+    await assert.rejects(presentation.snapshot({ agentHandle: HANDLE }));
+  }
+  response = { ...pinned, profile: { ...PRESENTATION_PROJECTION.profile, defaultVoiceReference: reference } };
+  await assert.rejects(presentation.commit(request), /preset target/);
+  response = { ...pinned, defaultVoiceReference: 'preset_voice_id:different' };
+  await assert.rejects(presentation.snapshot({ agentHandle: HANDLE }));
+});
+
+test('Runtime carrier sends the reviewed preset revision and reads only the server-bound model', async () => {
+  const frames: unknown[] = [];
+  const presetVoiceTarget = { provider: 'vendor', wireDialect: 'vendor.tts', modelId: 'speech' };
+  const defaultVoiceReference = 'preset_voice_id:station';
+  const projection = { ...PRESENTATION_PROJECTION, defaultVoiceReference, avatarAutoplay: false,
+    profile: { ...PRESENTATION_PROJECTION.profile, contentFormat: AgentPresentationFormat.VRM,
+      defaultVoiceReference, avatarAutoplay: false, presetVoiceTarget } };
+  const runtime = {
+    async getLocalAppAgentPresentationSnapshot() { return { projection }; },
+    async commitLocalAppAgentPresentation(request: AsyncIterable<unknown>) {
+      for await (const frame of request) frames.push(frame);
+      return { projection };
+    },
+  } as unknown as NimiLocalAppAgentConfigureRuntime;
+  const { presentation } = createNimiLocalAppAgentConfigureClient(createNimiLocalAppAgentConfigureRuntimeShell(runtime));
+  const intent = { defaultVoiceReference, expectedPresetConfigRevision: '91' };
+  const result = await presentation.commit({
+    agentHandle: HANDLE, expectedPresentationRevision: '2', intent, importedAssets: [],
+  });
+  assert.deepEqual(frames, [{ payload: { oneofKind: 'metadata', metadata: {
+    agentHandle: HANDLE, expectedPresentationRevision: '2', importedAssets: [],
+    intent: { patch: intent, selectImportedResourcePack: false, clearResourcePackSelection: false },
+  } } }]);
+  assert.deepEqual(result.profile?.presetVoiceTarget, presetVoiceTarget);
+  assert.deepEqual(await presentation.snapshot({ agentHandle: HANDLE }), result);
+  assert.equal(result.avatarAutoplay, false);
+});

@@ -288,6 +288,9 @@ func (r publicChatRuntime) agentVoiceOutputPolicyForSession(ctx context.Context,
 	if err != nil || !ok {
 		return policy, false, voiceProjectionTerminalReason(err, "VOICE_BINDING_UNAVAILABLE")
 	}
+	if !presetVoiceTargetMatches(profile.GetPresetVoiceTarget(), audioBinding.ExecutionIntent) {
+		return policy, false, "VOICE_PRESET_TARGET_CHANGED"
+	}
 	modelID := strings.TrimSpace(audioBinding.ModelID)
 	routePolicy := audioBinding.RoutePolicy
 	if modelID == "" || routePolicy == runtimev1.RoutePolicy_ROUTE_POLICY_UNSPECIFIED {

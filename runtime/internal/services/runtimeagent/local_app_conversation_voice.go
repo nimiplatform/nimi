@@ -73,7 +73,9 @@ func (s *Service) commitLocalAppConversationVoiceFailed(
 	attempt *localAppVoiceRenderCommit,
 ) error {
 	reasonCode := runtimev1.ReasonCode_AI_OUTPUT_INVALID
-	if value, ok := runtimev1.ReasonCode_value[strings.TrimSpace(terminalReason)]; ok && value != int32(runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED) {
+	if terminalReason == "VOICE_PRESET_TARGET_CHANGED" {
+		reasonCode = runtimev1.ReasonCode_AI_CONFIG_INVALID
+	} else if value, ok := runtimev1.ReasonCode_value[strings.TrimSpace(terminalReason)]; ok && value != int32(runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED) {
 		reasonCode = runtimev1.ReasonCode(value)
 	} else if strings.Contains(strings.ToUpper(terminalReason), "UNAVAILABLE") ||
 		strings.Contains(strings.ToUpper(terminalReason), "UNCONFIGURED") ||

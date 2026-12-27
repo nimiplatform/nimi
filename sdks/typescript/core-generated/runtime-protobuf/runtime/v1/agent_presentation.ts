@@ -104,6 +104,26 @@ export interface AgentResourcePackSelection {
     targetVersion: number;
 }
 /**
+ * An optional constraint on a personal preset, never a route or a license.
+ * The exact preset ID is carried by default_voice_reference.
+ *
+ * @generated from protobuf message nimi.runtime.v1.AgentPresetVoiceTarget
+ */
+export interface AgentPresetVoiceTarget {
+    /**
+     * @generated from protobuf field: string provider = 1
+     */
+    provider: string;
+    /**
+     * @generated from protobuf field: string wire_dialect = 2
+     */
+    wireDialect: string;
+    /**
+     * @generated from protobuf field: string model_id = 3
+     */
+    modelId: string;
+}
+/**
  * K-AGCORE-023 runtime-owned persistent presentation truth. This shape is
  * intentionally narrow and stable; renderer-local execution state must remain
  * on transient app/runtime seams rather than being smuggled here.
@@ -155,6 +175,10 @@ export interface AgentPresentationProfile {
      * @generated from protobuf field: uint64 revision = 10
      */
     revision: string;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.AgentPresetVoiceTarget preset_voice_target = 14
+     */
+    presetVoiceTarget?: AgentPresetVoiceTarget;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.AgentPresentationProfilePatch
@@ -196,6 +220,13 @@ export interface AgentPresentationProfilePatch {
      * @generated from protobuf field: optional string background_asset_ref = 8
      */
     backgroundAssetRef?: string;
+    /**
+     * Explicitly bind the selected preset to the cloud speech target reviewed
+     * at this shared AIConfig revision. Requires default_voice_reference.
+     *
+     * @generated from protobuf field: optional string expected_preset_config_revision = 11
+     */
+    expectedPresetConfigRevision?: string;
 }
 /**
  * Runtime receives protected-Shell-imported bytes, validates them, and mints
@@ -547,6 +578,69 @@ class AgentResourcePackSelection$Type extends MessageType<AgentResourcePackSelec
  */
 export const AgentResourcePackSelection = new AgentResourcePackSelection$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class AgentPresetVoiceTarget$Type extends MessageType<AgentPresetVoiceTarget> {
+    constructor() {
+        super("nimi.runtime.v1.AgentPresetVoiceTarget", [
+            { no: 1, name: "provider", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "wire_dialect", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "model_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<AgentPresetVoiceTarget>): AgentPresetVoiceTarget {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.provider = "";
+        message.wireDialect = "";
+        message.modelId = "";
+        if (value !== undefined)
+            reflectionMergePartial<AgentPresetVoiceTarget>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: AgentPresetVoiceTarget): AgentPresetVoiceTarget {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string provider */ 1:
+                    message.provider = reader.string();
+                    break;
+                case /* string wire_dialect */ 2:
+                    message.wireDialect = reader.string();
+                    break;
+                case /* string model_id */ 3:
+                    message.modelId = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: AgentPresetVoiceTarget, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string provider = 1; */
+        if (message.provider !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.provider);
+        /* string wire_dialect = 2; */
+        if (message.wireDialect !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.wireDialect);
+        /* string model_id = 3; */
+        if (message.modelId !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.modelId);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.AgentPresetVoiceTarget
+ */
+export const AgentPresetVoiceTarget = new AgentPresetVoiceTarget$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class AgentPresentationProfile$Type extends MessageType<AgentPresentationProfile> {
     constructor() {
         super("nimi.runtime.v1.AgentPresentationProfile", [
@@ -560,7 +654,8 @@ class AgentPresentationProfile$Type extends MessageType<AgentPresentationProfile
             { no: 6, name: "default_voice_reference", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 7, name: "avatar_autoplay", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
             { no: 8, name: "background_asset_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 10, name: "revision", kind: "scalar", T: 4 /*ScalarType.UINT64*/ }
+            { no: 10, name: "revision", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
+            { no: 14, name: "preset_voice_target", kind: "message", T: () => AgentPresetVoiceTarget }
         ]);
     }
     create(value?: PartialMessage<AgentPresentationProfile>): AgentPresentationProfile {
@@ -618,6 +713,9 @@ class AgentPresentationProfile$Type extends MessageType<AgentPresentationProfile
                 case /* uint64 revision */ 10:
                     message.revision = reader.uint64().toString();
                     break;
+                case /* nimi.runtime.v1.AgentPresetVoiceTarget preset_voice_target */ 14:
+                    message.presetVoiceTarget = AgentPresetVoiceTarget.internalBinaryRead(reader, reader.uint32(), options, message.presetVoiceTarget);
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -663,6 +761,9 @@ class AgentPresentationProfile$Type extends MessageType<AgentPresentationProfile
         /* uint64 work_revision = 13; */
         if (message.workRevision !== "0")
             writer.tag(13, WireType.Varint).uint64(message.workRevision);
+        /* nimi.runtime.v1.AgentPresetVoiceTarget preset_voice_target = 14; */
+        if (message.presetVoiceTarget)
+            AgentPresetVoiceTarget.internalBinaryWrite(message.presetVoiceTarget, writer.tag(14, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -685,7 +786,8 @@ class AgentPresentationProfilePatch$Type extends MessageType<AgentPresentationPr
             { no: 5, name: "interaction_policy_ref", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
             { no: 6, name: "default_voice_reference", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
             { no: 7, name: "avatar_autoplay", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ },
-            { no: 8, name: "background_asset_ref", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
+            { no: 8, name: "background_asset_ref", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 11, name: "expected_preset_config_revision", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<AgentPresentationProfilePatch>): AgentPresentationProfilePatch {
@@ -726,6 +828,9 @@ class AgentPresentationProfilePatch$Type extends MessageType<AgentPresentationPr
                 case /* optional string background_asset_ref */ 8:
                     message.backgroundAssetRef = reader.string();
                     break;
+                case /* optional string expected_preset_config_revision */ 11:
+                    message.expectedPresetConfigRevision = reader.string();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -765,6 +870,9 @@ class AgentPresentationProfilePatch$Type extends MessageType<AgentPresentationPr
         /* optional string motion_asset_ref = 10; */
         if (message.motionAssetRef !== undefined)
             writer.tag(10, WireType.LengthDelimited).string(message.motionAssetRef);
+        /* optional string expected_preset_config_revision = 11; */
+        if (message.expectedPresetConfigRevision !== undefined)
+            writer.tag(11, WireType.LengthDelimited).string(message.expectedPresetConfigRevision);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

@@ -57,6 +57,9 @@ func (s *Service) commitAgentPresentation(
 	if err != nil {
 		return nil, nil, nil, 0, err
 	}
+	if err := s.bindReviewedPreset(ctx, identity, mutation, prepared); err != nil {
+		return nil, nil, nil, 0, err
+	}
 	if err := s.validatePresentationCandidateAssets(ctx, identity.LocalAgentRef, prepared.currentProfile, prepared.nextProfile, imported); err != nil {
 		return nil, nil, nil, 0, err
 	}

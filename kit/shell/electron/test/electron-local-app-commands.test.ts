@@ -1412,7 +1412,7 @@ describe('Electron local-app standard-shell operations', () => {
       ['local-app.agentCommitPresentation', {
         agentHandle: handle,
         expectedPresentationRevision: '0',
-        intent: { defaultVoiceReference: 'preset_voice_id:serena' },
+        intent: { defaultVoiceReference: 'preset_voice_id:serena', expectedPresetConfigRevision: '32' },
         importedAssets: [],
       }],
       ['local-app.agentMemoryInspect', { agentHandle: handle, limit: 2, pageToken: 'opaque-page-2' }],
@@ -1427,6 +1427,15 @@ describe('Electron local-app standard-shell operations', () => {
         payload: { payload },
       })).resolves.toBeDefined();
     }
+    for (const intent of [
+      { expectedPresetConfigRevision: '1' },
+      { defaultVoiceReference: 'voice_asset_id:other', expectedPresetConfigRevision: '32' },
+      { defaultVoiceReference: 'preset_voice_id:serena', expectedPresetConfigRevision: '0' },
+      { defaultVoiceReference: 'preset_voice_id:serena', presetVoiceTarget: { modelId: 'injected' } },
+    ]) await expect(invokeBridge(ipcMain, createInvokeEvent().event, {
+      command: NIMI_STANDARD_SHELL_COMMANDS['local-app.agentCommitPresentation'],
+      payload: { payload: { ...requests[10][1], intent } },
+    })).rejects.toThrow();
     expect(calls).toEqual([
       ['sharedAgentAIConfigGet'],
       ['sharedAgentAIConfigOverwrite', { expectedRevision: '0', capabilities: [] }],

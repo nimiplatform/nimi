@@ -1020,7 +1020,7 @@ fn project_presentation_profile(
         json!(project_content_format(profile.content_format)
             .map_err(|_| { untrusted_projection("presentation_format_projection_invalid") })?)
     };
-    Ok(json!({
+    let mut result = json!({
         "contentFormat": content_format,
         "avatarAssetRef": profile.avatar_asset_ref,
         "motionAssetRef": profile.motion_asset_ref,
@@ -1032,7 +1032,32 @@ fn project_presentation_profile(
         "avatarAutoplay": profile.avatar_autoplay,
         "backgroundAssetRef": profile.background_asset_ref,
         "revision": profile.revision.to_string(),
-    }))
+    });
+    if let Some(target) = profile.preset_voice_target {
+        if !profile
+            .default_voice_reference
+            .strip_prefix("preset_voice_id:")
+            .is_some_and(|id| !id.is_empty() && id.trim() == id)
+            || [&target.provider, &target.wire_dialect, &target.model_id]
+                .iter()
+                .any(|v| {
+                    v.trim() != v.as_str()
+                        || v.is_empty()
+                        || v.len() > 512
+                        || v.chars().any(char::is_control)
+                })
+        {
+            return Err(untrusted_projection(
+                "presentation_preset_voice_target_invalid",
+            ));
+        }
+        result["presetVoiceTarget"] = json!({
+            "provider": target.provider,
+            "wireDialect": target.wire_dialect,
+            "modelId": target.model_id,
+        });
+    }
+    Ok(result)
 }
 
 fn untrusted_projection(stage: &'static str) -> LocalAppOperationError {
@@ -1198,6 +1223,7 @@ fn parse_presentation_intent(
         "idlePreset",
         "interactionPolicyRef",
         "defaultVoiceReference",
+        "expectedPresetConfigRevision",
         "avatarAutoplay",
         "backgroundAssetRef",
     ];
@@ -1223,6 +1249,23 @@ fn parse_presentation_intent(
         None => None,
         Some(value) => Some(value.as_bool().ok_or_else(invalid_payload)?),
     };
+    let default_voice_reference = optional_patch_text(object, "defaultVoiceReference")?;
+    let expected_preset_config_revision =
+        optional_patch_text(object, "expectedPresetConfigRevision")?;
+    if let Some(value) = &expected_preset_config_revision {
+        if !value
+            .parse::<u64>()
+            .is_ok_and(|n| n > 0 && n.to_string() == *value)
+            || !default_voice_reference
+                .as_deref()
+                .and_then(|v| v.strip_prefix("preset_voice_id:"))
+                .is_some_and(|id| {
+                    !id.is_empty() && id.trim() == id && !id.chars().any(char::is_control)
+                })
+        {
+            return Err(invalid_payload());
+        }
+    }
     Ok(LocalAppAgentPresentationIntent {
         patch: Some(AgentPresentationProfilePatch {
             content_format,
@@ -1231,7 +1274,8 @@ fn parse_presentation_intent(
             expression_profile_ref: optional_patch_text(object, "expressionProfileRef")?,
             idle_preset: optional_patch_text(object, "idlePreset")?,
             interaction_policy_ref: optional_patch_text(object, "interactionPolicyRef")?,
-            default_voice_reference: optional_patch_text(object, "defaultVoiceReference")?,
+            default_voice_reference,
+            expected_preset_config_revision,
             avatar_autoplay,
             background_asset_ref: optional_patch_text(object, "backgroundAssetRef")?,
         }),
@@ -1488,6 +1532,18 @@ mod tests {
             .await
             .unwrap();
             revision += 1;
+            // The formal Electron consumer selected this voice before the
+            // Rust carrier replaced the avatar. Neither edit may detach it.
+            assert_eq!(
+                written["profile"]["defaultVoiceReference"],
+                "preset_voice_id:harbor"
+            );
+            assert_eq!(
+                written["profile"]["presetVoiceTarget"],
+                json!({
+                    "provider": "dashscope", "modelId": "speech-a", "wireDialect": "dashscope.tts"
+                })
+            );
             let read = presentation_read_asset(
                 channel.clone(),
                 LocalAppAgentPresentationAssetReadRequest {
@@ -1930,6 +1986,11 @@ mod tests {
                 idle_preset: String::new(),
                 interaction_policy_ref: String::new(),
                 default_voice_reference: "preset_voice_id:serena".to_string(),
+                preset_voice_target: Some(crate::generated::AgentPresetVoiceTarget {
+                    provider: "vendor".into(),
+                    model_id: "model".into(),
+                    wire_dialect: "vendor.tts".into(),
+                }),
                 avatar_autoplay: true,
                 background_asset_ref: String::new(),
                 revision: 1,
@@ -1947,10 +2008,23 @@ mod tests {
             "preset_voice_id:serena"
         );
         assert_eq!(projected["avatarAutoplay"], true);
-
+        assert_eq!(
+            projected["profile"]["presetVoiceTarget"]["modelId"],
+            "model"
+        );
+        for input in [
+            json!({"expectedPresetConfigRevision":"2"}),
+            json!({"defaultVoiceReference":"voice_asset_id:asset","expectedPresetConfigRevision":"2"}),
+            json!({"defaultVoiceReference":"preset_voice_id:one","expectedPresetConfigRevision":"0"}),
+            json!({"defaultVoiceReference":"preset_voice_id:one","expectedPresetConfigRevision":"02"}),
+            json!({"defaultVoiceReference":"preset_voice_id:one","presetVoiceTarget":{"modelId":"override"}}),
+        ] {
+            assert!(parse_presentation_intent(input, &[]).is_err());
+        }
         let intent = parse_presentation_intent(
             serde_json::json!({
                 "defaultVoiceReference": "preset_voice_id:serena",
+                "expectedPresetConfigRevision": "7",
                 "avatarAutoplay": false
             }),
             &[],
@@ -1962,6 +2036,7 @@ mod tests {
             patch.default_voice_reference.as_deref(),
             Some("preset_voice_id:serena")
         );
+        assert_eq!(patch.expected_preset_config_revision.as_deref(), Some("7"));
         assert_eq!(patch.avatar_autoplay, Some(false));
     }
 

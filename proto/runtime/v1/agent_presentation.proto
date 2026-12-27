@@ -54,6 +54,14 @@ enum AgentPresentationFormat {
   AGENT_PRESENTATION_FORMAT_GLB = 5;
 }
 
+// An optional constraint on a personal preset, never a route or a license.
+// The exact preset ID is carried by default_voice_reference.
+message AgentPresetVoiceTarget {
+  string provider = 1;
+  string wire_dialect = 2;
+  string model_id = 3;
+}
+
 // K-AGCORE-023 runtime-owned persistent presentation truth. This shape is
 // intentionally narrow and stable; renderer-local execution state must remain
 // on transient app/runtime seams rather than being smuggled here.
@@ -71,6 +79,7 @@ message AgentPresentationProfile {
   string background_asset_ref = 8;
   reserved 9;
   uint64 revision = 10;
+  AgentPresetVoiceTarget preset_voice_target = 14;
 }
 
 message AgentPresentationProfilePatch {
@@ -84,4 +93,7 @@ message AgentPresentationProfilePatch {
   optional string default_voice_reference = 6;
   optional bool avatar_autoplay = 7;
   optional string background_asset_ref = 8;
+  // Explicitly bind the selected preset to the cloud speech target reviewed
+  // at this shared AIConfig revision. Requires default_voice_reference.
+  optional string expected_preset_config_revision = 11;
 }

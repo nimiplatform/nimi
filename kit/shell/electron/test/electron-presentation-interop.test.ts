@@ -21,6 +21,8 @@ it.skipIf(!process.env.NIMI_TEST_PRESENTATION_ADDRESS)('round-trips large presen
   const agentHandle = process.env.NIMI_TEST_PRESENTATION_HANDLE!;
   let revision = 0;
   try {
+    const reviewed = process.env.NIMI_TEST_PRESENTATION_SPEECH_REVISION!;
+    const presetVoiceTarget = { provider: 'dashscope', wireDialect: 'dashscope.tts', modelId: 'speech-a' };
     for (const mib of [12, 40]) {
       const selectedPath = path.join(process.env.NIMI_TEST_PRESENTATION_DIR!, String(mib) + '.vrm');
       const content = await readFile(selectedPath);
@@ -68,8 +70,11 @@ it.skipIf(!process.env.NIMI_TEST_PRESENTATION_ADDRESS)('round-trips large presen
       expect(Buffer.from(read.content as Uint8Array).equals(content)).toBe(true);
       await writeFile(path.join(process.env.NIMI_TEST_PRESENTATION_DIR!, String(mib) + '-committed.vrm'), read.content as Uint8Array);
       const configured = await commitNimiLocalAppAgentPresentation({ agentHandle, expectedPresentationRevision: String(revision++),
-        intent: { avatarAutoplay: true }, importedAssets: [] });
+        intent: mib === 12
+          ? { avatarAutoplay: true, defaultVoiceReference: 'preset_voice_id:harbor', expectedPresetConfigRevision: reviewed }
+          : { avatarAutoplay: true }, importedAssets: [] });
       expect(configured.presentationRevision).toBe(String(revision));
+      expect(configured.profile).toMatchObject({ avatarAutoplay: true, defaultVoiceReference: 'preset_voice_id:harbor', presetVoiceTarget });
       expect(counts).toEqual([mib + 1, 1]);
     }
   } finally {

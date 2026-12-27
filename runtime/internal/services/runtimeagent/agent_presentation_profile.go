@@ -177,6 +177,9 @@ func normalizeAgentPresentationProfile(input *runtimev1.AgentPresentationProfile
 	if avatarAssetRef == "" {
 		return nil, invalidAgentPresentationProfile()
 	}
+	if !validPresetVoiceTarget(input.GetDefaultVoiceReference(), input.GetPresetVoiceTarget()) {
+		return nil, invalidAgentPresentationProfile()
+	}
 	if err := validateAgentPresentationProfileRefs(input); err != nil {
 		return nil, err
 	}
@@ -191,6 +194,7 @@ func normalizeAgentPresentationProfile(input *runtimev1.AgentPresentationProfile
 		IdlePreset:            input.GetIdlePreset(),
 		InteractionPolicyRef:  input.GetInteractionPolicyRef(),
 		DefaultVoiceReference: defaultVoiceReference,
+		PresetVoiceTarget:     input.GetPresetVoiceTarget(),
 		AvatarAutoplay:        input.GetAvatarAutoplay(),
 		BackgroundAssetRef:    input.GetBackgroundAssetRef(),
 	}, nil
@@ -241,6 +245,9 @@ func normalizeAgentPresentationProfilePatch(existing *runtimev1.AgentPresentatio
 		if err != nil {
 			return nil, err
 		}
+		if defaultVoiceReference != next.DefaultVoiceReference {
+			next.PresetVoiceTarget = nil
+		}
 		next.DefaultVoiceReference = defaultVoiceReference
 		changed = true
 	}
@@ -261,6 +268,9 @@ func normalizeAgentPresentationProfilePatch(existing *runtimev1.AgentPresentatio
 func normalizeMergedAgentPresentationProfile(input *runtimev1.AgentPresentationProfile) (*runtimev1.AgentPresentationProfile, error) {
 	if input == nil {
 		return nil, nil
+	}
+	if !validPresetVoiceTarget(input.GetDefaultVoiceReference(), input.GetPresetVoiceTarget()) {
+		return nil, invalidAgentPresentationProfile()
 	}
 	if err := validateAgentPresentationProfileRefs(input); err != nil {
 		return nil, err
@@ -283,6 +293,7 @@ func normalizeMergedAgentPresentationProfile(input *runtimev1.AgentPresentationP
 		IdlePreset:            input.GetIdlePreset(),
 		InteractionPolicyRef:  input.GetInteractionPolicyRef(),
 		DefaultVoiceReference: defaultVoiceReference,
+		PresetVoiceTarget:     input.GetPresetVoiceTarget(),
 		AvatarAutoplay:        input.GetAvatarAutoplay(),
 		BackgroundAssetRef:    input.GetBackgroundAssetRef(),
 	}

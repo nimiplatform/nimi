@@ -166,6 +166,16 @@ units:
     relations:
       - type: applies_to
         target: definition.nimi.runtime.agent-participation.output-wire-plane
+  - id: rule.nimi.runtime.agent-participation.personal-preset-target
+    kind: rule
+    title: A personally selected cloud preset stays with its reviewed model
+    modality: must
+    statement: Under agent.configure the user can bind a preset to the current shared speech model for one LocalAgent. Runtime compares the reviewed shared configuration revision and the independent presentation revision and derives the provider, wire dialect and model from the committed cloud speech intent. This constraint and the exact preset ID belong to private presentation. It grants no Realm permission, never selects a route and stores no credentials or connector. An unrelated presentation edit preserves it. A different voice or explicit clearing removes it. An unbound preset requires explicit selection to gain this constraint. Before manual or automatic synthesis Runtime checks the captured speech target against any such constraint and refuses mismatches, leaving completed audio and text intact.
+    condition: When the user confirms a cloud preset for a companion or requests speech with a bound preset.
+    failure: Reject stale or incomplete choices, never replace a mismatched target, infer a license from a public sample or change a partner or shared model automatically.
+    relations:
+      - type: applies_to
+        target: definition.nimi.runtime.agent-participation.presentation-profile-plane
   - id: rule.nimi.runtime.agent-participation.r020
     kind: rule
     title: Persistent presentation inputs are Runtime-owned

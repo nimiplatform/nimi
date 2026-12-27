@@ -516,7 +516,7 @@ function agentPresentationIntentPayload(
   }
   const allowed = [
     'contentFormat', 'avatarAssetRef', 'motionAssetRef', 'expressionProfileRef', 'idlePreset',
-    'interactionPolicyRef', 'defaultVoiceReference', 'avatarAutoplay', 'backgroundAssetRef',
+    'interactionPolicyRef', 'defaultVoiceReference', 'expectedPresetConfigRevision', 'avatarAutoplay', 'backgroundAssetRef',
   ];
   assertAllowedInputKeys(intent, allowed, [], command);
   if (Object.keys(intent).length === 0 && !allowEmptyForImportedAsset) {
@@ -542,6 +542,15 @@ function agentPresentationIntentPayload(
       }
       projected[key] = intent[key] as string;
     }
+  }
+  if (intent.expectedPresetConfigRevision !== undefined) {
+    const reference = projected.defaultVoiceReference;
+    if (typeof reference !== 'string' || !/^preset_voice_id:[^\s\p{Cc}][^\p{Cc}]*$/u.test(reference)) {
+      throw invalidInput(command, 'a cloud preset requires a named preset voice');
+    }
+    projected.expectedPresetConfigRevision = decimalUint64(
+      intent.expectedPresetConfigRevision, 'expectedPresetConfigRevision', command, false,
+    );
   }
   if (intent.avatarAutoplay !== undefined) projected.avatarAutoplay = intent.avatarAutoplay;
   return projected;

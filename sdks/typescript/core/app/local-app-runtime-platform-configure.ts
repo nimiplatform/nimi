@@ -147,6 +147,8 @@ export type NimiLocalAppAgentPresentationProfile = {
   readonly idlePreset: string;
   readonly interactionPolicyRef: string;
   readonly defaultVoiceReference: string;
+  /** Personal cloud preset constraint. It conveys no right to a source voice. */
+  readonly presetVoiceTarget?: Readonly<{ provider: string; wireDialect: string; modelId: string }>;
   readonly avatarAutoplay: boolean;
   readonly backgroundAssetRef: string;
   readonly revision: NimiLocalAppRevision;
@@ -214,6 +216,8 @@ export type NimiLocalAppAgentPresentationAppearanceIntent = {
   readonly idlePreset?: string;
   readonly interactionPolicyRef?: string;
   readonly defaultVoiceReference?: string;
+  /** Bind the preset to the cloud model in the reviewed shared AI configuration. */
+  readonly expectedPresetConfigRevision?: string;
   readonly avatarAutoplay?: boolean;
   readonly backgroundAssetRef?: string;
 };
@@ -940,6 +944,7 @@ export function createNimiLocalAppAgentConfigureClient(
         );
         assertNoAuthorityMaterial(input);
         const importedAssets = validatePresentationAssets(input.importedAssets);
+        const intent = validatePresentationIntent(input.intent, importedAssets);
         const value = await shell.presentation.commit({
           agentHandle: validateAgentHandle(input.agentHandle),
           expectedPresentationRevision: decimalRevision(
@@ -947,10 +952,15 @@ export function createNimiLocalAppAgentConfigureClient(
             'expectedPresentationRevision',
             true,
           ),
-          intent: validatePresentationIntent(input.intent, importedAssets),
+          intent,
           importedAssets,
         });
-        return projectPresentation(value);
+        const result = projectPresentation(value);
+        if ('expectedPresetConfigRevision' in intent && (!result.profile?.presetVoiceTarget
+          || result.profile.defaultVoiceReference !== intent.defaultVoiceReference)) {
+          return localAppProjectionError('unconfirmed agent preset target');
+        }
+        return result;
       },
     }),
     memory: Object.freeze({
@@ -1207,6 +1217,7 @@ function validatePresentationIntent(
       'idlePreset',
       'interactionPolicyRef',
       'defaultVoiceReference',
+      'expectedPresetConfigRevision',
       'avatarAutoplay',
       'backgroundAssetRef',
     ],
@@ -1223,6 +1234,14 @@ function validatePresentationIntent(
     || !PRESENTATION_FORMATS.has(contentFormat as NimiLocalAppAgentPresentationFormat))) {
     return invalidPresentationInput('contentFormat');
   }
+  const expectedPresetConfigRevision = intent.expectedPresetConfigRevision === undefined ? undefined
+    : decimalRevision(intent.expectedPresetConfigRevision, 'expectedPresetConfigRevision', false);
+  if (expectedPresetConfigRevision !== undefined) {
+    if (expectedPresetConfigRevision.length > 20 || BigInt(expectedPresetConfigRevision) > 18446744073709551615n
+      || typeof intent.defaultVoiceReference !== 'string' || !validBoundPreset(intent.defaultVoiceReference)) {
+      return invalidPresentationInput('a reviewed model requires a named preset and its current configuration revision');
+    }
+  }
   if (intent.avatarAutoplay !== undefined && typeof intent.avatarAutoplay !== 'boolean') {
     return invalidPresentationInput('avatarAutoplay');
   }
@@ -1234,6 +1253,7 @@ function validatePresentationIntent(
     ...(intent.idlePreset === undefined ? {} : { idlePreset: configureText(intent.idlePreset, 'idlePreset') }),
     ...(intent.interactionPolicyRef === undefined ? {} : { interactionPolicyRef: configureText(intent.interactionPolicyRef, 'interactionPolicyRef') }),
     ...(intent.defaultVoiceReference === undefined ? {} : { defaultVoiceReference: configureText(intent.defaultVoiceReference, 'defaultVoiceReference') }),
+    ...(expectedPresetConfigRevision === undefined ? {} : { expectedPresetConfigRevision }),
     ...(intent.avatarAutoplay === undefined ? {} : { avatarAutoplay: intent.avatarAutoplay }),
     ...(intent.backgroundAssetRef === undefined ? {} : { backgroundAssetRef: configureText(intent.backgroundAssetRef, 'backgroundAssetRef') }),
   });
@@ -1785,6 +1805,7 @@ function runtimePresentationPatch(intent: NimiLocalAppAgentPresentationAppearanc
     ...(intent.idlePreset === undefined ? {} : { idlePreset: intent.idlePreset }),
     ...(intent.interactionPolicyRef === undefined ? {} : { interactionPolicyRef: intent.interactionPolicyRef }),
     ...(intent.defaultVoiceReference === undefined ? {} : { defaultVoiceReference: intent.defaultVoiceReference }),
+    ...(intent.expectedPresetConfigRevision === undefined ? {} : { expectedPresetConfigRevision: intent.expectedPresetConfigRevision }),
     ...(intent.avatarAutoplay === undefined ? {} : { avatarAutoplay: intent.avatarAutoplay }),
     ...(intent.backgroundAssetRef === undefined ? {} : { backgroundAssetRef: intent.backgroundAssetRef }),
   };
@@ -1803,6 +1824,10 @@ function projectRuntimePresentationProfile(
     idlePreset: profile.idlePreset,
     interactionPolicyRef: profile.interactionPolicyRef,
     defaultVoiceReference: profile.defaultVoiceReference,
+    ...(profile.presetVoiceTarget ? { presetVoiceTarget: {
+      provider: profile.presetVoiceTarget.provider, wireDialect: profile.presetVoiceTarget.wireDialect,
+      modelId: profile.presetVoiceTarget.modelId,
+    } } : {}),
     avatarAutoplay: profile.avatarAutoplay,
     backgroundAssetRef: profile.backgroundAssetRef,
     revision: profile.revision,
@@ -2739,6 +2764,9 @@ function projectPresentation(value: unknown): NimiLocalAppAgentPresentationProje
   const presentationRevision = projectedRevision(record.presentationRevision, 'presentationRevision');
   const profile = projectPresentationProfile(record.profile);
   const previousProfile = projectPresentationProfile(record.previousProfile);
+  if (profile?.presetVoiceTarget && profile.defaultVoiceReference !== record.defaultVoiceReference) {
+    return localAppProjectionError('mismatched agent preset voice');
+  }
   if (profile && profile.revision !== presentationRevision) {
     return localAppProjectionError('agent presentation revision');
   }
@@ -2933,6 +2961,23 @@ function projectPresentationAsset(value: unknown): NimiLocalAppAgentPresentation
   });
 }
 
+function validBoundPreset(reference: string) {
+  const prefix = 'preset_voice_id:';
+  const id = reference.slice(prefix.length);
+  return reference.startsWith(prefix) && id.length > 0 && id === id.trim() && !/[\p{Cc}]/u.test(id);
+}
+
+function projectPresetVoiceTarget(value: unknown, reference: string) {
+  assertExactProjectionKeys(value, ['provider', 'wireDialect', 'modelId'], 'agent preset voice target');
+  const field = (name: string) => {
+    const text = projectedConfigureText(value[name], name);
+    if (!text || /[\p{Cc}]/u.test(text)) return localAppProjectionError('agent preset voice target');
+    return text;
+  };
+  if (!validBoundPreset(reference)) return localAppProjectionError('agent preset voice');
+  return Object.freeze({ provider: field('provider'), wireDialect: field('wireDialect'), modelId: field('modelId') });
+}
+
 function projectPresentationProfile(value: unknown): NimiLocalAppAgentPresentationProfile | null {
   if (value === null) return null;
   const record = asRecord(value);
@@ -2946,6 +2991,7 @@ function projectPresentationProfile(value: unknown): NimiLocalAppAgentPresentati
       'idlePreset',
       'interactionPolicyRef',
       'defaultVoiceReference',
+      ...(record && Object.hasOwn(record, 'presetVoiceTarget') ? ['presetVoiceTarget'] : []),
       'avatarAutoplay',
       'backgroundAssetRef',
       'workRevision',
@@ -2954,6 +3000,7 @@ function projectPresentationProfile(value: unknown): NimiLocalAppAgentPresentati
     'agent presentation profile',
   );
   const contentFormat = record.contentFormat;
+  const defaultVoiceReference = projectedConfigureText(record.defaultVoiceReference, 'defaultVoiceReference');
   const avatarAssetRef = projectedConfigureText(record.avatarAssetRef, 'avatarAssetRef');
   const motionAssetRef = projectedConfigureText(record.motionAssetRef, 'motionAssetRef');
   const workRevision = projectedRevision(record.workRevision, 'work revision');
@@ -2979,7 +3026,10 @@ function projectPresentationProfile(value: unknown): NimiLocalAppAgentPresentati
     expressionProfileRef: projectedConfigureText(record.expressionProfileRef, 'expressionProfileRef'),
     idlePreset: projectedConfigureText(record.idlePreset, 'idlePreset'),
     interactionPolicyRef: projectedConfigureText(record.interactionPolicyRef, 'interactionPolicyRef'),
-    defaultVoiceReference: projectedConfigureText(record.defaultVoiceReference, 'defaultVoiceReference'),
+    defaultVoiceReference,
+    ...(Object.hasOwn(record, 'presetVoiceTarget') ? {
+      presetVoiceTarget: projectPresetVoiceTarget(record.presetVoiceTarget, defaultVoiceReference),
+    } : {}),
     avatarAutoplay: record.avatarAutoplay,
     backgroundAssetRef: projectedConfigureText(record.backgroundAssetRef, 'backgroundAssetRef'),
     revision,

@@ -419,6 +419,68 @@ func (x *AgentResourcePackSelection) GetTargetVersion() uint32 {
 	return 0
 }
 
+// An optional constraint on a personal preset, never a route or a license.
+// The exact preset ID is carried by default_voice_reference.
+type AgentPresetVoiceTarget struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Provider      string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
+	WireDialect   string                 `protobuf:"bytes,2,opt,name=wire_dialect,json=wireDialect,proto3" json:"wire_dialect,omitempty"`
+	ModelId       string                 `protobuf:"bytes,3,opt,name=model_id,json=modelId,proto3" json:"model_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AgentPresetVoiceTarget) Reset() {
+	*x = AgentPresetVoiceTarget{}
+	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AgentPresetVoiceTarget) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AgentPresetVoiceTarget) ProtoMessage() {}
+
+func (x *AgentPresetVoiceTarget) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AgentPresetVoiceTarget.ProtoReflect.Descriptor instead.
+func (*AgentPresetVoiceTarget) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_agent_presentation_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *AgentPresetVoiceTarget) GetProvider() string {
+	if x != nil {
+		return x.Provider
+	}
+	return ""
+}
+
+func (x *AgentPresetVoiceTarget) GetWireDialect() string {
+	if x != nil {
+		return x.WireDialect
+	}
+	return ""
+}
+
+func (x *AgentPresetVoiceTarget) GetModelId() string {
+	if x != nil {
+		return x.ModelId
+	}
+	return ""
+}
+
 // K-AGCORE-023 runtime-owned persistent presentation truth. This shape is
 // intentionally narrow and stable; renderer-local execution state must remain
 // on transient app/runtime seams rather than being smuggled here.
@@ -435,13 +497,14 @@ type AgentPresentationProfile struct {
 	AvatarAutoplay        bool                    `protobuf:"varint,7,opt,name=avatar_autoplay,json=avatarAutoplay,proto3" json:"avatar_autoplay,omitempty"`
 	BackgroundAssetRef    string                  `protobuf:"bytes,8,opt,name=background_asset_ref,json=backgroundAssetRef,proto3" json:"background_asset_ref,omitempty"`
 	Revision              uint64                  `protobuf:"varint,10,opt,name=revision,proto3" json:"revision,omitempty"`
+	PresetVoiceTarget     *AgentPresetVoiceTarget `protobuf:"bytes,14,opt,name=preset_voice_target,json=presetVoiceTarget,proto3" json:"preset_voice_target,omitempty"`
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
 }
 
 func (x *AgentPresentationProfile) Reset() {
 	*x = AgentPresentationProfile{}
-	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[4]
+	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -453,7 +516,7 @@ func (x *AgentPresentationProfile) String() string {
 func (*AgentPresentationProfile) ProtoMessage() {}
 
 func (x *AgentPresentationProfile) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[4]
+	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -466,7 +529,7 @@ func (x *AgentPresentationProfile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentPresentationProfile.ProtoReflect.Descriptor instead.
 func (*AgentPresentationProfile) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_presentation_proto_rawDescGZIP(), []int{4}
+	return file_runtime_v1_agent_presentation_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *AgentPresentationProfile) GetContentFormat() AgentPresentationFormat {
@@ -546,6 +609,13 @@ func (x *AgentPresentationProfile) GetRevision() uint64 {
 	return 0
 }
 
+func (x *AgentPresentationProfile) GetPresetVoiceTarget() *AgentPresetVoiceTarget {
+	if x != nil {
+		return x.PresetVoiceTarget
+	}
+	return nil
+}
+
 type AgentPresentationProfilePatch struct {
 	state                 protoimpl.MessageState   `protogen:"open.v1"`
 	ContentFormat         *AgentPresentationFormat `protobuf:"varint,9,opt,name=content_format,json=contentFormat,proto3,enum=nimi.runtime.v1.AgentPresentationFormat,oneof" json:"content_format,omitempty"`
@@ -557,13 +627,16 @@ type AgentPresentationProfilePatch struct {
 	DefaultVoiceReference *string                  `protobuf:"bytes,6,opt,name=default_voice_reference,json=defaultVoiceReference,proto3,oneof" json:"default_voice_reference,omitempty"`
 	AvatarAutoplay        *bool                    `protobuf:"varint,7,opt,name=avatar_autoplay,json=avatarAutoplay,proto3,oneof" json:"avatar_autoplay,omitempty"`
 	BackgroundAssetRef    *string                  `protobuf:"bytes,8,opt,name=background_asset_ref,json=backgroundAssetRef,proto3,oneof" json:"background_asset_ref,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// Explicitly bind the selected preset to the cloud speech target reviewed
+	// at this shared AIConfig revision. Requires default_voice_reference.
+	ExpectedPresetConfigRevision *string `protobuf:"bytes,11,opt,name=expected_preset_config_revision,json=expectedPresetConfigRevision,proto3,oneof" json:"expected_preset_config_revision,omitempty"`
+	unknownFields                protoimpl.UnknownFields
+	sizeCache                    protoimpl.SizeCache
 }
 
 func (x *AgentPresentationProfilePatch) Reset() {
 	*x = AgentPresentationProfilePatch{}
-	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[5]
+	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -575,7 +648,7 @@ func (x *AgentPresentationProfilePatch) String() string {
 func (*AgentPresentationProfilePatch) ProtoMessage() {}
 
 func (x *AgentPresentationProfilePatch) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[5]
+	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -588,7 +661,7 @@ func (x *AgentPresentationProfilePatch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentPresentationProfilePatch.ProtoReflect.Descriptor instead.
 func (*AgentPresentationProfilePatch) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_presentation_proto_rawDescGZIP(), []int{5}
+	return file_runtime_v1_agent_presentation_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *AgentPresentationProfilePatch) GetContentFormat() AgentPresentationFormat {
@@ -654,6 +727,13 @@ func (x *AgentPresentationProfilePatch) GetBackgroundAssetRef() string {
 	return ""
 }
 
+func (x *AgentPresentationProfilePatch) GetExpectedPresetConfigRevision() string {
+	if x != nil && x.ExpectedPresetConfigRevision != nil {
+		return *x.ExpectedPresetConfigRevision
+	}
+	return ""
+}
+
 var File_runtime_v1_agent_presentation_proto protoreflect.FileDescriptor
 
 const file_runtime_v1_agent_presentation_proto_rawDesc = "" +
@@ -684,7 +764,11 @@ const file_runtime_v1_agent_presentation_proto_rawDesc = "" +
 	"\x1aAgentResourcePackSelection\x12\x1b\n" +
 	"\tasset_ref\x18\x01 \x01(\tR\bassetRef\x12\x1b\n" +
 	"\ttarget_id\x18\x02 \x01(\tR\btargetId\x12%\n" +
-	"\x0etarget_version\x18\x03 \x01(\rR\rtargetVersion\"\xac\x04\n" +
+	"\x0etarget_version\x18\x03 \x01(\rR\rtargetVersion\"r\n" +
+	"\x16AgentPresetVoiceTarget\x12\x1a\n" +
+	"\bprovider\x18\x01 \x01(\tR\bprovider\x12!\n" +
+	"\fwire_dialect\x18\x02 \x01(\tR\vwireDialect\x12\x19\n" +
+	"\bmodel_id\x18\x03 \x01(\tR\amodelId\"\x85\x05\n" +
 	"\x18AgentPresentationProfile\x12O\n" +
 	"\x0econtent_format\x18\v \x01(\x0e2(.nimi.runtime.v1.AgentPresentationFormatR\rcontentFormat\x12(\n" +
 	"\x10motion_asset_ref\x18\f \x01(\tR\x0emotionAssetRef\x12#\n" +
@@ -698,8 +782,9 @@ const file_runtime_v1_agent_presentation_proto_rawDesc = "" +
 	"\x0favatar_autoplay\x18\a \x01(\bR\x0eavatarAutoplay\x120\n" +
 	"\x14background_asset_ref\x18\b \x01(\tR\x12backgroundAssetRef\x12\x1a\n" +
 	"\brevision\x18\n" +
-	" \x01(\x04R\brevisionJ\x04\b\x01\x10\x02J\x04\b\t\x10\n" +
-	"\"\xe3\x05\n" +
+	" \x01(\x04R\brevision\x12W\n" +
+	"\x13preset_voice_target\x18\x0e \x01(\v2'.nimi.runtime.v1.AgentPresetVoiceTargetR\x11presetVoiceTargetJ\x04\b\x01\x10\x02J\x04\b\t\x10\n" +
+	"\"\xd3\x06\n" +
 	"\x1dAgentPresentationProfilePatch\x12T\n" +
 	"\x0econtent_format\x18\t \x01(\x0e2(.nimi.runtime.v1.AgentPresentationFormatH\x00R\rcontentFormat\x88\x01\x01\x12-\n" +
 	"\x10motion_asset_ref\x18\n" +
@@ -711,7 +796,8 @@ const file_runtime_v1_agent_presentation_proto_rawDesc = "" +
 	"\x16interaction_policy_ref\x18\x05 \x01(\tH\x05R\x14interactionPolicyRef\x88\x01\x01\x12;\n" +
 	"\x17default_voice_reference\x18\x06 \x01(\tH\x06R\x15defaultVoiceReference\x88\x01\x01\x12,\n" +
 	"\x0favatar_autoplay\x18\a \x01(\bH\aR\x0eavatarAutoplay\x88\x01\x01\x125\n" +
-	"\x14background_asset_ref\x18\b \x01(\tH\bR\x12backgroundAssetRef\x88\x01\x01B\x11\n" +
+	"\x14background_asset_ref\x18\b \x01(\tH\bR\x12backgroundAssetRef\x88\x01\x01\x12J\n" +
+	"\x1fexpected_preset_config_revision\x18\v \x01(\tH\tR\x1cexpectedPresetConfigRevision\x88\x01\x01B\x11\n" +
 	"\x0f_content_formatB\x13\n" +
 	"\x11_motion_asset_refB\x13\n" +
 	"\x11_avatar_asset_refB\x19\n" +
@@ -720,7 +806,8 @@ const file_runtime_v1_agent_presentation_proto_rawDesc = "" +
 	"\x17_interaction_policy_refB\x1a\n" +
 	"\x18_default_voice_referenceB\x12\n" +
 	"\x10_avatar_autoplayB\x17\n" +
-	"\x15_background_asset_refJ\x04\b\x01\x10\x02*\xfe\x01\n" +
+	"\x15_background_asset_refB\"\n" +
+	" _expected_preset_config_revisionJ\x04\b\x01\x10\x02*\xfe\x01\n" +
 	"\x1aAgentPresentationAssetRole\x12-\n" +
 	")AGENT_PRESENTATION_ASSET_ROLE_UNSPECIFIED\x10\x00\x12(\n" +
 	"$AGENT_PRESENTATION_ASSET_ROLE_AVATAR\x10\x01\x12,\n" +
@@ -748,7 +835,7 @@ func file_runtime_v1_agent_presentation_proto_rawDescGZIP() []byte {
 }
 
 var file_runtime_v1_agent_presentation_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_runtime_v1_agent_presentation_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_runtime_v1_agent_presentation_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_runtime_v1_agent_presentation_proto_goTypes = []any{
 	(AgentPresentationAssetRole)(0),          // 0: nimi.runtime.v1.AgentPresentationAssetRole
 	(AgentPresentationFormat)(0),             // 1: nimi.runtime.v1.AgentPresentationFormat
@@ -756,20 +843,22 @@ var file_runtime_v1_agent_presentation_proto_goTypes = []any{
 	(*AgentPresentationAssetChunk)(nil),      // 3: nimi.runtime.v1.AgentPresentationAssetChunk
 	(*AgentPresentationAssetMetadata)(nil),   // 4: nimi.runtime.v1.AgentPresentationAssetMetadata
 	(*AgentResourcePackSelection)(nil),       // 5: nimi.runtime.v1.AgentResourcePackSelection
-	(*AgentPresentationProfile)(nil),         // 6: nimi.runtime.v1.AgentPresentationProfile
-	(*AgentPresentationProfilePatch)(nil),    // 7: nimi.runtime.v1.AgentPresentationProfilePatch
+	(*AgentPresetVoiceTarget)(nil),           // 6: nimi.runtime.v1.AgentPresetVoiceTarget
+	(*AgentPresentationProfile)(nil),         // 7: nimi.runtime.v1.AgentPresentationProfile
+	(*AgentPresentationProfilePatch)(nil),    // 8: nimi.runtime.v1.AgentPresentationProfilePatch
 }
 var file_runtime_v1_agent_presentation_proto_depIdxs = []int32{
 	0, // 0: nimi.runtime.v1.AgentPresentationAssetDescriptor.role:type_name -> nimi.runtime.v1.AgentPresentationAssetRole
 	0, // 1: nimi.runtime.v1.AgentPresentationAssetMetadata.role:type_name -> nimi.runtime.v1.AgentPresentationAssetRole
 	1, // 2: nimi.runtime.v1.AgentPresentationAssetMetadata.content_format:type_name -> nimi.runtime.v1.AgentPresentationFormat
 	1, // 3: nimi.runtime.v1.AgentPresentationProfile.content_format:type_name -> nimi.runtime.v1.AgentPresentationFormat
-	1, // 4: nimi.runtime.v1.AgentPresentationProfilePatch.content_format:type_name -> nimi.runtime.v1.AgentPresentationFormat
-	5, // [5:5] is the sub-list for method output_type
-	5, // [5:5] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	6, // 4: nimi.runtime.v1.AgentPresentationProfile.preset_voice_target:type_name -> nimi.runtime.v1.AgentPresetVoiceTarget
+	1, // 5: nimi.runtime.v1.AgentPresentationProfilePatch.content_format:type_name -> nimi.runtime.v1.AgentPresentationFormat
+	6, // [6:6] is the sub-list for method output_type
+	6, // [6:6] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_agent_presentation_proto_init() }
@@ -777,14 +866,14 @@ func file_runtime_v1_agent_presentation_proto_init() {
 	if File_runtime_v1_agent_presentation_proto != nil {
 		return
 	}
-	file_runtime_v1_agent_presentation_proto_msgTypes[5].OneofWrappers = []any{}
+	file_runtime_v1_agent_presentation_proto_msgTypes[6].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_agent_presentation_proto_rawDesc), len(file_runtime_v1_agent_presentation_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

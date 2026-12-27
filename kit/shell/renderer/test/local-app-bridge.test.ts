@@ -1726,10 +1726,18 @@ describe('renderer local-app standard-shell surface', () => {
     })).resolves.toEqual({ autonomyRevision: '2', presentationRevision: '3' });
     await expect(configure.presentation.snapshot({ agentHandle: handle }))
       .resolves.toEqual({ autonomyRevision: '2', presentationRevision: '3', resourcePackSelection: null });
+    for (const intent of [
+      { expectedPresetConfigRevision: '1' },
+      { defaultVoiceReference: 'voice_asset_id:other', expectedPresetConfigRevision: '32' },
+      { defaultVoiceReference: 'preset_voice_id:serena', expectedPresetConfigRevision: '0' },
+      { defaultVoiceReference: 'preset_voice_id:serena', presetVoiceTarget: { modelId: 'injected' } },
+    ]) await expect(configure.presentation.commit({
+      agentHandle: handle, expectedPresentationRevision: '0', intent, importedAssets: [],
+    })).rejects.toThrow();
     await expect(configure.presentation.commit({
       agentHandle: handle,
       expectedPresentationRevision: '0',
-      intent: { defaultVoiceReference: 'preset_voice_id:serena' },
+      intent: { defaultVoiceReference: 'preset_voice_id:serena', expectedPresetConfigRevision: '32' },
       importedAssets: [],
     })).resolves.toEqual({ autonomyRevision: '2', presentationRevision: '3', resourcePackSelection: null });
     expect(invocations).toEqual([
@@ -1750,7 +1758,7 @@ describe('renderer local-app standard-shell surface', () => {
         payload: { payload: {
           agentHandle: handle,
           expectedPresentationRevision: '0',
-          intent: { defaultVoiceReference: 'preset_voice_id:serena' },
+          intent: { defaultVoiceReference: 'preset_voice_id:serena', expectedPresetConfigRevision: '32' },
           importedAssets: [],
         } },
       },
