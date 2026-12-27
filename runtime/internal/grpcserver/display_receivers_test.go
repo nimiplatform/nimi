@@ -64,7 +64,7 @@ embodiment_formats: [vrm]
 		t.Fatal(err)
 	}
 	inventory := displayReceivers(kernel)
-	check := func(want int) {
+	check := func(t *testing.T, want int) {
 		t.Helper()
 		for _, subject := range []string{"", reg.RegisteredAppSubject} {
 			got, err := inventory(ctx, "account", subject)
@@ -73,18 +73,40 @@ embodiment_formats: [vrm]
 			}
 		}
 	}
-	check(1) // Cold launch does not require a live receiver or executable.
+	check(t, 1) // Cold launch does not require a live receiver or executable.
 	original := filepath.Join(root, "original")
 	if err := os.Rename(project, original); err != nil {
 		t.Fatal(err)
 	}
 	create() // Same path and identical declaration, different directory.
-	check(0)
+	check(t, 0)
 	if err := os.Rename(project, filepath.Join(root, "replacement")); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Rename(original, project); err != nil {
 		t.Fatal(err)
 	}
-	check(1) // Inventory did not remove or rebind the original registration.
+	check(t, 1) // Inventory did not remove or rebind the original registration.
+
+	t.Run("an unrelated install on another host does not hide this receiver", func(t *testing.T) {
+		other, err := localappkernel.OpenSQLite(ctx, db, user, localappkernel.Options{HostInstallID: "other-host", DataRoot: root})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = other.Close() })
+		foreign := commitHandoffReceiver(t, ctx, other, localappkernel.RegisterInstalledInput{
+			AppID: "nimi.harness", DisplayName: "Nimi Harness", SourceClass: localappkernel.SourceClassUserImported,
+			SourceRef: "package:harness", ProjectRoot: "/installed/harness", ManifestPath: "/installed/harness/nimi.app.yaml",
+			RawDeclaration:     []string{"agent.body.pc", "agent.session.manage", "agent.local"},
+			ImmutableLineageID: "lineage:harness", ProvenanceRevision: 1, ExecutionProfileRef: "exec:harness",
+			HostExecutableDigest: "host:harness", PayloadRootDigest: "payload:harness",
+		})
+		check(t, 1)
+		if got, err := inventory(ctx, "account", foreign.RegisteredAppSubject); err != nil || len(got) != 0 {
+			t.Fatalf("other host receiver: %v, %v", got, err)
+		}
+		if got, err := installedPCWorkReceivers(ctx, kernel, "account", foreign.RegisteredAppSubject, nil); err != nil || len(got) != 0 {
+			t.Fatalf("other host PC work receiver: %v, %v", got, err)
+		}
+	})
 }

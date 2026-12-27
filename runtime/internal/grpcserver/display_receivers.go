@@ -20,7 +20,7 @@ func displayReceivers(kernel *localappkernel.Kernel) runtimeagent.DisplayInvento
 		var regs []localappkernel.Registration
 		if subject != "" {
 			r, err := store.GetBySubject(ctx, subject)
-			if errors.Is(err, localappkernel.ErrNotFound) {
+			if errors.Is(err, localappkernel.ErrNotFound) || errors.Is(err, localappkernel.ErrRegistrationUnavailable) {
 				return nil, nil
 			}
 			if err != nil {
@@ -39,7 +39,7 @@ func displayReceivers(kernel *localappkernel.Kernel) runtimeagent.DisplayInvento
 			}
 			for _, release := range releases {
 				r, err := store.GetByHandle(ctx, release.RegistrationHandle)
-				if errors.Is(err, localappkernel.ErrNotFound) {
+				if errors.Is(err, localappkernel.ErrNotFound) || errors.Is(err, localappkernel.ErrRegistrationUnavailable) {
 					continue
 				}
 				if err != nil {
