@@ -36,7 +36,7 @@ export function useWorkDelivery({
   // No write on reconnect. A missing receipt leaves the editable draft and a
   // separate, explicit choice to continue this exact request.
   useEffect(() => {
-    if (!personal || !pending || busy || connecting) return;
+    if (!personal || !pending || busy || connecting || review) return;
     const controller = new AbortController();
     const { signal } = controller;
     setChecking(true);
@@ -44,7 +44,7 @@ export function useWorkDelivery({
       if (!signal.aborted && receipt?.kind === 'submitted') accepted(pending.draft, receipt.workSessionRef);
     }, () => {}).finally(() => { if (!signal.aborted) setChecking(false); });
     return () => controller.abort();
-  }, [personal, pending, busy, connecting]);
+  }, [personal, pending, busy, connecting, review]);
 
   async function prepare() {
     if (!personal || busy) return;
@@ -73,6 +73,8 @@ export function useWorkDelivery({
     setBusy(true);
     error('');
     const original = retry?.draft ?? draft;
+    // A rejected new request cannot settle an earlier, unconfirmed handoff.
+    const previous = retry ? undefined : pending;
     let submission: PendingDelivery | undefined;
     try {
       const choice = retry ? state.partners.find(p => p.agentBinding === retry.agentBinding) : partner;
@@ -114,7 +116,7 @@ export function useWorkDelivery({
       const result = await personal.submitWork(input);
       if (active.current !== personal) return;
       if (result.kind === 'candidates') {
-        setPending();
+        setPending(previous);
         if (review) setReview({ ...review, candidates: result.candidates });
         else error(zh ? '有相似工作，请重新选择交办目标。' : 'Similar tasks found. Review the destination again.');
         return;
@@ -125,7 +127,7 @@ export function useWorkDelivery({
       setReview(undefined);
       const code = (cause as { reasonCode?: string }).reasonCode;
       if (submission && (!code || /TIMEOUT|DEADLINE|UNAVAILABLE|CANCEL|ABORT|DISCONNECT|NETWORK/.test(code))) return;
-      setPending();
+      if (submission) setPending(previous);
       if (code === 'ARTIFACT_NOT_FOUND') {
         for (const file of original.files) uploaded.delete(file);
         error(zh ? '上传的文件已失效。再次确认交办时会重新上传。'

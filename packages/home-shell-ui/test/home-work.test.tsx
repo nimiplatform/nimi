@@ -271,8 +271,32 @@ it('does not retry an unknown task unless the user explicitly continues that sam
   expect(c.personal.submitWork).toHaveBeenCalledOnce();
   expect(host.textContent).toContain('could run twice');
   expect(input().value).toBe('Prepare outline');
+  await click('Review task');
+  expect(c.personal.lookup).toHaveBeenCalledOnce();
+  expect(host.textContent).toContain('could run twice');
+  await click('Edit');
   await click('Retry same request');
   expect(c.personal.submitWork.mock.calls[1]![0]).toEqual(c.personal.submitWork.mock.calls[0]![0]);
+});
+
+it('keeps the original receipt check and retry when a new handoff is rejected', async () => {
+  const c = connection();
+  c.personal.submitWork
+    .mockRejectedValueOnce({ reasonCode: 'SDK_RUNTIME_REMOTE_UNAVAILABLE' })
+    .mockRejectedValueOnce({ reasonCode: 'AGENT_SESSION_CONFLICT' });
+  await show(c);
+  await write('Prepare outline');
+  await key('Tab');
+  await click('Review task');
+  await click('Confirm task');
+  const original = c.personal.submitWork.mock.calls[0]![0];
+  await click('Review task');
+  await click('Confirm task');
+  expect(c.personal.submitWork.mock.calls[1]![0].requestId).not.toBe(original.requestId);
+  expect(host.textContent).toContain('could run twice');
+  expect(c.personal.lookup).toHaveBeenLastCalledWith(original.requestId, expect.anything());
+  await click('Retry same request');
+  expect(c.personal.submitWork).toHaveBeenLastCalledWith(original);
 });
 
 it('offers same-request recovery only while the displayed partner is still the original recipient', async () => {

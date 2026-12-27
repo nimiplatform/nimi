@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RemoteSourceAccessState } from '@nimiplatform/sdk/runtime/wire-types';
+import { createNimiError } from '@nimiplatform/sdk/types';
 import { AccountRoutes } from '../src/account-router.js';
 import { AccountManagementPage } from '../src/auth/account-management-page.js';
 import { initializeWebAccountI18n } from '../src/auth/i18n.js';
@@ -12,6 +13,8 @@ import '../src/auth/account-partner.js';
 const api = vi.hoisted(() => ({
   authorize: vi.fn(), connect: vi.fn(), close: vi.fn(), end: vi.fn(async () => {}), ask: vi.fn(),
   inventory: vi.fn(),
+  currentAccount: vi.fn(),
+  getRuntimeClientSource: vi.fn(),
   accountId: 'alice', binding: 'pc-1' as string | null, paused: false, getMyPrimaryRuntime: vi.fn(),
 }));
 
@@ -26,7 +29,7 @@ vi.mock('@nimiplatform/sdk/realm', async load => ({
 }));
 vi.mock('../src/auth/web-account-adapter.js', () => ({
   createWebAccountAuthAdapter: () => ({}),
-  loadWebCurrentAccount: async () => ({ id: api.accountId }),
+  loadWebCurrentAccount: api.currentAccount,
 }));
 vi.mock('../src/auth/browser-realm.js', async load => ({
   ...await load<typeof import('../src/auth/browser-realm.js')>(),
@@ -112,6 +115,7 @@ beforeEach(async () => {
   vi.stubEnv('VITE_NIMI_RUNTIME_MANAGER_CLIENT_ID', 'manager');
   await initializeWebAccountI18n();
   api.accountId = 'alice';
+  api.currentAccount.mockImplementation(async () => ({ id: api.accountId }));
   api.binding = 'pc-1';
   api.paused = false;
   api.getMyPrimaryRuntime.mockImplementation(async () => ({
@@ -130,6 +134,21 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.clearAllMocks();
+});
+
+it('restores Home after an account rate limit without starting either PC connection', async () => {
+  api.currentAccount.mockRejectedValue(createNimiError({
+    source: 'realm', reasonCode: 'REALM_REQUEST_FAILED', message: 'Too Many Requests', details: { status: 429 },
+  }));
+  await mount();
+  expect(host.textContent).toContain('Too many requests');
+  expect(api.getMyPrimaryRuntime).not.toHaveBeenCalled();
+  api.currentAccount.mockResolvedValue({ id: api.accountId });
+  await click('Try again');
+  expect(question()).not.toBeNull();
+  expect(api.getRuntimeClientSource).not.toHaveBeenCalled();
+  expect(api.authorize).not.toHaveBeenCalled();
+  expect(api.connect).not.toHaveBeenCalled();
 });
 
 it('keeps the same local draft across approval and account routes, then honors explicit disconnect on reload', async () => {
