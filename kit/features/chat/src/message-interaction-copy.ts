@@ -23,6 +23,7 @@ const chinese: ChatCopy = {
   voicePlayLabel: '播放语音', voiceReadLabel: '朗读消息', voicePauseLabel: '暂停', voiceResumeLabel: '继续播放', voiceStopLabel: '停止播放',
   voiceStopWaitingLabel: '停止等待', voiceCloseLabel: '关闭',
   voicePreparingLabel: '正在准备语音…', voiceProgressLabel: '播放进度', voicePlaybackFailedLabel: '语音播放失败，文字已保留。',
+  voiceTargetChangedLabel: '语音模型已变化。请先核对这位伙伴的音色设置，再朗读。',
   voiceReadFailedLabel: '暂时无法读取这条音频，文字已保留。', voiceGenerationFailedLabel: '未能生成语音，文字已保留。',
   voiceResultUnknownLabel: '尚未确认这次语音请求的结果。', voiceRetryPlaybackLabel: '重试播放', voiceRegenerateLabel: '重新生成语音',
   voiceRefreshLabel: '刷新语音结果', voiceContinueRequestLabel: '继续本次语音请求', voiceContinueRequestHint: '如果此前的请求尚未受理，此操作可能开始生成语音。',

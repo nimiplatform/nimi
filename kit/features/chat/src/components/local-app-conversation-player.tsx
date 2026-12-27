@@ -22,6 +22,8 @@ export function LocalAppConversationPlayer({ playback, copy, onLocateMessage, on
   // is visible. Both are projections of this one controller, never two audios.
   const pending = state.status === 'preparing';
   const playable = ['ready', 'playing', 'paused'].includes(state.status);
+  const targetChanged = state.phase === 'generation' && typeof state.error === 'object' && state.error !== null
+    && 'message' in state.error && state.error.message === 'VOICE_PRESET_TARGET_CHANGED';
   const hasPlayback = state.status === 'playing' || state.status === 'paused';
   const stopLabel = pending ? labels.voiceStopWaitingLabel : hasPlayback ? labels.voiceStopLabel : labels.voiceCloseLabel;
   return <div className={className} data-canonical-message-player={state.messageId}>
@@ -37,7 +39,7 @@ export function LocalAppConversationPlayer({ playback, copy, onLocateMessage, on
         <span className="text-xs tabular-nums">{time(state.position)} / {time(state.duration)}</span>
       </> : null}
       {state.status === 'error' ? <>
-        <span role="status" className="basis-full text-xs">{state.phase === 'generation' ? labels.voiceGenerationFailedLabel : state.phase === 'read' ? labels.voiceReadFailedLabel : labels.voicePlaybackFailedLabel}</span>
+        <span role="status" className="basis-full text-xs">{targetChanged ? labels.voiceTargetChangedLabel : state.phase === 'generation' ? labels.voiceGenerationFailedLabel : state.phase === 'read' ? labels.voiceReadFailedLabel : labels.voicePlaybackFailedLabel}</span>
         <Button size="sm" tone="ghost" onClick={() => void playback.retry()}>{state.phase === 'generation' ? labels.voiceRegenerateLabel : labels.voiceRetryPlaybackLabel}</Button>
         {state.phase === 'generation' && onOpenSettings ? <Button size="sm" tone="ghost" onClick={onOpenSettings}>{labels.voiceSettingsLabel}</Button> : null}
       </> : null}

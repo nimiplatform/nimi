@@ -201,6 +201,18 @@ describe('real shared message action rendering', () => {
     await act(async () => { readActions[0]!.click(); await flush(); });
     expect(play).toHaveBeenCalledOnce();
     expect(play).toHaveBeenCalledWith(value);
+    const replay = () => [...container.querySelectorAll('button')].find(el => el.textContent?.trim() === 'Play voice');
+    expect(replay()).toBeUndefined();
+    const ready = message({ metadata: { ...value.metadata, canonicalVoiceState: 'ready', canonicalVoiceArtifactId: 'saved' } });
+    await render(<View value={ready} onQuote={vi.fn()} playback={playback} />);
+    await act(async () => replay()!.click());
+    expect(play).toHaveBeenLastCalledWith(ready);
+    const ended = { ...playback, state: { ...playback.state, messageId: ready.id, message: ready, artifactId: 'saved' } };
+    await render(<View value={ready} onQuote={vi.fn()} playback={ended} />);
+    expect(replay()).toBeTruthy();
+    const broken = message({ metadata: { ...value.metadata, canonicalVoiceState: 'ready', canonicalVoiceArtifactId: '' } });
+    await render(<View value={broken} onQuote={vi.fn()} playback={playback} />);
+    expect(replay()).toBeUndefined();
   });
   it('leaves Enter/Space and content-specific menu keys to their native controls', async () => {
     const value = message();

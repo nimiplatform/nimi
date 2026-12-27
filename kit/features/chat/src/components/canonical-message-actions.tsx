@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { Copy, Keyboard, MoreHorizontal, Pause, Play, Reply, X } from 'lucide-react';
-import { ActionMenu, Dialog, DialogContent, DialogDescription, DialogTitle, IconButton, Popover, PopoverAnchor, PopoverContent, Tooltip, type NimiMenuItem } from '@nimiplatform/kit/ui';
+import { ActionMenu, Button, Dialog, DialogContent, DialogDescription, DialogTitle, IconButton, Popover, PopoverAnchor, PopoverContent, Tooltip, type NimiMenuItem } from '@nimiplatform/kit/ui';
 import { collectFocusableElements, FOCUS_RING_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
 import type { ConversationCanonicalMessage } from '../types.js';
 import { resolveChatCopy, type ChatCopy } from '../copy.js';
@@ -315,7 +315,22 @@ export function handleCanonicalMessageContextMenu(context: MessageActionContext 
 
 export function CanonicalMessageInlinePlayer({ message }: { message: ConversationCanonicalMessage }) {
   const context = useContext(MessageActionsContext);
-  if (!context?.actions.playback || context.actions.playback.state.messageId !== message.id) return null;
+  if (!context?.actions.playback) return null;
+  const playback = context.actions.playback;
+  // Stop and the natural end keep the last message ID for local replay.
+  if (playback.state.messageId !== message.id || playback.state.status === 'idle') {
+    // Keep saved audio one click away. A replay must never turn into a
+    // chargeable generation if the sidecar is absent or incomplete.
+    if (message.metadata?.canonicalVoiceState !== 'ready' || !resolveLocalAppConversationVoiceRequest({
+        message, agentHandle: message.targetId, activeConversationAnchorId: message.sessionId,
+      })) return null;
+    return <div data-chat-copy-ignore className="mt-1">
+      <Button size="sm" tone="ghost" disabled={playback.state.realtimeBlocked}
+        leadingIcon={<Play size={14} aria-hidden />} onClick={() => { void playback.play(message); }}>
+        {context.copy.voicePlayLabel}
+      </Button>
+    </div>;
+  }
   return <LocalAppConversationPlayer placement="inline" playback={context.actions.playback} copy={context.copy} onOpenSettings={context.actions.onOpenVoiceSettings} className="mt-2" />;
 }
 

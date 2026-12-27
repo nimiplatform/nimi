@@ -137,6 +137,7 @@ export type ChatCopy = {
   voicePlaybackFailedLabel?: string;
   voiceReadFailedLabel?: string;
   voiceGenerationFailedLabel?: string;
+  voiceTargetChangedLabel?: string;
   voiceResultUnknownLabel?: string;
   voiceRetryPlaybackLabel?: string;
   voiceRegenerateLabel?: string;
@@ -246,6 +247,7 @@ export const DEFAULT_CHAT_COPY: Required<ChatCopy> = Object.freeze({
   voiceProgressLabel: 'Playback progress',
   voicePlaybackFailedLabel: 'Voice playback failed. The text is still available.',
   voiceReadFailedLabel: 'Could not load this audio. The text is still available.',
+  voiceTargetChangedLabel: 'The speech model changed. Check this companion’s voice settings before reading again.',
   voiceGenerationFailedLabel: 'Voice generation did not complete. The text is still available.',
   voiceResultUnknownLabel: 'The result of this voice request is not confirmed.',
   voiceRetryPlaybackLabel: 'Retry playback',

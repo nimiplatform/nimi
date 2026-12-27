@@ -26,6 +26,18 @@ function setup(client: Partial<NimiLocalAppConversationClient>) {
 const readyArtifact = () => ({ artifactId: 'audio', bytes: new Uint8Array([1, 2]), mimeType: 'audio/wav', byteLength: 2 });
 afterEach(() => { controllers.splice(0).forEach(controller => controller.dispose()); vi.unstubAllGlobals(); });
 describe('message playback lifetime and request meaning', () => {
+  it('never generates speech when a saved recording has no usable artifact ID', async () => {
+    const renderVoice = vi.fn();
+    const readArtifact = vi.fn();
+    const { controller } = setup({ renderVoice, readArtifact });
+    const saved = message('one', true);
+    for (const canonicalVoiceArtifactId of [undefined, '', '   ', 123]) {
+      await controller.play({ ...saved, metadata: { ...saved.metadata, canonicalVoiceArtifactId } });
+    }
+    expect(renderVoice).not.toHaveBeenCalled();
+    expect(readArtifact).not.toHaveBeenCalled();
+    expect(controller.getSnapshot().status).toBe('idle');
+  });
   it('plays an existing artifact and keeps playback independent from source visibility', async () => {
     const renderVoice = vi.fn(); const readArtifact = vi.fn(async () => readyArtifact());
     const { controller, audios } = setup({ renderVoice, readArtifact });

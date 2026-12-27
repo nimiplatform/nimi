@@ -28,6 +28,10 @@ export function resolveLocalAppConversationVoiceRequest(input: {
     return null;
   }
   const metadata = message.metadata as Record<string, unknown> | undefined;
+  // A replay with an incomplete receipt must never start a paid render.
+  if (metadata?.canonicalVoiceState === 'ready' && !normalizeText(metadata.canonicalVoiceArtifactId)) {
+    return null;
+  }
   if (metadata?.canonicalPartial === true || (metadata?.canonicalTurnStatus === 'active' && metadata?.canonicalVoiceState !== 'ready') || !normalizeText(metadata?.canonicalTurnId)) {
     return null;
   }
