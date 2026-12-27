@@ -4927,6 +4927,49 @@ components:
         - revokedCount
         - currentRevoked
       type: object
+    RuntimeClientAppAuthorizationDto:
+      properties:
+        clientId:
+          type: string
+        codeChallenge:
+          type: string
+        codeChallengeMethod:
+          enum:
+            - S256
+          type: string
+        expectedAccountId:
+          type: string
+        expectedSourceRevision:
+          maximum: 2147483647
+          minimum: 1
+          type: integer
+        redirectUri:
+          type: string
+        state:
+          type: string
+      required:
+        - expectedAccountId
+        - clientId
+        - redirectUri
+        - codeChallenge
+        - codeChallengeMethod
+        - state
+        - expectedSourceRevision
+      type: object
+    RuntimeClientAppAuthorizationResultDto:
+      properties:
+        code:
+          type: string
+        expiresAt:
+          format: date-time
+          type: string
+        state:
+          type: string
+      required:
+        - code
+        - state
+        - expiresAt
+      type: object
     RuntimeClientAuthorizationDto:
       properties:
         clientId:
@@ -10516,6 +10559,28 @@ paths:
         '303':
           description: Navigate to the registered callback or official sign-in
       summary: Confirm my identity for a registered Runtime client
+      tags:
+        - Runtime access
+  /api/auth/runtime-clients/authorize/app:
+    post:
+      operationId: authorizeRuntimeClientApp
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RuntimeClientAppAuthorizationDto'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeClientAppAuthorizationResultDto'
+          description: ''
+      summary: >-
+        Confirm my current sign-in inline for Nimi Home without approving host
+        access
       tags:
         - Runtime access
   /api/auth/runtime-clients/authorize/owner:

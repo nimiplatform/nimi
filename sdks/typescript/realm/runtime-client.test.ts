@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { createHash } from 'node:crypto';
-import { completeRuntimeClientLogin, isRuntimeClientRedirectUri, matchesRuntimeClientCallback, prepareRuntimeClientLogin, readRuntimeClientSource, restoreRuntimeClientSession, type RuntimeClientLoginOptions, type RuntimeClientLoginTransaction } from '@nimiplatform/sdk/realm/runtime-client';
+import {
+  authorizeRuntimeClientAppInline, completeRuntimeClientLogin, isRuntimeClientRedirectUri, matchesRuntimeClientCallback,
+  prepareRuntimeClientLogin, readRuntimeClientSource, restoreRuntimeClientSession,
+  type RuntimeClientAppInlineOptions, type RuntimeClientLoginOptions, type RuntimeClientLoginTransaction,
+} from '@nimiplatform/sdk/realm/runtime-client';
 
 function fixture() {
   let user = 'verified-app-session-A';
@@ -30,6 +34,180 @@ function hostedFixture() {
   const context = { ...identity, source: f.state.source, primary: null, stunUrls: [], ownerApprovedBindingId: null };
   return { ...f, options, identity, context };
 }
+
+function officialBrowser(t: TestContext) {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  Object.defineProperty(globalThis, 'location', { configurable: true, value: { origin: 'https://nimi.test' } });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'location', original);
+    else Reflect.deleteProperty(globalThis, 'location');
+  });
+}
+
+function inlineFixture() {
+  const f = fixture();
+  const options: RuntimeClientAppInlineOptions = { ...f.options, credentialMode: undefined,
+    expectedAccountId: f.token.accountId, redirectUri: 'https://nimi.test/account/home' };
+  const { contextToken: _credential, ...state } = f.state;
+  const source = { ...state.source, origin: options.officialWebBaseUrl, redirectUri: options.redirectUri,
+    appAccess: ['agent.local', 'agent.personal'], sourceRevision: 7 };
+  const context = { ...state, source: { ...source } };
+  const authorization = { code: 'a'.repeat(43), expiresAt: f.token.expiresAt };
+  async function respond(path: string) {
+    if (path.endsWith('/authorize/app')) {
+      const body = JSON.parse(String(f.requests.at(-1)?.init.body));
+      return Response.json({ state: body.state, ...authorization }, { status: 201 });
+    }
+    if (path.endsWith('/token')) return Response.json(f.token, { status: 201 });
+    if (path.endsWith('/context')) return Response.json(context);
+    if (path.endsWith('/end')) return Response.json({ ended: true }, { status: 201 });
+    return Response.json(source);
+  }
+  f.respond(respond);
+  return { ...f, options, source, context, authorization, respondNormally: respond };
+}
+
+test('inline Home sign-in sends browser credentials only to Realm App confirmation and binds the PKCE exchange', async t => {
+  officialBrowser(t);
+  const f = inlineFixture();
+  const session = await authorizeRuntimeClientAppInline({ ...f.options, fetch: (input, init) => {
+    const url = new URL(String(input));
+    assert.equal(url.origin, f.options.realmBaseUrl);
+    assert.equal(url.search, '');
+    return f.options.fetch!(input, init);
+  } });
+  assert.equal(session.identity.accountId, f.options.expectedAccountId);
+  assert.equal('contextToken' in session.identity, false);
+  assert.deepEqual(session.initialContext, f.context);
+  await session.end();
+  assert.deepEqual(f.requests.map(r => r.path), [
+    '/api/auth/runtime-clients/' + f.options.clientId, '/api/auth/runtime-clients/authorize/app',
+    '/api/runtime-access/token', '/api/runtime-access/context', '/api/runtime-access/context/end',
+  ]);
+  const confirm = f.requests[1].init;
+  assert.equal(confirm.method, 'POST');
+  assert.equal(new Headers(confirm.headers).get('content-type'), 'application/json');
+  const auth = JSON.parse(String(confirm.body));
+  const exchange = JSON.parse(String(f.requests[2].init.body));
+  assert.match(auth.state, /^[A-Za-z0-9_-]{43}$/);
+  assert.deepEqual(auth, {
+    clientId: f.options.clientId, redirectUri: f.options.redirectUri,
+    expectedAccountId: f.options.expectedAccountId, expectedSourceRevision: f.source.sourceRevision,
+    codeChallenge: createHash('sha256').update(exchange.codeVerifier).digest('base64url'),
+    codeChallengeMethod: 'S256', state: auth.state,
+  });
+  assert.deepEqual(exchange, { clientId: f.options.clientId, redirectUri: f.options.redirectUri,
+    authorizationCode: f.authorization.code, codeVerifier: exchange.codeVerifier });
+  for (const [index, { init }] of f.requests.entries()) {
+    assert.equal(init.credentials, index === 1 ? 'include' : 'omit');
+    assert.equal(init.redirect, 'error');
+    assert.equal(new Headers(init.headers).get('authorization'), index >= 3 ? 'Bearer ' + f.token.contextToken : null);
+  }
+});
+
+test('inline sign-in requires a current first-party browser, verified account and exact registered Web App', async t => {
+  const f = inlineFixture();
+  const invalid = { reasonCode: 'RUNTIME_CLIENT_INPUT_INVALID' };
+  await assert.rejects(authorizeRuntimeClientAppInline(f.options), invalid);
+  officialBrowser(t);
+  await assert.rejects(authorizeRuntimeClientAppInline({ ...f.options, currentUserContext: () => null }),
+    { reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' });
+  for (const patch of [
+    { expectedAccountId: '' }, { officialWebBaseUrl: 'https://elsewhere.test' }, { redirectUri: 'https://elsewhere.test/callback' },
+    { redirectUri: 'ai.nimi.home:/callback' }, { credentialMode: 'same-origin-cookie' },
+  ]) {
+    await assert.rejects(authorizeRuntimeClientAppInline({ ...f.options, ...patch } as RuntimeClientAppInlineOptions), invalid);
+  }
+  assert.equal(f.requests.length, 0);
+  for (const patch of [
+    { role: 'official_manager' }, { kind: 'android-app-link' }, { origin: 'https://elsewhere.test' },
+    { redirectUri: f.source.origin + '/other' }, { appAccess: ['agent.local'] }, { appAccess: ['agent.personal'] },
+    { sourceRevision: 0 }, { sourceRevision: 2147483648 },
+  ]) {
+    f.respond(async () => Response.json({ ...f.source, ...patch }));
+    await assert.rejects(authorizeRuntimeClientAppInline(f.options), invalid);
+  }
+  for (const appAccess of [null, 'agent.local,agent.personal']) {
+    f.respond(async () => Response.json({ ...f.source, appAccess }));
+    await assert.rejects(authorizeRuntimeClientAppInline(f.options), { reasonCode: 'SDK_REALM_RESPONSE_DECODE_FAILED' });
+  }
+  assert.ok(f.requests.every(request => request.init.credentials === 'omit' && request.init.method === 'GET'));
+});
+
+test('Realm denial, malformed or expired inline authorization and wrong state stop before exchange', async t => {
+  officialBrowser(t);
+  const f = inlineFixture();
+  for (const [payload, status, reasonCode] of [
+    [{ reasonCode: 'RUNTIME_CLIENT_SOURCE_CHANGED' }, 409, 'RUNTIME_CLIENT_SOURCE_CHANGED'],
+    [{ code: f.authorization.code }, 201, 'SDK_REALM_RESPONSE_DECODE_FAILED'],
+    [{ state: 'wrong' }, 201, 'RUNTIME_CLIENT_INPUT_INVALID'],
+    [{ expiresAt: new Date(0).toISOString() }, 201, 'RUNTIME_CLIENT_INPUT_INVALID'],
+    [{ code: 'bad' }, 201, 'RUNTIME_CLIENT_INPUT_INVALID'],
+  ] as const) {
+    f.respond(async path => {
+      if (!path.endsWith('/authorize/app')) return f.respondNormally(path);
+      const result = await f.respondNormally(path);
+      return Response.json(reasonCode === 'RUNTIME_CLIENT_INPUT_INVALID' ? { ...await result.json(), ...payload } : payload, { status });
+    });
+    await assert.rejects(authorizeRuntimeClientAppInline(f.options), { reasonCode });
+  }
+  assert.equal(f.requests.length, 10);
+  assert.ok(f.requests.every(r => r.path.startsWith('/api/auth/runtime-clients/')));
+});
+
+test('inline sign-in drops late results on session change and revokes any exchanged context', async t => {
+  officialBrowser(t);
+  for (const step of ['/publisher.editor.web', '/authorize/app', '/token', '/context']) {
+    const f = inlineFixture();
+    f.respond(async path => {
+      if (path.endsWith(step)) f.switchUser();
+      return f.respondNormally(path);
+    });
+    await assert.rejects(authorizeRuntimeClientAppInline(f.options), { reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' });
+    const exchanged = step === '/token' || step === '/context';
+    assert.ok(f.requests.at(-1)?.path.endsWith(exchanged ? '/context/end' : step));
+    assert.equal(f.requests.some(r => r.path.endsWith('/token')), exchanged);
+  }
+});
+
+test('inline sign-in verifies the account and personal source on the initial and subsequent context reads', async t => {
+  officialBrowser(t);
+  for (const patch of [
+    { sourceRevision: 8 }, { role: 'official_manager' }, { appAccess: ['agent.local'] },
+    { origin: 'https://elsewhere.test' }, { redirectUri: 'https://nimi.test/other' },
+  ]) {
+    const f = inlineFixture();
+    Object.assign(f.context.source, patch);
+    await assert.rejects(authorizeRuntimeClientAppInline(f.options), { reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' });
+    assert.equal(f.requests.at(-1)?.path, '/api/runtime-access/context/end');
+  }
+  const mismatch = inlineFixture();
+  mismatch.token.accountId = 'another-account';
+  await assert.rejects(authorizeRuntimeClientAppInline(mismatch.options), { reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' });
+  assert.equal(mismatch.requests.at(-1)?.path, '/api/runtime-access/context/end');
+  const f = inlineFixture();
+  const session = await authorizeRuntimeClientAppInline(f.options);
+  f.context.source.sourceRevision++;
+  await assert.rejects(session.read(), { reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' });
+  assert.ok(session.closed);
+  assert.equal(f.requests.at(-1)?.path, '/api/runtime-access/context/end');
+});
+
+test('inline sign-in revokes the new bearer if the first context is expired or unavailable', async t => {
+  officialBrowser(t);
+  for (const unavailable of [false, true]) {
+    const f = inlineFixture();
+    if (unavailable) {
+      f.respond(path => path.endsWith('/context') ? Promise.resolve(Response.json({ reasonCode: 'REALM_UNAVAILABLE' }, { status: 503 }))
+        : f.respondNormally(path));
+    } else {
+      f.context.expiresAt = new Date(0).toISOString();
+    }
+    await assert.rejects(authorizeRuntimeClientAppInline(f.options),
+      { reasonCode: unavailable ? 'REALM_UNAVAILABLE' : 'RUNTIME_CLIENT_CONTEXT_INVALID' });
+    assert.equal(f.requests.at(-1)?.path, '/api/runtime-access/context/end');
+  }
+});
 
 test('hosted Web exchanges full verified context without a JS token and pins established operations', async () => {
   const f = hostedFixture();

@@ -43,6 +43,12 @@ export const REALM_OPERATIONS: readonly RealmOperationDescriptor[] = [
     "path": "/api/auth/runtime-clients/authorize"
   },
   {
+    "operationId": "authorizeRuntimeClientApp",
+    "service": "Runtime access",
+    "method": "POST",
+    "path": "/api/auth/runtime-clients/authorize/app"
+  },
+  {
     "operationId": "authorizeRuntimeClientOwner",
     "service": "Runtime access",
     "method": "POST",
