@@ -1,21 +1,20 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { storefrontFiltersSchema } from '../src/core.js';
+import { isDiscoverableProduct, matchesDiscoveryProduct } from '../src/core.js';
 import type {
   StorefrontCard,
   StorefrontDetail,
   StorefrontFilters,
   StorefrontHome,
-  StorefrontPage,
   StorefrontPoster,
   StorefrontSlot,
 } from '../src/core.js';
 import {
-  CapsuleCard,
+  AppDiscovery,
+  useStorefrontDiscovery,
   ExperienceGallery,
   StoreImage,
-  StorefrontCatalog,
   StorefrontDetailView,
   deriveCarrierBadges,
   type StorefrontDirectory,
@@ -232,6 +231,7 @@ afterEach(async () => {
   }
   document.body.innerHTML = '';
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 it('keeps management accessible without exposing public actions for pending or suspended details', async () => {
@@ -252,8 +252,8 @@ it('keeps management accessible without exposing public actions for pending or s
   expect(manage).toHaveBeenCalledTimes(2);
 });
 
-describe('CapsuleCard and carrier badges', () => {
-  it('derives carrier badges cleanly and renders them in .sf-meta without overlaying artwork', async () => {
+describe('Carrier badges', () => {
+  it('reports actual Web, bundled and desktop platforms', () => {
     const card = makeCard('alpha', {
       distribution_modes: ['bundled', 'hosted-web', 'desktop'],
       bundled_target: {
@@ -279,60 +279,6 @@ describe('CapsuleCard and carrier badges', () => {
       '网页可用',
       'macOS',
     ]);
-
-    const onOpen = vi.fn();
-    const container = await renderNode(
-      <CapsuleCard product={card} language="en" nav={{ onOpen }} genre="Creation" />,
-    );
-    expect(container.querySelector('.sf-card-art .sf-carrier-pill')).toBeNull();
-    const pills = Array.from(container.querySelectorAll('.sf-meta .sf-carrier-pill')).map((el) => el.textContent);
-    expect(pills).toEqual(['Included with Nimi', 'Web', 'macOS']);
-
-    const link = container.querySelector('.sf-card-link') as HTMLButtonElement;
-    await act(async () => {
-      link.click();
-    });
-    expect(onOpen).toHaveBeenCalledWith(card);
-  });
-
-  it('supports custom statusBadges and muted state', async () => {
-    const card = makeCard('beta');
-    const container = await renderNode(
-      <CapsuleCard
-        product={card}
-        language="en"
-        nav={{ onOpen: vi.fn() }}
-        statusBadges={[{ id: 'ready', label: 'Ready', tone: 'ready' }]}
-        muted
-      />,
-    );
-    expect(container.querySelector('.sf-card')?.classList.contains('is-muted')).toBe(true);
-    expect(container.querySelector('.sf-carrier-pill')?.textContent).toBe('Ready');
-  });
-
-  it('renders an independent action slot above the card link without triggering detail navigation', async () => {
-    const card = makeCard('gamma');
-    const onOpen = vi.fn();
-    const onLaunch = vi.fn();
-    const container = await renderNode(
-      <CapsuleCard
-        product={card}
-        language="en"
-        nav={{ onOpen }}
-        action={
-          <button type="button" className="sf-card-launch" onClick={onLaunch}>
-            Open
-          </button>
-        }
-      />,
-    );
-    const launchBtn = container.querySelector('.sf-card-action .sf-card-launch') as HTMLButtonElement;
-    expect(launchBtn).not.toBeNull();
-    await act(async () => {
-      launchBtn.click();
-    });
-    expect(onLaunch).toHaveBeenCalledTimes(1);
-    expect(onOpen).not.toHaveBeenCalled();
   });
 
   it('omits Web badge when product.web is null even if hosted-web is listed in distribution_modes', () => {
@@ -677,38 +623,64 @@ describe('StorefrontDetailView', () => {
   });
 });
 
-describe('StorefrontCatalog', () => {
-  it('accepts a full-length search and bounds the input at the directory query limit', async () => {
-    vi.useFakeTimers();
-    const home = makeHome([makeCard('studio')]);
-    const onFilters = vi.fn();
-    const container = await renderNode(
-      <StorefrontCatalog api={{ home: async () => home, list: vi.fn(), detail: vi.fn() }}
-        initialHome={home} language="zh" filters={{ genre: 'creation', after: 'cursor' }}
-        onFilters={onFilters} nav={{ onOpen: vi.fn() }} />,
-    );
-    const search = container.querySelector<HTMLInputElement>('input[type="search"]')!;
-    expect(search.maxLength).toBe(160);
-    const query = '图'.repeat(search.maxLength);
-    const enter = (value: string) => act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, value);
-      search.dispatchEvent(new Event('input', { bubbles: true }));
+describe('Public discovery', () => {
+  function Discovery({ api, home, products, filters = {}, language = 'en' }: {
+    api: StorefrontDirectory;
+    home: StorefrontHome;
+    products: StorefrontCard[];
+    filters?: StorefrontFilters;
+    language?: string;
+  }) {
+    const data = useStorefrontDiscovery({
+      api,
+      home,
+      products: products.filter(card => isDiscoverableProduct(card) && matchesDiscoveryProduct(card, filters)),
+      visibleProduct: isDiscoverableProduct,
+      language,
+      entryFor: () => ({ onOpen: vi.fn() }),
     });
-    await enter(query);
-    expect(onFilters).toHaveBeenCalledWith({ genre: 'creation', q: query });
-    expect(storefrontFiltersSchema.safeParse(onFilters.mock.calls[0]![0]).success).toBe(true);
-    expect(storefrontFiltersSchema.safeParse({ q: query + '画' }).success).toBe(false);
-    await enter(query + '画');
-    expect(onFilters).toHaveBeenLastCalledWith({ genre: 'creation', q: query });
-    const prefix = query.slice(1);
-    await enter(prefix + '🔎');
-    expect(onFilters).toHaveBeenLastCalledWith({ genre: 'creation', q: prefix });
+    return <AppDiscovery language={language} {...data} filtered={!!filters.q} onClear={vi.fn()} />;
+  }
+
+  function observers() {
+    vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} });
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  }
+
+  it('preserves directory order, localized facts and actual platforms in both layouts', async () => {
+    observers();
+    const a = makeCard('beta', { web: null });
+    const b = makeCard('alpha', { primary_genre: 'writing', secondary_genres: ['creation'] });
+    const blocked = makeCard('blocked', { blocked: true });
+    const archived = makeCard('withdrawn', { active_revision: null });
+    const vacant = makeCard('vacant', { web: null, pc_targets: [] });
+    const products = [a, blocked, archived, vacant, b];
+    const home = makeHome(products);
+    const api: StorefrontDirectory = { home: vi.fn(), list: vi.fn(), detail: vi.fn() };
+    const render = (filters?: StorefrontFilters) => renderNode(
+      <Discovery api={api} home={home} products={products} language="zh" filters={filters} />,
+    );
+    const container = await render();
+    const names = () => [...container.querySelectorAll('.sf-discovery-results strong')].map(el => el.textContent);
+    expect(names()).toEqual(['应用 beta', '应用 alpha']);
+    expect(container.querySelector('.sf-discovery-feature h2')?.textContent).toBe('应用 beta');
+    expect(container.querySelector('.sf-discovery-strip strong')?.textContent).toBe('应用 alpha');
+    expect(container.querySelector('.sf-discovery-summary')?.textContent).toBe('alpha 标语');
+    expect(container.querySelector('.sf-discovery-cover img')?.getAttribute('data-src')).toBe(b.media.capsule_wide.locales?.zh?.url);
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="列表视图"]')!.click());
+    await render({ q: ' 标语 ', carrier: 'hosted-web', genre: 'creation' });
+    expect(names()).toEqual(['应用 alpha']);
+    expect(container.querySelector('.sf-discovery-list .sf-icon img')?.getAttribute('src')).toBe(b.media.icon.locales?.zh?.url);
+    await render({ q: 'BETA', carrier: 'desktop' });
+    expect(names()).toEqual(['应用 beta']);
   });
 
   it('shares a pending showcase across shelf and grid and leaves the artwork in place on pointer exit', async () => {
+    observers();
     vi.useFakeTimers();
     const product = makeCard('studio');
     const home = makeHome([product]);
+    home.hero_spotlight = [];
     let resolveDetail!: (detail: StorefrontDetail) => void;
     const result = new Promise<StorefrontDetail>(resolve => { resolveDetail = resolve; });
     const api: StorefrontDirectory = {
@@ -717,220 +689,33 @@ describe('StorefrontCatalog', () => {
       detail: vi.fn(() => result),
     };
     const container = await renderNode(
-      <StorefrontCatalog api={api} initialHome={home} language="en" filters={{}}
-        onFilters={vi.fn()} nav={{ onOpen: vi.fn() }} />,
+      <Discovery api={api} home={home} products={[{ ...product }]} />,
     );
     await act(() => vi.advanceTimersByTimeAsync(0));
     const pointer = async (section: string, type: 'pointerover' | 'pointerout') => {
-      const link = container.querySelector(section + ' .sf-card-link')!;
+      const link = container.querySelector(section + ' .sf-discovery-open')!;
       await act(async () => { link.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'mouse' })); });
     };
-    await pointer('.sf-shelf', 'pointerover');
+    await pointer('.sf-discovery-shelf', 'pointerover');
     await act(() => vi.advanceTimersByTimeAsync(400));
     expect(api.detail).not.toHaveBeenCalled();
     await act(() => vi.advanceTimersByTimeAsync(50));
     expect(api.detail).toHaveBeenCalledTimes(1);
-    await pointer('.sf-shelf', 'pointerout');
-    await pointer('.sf-all', 'pointerover');
+    await pointer('.sf-discovery-shelf', 'pointerout');
+    await pointer('.sf-discovery-results', 'pointerover');
     await act(() => vi.advanceTimersByTimeAsync(500));
     expect(api.detail).toHaveBeenCalledTimes(1);
     await act(async () => { resolveDetail(makeDetail('studio')); });
     // The first poster in this listing is identical to its cover.
-    expect(container.querySelector('.sf-all .sf-discovery-sample img')?.getAttribute('src'))
+    expect(container.querySelector('.sf-discovery-results .sf-discovery-sample img')?.getAttribute('src'))
       .toBe(makeAsset(product.app_id, HASH_2).variants.w480);
-    expect(container.querySelector('.sf-shelf .sf-discovery-sample')).toBeNull();
-    await pointer('.sf-all', 'pointerout');
+    expect(container.querySelector('.sf-discovery-shelf .sf-discovery-sample')).toBeNull();
+    await pointer('.sf-discovery-results', 'pointerout');
     expect(container.querySelector('.sf-discovery-sample')).toBeNull();
-    expect(container.querySelector('.sf-all .sf-card-art > img')?.getAttribute('src'))
+    expect(container.querySelector('.sf-discovery-results .sf-discovery-cover > img')?.getAttribute('data-src'))
       .toBe(product.media.capsule_wide.default.url);
   });
 
-  it('uses de-commercialized heading, surfaces carrier quick chips, keeps previous results during search, and supports spotlight arrows', async () => {
-    const cardA = makeCard('alpha');
-    const cardB = makeCard('beta');
-    const home = makeHome([cardA, cardB]);
-
-    let resolveSecondList: ((page: StorefrontPage) => void) | null = null;
-    const listMock = vi
-      .fn<StorefrontDirectory['list']>()
-      .mockResolvedValueOnce({ schema_version: 2, revision: REV, products: [cardA, cardB], next: null })
-      .mockImplementationOnce(
-        () =>
-          new Promise<StorefrontPage>((resolve) => {
-            resolveSecondList = resolve;
-          }),
-      );
-
-    const api: StorefrontDirectory = {
-      home: vi.fn<StorefrontDirectory['home']>().mockResolvedValue(home),
-      list: listMock,
-      detail: vi.fn<StorefrontDirectory['detail']>(),
-    };
-
-    const onFilters = vi.fn();
-    let currentFilters: StorefrontFilters = {};
-    const renderCatalog = (filters: StorefrontFilters) => {
-      currentFilters = filters;
-      return renderNode(
-        <StorefrontCatalog
-          api={api}
-          language="en"
-          filters={filters}
-          onFilters={onFilters}
-          nav={{ onOpen: vi.fn() }}
-        />,
-      );
-    };
-
-    const container = await renderCatalog({});
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 20));
-    });
-
-    expect(container.querySelector('h1')?.textContent).toBe('Explore apps');
-    expect(container.textContent).not.toContain('App Store');
-
-    // Carrier quick chips are visible above the fold without toggling advanced filters.
-    const carrierButtons = Array.from(container.querySelectorAll('.sf-carriers button'));
-    expect(carrierButtons.map((b) => b.textContent)).toEqual([
-      'All formats',
-      'Web',
-      'Desktop',
-      'Included with Nimi',
-    ]);
-    await act(async () => {
-      (carrierButtons[1] as HTMLButtonElement).click();
-    });
-    expect(onFilters).toHaveBeenCalledWith({ carrier: 'hosted-web' });
-
-    // Spotlight arrow navigation works via keyboard.
-    const spotlight = container.querySelector('.sf-spotlight') as HTMLElement;
-    expect(spotlight.querySelector('h2')?.textContent).toBe('Headline alpha');
-    await act(async () => {
-      spotlight.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-    });
-    expect(spotlight.querySelector('h2')?.textContent).toBe('Headline beta');
-
-    // Searching preserves previously loaded cards while the new query is in flight.
-    await renderCatalog({ ...currentFilters, q: 'beta' });
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 180));
-    });
-    expect(container.querySelectorAll('.sf-all .sf-card')).toHaveLength(2);
-    expect(container.querySelector('.sf-updating')?.textContent).toBe('Updating…');
-
-    await act(async () => {
-      resolveSecondList?.({ schema_version: 2, revision: REV, products: [cardB], next: null });
-    });
-    expect(container.querySelectorAll('.sf-all .sf-card')).toHaveLength(1);
-    expect(container.querySelector('.sf-updating')).toBeNull();
-  });
-
-  it('does not show total error banner when home fails but list succeeds', async () => {
-    const cardA = makeCard('alpha');
-    const api: StorefrontDirectory = {
-      home: vi.fn<StorefrontDirectory['home']>().mockRejectedValue(new Error('home down')),
-      list: vi
-        .fn<StorefrontDirectory['list']>()
-        .mockResolvedValue({ schema_version: 2, revision: REV, products: [cardA], next: null }),
-      detail: vi.fn<StorefrontDirectory['detail']>(),
-    };
-
-    const container = await renderNode(
-      <StorefrontCatalog
-        api={api}
-        language="en"
-        filters={{}}
-        onFilters={vi.fn()}
-        nav={{ onOpen: vi.fn() }}
-      />,
-    );
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 20));
-    });
-
-    expect(container.querySelectorAll('.sf-all .sf-card')).toHaveLength(1);
-    expect(container.textContent).not.toContain('The app catalog could not be loaded.');
-  });
-
-  it('clearing a filter keeps the taxonomy and never paginates the new catalog with the old cursor', async () => {
-    const one = makeCard('one'), two = makeCard('two');
-    const home = makeHome([one]);
-    let finish!: (page: StorefrontPage) => void;
-    const list = vi.fn<StorefrontDirectory['list']>()
-      .mockResolvedValueOnce({ schema_version: 2, revision: REV, products: [one], next: 'filtered-cursor' })
-      .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }))
-      .mockResolvedValueOnce({ schema_version: 2, revision: REV, products: [two], next: null });
-    const api: StorefrontDirectory = { list, home: async () => home, detail: vi.fn() };
-    const render = (filters: StorefrontFilters) => renderNode(
-      <StorefrontCatalog api={api} initialHome={home} language="en" filters={filters} onFilters={vi.fn()} nav={{onOpen:vi.fn()}} />,
-    );
-    const container = await render({ genre: 'creation' });
-    const loadMore = () => [...container.querySelectorAll('button')].find((b) => b.textContent === 'Load more');
-    await vi.waitFor(() => expect(loadMore()).toBeDefined());
-    await render({});
-    expect(loadMore()).toBeUndefined();
-    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
-    await act(async () => finish({ schema_version: 2, revision: REV, products: [one], next: 'all-cursor' }));
-    await act(async () => {
-      const button = loadMore()!;
-      button.click();
-      button.click();
-    });
-    expect(list.mock.calls.map(([query]) => query.after)).toEqual([undefined, undefined, 'all-cursor']);
-    expect(container.querySelectorAll('.sf-all .sf-card')).toHaveLength(2);
-  });
-
-  it('retains taxonomy genres and splits instant Web apps above Desktop-only apps when prioritizeWeb is enabled', async () => {
-    const webApp = makeCard('web-one', { primary_genre: 'creation' });
-    const desktopApp = makeCard('desk-one', {
-      primary_genre: 'creation',
-      distribution_modes: ['desktop'],
-      web: null,
-    });
-    const home = makeHome([webApp, desktopApp]);
-    home.taxonomy.genres.push({
-      id: 'empty-genre',
-      slug: 'empty-genre',
-      label: { en: 'Empty Genre', zh: '空分类' },
-      description: { en: 'No apps', zh: '暂无应用' },
-      icon_token: 'circle',
-      display_order: 2,
-    });
-    const api: StorefrontDirectory = {
-      home: vi.fn<StorefrontDirectory['home']>().mockResolvedValue(home),
-      list: vi
-        .fn<StorefrontDirectory['list']>()
-        .mockResolvedValue({ schema_version: 2, revision: REV, products: [desktopApp, webApp], next: null }),
-      detail: vi.fn<StorefrontDirectory['detail']>(),
-    };
-    const container = await renderNode(
-      <StorefrontCatalog
-        api={api}
-        language="en"
-        filters={{}}
-        onFilters={vi.fn()}
-        nav={{ onOpen: vi.fn() }}
-        prioritizeWeb
-      />,
-    );
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 20));
-    });
-
-    const genreButtons = Array.from(container.querySelectorAll('.sf-genres button')).map((b) => b.textContent);
-    expect(genreButtons).toEqual(['All', 'Creation', 'Empty Genre']);
-    const sectionHeads = Array.from(container.querySelectorAll('.sf-subsection-head')).map((el) => el.textContent);
-    expect(sectionHeads).toEqual(['Instant Web apps1', 'Desktop apps1']);
-
-    await renderNode(
-      <StorefrontCatalog api={api} language="zh" filters={{}} onFilters={vi.fn()} nav={{ onOpen: vi.fn() }} prioritizeWeb />,
-    );
-    await vi.waitFor(() => {
-      const headings = Array.from(container.querySelectorAll('.sf-subsection-head'), (el) => el.textContent);
-      expect(headings).toEqual(['网页即刻使用1', '桌面应用1']);
-    });
-  });
 });
 
 it('shows the matching Web safety declaration with the Web release version', async () => {

@@ -1,3 +1,5 @@
+import { sampleApp } from '../../../packages/storefront-ui/test/discovery-cases.js';
+import { homeStorefrontDirectory } from '../src/shell/renderer/features/apps/apps-storefront-directory.js';
 import { AppStoreProvider, useHomeDestination } from '../src/shell/renderer/app-shell/providers/app-store.js';
 import { createAppStore } from '../src/shell/renderer/app-shell/providers/app-store-factory.js';
 /**
@@ -121,6 +123,7 @@ function installedRuntimeEntry(overrides: Partial<AppPackageJob> = {}): DesktopA
     sourceClass: AppPackageSourceClass.VERIFIED,
     version: '1.0.0',
     releaseRef: 'release:example:1.0.0',
+    appAccess: [],
     launchSelector: new Uint8Array([1]),
     committedAt: { seconds: '1788134400', nanos: 0 },
   };
@@ -191,8 +194,20 @@ const ENTRIES: DesktopAppsEntry[] = [
   entry({ selector: 'dev-project-zhiyu', appId: 'nimi.zhiyu', displayName: '织羽 Zhiyu' }),
 ];
 
+const directory: AppsPanelViewProps['unifiedDirectory'] = {
+  status: 'loaded', home: null, api: homeStorefrontDirectory,
+  products: [{
+    ...sampleApp('catalog-app', '示例应用', true),
+    app_id: 'example.catalog-app',
+    names: { en: 'Example Catalog App', zh: '示例应用' },
+    pc_target_releases: { 'windows-x86_64': { version: '1.0.0' } },
+  }],
+  hostTarget: 'windows-x86_64',
+};
+
 function baseProps(overrides: Partial<AppsPanelViewProps> = {}): AppsPanelViewProps {
   return {
+    unifiedDirectory: { status: 'unavailable', home: null, products: [], api: homeStorefrontDirectory },
     projection: { status: 'loaded', entries: ENTRIES, catalogStatus: 'not-implemented', runtimeError: null },
     searchQuery: '',
     onSearchChange: () => {},
@@ -423,14 +438,14 @@ test('Apps home renders the empty state with the add-app action', async () => {
   assert.ok(markup.includes('添加应用'), 'expected add-app copy');
 });
 
-test('Apps home renders the header, recent rows, and the merged rail with resolved zh copy', async () => {
+test('Apps home renders the header, recent rows, and local source rows with resolved zh copy', async () => {
   await initI18n();
   await changeLocale('zh');
   const markup = renderView(baseProps());
   assert.ok(markup.includes('data-testid="apps-library-title"'), 'expected page title');
   assert.ok(markup.includes('应用中心'), 'expected app-center title copy');
   assert.ok(markup.includes('data-testid="apps-home-recent"'), 'expected recent section');
-  assert.ok(markup.includes('最近活跃'), 'expected recent section copy');
+  assert.ok(markup.includes('最近使用'), 'expected recent section copy');
   assert.ok(markup.includes('data-testid="apps-entry-local_development:nimi.lab:dev-project-example"'), 'expected first row');
   assert.ok(markup.includes('data-testid="apps-entry-local_development:nimi.zhiyu:dev-project-zhiyu"'), 'expected second row');
   assert.ok(markup.includes('Nimi Lab'), 'expected first display name');
@@ -440,7 +455,7 @@ test('Apps home renders the header, recent rows, and the merged rail with resolv
   const recent = panel.querySelector('[data-testid="apps-home-recent"]');
   assert.ok(recent);
   assert.doesNotMatch(recent.textContent ?? '', /本地开发/u, 'recent rows omit a redundant source label');
-  const labRailRow = panel.querySelector('[data-testid="apps-rail-app-nimi.lab"]');
+  const labRailRow = panel.querySelector('[data-testid="apps-rail-entry-local_development:nimi.lab:dev-project-example"]');
   assert.ok(labRailRow);
   assert.doesNotMatch(labRailRow.textContent ?? '', /本地开发/u, 'single-source rail rows omit a redundant source label');
   assert.ok(markup.includes('linear-gradient'), 'expected generated artwork gradients');
@@ -448,13 +463,13 @@ test('Apps home renders the header, recent rows, and the merged rail with resolv
   assert.ok(markup.includes('启动'), 'expected launch action copy');
   assert.ok(markup.includes('data-testid="apps-connect-local"'), 'expected header add-app action');
   assert.ok(markup.includes('添加应用'), 'expected add-app action copy');
-  assert.ok(markup.includes('data-testid="apps-rail-app-nimi.lab"'), 'expected merged rail row for nimi.lab');
-  assert.ok(markup.includes('data-testid="apps-rail-app-nimi.zhiyu"'), 'expected merged rail row for nimi.zhiyu');
-  assert.ok(markup.includes('2 个 App'), 'expected merged rail count copy');
+  assert.ok(markup.includes('data-testid="apps-rail-entry-local_development:nimi.lab:dev-project-example"'), 'expected merged rail row for nimi.lab');
+  assert.ok(markup.includes('data-testid="apps-rail-entry-local_development:nimi.zhiyu:dev-project-zhiyu"'), 'expected merged rail row for nimi.zhiyu');
+  assert.equal(panel.querySelectorAll('[data-app-rail-list] [data-app-row]').length, 2);
   assert.ok(markup.includes('placeholder="搜索应用"'), 'expected compact zh rail search placeholder');
   assert.equal(panel.querySelectorAll('input[type="search"], [data-testid="apps-sidebar-search"] input').length, 1, 'the rail is the only search');
   assert.ok(markup.includes('data-testid="apps-filter-installed-toggle"'), 'expected 1-click installed-only rail toggle');
-  assert.ok(markup.includes('全部 App'), 'expected default filter copy');
+  assert.ok(markup.includes('仅显示立即可用'), 'expected readiness filter');
   assert.equal(markup.includes('-installed-version"'), false, 'local-development rows have no package state');
   assert.equal(markup.includes('Apps.library.'), false, 'no raw i18n keys');
   assert.equal(markup.includes('Apps.sourceBadge.'), false, 'no raw i18n keys');
@@ -480,26 +495,22 @@ test('attention groups multiple registrations without losing exact source rows',
   }
 });
 
-test('sources of one App merge into a single rail row with source glyphs', async () => {
+test('the rail preserves each source while Recent uses the installed primary once', async () => {
   await initI18n();
   await changeLocale('zh');
   const markup = renderView(baseProps({
     projection: { status: 'loaded', entries: [entry(), verifiedLabEntry()], catalogStatus: 'not-implemented', runtimeError: null },
   }));
-  const railRows = markup.match(/data-rail-group="nimi\.lab"/g) ?? [];
-  assert.equal(railRows.length, 1, 'two sources produce one merged rail row');
-  const railButton = markup.match(/<button[^>]*data-testid="apps-rail-app-nimi\.lab"[\s\S]*?<\/button>/)?.[0];
-  assert.ok(railButton, 'the merged App remains in the middle rail');
-  assert.ok(!railButton.includes('已审核') && !railButton.includes('badge-check'), 'the middle rail omits review icons');
-  assert.ok(markup.includes('1 个 App'), 'rail count follows the merged identity');
-  assert.ok(markup.includes('本地开发'), 'multi-source row shows the development glyph');
-  assert.ok(markup.includes('aria-label="已审核"'), 'reviewed App names retain an accessible review icon');
-  assert.ok(!markup.includes('已通过 Registry 审核'), 'reviewed Apps omit the technical review sentence');
+  const panel = JSDOM.fragment(markup);
+  assert.equal(panel.querySelectorAll('[data-app-rail-list] [data-app-row]').length, 2);
+  assert.ok(panel.querySelector('[data-testid="apps-rail-app-nimi.lab"]'));
+  assert.ok(panel.querySelector('[data-testid="apps-rail-local-dev-section"] [data-testid="apps-rail-entry-local_development:nimi.lab:dev-project-example"]'));
+  assert.ok(panel.querySelector('[data-testid="apps-home-recent"] [data-source-badge="verified"]'));
   assert.ok(markup.includes('data-testid="apps-entry-verified:nimi.lab"'), 'home recent row uses the installed primary');
   assert.equal(markup.includes('data-testid="apps-entry-local_development:nimi.lab:dev-project-example"'), false, 'duplicate source does not repeat on home');
 });
 
-test('Apps rail keeps running Apps in a 运行中 section and home orders them first', async () => {
+test('Apps rail keeps local projects grouped and recent shortcuts prioritize running Apps', async () => {
   await initI18n();
   await changeLocale('zh');
   const running = entry({ updatedAtUnixMs: 1_721_000_000_000 }, 'running');
@@ -512,21 +523,21 @@ test('Apps rail keeps running Apps in a 运行中 section and home orders them f
   const markup = renderView(baseProps({
     projection: { status: 'loaded', entries: [stopped, running], catalogStatus: 'not-implemented', runtimeError: null },
   }));
-  assert.ok(markup.includes('data-testid="apps-rail-running-section"'), 'expected running section');
-  assert.ok(markup.includes('运行中'), 'expected running section copy');
-  const runningIndex = markup.indexOf('data-testid="apps-rail-app-nimi.lab"');
-  const stoppedIndex = markup.indexOf('data-testid="apps-rail-app-nimi.zhiyu"');
-  assert.ok(runningIndex !== -1 && stoppedIndex !== -1, 'expected both rail rows');
-  assert.ok(runningIndex < stoppedIndex, 'running section renders before the flat list');
+  const panel = JSDOM.fragment(markup);
+  assert.equal(panel.querySelectorAll('[data-testid="apps-rail-local-dev-section"] [data-app-row]').length, 2);
+  assert.ok(markup.includes('运行中'));
   const runningCardIndex = markup.indexOf('data-testid="apps-entry-local_development:nimi.lab:dev-project-example"');
   const stoppedCardIndex = markup.indexOf('data-testid="apps-entry-local_development:nimi.zhiyu:dev-project-zhiyu"');
   assert.ok(runningCardIndex !== -1 && stoppedCardIndex !== -1, 'expected both home rows');
   assert.ok(runningCardIndex < stoppedCardIndex, 'running row pinned before the stopped row on home');
-  assert.ok(markup.includes('data-testid="apps-entry-local_development:nimi.lab:dev-project-example-stop"'), 'running app exposes the supported stop action');
-  assert.ok(markup.includes('停止'), 'expected stop action copy for the running app');
+  const detail = renderView(baseProps({
+    projection: { status: 'loaded', entries: [stopped, running], catalogStatus: 'not-implemented', runtimeError: null },
+    selectedEntryKey: running.identity.entryKey,
+  }));
+  assert.ok(detail.includes('data-testid="apps-detail-stop"'), 'the selected running registration can be stopped');
 });
 
-test('Apps rail rows keep actions in a context menu instead of hover buttons', async () => {
+test('Apps rail opens details and recent shortcuts expose the action menu', async () => {
   await initI18n();
   await changeLocale('zh');
   const markup = renderView(baseProps({
@@ -534,12 +545,11 @@ test('Apps rail rows keep actions in a context menu instead of hover buttons', a
   }));
   assert.equal(markup.includes('min-w-12'), false, 'no reserved hover-action slot narrows the rail name');
   assert.equal(/data-testid="apps-rail-app-[^"]+-(launch|stop)"/.test(markup), false, 'rail rows carry no hover quick actions');
-  const menuButton = markup.match(/<button[^>]*data-testid="apps-rail-app-nimi\.lab-menu"[^>]*>/)?.[0] ?? '';
-  assert.ok(menuButton, 'the rail row keeps its menu trigger');
-  assert.ok(menuButton.includes('group-focus-within/rail-row:inline-flex'), 'the menu trigger reveals itself for keyboard focus');
+  const menu = JSDOM.fragment(markup).querySelector('[data-testid="apps-home-recent"] [data-testid="apps-entry-verified:nimi.lab-menu"]');
+  assert.ok(menu?.getAttribute('aria-label')?.includes('Nimi Lab'));
 });
 
-test('Apps rail dims not-installed rows and leaves imported sources unmarked', async () => {
+test('Apps rail distinguishes installed imports from the uninstalled public copy', async () => {
   await initI18n();
   await changeLocale('zh');
   const installed = installedRuntimeEntry();
@@ -551,19 +561,17 @@ test('Apps rail dims not-installed rows and leaves imported sources unmarked', a
   };
   const catalogOnly = catalogRuntimeEntry();
   const merged = renderView(baseProps({
+    unifiedDirectory: directory,
     projection: { status: 'loaded', entries: [imported, catalogOnly], catalogStatus: 'loaded', runtimeError: null },
   }));
-  const mergedRow = merged.match(/<button[^>]*data-testid="apps-rail-app-example\.catalog-app"[\s\S]*?<\/button>/)?.[0] ?? '';
-  assert.ok(mergedRow, 'imported and catalog sources merge into one rail row');
-  assert.equal(mergedRow.includes('本地导入'), false, 'the imported source no longer marks the rail row');
-  assert.equal(mergedRow.includes('opacity-60'), false, 'an installed row keeps full-strength artwork');
-
-  const notInstalled = renderView(baseProps({
-    projection: { status: 'loaded', entries: [catalogOnly], catalogStatus: 'loaded', runtimeError: null },
-  }));
-  const catalogRow = notInstalled.match(/<button[^>]*data-testid="apps-rail-app-example\.catalog-app"[\s\S]*?<\/button>/)?.[0] ?? '';
-  assert.ok(catalogRow.includes('text-[color:var(--nimi-text-muted)]'), 'a not-installed row mutes its name');
-  assert.ok(catalogRow.includes('opacity-60'), 'a not-installed row dims its artwork');
+  const panel = JSDOM.fragment(merged);
+  const privateRow = panel.querySelector('[data-testid="apps-rail-entry-user_imported:example.catalog-app"]');
+  const catalogRow = panel.querySelector('[data-testid="apps-rail-app-example.catalog-app"]');
+  assert.ok(privateRow && catalogRow);
+  assert.ok(privateRow.closest('[data-testid="apps-rail-private-imported-section"]'));
+  assert.doesNotMatch(privateRow.innerHTML, /opacity-60/);
+  assert.match(catalogRow.innerHTML, /opacity-60/);
+  assert.match(catalogRow.innerHTML, /--nimi-text-muted/);
 });
 
 test('Apps home surfaces only actionable App AIConfig postures', async () => {
@@ -585,15 +593,10 @@ test('Apps home surfaces only actionable App AIConfig postures', async () => {
   const markup = renderView(baseProps({
     projection: { status: 'loaded', entries: [blocked], catalogStatus: 'not-implemented', runtimeError: null },
   }));
-  assert.ok(markup.includes('data-app-ai-config-summary="partial-cloud"'));
-  assert.ok(markup.includes('data-app-ai-config-health="blocked"'));
-  assert.ok(markup.includes('AI 配置受阻 · 1 项'), 'expected the blocked brief copy');
-  assert.equal(markup.includes('AI 云端 · 2/9'), false, 'route fractions stay out of list rows');
-  assert.ok(
-    markup.includes('data-testid="apps-entry-local_development:nimi.lab:dev-project-example-ai-config-open"'),
-    'expected the AI pill to be an actionable button',
-  );
-  assert.ok(markup.includes('打开 AI 模型设置'), 'expected the AI pill open-settings hint');
+  const issue = JSDOM.fragment(markup).querySelector('[data-testid="apps-cloud-issue:nimi.lab:text.generate"]');
+  assert.ok(issue?.textContent?.includes('已保存的云端模型配置不再有效'));
+  assert.equal(issue?.querySelector('button')?.textContent, '查看设置');
+  assert.equal(markup.includes('AI 云端 · 2/9'), false);
 });
 
 test('Apps home hides non-actionable AI postures as ambient state', async () => {
@@ -674,7 +677,7 @@ test('App artwork stays current in updates, attention sources, recent rows and d
   assert.equal(installed.committedRelease?.version, '1.0.0');
 });
 
-test('Apps home renders the host-read project summary under the app title', async () => {
+test('Compact recent shortcuts keep project summaries in the selected detail', async () => {
   await initI18n();
   await changeLocale('zh');
   const withSummary = {
@@ -684,10 +687,14 @@ test('Apps home renders the host-read project summary under the app title', asyn
   const markup = renderView(baseProps({
     projection: { status: 'loaded', entries: [withSummary], catalogStatus: 'not-implemented', runtimeError: null },
   }));
-  assert.ok(markup.includes('data-testid="apps-entry-local_development:nimi.lab:dev-project-example-summary"'), 'expected summary element');
-  assert.ok(markup.includes('面向本地项目的示例 App，演示 Nimi 平台能力。'), 'expected summary copy under the title');
-  const withoutSummary = renderView(baseProps());
-  assert.equal(withoutSummary.includes('-summary"'), false, 'no summary element when the project has none');
+  const recent = JSDOM.fragment(markup).querySelector('[data-testid="apps-home-recent"]');
+  assert.ok(recent?.textContent?.includes('Nimi Lab'));
+  assert.ok(!recent?.textContent?.includes(withSummary.summary));
+  const detail = renderView(baseProps({
+    projection: { status: 'loaded', entries: [withSummary], catalogStatus: 'not-implemented', runtimeError: null },
+    selectedEntryKey: withSummary.identity.entryKey,
+  }));
+  assert.ok(detail.includes(withSummary.summary));
 });
 
 test('Apps rail search renders a clear button only when the query is non-empty', async () => {
@@ -709,8 +716,8 @@ test('Apps rail keeps search results keyboard reachable when the selected App is
   }));
   const rows = (markup.match(/<button\b[^>]*>/g) ?? []).filter((button) => button.includes('data-app-row'));
   assert.equal(rows.length, 1);
-  assert.ok(rows[0]!.includes('data-testid="apps-rail-app-nimi.zhiyu"'));
-  assert.ok(rows[0]!.includes('tabindex="0"'), 'the visible result must remain in the Tab order');
+  assert.ok(rows[0]!.includes('data-testid="apps-rail-entry-local_development:nimi.zhiyu:dev-project-zhiyu"'));
+  assert.doesNotMatch(rows[0]!, /tabindex="-1"|disabled/, 'the visible button must remain in the Tab order');
 });
 
 test('Apps home surfaces entries needing attention in their own section', async () => {
@@ -765,7 +772,7 @@ test('Apps detail mode renders the header, tabs, and overview', async () => {
   assert.ok(markup.includes('data-testid="apps-detail-launch"'), 'expected primary launch action');
   assert.equal(markup.includes('-installed-version"'), false, 'local-development detail has no package state');
   assert.ok(markup.includes('data-testid="apps-sidebar"'), 'expected permanent rail');
-  assert.ok(markup.includes('data-testid="apps-rail-app-nimi.zhiyu"'), 'expected rail rows');
+  assert.ok(markup.includes('data-testid="apps-rail-entry-local_development:nimi.zhiyu:dev-project-zhiyu"'), 'expected rail rows');
 });
 
 test('Apps detail header carries the host-read project summary as the tagline', async () => {
@@ -830,8 +837,9 @@ test('Runtime committed version and cancelable package job render without enabli
   const cardMarkup = renderView(baseProps({
     projection: { status: 'loaded', entries: [installed], catalogStatus: 'not-implemented', runtimeError: null },
   }));
-  assert.ok(cardMarkup.includes('Installed 1.0.0'));
-  assert.ok(cardMarkup.includes('Downloading package · 50 B / 100 B'));
+  const compact = JSDOM.fragment(cardMarkup);
+  assert.match(compact.querySelector('[data-testid="apps-home-recent"]')?.textContent ?? '', /Downloading package/);
+  assert.ok(compact.querySelector('[data-state-kind="downloading"]'));
   assert.equal(cardMarkup.includes(`apps-entry-${installed.identity.entryKey}-launch`), false);
 
   const detailMarkup = renderView(baseProps({
@@ -842,6 +850,7 @@ test('Runtime committed version and cancelable package job render without enabli
   assert.equal(detailMarkup.includes('data-testid="apps-installed-launch"'), false);
   assert.equal(detailMarkup.includes(`apps-entry-${installed.identity.entryKey}-installed-version`), false, 'the detail header does not repeat the installed version');
   assert.ok(detailMarkup.includes('>Version</dt>'), 'the About band keeps the version fact');
+  assert.ok(detailMarkup.includes('1.0.0'));
   await changeLocale('zh');
 });
 
@@ -955,6 +964,7 @@ function installedRun(state: InstalledAppRun['state']): InstalledAppRun {
 
 test('installed focus refusal is readable beside its action while running and Access stay independent', async () => {
   await initI18n();
+  await changeLocale('zh');
   const base = installedRuntimeEntry();
   const installed: DesktopAppsEntry = {
     ...base, packageJob: null, run: { ...installedRun('running'), message: 'native activation refused' },
@@ -962,16 +972,16 @@ test('installed focus refusal is readable beside its action while running and Ac
   const projection = { status: 'loaded' as const, catalogStatus: 'loaded' as const, runtimeError: null, entries: [installed] };
   const home = renderView(baseProps({ projection }));
   const detail = renderView(baseProps({ projection, selectedEntryKey: installed.identity.entryKey }));
-  assert.match(home, /data-testid="apps-focus-failed"[^>]*><summary/);
+  assert.match(home, /未能显示应用窗口/);
   assert.match(detail, /data-testid="apps-focus-failed"/);
-  assert.match(home, /data-run-visual="running"/);
-  assert.match(home, /native activation refused/);
+  assert.match(home, /data-state-kind="running"/);
+  assert.match(detail, /native activation refused/);
   assert.match(home, new RegExp(`apps-entry-${installed.identity.entryKey}-launch`));
   assert.doesNotMatch(home, /data-run-visual="failed"/);
   const recovered = renderView(baseProps({
     projection: { ...projection, entries: [{ ...installed, run: installedRun('running') }] },
   }));
-  assert.doesNotMatch(recovered, /apps-focus-failed|native activation refused/);
+  assert.doesNotMatch(recovered, /未能显示应用窗口|native activation refused/);
 });
 
 test('An action locks only its own App while other Apps stay available', async () => {
@@ -1023,8 +1033,8 @@ test('A launch shows its progress once, on the pressed button, and a stop never 
     assert.ok(row.includes(`>${label}<`), `${state}: button reads ${label}`);
     assert.equal(row.includes('data-run-visual='), false, `${state}: the status line shows no run state meanwhile`);
     assert.equal(spinnerCount(row), 1, `${state}: exactly one spinner in the row`);
-    assert.ok(row.includes('Nimi Access 不可用'), `${state}: access stays an independent fact`);
-    assert.ok(home.includes(`data-rail-transition="${transition}"`), `${state}: the rail keeps its own compact indicator`);
+    const rail = JSDOM.fragment(home).querySelector('[data-app-rail-list]');
+    assert.ok(rail?.textContent?.includes(label), `${state}: the rail keeps its own compact indicator`);
     assert.equal(home.includes(`data-testid="apps-rail-app-${installed.identity.appId}-launch"`), false, `${state}: the rail keeps only its compact indicator`);
 
     const detail = renderView(baseProps({
@@ -1039,7 +1049,7 @@ test('A launch shows its progress once, on the pressed button, and a stop never 
   const settled = homeRowMarkup(renderView(baseProps({
     projection: { status: 'loaded', entries: [running], catalogStatus: 'not-implemented', runtimeError: null },
   })), running.identity.entryKey);
-  assert.ok(settled.includes('data-run-visual="running"'), 'the settled state returns to the status line');
+  assert.ok(settled.includes('运行中'), 'the running shortcut describes the settled state');
   assert.ok(settled.includes('显示窗口'), 'a running installed App offers focus');
   assert.equal(spinnerCount(settled), 0);
 });
@@ -1055,7 +1065,7 @@ test('A pending launch shows 启动中 before the first owner poll and keeps the
   assert.ok(row.includes('>启动中<'), 'the pressed button switches to 启动中 at once');
   assert.equal(row.includes('data-run-visual='), false, 'no 未运行 next to 启动中');
   assert.equal(spinnerCount(row), 1);
-  assert.ok(row.includes('min-h-4'), 'the local-development status line keeps its height');
+  assert.ok(row.includes('sf-recent-action'), 'the same compact shortcut carries the new status');
 });
 
 test('A local-development build shows 启动中 on the detail header without a second badge', async () => {
@@ -1078,8 +1088,8 @@ test('Apps home renders with resolved en copy after locale switch', async () => 
   assert.ok(markup.includes('App Center'), 'expected en page title');
   assert.ok(markup.includes('Add App'), 'expected en add-app action copy');
   assert.ok(markup.includes('placeholder="Search apps"'), 'expected compact en rail search placeholder');
-  assert.ok(markup.includes('Recent Activity'), 'expected en recent section copy');
-  assert.ok(markup.includes('All apps'), 'expected en filter copy');
+  assert.ok(markup.includes('Recently used'), 'expected en recent section copy');
+  assert.ok(markup.includes('Ready to open'), 'expected en filter copy');
   assert.equal(markup.includes('Not running'), false, 'stopped rows stay silent next to the launch action');
   assert.equal(markup.includes('All Apps'), false, 'no second all-apps list on home');
   await changeLocale('zh');
@@ -1090,6 +1100,7 @@ test('approved Catalog facts render an install intent without claiming certifica
   await changeLocale('en');
   const catalog = catalogRuntimeEntry();
   const cardMarkup = renderView(baseProps({
+    unifiedDirectory: directory,
     projection: { status: 'loaded', entries: [catalog], catalogStatus: 'loaded', runtimeError: null },
   }));
   assert.equal(cardMarkup.includes(`data-testid="apps-entry-${catalog.identity.entryKey}-install"`), false);
@@ -1266,6 +1277,11 @@ test('policy-blocked Catalog-only rows are hidden from the ordinary discovery vi
     committedRelease: { ...installedRuntimeEntry().committedRelease!, appId: 'publisher.installed-blocked' },
   };
   const home = renderView(baseProps({
+    unifiedDirectory: {
+      ...directory,
+      products: [...directory.products, { ...sampleApp('hidden', '不可见', true),
+        names: { en: 'Hidden Blocked App' }, app_id: hiddenEntry.identity.appId }],
+    },
     projection: { status: 'loaded', entries: [hiddenEntry, visible, installedBlocked], catalogStatus: 'loaded', runtimeError: null },
   }));
   assert.equal(home.includes('Hidden Blocked App'), false, 'a blocked Catalog-only row is not discoverable');
@@ -1319,14 +1335,16 @@ test('App detail shows the publisher safety declaration or its undeclared state 
   await changeLocale('zh');
 });
 
-test('Apps rail splits bright installed/dev apps above muted catalog apps and toggles Installed only filter', async () => {
+test('Apps rail keeps local projects independent while Ready to open filters the uninstalled public entry', async () => {
   const dom = new JSDOM('<!doctype html><div id="root"></div>', { url: 'http://localhost', pretendToBeVisual: true });
+  dom.window.matchMedia = (() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as typeof dom.window.matchMedia;
   class ResizeObserverStub { observe() {} unobserve() {} disconnect() {} }
   const values: Record<string, unknown> = {
     window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
     Element: dom.window.Element, Node: dom.window.Node, NodeFilter: dom.window.NodeFilter,
     DocumentFragment: dom.window.DocumentFragment, MutationObserver: dom.window.MutationObserver,
     ResizeObserver: (globalThis as { ResizeObserver?: unknown }).ResizeObserver ?? ResizeObserverStub,
+    IntersectionObserver: ResizeObserverStub,
     getComputedStyle: dom.window.getComputedStyle,
     requestAnimationFrame: dom.window.requestAnimationFrame.bind(dom.window),
     cancelAnimationFrame: dom.window.cancelAnimationFrame.bind(dom.window),
@@ -1355,6 +1373,7 @@ test('Apps rail splits bright installed/dev apps above muted catalog apps and to
     },
   };
   const props = baseProps({
+    unifiedDirectory: directory,
     projection: { status: 'loaded', entries: [catalogApp, devApp], catalogStatus: 'loaded', runtimeError: null },
   });
   const root = createRoot(dom.window.document.getElementById('root')!);
@@ -1362,18 +1381,12 @@ test('Apps rail splits bright installed/dev apps above muted catalog apps and to
   try {
     await act(async () => root.render(<AppStoreProvider store={store}><TooltipProvider><AppsPanelView {...props} /></TooltipProvider></AppStoreProvider>));
     const document = dom.window.document;
-    const installedSection = document.querySelector('[data-testid="apps-rail-installed-section"]');
-    const catalogSection = document.querySelector('[data-testid="apps-rail-catalog-section"]');
-    assert.ok(installedSection, 'installed section renders in default view');
-    assert.ok(catalogSection, 'catalog section renders below installed section');
     const railRows = [...document.querySelectorAll<HTMLButtonElement>('[data-app-rail-list] [data-app-row]')];
-    assert.deepEqual(
-      railRows.map((row) => row.getAttribute('data-testid')),
-      ['apps-rail-app-nimi.lab', 'apps-rail-app-example.catalog-app'],
-      'installed/local-dev apps sort above uninstalled catalog rows regardless of timestamp',
-    );
-    assert.equal(railRows[0]!.innerHTML.includes('opacity-60'), false, 'installed row stays bright');
-    assert.equal(railRows[1]!.innerHTML.includes('opacity-60'), true, 'uninstalled catalog row stays muted');
+    assert.deepEqual(railRows.map(row => row.dataset.testid), [
+      'apps-rail-app-example.catalog-app', 'apps-rail-entry-local_development:nimi.lab:dev-project-example',
+    ]);
+    assert.match(railRows[0]!.innerHTML, /opacity-60/);
+    assert.doesNotMatch(railRows[1]!.innerHTML, /opacity-60/);
 
     const recentSection = document.querySelector('[data-testid="apps-home-recent"]');
     assert.ok(recentSection, 'Recent Activity renders for installed/local-dev apps');
@@ -1383,14 +1396,14 @@ test('Apps rail splits bright installed/dev apps above muted catalog apps and to
     const installedToggle = document.querySelector<HTMLButtonElement>('[data-testid="apps-filter-installed-toggle"]');
     assert.ok(installedToggle, '1-click Installed only toggle exists in rail search bar');
     assert.equal(installedToggle.getAttribute('aria-pressed'), 'false');
-    assert.equal(installedToggle.getAttribute('aria-label'), 'Installed only');
+    assert.equal(installedToggle.getAttribute('aria-label'), 'Ready to open');
 
     await act(async () => installedToggle.click());
     assert.equal(installedToggle.getAttribute('aria-pressed'), 'true');
     const filteredRows = [...document.querySelectorAll<HTMLButtonElement>('[data-app-rail-list] [data-app-row]')];
     assert.deepEqual(
       filteredRows.map((row) => row.getAttribute('data-testid')),
-      ['apps-rail-app-nimi.lab'],
+      ['apps-rail-entry-local_development:nimi.lab:dev-project-example'],
       'Installed only toggle hides uninstalled catalog rows immediately',
     );
 
@@ -1399,7 +1412,7 @@ test('Apps rail splits bright installed/dev apps above muted catalog apps and to
     const restoredRows = [...document.querySelectorAll<HTMLButtonElement>('[data-app-rail-list] [data-app-row]')];
     assert.deepEqual(
       restoredRows.map((row) => row.getAttribute('data-testid')),
-      ['apps-rail-app-nimi.lab', 'apps-rail-app-example.catalog-app'],
+      ['apps-rail-app-example.catalog-app', 'apps-rail-entry-local_development:nimi.lab:dev-project-example'],
       'toggling off restores catalog rows',
     );
   } finally {

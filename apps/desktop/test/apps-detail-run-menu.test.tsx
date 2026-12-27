@@ -1,3 +1,4 @@
+import { homeStorefrontDirectory } from '../src/shell/renderer/features/apps/apps-storefront-directory.js';
 /**
  * Apps detail overflow menu under a live DOM.
  *
@@ -91,6 +92,7 @@ test('a local-development build keeps 停止 beside 启动中 and in the overflo
   const entry = buildingEntry();
   const actions: string[] = [];
   const props: AppsPanelViewProps = {
+    unifiedDirectory: { status: 'unavailable', home: null, products: [], api: homeStorefrontDirectory },
     projection: { status: 'loaded', entries: [entry], catalogStatus: 'not-implemented', runtimeError: null },
     searchQuery: '',
     onSearchChange: () => {},
@@ -180,6 +182,7 @@ test('a running local-development app exposes Focus primary and Stop secondary +
   };
   const actions: string[] = [];
   const props: AppsPanelViewProps = {
+    unifiedDirectory: { status: 'unavailable', home: null, products: [], api: homeStorefrontDirectory },
     projection: { status: 'loaded', entries: [entry], catalogStatus: 'not-implemented', runtimeError: null },
     searchQuery: '',
     onSearchChange: () => {},

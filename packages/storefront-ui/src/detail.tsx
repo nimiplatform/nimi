@@ -526,6 +526,8 @@ export function StorefrontDetailPage({
         {error
           ? error === 'storefront-version-changed'
             ? zh ? '所选版本尚未就绪或已变化，请返回应用列表重新选择。' : 'This version has changed or is not ready yet. Return to the app list to choose again.'
+            : error === 'storefront-product-mismatch'
+              ? zh ? '应用资料与当前目录不匹配，请稍后重试。' : 'The app details do not match the current catalog. Try again later.'
             : error.includes('not-found')
             ? zh
               ? '未找到这款应用。'

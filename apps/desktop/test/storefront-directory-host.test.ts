@@ -324,6 +324,31 @@ describe('storefrontDirectoryCommands (main-process read-only IPC)', () => {
     await assert.rejects(read, /storefront-version-changed/);
   });
 
+  it('propagates the original edge deadline to each page and recommended card, ignoring untrusted timestamps', async () => {
+    const date = Date.now();
+    let headers: Record<string, string> = { 'Cache-Control': 'public, max-age=120', Age: '59' };
+    const commands = storefrontDirectoryCommands(() => true, {
+      isPackaged: true,
+      fetchImpl: async url => {
+        const value = url.endsWith('/home') ? makeHome() : makePage();
+        if ('products' in value) Object.assign(value.products[0]!, { freshUntil: Number.MAX_SAFE_INTEGER });
+        return Response.json(value, { headers });
+      },
+    });
+    const request = { event: FAKE_EVENT, payload: {} };
+    const page = await commands.storefront_list_catalog(request);
+    assert.ok(page.freshUntil <= Date.now() + 1000 && page.freshUntil >= date + 1000);
+    assert.equal(page.products[0]?.freshUntil, page.freshUntil);
+    headers = { 'Cache-Control': 'max-age=60', Date: new Date(date - 59_000).toUTCString() };
+    const home = await commands.storefront_read_home(request);
+    assert.ok(home.freshUntil <= date + 1000);
+    assert.equal(Reflect.get(home.hero_spotlight[0]!.product, 'freshUntil'), home.freshUntil);
+    for (const policy of ['no-store', 'no-cache, max-age=60', 'invalid']) {
+      headers = { 'Cache-Control': policy };
+      assert.equal((await commands.storefront_list_catalog(request)).products[0]?.freshUntil, 0);
+    }
+  });
+
   it('locks packaged builds to production origin and restricts unpackaged preview origins to strict allowlist', async () => {
     // Packaged build ALWAYS ignores previewOrigin.
     assert.equal(

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { continueStorefront, type StorefrontDirectory } from '@nimiplatform/storefront-ui';
+import { continueStorefront, readDirectoryListing, type StorefrontDirectory } from '@nimiplatform/storefront-ui';
 import { isStorefrontDetailReady, type StorefrontCard, type StorefrontDetail, type StorefrontFilters, type StorefrontHome, type StorefrontPage } from '@nimiplatform/storefront-ui/core';
 import type { ApprovedAppCatalogTarget } from '@nimiplatform/sdk/runtime/wire-types';
-import { readDirectoryListing } from './apps-storefront-directory.js';
+import { currentWebEntry, usePublicationClock } from './apps-publication.js';
 import { resolveProductDesktopTarget } from './apps-unified-model.js';
 import { useAppsPresentationCache } from './use-apps-presentation-cache.js';
 import type { AppsPresentationCache } from './apps-presentation-cache.js';
@@ -74,7 +74,10 @@ export function useAppsDirectory(
   runtimeChange?: { slug: string },
 ): UnifiedDirectoryState {
   const cache = useAppsPresentationCache();
-  const [homeRead, setHome] = useState<Read<StorefrontHome> | undefined>(() => cache.peek<Saved<StorefrontHome>>('storefront:home'));
+  const [homeRead, setHome] = useState<Read<StorefrontHome> | undefined>(() => {
+    const saved = cache.peek<Saved<StorefrontHome>>('storefront:home');
+    return saved && { value: saved.value, recentAt: saved.savedAt };
+  });
   const [listing, setListing] = useState<Listing>();
   const [failed, setFailed] = useState(false);
   const [targets, setTargets] = useState(new Map<string, ApprovedAppCatalogTarget>());
@@ -144,7 +147,7 @@ export function useAppsDirectory(
     const start = () => {
       const revision = withdrawalRevision.current;
       const previous = cache.peek<Saved<StorefrontPage>>('storefront:' + key);
-      void readStorefront(cache, key, () => readDirectoryListing(source, query, abort.signal, previous?.value.next === null))
+      void readStorefront(cache, key, () => readDirectoryListing(source, query, abort.signal, previous?.value))
         .then(result => {
           if (abort.signal.aborted) return;
           setListing({ ...result, key, batch: result.value.products });
@@ -207,12 +210,15 @@ export function useAppsDirectory(
   const home = !current || homeRead?.value.revision === current.value.revision ? homeRead : undefined;
   const recentAt = current?.recentAt ?? home?.recentAt;
   const products = current?.value.products;
+  const entries = useMemo(() => [
+    ...(home?.value.hero_spotlight.map(spot => spot.product) ?? []),
+    ...(home?.value.shelves.flatMap(shelf => shelf.items) ?? []),
+    ...(products ?? []),
+  ], [home, products]);
+  const now = usePublicationClock(entries);
+  const webExpired = entries.some(entry => entry.web && !currentWebEntry(entry, now));
   const api = useMemo<StorefrontDirectory>(() => {
-    const cards = new Map([
-      ...(home?.value.hero_spotlight.map(spot => spot.product) ?? []),
-      ...(home?.value.shelves.flatMap(shelf => shelf.items) ?? []),
-      ...(products ?? []),
-    ].map(p => [p.slug, p]));
+    const cards = new Map(entries.map(p => [p.slug, p]));
     return {
       ...source,
       async detail(slug, signal, explicitVersion) {
@@ -221,10 +227,13 @@ export function useAppsDirectory(
         const chosen = resolveProductDesktopTarget(card, hostTarget).target;
         const version = explicitVersion ?? chosen?.version;
         const load = (selected?: string) => readStorefront<StorefrontDetail>(
-          cache, JSON.stringify([slug, selected, card?.active_revision]),
+          cache, JSON.stringify([slug, selected, card?.active_revision, card?.app_id, card?.web?.client_id, card?.web?.version]),
           async () => {
             const detail = await source.detail(slug, signal, selected);
             if (card && detail.app_id !== card.app_id) throw new Error('storefront-product-mismatch');
+            if (card?.web && detail.web && isStorefrontDetailReady(detail)
+              && (detail.web.client_id !== card.web.client_id || detail.web.version !== card.web.version
+                || detail.web.url !== card.web.url)) throw new Error('storefront-version-changed');
             if (selected && isStorefrontDetailReady(detail)) {
               const target = resolveProductDesktopTarget(detail, hostTarget).target;
               if (target?.version !== selected || (chosen && chosen.targetId !== target.targetId)) {
@@ -251,12 +260,14 @@ export function useAppsDirectory(
             result = await load(exact);
           }
           if (result.value.blocked || result.value.detail_status === 'blocked') restrict('withdrawn');
-          else if (result.value.detail_status === 'pending' || result.recentAt) restrict('temporary');
+          else if (result.value.detail_status === 'pending' || result.recentAt
+            || (card?.web && !currentWebEntry(result.value))) restrict('temporary');
           else restrict();
           if (result.recentAt) return { ...result.value, recentAt: result.recentAt, web: null };
           return result.value;
         } catch (error) {
           if (!signal.aborted && error instanceof Error && error.message === 'storefront-version-changed') {
+            restrict('temporary');
             setChangedSlug(slug);
           } else if (error instanceof Error && /storefront-(not-found|product-mismatch)/u.test(error.message)) {
             restrict(error.message === 'storefront-not-found' ? 'withdrawn' : 'temporary');
@@ -265,7 +276,7 @@ export function useAppsDirectory(
         }
       },
     };
-  }, [source, cache, hostTarget, home, products, recentAt, changedSlug]);
+  }, [source, cache, hostTarget, entries, recentAt, changedSlug]);
   const unavailable = useMemo(() => new Set([...restrictions].filter(([, reason]) => reason === 'withdrawn').map(([slug]) => slug)), [restrictions]);
   const webUnavailable = useMemo(() => new Set(restrictions.keys()), [restrictions]);
   return {
@@ -273,7 +284,7 @@ export function useAppsDirectory(
     refreshFailed: Boolean(current && (failed || (current === listing && recentAt))),
     products: products ?? [],
     home: home?.value ?? null,
-    api, hostTarget, targets, recentAt, unavailable, webUnavailable,
+    api, hostTarget, targets, recentAt, unavailable, webUnavailable, webExpired,
     more: current?.value.next && !current.recentAt
       ? { loading: current.more === 'loading', failed: current.more === 'failed', load }
       : undefined,

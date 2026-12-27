@@ -1,3 +1,4 @@
+import { currentWebEntry } from './apps-publication.js';
 import semver from 'semver';
 import { isAiRuntimeAccessDomain, isStorefrontDetailReady } from '@nimiplatform/storefront-ui/core';
 // Single shared entry readiness, host-target, and CTA decision model for
@@ -234,8 +235,9 @@ export function resolveUnifiedAppStatus(input: {
   const canInstallNow = Boolean(ready && !policyBlocked && sameTarget && verifiedEntry && canRequestCatalogInstall(verifiedEntry));
   const desktopUnsupported = !installed && !activePackageJob && rawDesktopUnsupported;
 
-  const webOpenable = Boolean(ready && product?.web?.url && !suspended);
-  const webUrl = webOpenable ? product!.web!.url : null;
+  const web = ready && product && !suspended ? currentWebEntry(product) : null;
+  const webOpenable = Boolean(web);
+  const webUrl = web?.url ?? null;
 
   const detailAppAccess = product && 'technical' in product ? (product.technical?.app_access ?? []) : [];
   const webRequiresAiPc = Boolean(
@@ -346,7 +348,9 @@ export function resolveUnifiedAppStatus(input: {
       cardBadges.push({ id: 'blocked', label: absent ? (zh ? '目录已移除' : 'No longer listed') : (zh ? '已暂停分发' : 'Suspended'), tone: 'muted' });
       break;
     case 'available-to-install':
-      cardBadges.push(desktopInstallBadge({ policyBlocked, desktopUnsupported, desktopTarget }, zh));
+      cardBadges.push(product?.web && !webOpenable
+        ? { id: 'check-web', label: zh ? '网页版待核验' : 'Check Web availability', tone: 'muted' }
+        : desktopInstallBadge({ policyBlocked, desktopUnsupported, desktopTarget }, zh));
       break;
   }
 

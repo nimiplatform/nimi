@@ -10,19 +10,20 @@ This private React 19 package renders catalog and App detail views for [Desktop 
 
 | View | Exports |
 | --- | --- |
-| Desktop Home discovery | `AppDiscovery`, `useDiscoveryView`, `useDiscoveryImages`, `useStorefrontPreviews` |
-| Browse and spotlight | `StorefrontCatalog`, `StorefrontSpotlight`, `StorefrontDirectory` |
+| Browse, search and filter | `AppDiscovery`, `AppDiscoveryFilters`, `useDiscoveryView`, `useStorefrontDiscovery` |
+| Read and page through a directory | `StorefrontDirectory`, `continueStorefront` |
+| Revisit an App | `RecentApps`, `RecentAppShortcut` |
 | Inspect an App | `StorefrontDetailPage`, `StorefrontDetailView`, `ExperienceGallery` |
 | Explain requirements and safety | `StorefrontSafety`, `formatAccessLabel`, `formatCapabilityLabel`, `deriveCarrierBadges` |
-| Cards, images and navigation | `AppIcon`, `CapsuleCard`, `CapsulePreview`, `OriginLabel`, `ProductLink`, `StoreImage` |
+| Artwork and local previews | `AppIcon`, `CapsulePreview`, `OriginLabel`, `StoreImage` |
 
 ## Integrate discovery
 
-Pass localized cards, featured items and shelves to `AppDiscovery`. Each card's `onOpen` and `actionLabel` describe the same destination. Desktop opens product details and supplies actual availability and source information. [Web account pages](../../apps/web/src/auth/account-apps.tsx) use `StorefrontCatalog` for discovery and `StorefrontDetailPage` for individual listings. Public website content is maintained separately in `nimi-creative`.
+[Desktop](../../apps/desktop/src/shell/renderer/features/apps/store/apps-store-view.tsx) and [Web](../../apps/web/src/auth/account-apps.tsx) read the public directory through their own adapters. Apply `isDiscoverableProduct` and `matchesDiscoveryProduct` to the public results. Use `useStorefrontDiscovery` to project them into `AppDiscovery`. This preserves directory order, localized copy, cover art and shared on-demand previews across cards, shelves and features.
 
-Use the App's wide capsule for the cover and its ordered showcase for card previews and the detail gallery. Desktop uses `useStorefrontPreviews` to load the active revision on demand and share the result across cards.
+Use `AppDiscoveryFilters` with the directory taxonomy. The host owns the active filters, pagination requests and vertical scroll position. Preserve `useDiscoveryView()` across detail navigation to restore the selected feature, shelf and layout. Keep local registrations and private imports in the Desktop inventory.
 
-Keep search and platform filters in the host. Pass the matching cards as `apps` and set `filtered` to hide editorial content. If details replace the catalog, keep `useDiscoveryView()` in the parent and pass it as `view` to retain the selected feature, shelf and layout. The host owns vertical scroll restoration.
+Each card's `onOpen` leads to details. Provide `detailHref` to support native link gestures and `quickOpen` for a separate, currently authorized Web launch. Retain a descriptive status when a launch needs verification. The host controls eligibility and handles the click. A cached listing can remain readable after its launch link expires.
 
 ## Peer Dependencies
 

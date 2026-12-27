@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   appendRetryParam,
+  hasPublishedWebEntry,
+  publicationDeadline,
   storefrontCardSchema,
   storefrontDetailSchema,
   storefrontHomeSchema,
+  storefrontPageSchema,
   storefrontImage,
   storefrontText,
   type StorefrontSlot,
@@ -253,6 +256,17 @@ describe('storefrontHomeSchema and storefrontDetailSchema contract alignment', (
     expect(storefrontHomeSchema.safeParse(home).success).toBe(false);
   });
 
+  it('rejects direct details without the required directory revision, even when active_revision is present', () => {
+    const detail = {
+      ...makeCard(), schema_version: 2, detail_status: 'published', publisher: null,
+      storefront: null, technical: null,
+    };
+    expect(storefrontDetailSchema.safeParse(detail).success).toBe(false);
+    expect(storefrontDetailSchema.safeParse({ ...detail, revision: 'invalid' }).success).toBe(false);
+    expect(storefrontHomeSchema.safeParse({ ...baseHome(), revision: undefined }).success).toBe(false);
+    expect(storefrontPageSchema.safeParse({ schema_version: 2, products: [], next: null }).success).toBe(false);
+  });
+
   it('accepts technical localization entries with optional introduction_markdown', () => {
     const detail = {
       ...makeCard(),
@@ -338,4 +352,17 @@ describe('appendRetryParam', () => {
     const localPlain = 'https://example.test/poster.webp';
     expect(appendRetryParam(localPlain, 2)).toBe(`${localPlain}?retry=2`);
   });
+});
+
+it('requires current publication and the reviewed client for a Web action', () => {
+  const web = { url: 'https://demo-app.nimi.xyz/', client_id: 'demo.web', version: '1.0.0' };
+  const product = { web, active_revision: 1, blocked: false };
+  expect(hasPublishedWebEntry(product)).toBe(true);
+  expect(hasPublishedWebEntry({ ...product, blocked: true })).toBe(false);
+  expect(hasPublishedWebEntry({ ...product, active_revision: null })).toBe(false);
+  expect(hasPublishedWebEntry({ ...product, web: { ...web, client_id: undefined } })).toBe(false);
+  const headers = new Headers({ 'cache-control': 'public, max-age=120, must-revalidate', age: '58' });
+  expect(publicationDeadline(headers, 10_000, 11_500)).toBe(12_000);
+  headers.set('cache-control', 'no-cache, max-age=60');
+  expect(publicationDeadline(headers, 10_000, 11_500)).toBe(0);
 });

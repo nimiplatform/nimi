@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Download, Info, LoaderCircle, MoreHorizontal, X } from 'lucide-react';
 import { ActionMenu, IconButton, Popover, PopoverContent, PopoverTrigger, type NimiMenuItem } from '@nimiplatform/kit/ui';
-import { appName } from '@nimiplatform/storefront-ui';
+import { appName, RecentApps, RecentAppShortcut } from '@nimiplatform/storefront-ui';
 import { storefrontImage, type StorefrontCard } from '@nimiplatform/storefront-ui/core';
 import {
   actionPlanForEntry,
@@ -17,6 +17,7 @@ import { AppArtworkIcon, AppSourceBadge } from './apps-card-visuals.js';
 import { useAppsDownloads } from './apps-downloads-context.js';
 import { packageJobKey } from './apps-downloads-observer.js';
 import type { DesktopAppGroup } from './apps-entry-groups.js';
+import { currentWebEntry } from './apps-publication.js';
 import { useAppEntryMenu } from './apps-entry-menu.js';
 import { resolveEntryLocalizedName } from './apps-storefront.js';
 import { isPackageJobActive } from './apps-unified-model.js';
@@ -46,38 +47,21 @@ function Shortcut({ appId, displayName, iconUrl, testId, actionId, label, onOpen
   const { t } = useTranslation();
   const title = onHide ? t('Apps.unified.hideShortcut', { app: displayName }) : displayName + ' · ' + label;
   return (
-    <div data-testid={testId} className="group/shortcut relative min-w-0 snap-start rounded-xl bg-[var(--nimi-surface-panel)] transition-colors hover:bg-[var(--nimi-surface-active)] focus-within:bg-[var(--nimi-surface-active)]">
-      <button
-        type="button"
-        data-testid={onHide ? 'apps-hide-shortcut-' + appId : actionId}
-        data-view-key={'recent-' + appId}
-        title={title}
-        aria-label={title}
-        aria-busy={busy && !onHide}
-        disabled={!onHide && disabled}
-        onClick={onHide ?? onOpen}
-        className="flex h-[60px] w-full min-w-0 items-center gap-2 rounded-xl px-2.5 text-left text-[13px] font-medium text-[var(--nimi-text-primary)] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--nimi-focus-ring-color)] disabled:opacity-60 @max-[900px]:gap-1.5 @max-[900px]:px-2 [@media(max-height:760px)]:h-[52px]"
-      >
-        <AppArtworkIcon appId={appId} displayName={displayName} iconUrl={iconUrl} size="sm"
-          className="[@media(min-height:761px)]:size-9" />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate">{displayName}</span>
-          {!onHide && status ? <span className="block truncate text-[11px] leading-4 text-[var(--nimi-text-secondary)]">{status}</span> : null}
-        </span>
-        {onHide ? <X size={14} aria-hidden="true" /> : busy ? (
+    <RecentAppShortcut id={appId} name={displayName} title={title}
+      testId={testId} actionId={onHide ? 'apps-hide-shortcut-' + appId : actionId}
+      action={{ onClick: onHide ?? onOpen, disabled: !onHide && disabled, busy: busy && !onHide }}
+      icon={<AppArtworkIcon appId={appId} displayName={displayName} iconUrl={iconUrl} size="sm"
+        className="[@media(min-height:761px)]:size-9" />}
+      status={!onHide && status}
+      menu={!onHide && menu}
+      indicator={onHide ? <X size={14} aria-hidden="true" /> : busy ? (
           <LoaderCircle size={14} className="shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
         ) : warning ? (
           <AlertTriangle size={14} className="shrink-0 text-[var(--nimi-status-warning)]" aria-hidden="true" />
         ) : running ? (
           <span aria-hidden="true" className="absolute bottom-1.5 right-1.5 size-1.5 rounded-full bg-[var(--nimi-status-success)]" />
         ) : null}
-      </button>
-      {!onHide && menu ? (
-        <div className="absolute right-0.5 top-0.5 rounded-lg bg-[var(--nimi-surface-active)] opacity-0 transition-opacity group-hover/shortcut:opacity-100 group-focus-within/shortcut:opacity-100 has-[[aria-expanded=true]]:opacity-100 [@media(hover:none)]:opacity-100">
-          {menu}
-        </div>
-      ) : null}
-    </div>
+    />
   );
 }
 
@@ -205,15 +189,16 @@ export function AppsRecentShortcuts({ groups, directory, web, pending, actionFor
   for (const group of groups) if (group.active) addGroup(group);
   if (web) for (const product of web.products) {
     const url = directory?.statusByAppId.get(product.app_id)?.webUrl;
-    if (url) addWeb(product, () => web.open(url));
+    if (url && currentWebEntry(product)?.url === url) addWeb(product, () => {
+      if (currentWebEntry(product)?.url === url) web.open(url);
+      else onOpenProduct(product);
+    });
   }
   for (const group of groups) if (!group.active) addGroup(group);
   if (!shortcuts.size && !hidden.length) return null;
   return (
-    <section data-testid="apps-home-recent" aria-label={t('Apps.unified.continueTitle')}
-      className="min-w-0 border-b border-[var(--nimi-border-subtle)] pb-[18px] [@media(max-height:760px)]:pb-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-[15px] font-semibold leading-6 text-[var(--nimi-text-primary)]">{t('Apps.unified.continueTitle')}</h2>
+    <RecentApps title={t('Apps.unified.continueTitle')}
+      controls={(
         <div className="flex items-center gap-3 text-[13px] text-[var(--nimi-text-secondary)]">
           {hidden.length > 0 && (
             <button type="button" className="hover:text-[var(--nimi-action-primary-bg)]" onClick={() => onHiddenChange([])}>
@@ -227,13 +212,9 @@ export function AppsRecentShortcuts({ groups, directory, web, pending, actionFor
             </button>
           )}
         </div>
-      </div>
-      {editing && <p className="mt-1 text-xs text-[var(--nimi-text-secondary)]">{t('Apps.unified.editHint')}</p>}
-      {shortcuts.size > 0 && (
-        <div className="mt-2.5 grid snap-x grid-flow-col auto-cols-[max(116px,calc((100%_-_45px)/6))] gap-[9px] overflow-x-auto [@media(max-height:760px)]:mt-1.5">
-          {Array.from(shortcuts.values())}
-        </div>
       )}
-    </section>
+      hint={editing && <p className="mt-1 text-xs text-[var(--nimi-text-secondary)]">{t('Apps.unified.editHint')}</p>}>
+      {shortcuts.size > 0 && Array.from(shortcuts.values())}
+    </RecentApps>
   );
 }

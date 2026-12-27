@@ -326,6 +326,43 @@ export const storefrontFiltersSchema = z.strictObject({
 });
 export type StorefrontFilters = z.infer<typeof storefrontFiltersSchema>;
 export type StorefrontCard = z.infer<typeof storefrontCardSchema>;
+
+// A new read inherits time already spent in transit and in upstream caches.
+export function publicationDeadline(headers: Headers, requestedAt: number, receivedAt: number) {
+  const policy = headers.get('cache-control') ?? '';
+  const maxAge = /(?:^|,)\s*max-age=(\d+)\s*(?:,|$)/i.exec(policy);
+  if (!maxAge || /\bno-(?:store|cache)\b/i.test(policy)) return 0;
+  const age = Number(headers.get('age') ?? 0);
+  if (!Number.isFinite(age) || age < 0) return 0;
+  const date = Date.parse(headers.get('date') ?? '');
+  const lifetime = Math.min(60, Number(maxAge[1])) * 1000;
+  const elapsed = Math.max(receivedAt - requestedAt + age * 1000, Number.isFinite(date) ? receivedAt - date : 0);
+  return receivedAt + lifetime - elapsed;
+}
+
+export function hasPublishedWebEntry(product: Pick<StorefrontCard, 'web' | 'blocked' | 'active_revision'>): boolean {
+  return Boolean(product.web?.client_id && !product.blocked && product.active_revision !== null);
+}
+
+export function isDiscoverableProduct(product: StorefrontCard) {
+  return !product.blocked && product.active_revision !== null
+    && Boolean(product.web || product.pc_targets.length || product.bundled_target?.installers.length);
+}
+
+/** Filter the public results and shelf entries with the same query on either host. */
+export function matchesDiscoveryProduct(product: StorefrontCard, { q, genre, carrier }: StorefrontFilters) {
+  if (genre && product.primary_genre !== genre && !product.secondary_genres.includes(genre)) return false;
+  if (carrier === 'hosted-web') {
+    if (!product.web) return false;
+  } else if (carrier && !product.distribution_modes.includes(carrier)
+    && !(carrier === 'desktop' && Object.keys(product.pc_target_releases).length > 0)) return false;
+  const query = q?.trim().toLowerCase();
+  return !query || [
+    product.app_id, product.slug, product.display_name, ...Object.values(product.names),
+    ...Object.values(product.taglines), ...Object.values(product.summaries), ...product.tag_ids,
+  ].some(text => text.toLowerCase().includes(query));
+}
+
 export type StorefrontDetail = z.infer<typeof storefrontDetailSchema>;
 export function isStorefrontDetailReady(detail: StorefrontDetail): boolean {
   return !detail.blocked && detail.detail_status !== 'blocked' && detail.detail_status !== 'pending';

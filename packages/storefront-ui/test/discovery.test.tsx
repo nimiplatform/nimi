@@ -1,6 +1,7 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { storefrontFiltersSchema } from '../src/core.js';
 import { AppDiscovery, AppDiscoveryFilters, type DiscoveryApp, type AppDiscoveryProps } from '../src/index.js';
 
 const host = document.createElement('div');
@@ -55,15 +56,16 @@ function press(label: string) {
   act(() => button!.click());
 }
 
-it('returns the original category value and an empty string for all categories', async ({ onTestFinished }) => {
+it('returns the directory category and clears it without altering other filters', async ({ onTestFinished }) => {
   const scroll = HTMLElement.prototype.scrollIntoView;
   HTMLElement.prototype.scrollIntoView = vi.fn();
   onTestFinished(() => { HTMLElement.prototype.scrollIntoView = scroll; });
   const onChange = vi.fn();
-  const options = [{ value: '', label: 'All categories' }, { value: 'creative-studio', label: 'Creative studio' }];
+  const taxonomy = { genres: [{ id: 'creative-studio', slug: 'creative-studio', label: { en: 'Creative studio' },
+    description: {}, icon_token: 'pencil', display_order: 1 }], tags: [] };
   const render = (value: string) => act(() => root.render(
-    <AppDiscoveryFilters language="en" genre={{ value, options, onChange }}
-      platform={{ value: 'all', options: [{ value: 'all', label: 'All' }], onChange: vi.fn() }} />,
+    <AppDiscoveryFilters language="en" taxonomy={taxonomy}
+      filters={{ genre: value, after: 'cursor', q: 'design' }} onFilters={onChange} />,
   ));
   render('');
   const trigger = host.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="App category"]')!;
@@ -75,13 +77,13 @@ it('returns the original category value and an empty string for all categories',
     expect(option, label).toBeDefined();
     await act(async () => { option!.click(); });
   }
-  expect(trigger.textContent).toBe('All categories');
+  expect(trigger.textContent).toBe('All genres');
   await choose('Creative studio');
-  expect(onChange).toHaveBeenCalledWith('creative-studio');
+  expect(onChange).toHaveBeenCalledWith({ genre: 'creative-studio', q: 'design' });
   render('creative-studio');
   expect(trigger.textContent).toBe('Creative studio');
-  await choose('All categories');
-  expect(onChange).toHaveBeenLastCalledWith('');
+  await choose('All genres');
+  expect(onChange).toHaveBeenLastCalledWith({ genre: undefined, q: 'design' });
 });
 
 it('uses the selected layout while loading without hiding real apps or announcing empty results', () => {
@@ -174,4 +176,83 @@ it('defers both cover sources, keeps retry distinct from launch, and does not cy
   expect(host.querySelector('.sf-discovery-sample')).toBeNull();
   press('Alpha · Open');
   expect(a.onOpen).toHaveBeenCalledTimes(1);
+});
+
+it('keeps native detail links separate from an explicit launch in the feature, grid, shelf and list', () => {
+  const launch = vi.fn((event: React.MouseEvent<HTMLAnchorElement>) => event.preventDefault());
+  const item = { ...app('Garden'), detailHref: '/apps/garden', quickOpen: {
+    href: 'https://garden.nimi.xyz/', label: 'Launch', onClick: launch,
+  } };
+  const shelfItem = { ...app('Paper'), detailHref: '/apps/paper' };
+  mount({ apps: [item], features: [{ app: item, description: 'Visit the garden' }],
+    shelves: [{ id: 'today', title: 'Today', items: [item, shelfItem] }] });
+  const shelfLink = host.querySelector<HTMLAnchorElement>('.sf-discovery-strip .sf-discovery-open')!;
+  expect(shelfLink.getAttribute('href')).toBe('/apps/paper');
+  act(() => shelfLink.click());
+  expect(shelfItem.onOpen).toHaveBeenCalledTimes(1);
+  const detail = () => host.querySelector<HTMLAnchorElement>('.sf-discovery-results a.sf-discovery-open')!;
+  const anchors = [...host.querySelectorAll<HTMLAnchorElement>('[href="/apps/garden"]')];
+  expect(anchors).toHaveLength(3);
+  for (const anchor of anchors) {
+    let prevented = true;
+    const intercept = (event: MouseEvent) => { prevented = event.defaultPrevented; event.preventDefault(); };
+    document.addEventListener('click', intercept, { once: true });
+    act(() => { anchor.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true })); });
+    expect(prevented).toBe(false);
+  }
+  expect(item.onOpen).not.toHaveBeenCalled();
+  act(() => detail().click());
+  expect(item.onOpen).toHaveBeenCalledTimes(1);
+  expect(launch).not.toHaveBeenCalled();
+  press('List view');
+  const button = host.querySelector<HTMLAnchorElement>('.sf-discovery-list a.sf-discovery-launch')!;
+  expect(button.target).toBe('_blank');
+  expect(button.href).toBe('https://garden.nimi.xyz/');
+  act(() => button.click());
+  expect(launch).toHaveBeenCalledTimes(1);
+  expect(item.onOpen).toHaveBeenCalledTimes(1);
+  mount({ apps: [{ ...item, quickOpen: undefined, status: 'Check availability' }] });
+  expect(host.querySelector('.sf-discovery-launch')).toBeNull();
+  expect(detail().getAttribute('href')).toBe('/apps/garden');
+});
+
+it('bounds a pasted search without splitting surrogate pairs or carrying the previous cursor', () => {
+  const onFilters = vi.fn();
+  act(() => root.render(<AppDiscoveryFilters language="zh" filters={{ genre: 'creation', after: 'cursor' }}
+    search advanced onFilters={onFilters} />));
+  const search = host.querySelector<HTMLInputElement>('input[type="search"]')!;
+  expect(search.maxLength).toBe(160);
+  const query = '图'.repeat(search.maxLength);
+  const enter = (value: string) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, value);
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  enter(query);
+  expect(onFilters).toHaveBeenCalledWith({ genre: 'creation', q: query });
+  expect(storefrontFiltersSchema.safeParse(onFilters.mock.calls[0]![0]).success).toBe(true);
+  expect(storefrontFiltersSchema.safeParse({ q: query + '画' }).success).toBe(false);
+  enter(query + '画');
+  expect(onFilters).toHaveBeenLastCalledWith({ genre: 'creation', q: query });
+  const prefix = query.slice(1);
+  enter(prefix + '🔎');
+  expect(onFilters).toHaveBeenLastCalledWith({ genre: 'creation', q: prefix });
+});
+
+it('merges typing with a platform change before the host has committed its new filters', () => {
+  const onFilters = vi.fn();
+  function render(filters: { after?: string; genre?: string }) {
+    act(() => root.render(<AppDiscoveryFilters language="zh" filters={filters} search onFilters={onFilters} />));
+  }
+  render({ after: 'cursor', genre: 'lifestyle' });
+  press('网页可用');
+  const search = host.querySelector<HTMLInputElement>('input[type="search"]')!;
+  const type = (value: string) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, value);
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  type('Actual');
+  expect(onFilters).toHaveBeenLastCalledWith({ genre: 'lifestyle', carrier: 'hosted-web', q: 'Actual' });
+  render({});
+  type('Garden');
+  expect(onFilters).toHaveBeenLastCalledWith({ q: 'Garden' });
 });

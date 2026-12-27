@@ -1,17 +1,21 @@
+import { readStorefrontFilters } from './catalog-query.js';
 import type { ReactElement } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { StorefrontDirectory } from '@nimiplatform/storefront-ui';
 import {
   storefrontCardSchema,
+  publicationDeadline,
   storefrontDetailSchema,
   storefrontFiltersSchema,
   storefrontHomeSchema,
   storefrontPageSchema,
   storefrontText,
+  isStorefrontDetailReady,
   type StorefrontDetail,
   type StorefrontFilters,
 } from '@nimiplatform/storefront-ui/core';
 import type { WebLocale } from './locale.js';
+import { observeProducts, startPublicationRead, withdrawProduct } from './publication.js';
 
 export const DIRECTORY_ENDPOINT = '/.well-known/nimi-apps';
 
@@ -38,10 +42,13 @@ export function readProductSummary(value: unknown) {
 }
 
 async function getStorefrontJson(path: string, signal: AbortSignal) {
+  const sequence = startPublicationRead();
+  const requestedAt = Date.now();
   const response = await fetch(DIRECTORY_ENDPOINT + path, {
     signal,
     credentials: 'omit',
     redirect: 'error',
+    cache: 'no-cache',
     headers: { Accept: 'application/json' },
   });
   if (response.status === 400 && (await response.json()).error === 'invalid_cursor') {
@@ -49,37 +56,79 @@ async function getStorefrontJson(path: string, signal: AbortSignal) {
   }
   if (!response.ok)
     throw new Error(response.status === 404 || response.status === 410 ? 'storefront-not-found' : 'storefront-unavailable');
-  return response.json() as Promise<unknown>;
+  const until = publicationDeadline(response.headers, requestedAt, Date.now());
+  const data: unknown = await response.json();
+  signal.throwIfAborted();
+  return { data, until, sequence };
+}
+
+// Home and Apps can request the same public directory on the same route
+// transition. An abort from the outgoing view must not cancel the new reader.
+const pending = new Map<string, { request: ReturnType<typeof getStorefrontJson>; controller: AbortController; readers: number }>();
+
+async function readDirectory(path: string, signal: AbortSignal) {
+  signal.throwIfAborted();
+  let entry = pending.get(path);
+  if (!entry) {
+    const controller = new AbortController();
+    const request = getStorefrontJson(path, controller.signal).finally(() => {
+      if (pending.get(path)?.controller === controller) pending.delete(path);
+    });
+    entry = { request, controller, readers: 0 };
+    pending.set(path, entry);
+  }
+  const current = entry;
+  current.readers++;
+  const release = () => {
+    current.readers--;
+    if (!current.readers) queueMicrotask(() => {
+      if (!current.readers && pending.get(path) === current) {
+        pending.delete(path);
+        current.controller.abort();
+      }
+    });
+  };
+  signal.addEventListener('abort', release, { once: true });
+  try {
+    const result = await current.request;
+    signal.throwIfAborted();
+    return result;
+  } finally {
+    signal.removeEventListener('abort', release);
+    if (!signal.aborted) release();
+  }
 }
 
 export const publicStorefrontDirectory: StorefrontDirectory = {
   async home(signal) {
-    return storefrontHomeSchema.parse(await getStorefrontJson('/home', signal));
+    const { data, until, sequence } = await readDirectory('/home', signal);
+    const home = storefrontHomeSchema.parse(data);
+    observeProducts([...home.hero_spotlight.map((spot) => spot.product), ...home.shelves.flatMap((shelf) => shelf.items)], until, sequence);
+    return home;
   },
   async list(filters: StorefrontFilters, signal) {
     const p = new URLSearchParams();
     for (const [key, value] of Object.entries(filters))
       if (value !== undefined && value !== '') p.set(key, String(value));
-    return storefrontPageSchema.parse(await getStorefrontJson(p.size ? '?' + p.toString() : '', signal));
+    const { data, until, sequence } = await readDirectory(p.size ? '?' + p.toString() : '', signal);
+    const page = storefrontPageSchema.parse(data);
+    observeProducts(page.products, until, sequence);
+    return page;
   },
   async detail(slug, signal, version) {
     const query = version === undefined ? '' : '?version=' + encodeURIComponent(version);
-    const detail = storefrontDetailSchema.parse(await getStorefrontJson('/' + encodeURIComponent(slug) + query, signal));
-    if (detail.slug !== slug) throw new Error('storefront-product-mismatch');
+    const { data, until, sequence } = await getStorefrontJson('/' + encodeURIComponent(slug) + query, signal).catch((error) => {
+      if (!version && error.message === 'storefront-not-found') withdrawProduct(slug);
+      throw error;
+    });
+    const result = storefrontDetailSchema.safeParse(data);
+    if (!result.success || result.data.slug !== slug) throw new Error('storefront-product-mismatch');
+    const detail = result.data;
+    if (!isStorefrontDetailReady(detail)) withdrawProduct(slug);
+    else if (!version) observeProducts([detail], until, sequence);
     return detail;
   },
 };
-
-export function readStorefrontFilters(params: URLSearchParams): StorefrontFilters {
-  const filters: StorefrontFilters = {};
-  for (const [key, schema] of Object.entries(storefrontFiltersSchema.shape)) {
-    const raw = params.get(key);
-    if (raw === null) continue;
-    const field = schema.safeParse(key === 'limit' ? Number(raw) : raw);
-    if (field.success) Object.assign(filters, { [key]: field.data });
-  }
-  return filters;
-}
 
 export function useStorefrontFilters(): [StorefrontFilters, (next: StorefrontFilters) => void] {
   const [params, setParams] = useSearchParams();

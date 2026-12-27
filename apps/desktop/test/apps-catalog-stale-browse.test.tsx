@@ -1,3 +1,5 @@
+import { sampleApp } from '../../../packages/storefront-ui/test/discovery-cases.js';
+import { homeStorefrontDirectory } from '../src/shell/renderer/features/apps/apps-storefront-directory.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import React, { act } from 'react';
@@ -272,6 +274,13 @@ test('AppsPanelView renders stale catalog banner with updated_at timestamp and h
     summary: 'Persisted storefront summary for offline browsing.',
   };
   const baseProps: AppsPanelViewProps = {
+    unifiedDirectory: {
+      status: 'loaded', home: null, api: homeStorefrontDirectory, recentAt: updatedAtUnixMs,
+      products: [{
+        ...sampleApp('offline-catalog', staleTarget.displayName, true),
+        app_id: staleTarget.appId, names: { en: staleTarget.displayName, zh: staleTarget.displayName },
+      }],
+    },
     projection: {
       status: 'loaded',
       entries: [staleEntry],

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState, type CSSProperties, type ReactNode,
 import { ChevronLeft, ChevronRight, GalleryHorizontalEnd, ImageOff, Maximize, RefreshCw, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@nimiplatform/kit/ui';
 import { useDockIconFrame } from '@nimiplatform/kit/ui/icon-frame';
-import { useCardPreview, type CardPreview } from './card-preview.js';
+import { useCardPreview } from './card-preview.js';
 import {
   appendRetryParam,
   storefrontImage,
@@ -243,164 +243,6 @@ export function StoreImage({
   );
 }
 
-export type ProductNavigation = {
-  hrefFor?: (p: StorefrontCard) => string;
-  onOpen: (p: StorefrontCard) => void;
-};
-
-export function ProductLink({
-  product,
-  nav,
-  children,
-  className,
-  label,
-}: {
-  product: StorefrontCard;
-  nav: ProductNavigation;
-  children: ReactNode;
-  className?: string;
-  label?: string;
-}) {
-  if (nav.hrefFor) {
-    return (
-      <a
-        className={className}
-        href={nav.hrefFor(product)}
-        aria-label={label}
-        onClick={(e) => {
-          if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
-            e.preventDefault();
-            nav.onOpen(product);
-          }
-        }}
-      >
-        {children}
-      </a>
-    );
-  }
-  return (
-    <button type="button" className={className} aria-label={label} onClick={() => nav.onOpen(product)}>
-      {children}
-    </button>
-  );
-}
-
-function CapsuleSurface({
-  identity,
-  language,
-  image,
-  preview,
-  tagline,
-  style,
-  link,
-  action,
-  meta,
-  portrait = false,
-  muted = false,
-}: {
-  identity: Identity;
-  language: string;
-  image?: StorefrontSlot;
-  preview?: CardPreview;
-  tagline: string;
-  style: CSSProperties;
-  link?: ReactNode;
-  action?: ReactNode;
-  meta: ReactNode;
-  portrait?: boolean;
-  muted?: boolean;
-}) {
-  const cardPreview = useCardPreview(preview, language);
-  return (
-    <article
-      {...cardPreview.events}
-      className={'sf-card' + (portrait ? ' sf-portrait' : '') + (muted ? ' is-muted' : '')}
-      style={style}
-    >
-      {link}
-      <div className="sf-card-art">
-        {image ? (
-          <StoreImage
-            slot={image}
-            language={language}
-            defaultLocale={identity.default_locale}
-            sizes="(max-width: 680px) 94vw, (max-width: 960px) 48vw, 360px"
-          />
-        ) : (
-          <div className="sf-art-fallback" aria-hidden="true" />
-        )}
-        {cardPreview.image}
-      </div>
-      <div className="sf-card-copy">
-        <div className="sf-card-identity">
-          <AppIcon product={identity} language={language} />
-          <h3>{appName(identity, language)}</h3>
-          {action && <div className="sf-card-action">{action}</div>}
-        </div>
-        <p>{tagline}</p>
-        <div className="sf-meta">{meta}</div>
-      </div>
-    </article>
-  );
-}
-
-export function CapsuleCard({
-  product: p,
-  preview,
-  language,
-  nav,
-  genre,
-  portrait = false,
-  statusBadges,
-  action,
-  muted = false,
-}: {
-  product: StorefrontCard;
-  preview?: CardPreview;
-  language: string;
-  nav: ProductNavigation;
-  genre?: string;
-  portrait?: boolean;
-  statusBadges?: readonly CardStatusBadge[];
-  action?: ReactNode;
-  muted?: boolean;
-}) {
-  const title = appName(p, language);
-  const badges = statusBadges ?? deriveCarrierBadges(p, language);
-  return (
-    <CapsuleSurface
-      identity={p}
-      preview={preview}
-      language={language}
-      image={(portrait ? p.media.capsule_portrait : undefined) ?? p.media.capsule_wide}
-      style={artworkStyle(p)}
-      portrait={portrait}
-      muted={muted}
-      tagline={
-        storefrontText(p.taglines, language, p.default_locale) ||
-        storefrontText(p.summaries, language, p.default_locale)
-      }
-      link={
-        <ProductLink product={p} nav={nav} className="sf-card-link" label={title}>
-          <span className="sf-sr">{title}</span>
-        </ProductLink>
-      }
-      action={action}
-      meta={
-        <>
-          {genre && <span className="sf-meta-genre">{genre}</span>}
-          {badges.map((badge) => (
-            <span key={badge.id} className="sf-carrier-pill" data-tone={badge.tone ?? 'muted'}>
-              {badge.label}
-            </span>
-          ))}
-          <OriginLabel product={p} language={language} />
-        </>
-      }
-    />
-  );
-}
-
 export function previewIdentity(preview: StorefrontPreview): Identity {
   const names = Object.fromEntries(
     Object.entries(preview.locales).map(([lang, entry]) => [lang, entry.display_name]),
@@ -417,16 +259,24 @@ export function CapsulePreview({ preview, language }: { preview: StorefrontPrevi
   const taglines = Object.fromEntries(
     Object.entries(preview.locales).map(([lang, entry]) => [lang, entry.tagline]),
   );
+  const identity = previewIdentity(preview);
+  const cardPreview = useCardPreview({ samples: preview.media.showcase }, language);
   return (
-    <CapsuleSurface
-      identity={previewIdentity(preview)}
-      preview={{ samples: preview.media.showcase }}
-      language={language}
-      image={preview.media.capsule_wide}
-      style={{ '--sf-accent': preview.accent_color } as CSSProperties}
-      tagline={storefrontText(taglines, language, preview.default_locale)}
-      meta={isChinese(language) ? '本地预览' : 'Local preview'}
-    />
+    <article {...cardPreview.events} className="sf-card" style={{ '--sf-accent': preview.accent_color } as CSSProperties}>
+      <div className="sf-card-art">
+        <StoreImage slot={preview.media.capsule_wide} language={language} defaultLocale={preview.default_locale}
+          sizes="(max-width: 680px) 94vw, 360px" />
+        {cardPreview.image}
+      </div>
+      <div className="sf-card-copy">
+        <div className="sf-card-identity">
+          <AppIcon product={identity} language={language} />
+          <h3>{appName(identity, language)}</h3>
+        </div>
+        <p>{storefrontText(taglines, language, preview.default_locale)}</p>
+        <div className="sf-meta">{isChinese(language) ? '本地预览' : 'Local preview'}</div>
+      </div>
+    </article>
   );
 }
 

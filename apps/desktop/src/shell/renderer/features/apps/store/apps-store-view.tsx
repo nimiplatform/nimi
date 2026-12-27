@@ -1,13 +1,12 @@
+import { useState } from 'react';
 import { ChevronRight, Layers } from 'lucide-react';
-import { Button, InlineAlert } from '@nimiplatform/kit/ui';
+import { Button } from '@nimiplatform/kit/ui';
 import { useTranslation } from 'react-i18next';
 import {
   AppDiscovery,
   AppDiscoveryFilters,
-  AppIcon,
   StorefrontDetailPage,
-  useStorefrontPreviews,
-  type DiscoveryApp,
+  useStorefrontDiscovery,
   type DiscoveryView,
   type StorefrontDirectory,
 } from '@nimiplatform/storefront-ui';
@@ -34,19 +33,11 @@ export type UnifiedDirectoryState = {
   readonly recentAt?: number;
   readonly unavailable?: ReadonlySet<string>;
   readonly webUnavailable?: ReadonlySet<string>;
+  readonly webExpired?: boolean;
   readonly targets?: ReadonlyMap<string, import('@nimiplatform/sdk/runtime/wire-types').ApprovedAppCatalogTarget>;
   readonly more?: { loading: boolean; failed: boolean; load: () => void };
   readonly hostTarget?: string | null;
 };
-
-const CARRIER_CHIP_KEYS: readonly {
-  readonly id: StorefrontFilters['carrier'];
-  readonly key: string;
-}[] = [
-  { id: undefined, key: 'Apps.unified.allFormats' },
-  { id: 'hosted-web', key: 'Apps.unified.formatWeb' },
-  { id: 'desktop', key: 'Apps.unified.formatDesktop' },
-];
 
 type LocalResultsProps = {
   results: UnifiedAppResults;
@@ -128,27 +119,16 @@ export function AppsStoreFilters({
   readonly onGenreChange: (genre: string | undefined) => void;
   readonly onCarrierChange: (carrier: StorefrontFilters['carrier']) => void;
 }) {
-  const { t, i18n } = useTranslation();
-  const language = i18n.language;
-  const home = directory.home;
-  const visibleGenres = home?.taxonomy.genres ?? [];
-
+  const { i18n } = useTranslation();
   return (
     <AppDiscoveryFilters
-      language={language}
-      heading={t('Apps.unified.discoverTitle')}
-      genre={visibleGenres.length ? {
-        value: genreFilter ?? '',
-        options: [
-          { value: '', label: t('Apps.unified.allGenres') },
-          ...visibleGenres.map((genre) => ({ value: genre.id, label: storefrontText(genre.label, language, 'en') })),
-        ],
-        onChange: (value) => onGenreChange(value || undefined),
-      } : undefined}
-      platform={{
-        value: carrierFilter ?? 'all',
-        options: CARRIER_CHIP_KEYS.map(({ id, key }) => ({ value: id ?? 'all', label: t(key) })),
-        onChange: (value) => onCarrierChange(CARRIER_CHIP_KEYS.find(({ id }) => id === value)?.id),
+      language={i18n.language}
+      taxonomy={directory.home?.taxonomy}
+      taxonomyLoading={!directory.home && directory.status === 'loading'}
+      filters={{ genre: genreFilter, carrier: carrierFilter }}
+      onFilters={next => {
+        if (next.genre !== genreFilter) onGenreChange(next.genre);
+        else onCarrierChange(next.carrier);
       }}
     />
   );
@@ -170,45 +150,22 @@ export function AppsUnifiedCoverWall({
 }) {
   const { t, i18n } = useTranslation();
   const language = i18n.language;
-  const home = directory.home;
-  const previewFor = useStorefrontPreviews(directory.api, language);
-  const { filtered, matchingProducts } = results;
-
-  function discoveryApp(product: StorefrontCard): DiscoveryApp {
-    const status = results.resolve(product.app_id, product);
-    return {
-      id: product.app_id,
-      name: status.displayName,
-      summary: storefrontText(product.taglines, language, product.default_locale)
-        || storefrontText(product.summaries, language, product.default_locale),
-      cover: product.media.capsule_wide,
-      ...previewFor(product),
-      accent: product.accent_color,
-      defaultLocale: product.default_locale,
-      icon: <AppIcon product={product} language={language} />,
-      status: discoveryCardStatus(status, results.carrierFilter, language),
-      muted: status.cardMuted,
-      actionLabel: t('Apps.unified.viewApp'),
-      onOpen: () => onOpenProduct(product),
-    };
-  }
-
-  const features = (home?.hero_spotlight ?? []).flatMap((spot) => {
-    const product = spot.product;
-    if (!results.visibleProduct(product)) return [];
-    const app = discoveryApp(product);
-    const description = [
-      storefrontText(spot.headline, language, app.defaultLocale),
-      storefrontText(spot.subheadline, language, app.defaultLocale),
-    ].filter((text) => text && text !== app.name).join(' ');
-    return [{ app, description: description || storefrontText(product.summaries, language, app.defaultLocale) || app.summary }];
+  const { filtered } = results;
+  const discovery = useStorefrontDiscovery({
+    api: directory.api,
+    language,
+    home: directory.home,
+    products: results.matchingProducts,
+    visibleProduct: results.visibleProduct,
+    entryFor: product => {
+      const status = results.resolve(product.app_id, product);
+      return {
+        status: discoveryCardStatus(status, results.carrierFilter, language),
+        muted: status.cardMuted,
+        onOpen: () => onOpenProduct(product),
+      };
+    },
   });
-  const shelves = (home?.shelves ?? []).map((shelf) => ({
-    id: shelf.id,
-    title: storefrontText(shelf.title, language, 'en'),
-    subtitle: storefrontText(shelf.subtitle, language, 'en'),
-    items: shelf.items.filter(results.visibleProduct).map(discoveryApp),
-  })).filter(shelf => shelf.items.length > 0);
 
   return (
     <div data-testid="apps-store-root">
@@ -220,12 +177,9 @@ export function AppsUnifiedCoverWall({
           view={results.localOnly ? undefined : view}
           loadingLabel={directory.status === 'loading' ? t('Apps.catalog.loading') : undefined}
           language={language}
-          allTitle={t('Apps.unified.exploreWallTitle')}
-          resultTitle={results.shelf ? storefrontText(results.shelf.title, language, 'en') : t('Apps.unified.matchingPublicTitle')}
-          noResults={t('Apps.unified.noPublicMatches')}
-          apps={matchingProducts.map(discoveryApp)}
-          features={features}
-          shelves={shelves}
+          resultTitle={results.shelf ? storefrontText(results.shelf.title, language, 'en') : undefined}
+          {...discovery}
+          more={results.shelf || results.localOnly ? undefined : directory.more}
           filtered={filtered}
           onClear={onClearFilters}
           empty={(
@@ -238,14 +192,6 @@ export function AppsUnifiedCoverWall({
             </section>
           )}
         />}
-        {directory.more && !results.shelf && !results.localOnly && (
-          <div className="mt-4 flex flex-col items-center gap-2" aria-busy={directory.more.loading}>
-            {directory.more.failed && <InlineAlert tone="warning">{t('Apps.unified.moreFailed')}</InlineAlert>}
-            <Button tone="secondary" size="sm" loading={directory.more.loading} onClick={directory.more.load}>
-              {t(directory.more.failed ? 'Common.retry' : 'Common.loadMore')}
-            </Button>
-          </div>
-        )}
       </div>
     </div>
   );
@@ -262,10 +208,12 @@ export function AppsUnifiedPublicDetail(
 ) {
   const { i18n } = useTranslation();
   const language = i18n.language;
+  const [attempt, setAttempt] = useState(0);
   return (
     <DesktopStageContent data-testid="apps-store-detail-root" className="h-full">
       <div data-nimi-density="regular">
         <StorefrontDetailPage
+          key={attempt}
           api={props.api}
           slug={props.slug}
           preview={{
@@ -282,6 +230,7 @@ export function AppsUnifiedPublicDetail(
               targets={props.targets}
               language={language}
               onBack={props.onBack}
+              onRefresh={() => setAttempt(n => n + 1)}
               destination={props.destination}
               navigation={props.navigation}
               entries={props.entries}

@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { JSDOM } from 'jsdom';
+import { appHome, assertDiscovery, discoveryPage } from '../../../packages/storefront-ui/test/discovery-cases.js';
 import { TooltipProvider } from '@nimiplatform/kit/ui';
 import { createNimiError } from '@nimiplatform/sdk';
 import {
@@ -58,7 +59,7 @@ const SHA_3 = '3'.repeat(64);
 const SHA_4 = '4'.repeat(64);
 const SHA_5 = '5'.repeat(64);
 
-function makeProduct(overrides: Partial<StorefrontCard> & { app_id: string; slug: string; display_name: string }): StorefrontCard {
+function makeProduct(overrides: Partial<StorefrontCard> & { app_id: string; slug: string; display_name: string; freshUntil?: number }): StorefrontCard & { freshUntil: number } {
   const { app_id, slug, display_name, ...rest } = overrides;
   return {
     app_id,
@@ -78,7 +79,6 @@ function makeProduct(overrides: Partial<StorefrontCard> & { app_id: string; slug
       'windows-x86_64': { version: '1.0.0', size: 12_582_912, os: 'windows', arch: 'x86_64' },
     },
     displayed_version: '1.0.0',
-    web: null,
     capabilities: [],
     primary_genre: 'lifestyle',
     secondary_genres: [],
@@ -106,7 +106,9 @@ function makeProduct(overrides: Partial<StorefrontCard> & { app_id: string; slug
     license: 'MIT',
     repository: `https://github.com/nimiplatform/${slug}`,
     safety_summary: { version: '1.0.0', declared: true },
+    freshUntil: Date.now() + 60_000,
     ...rest,
+    web: rest.web ? { client_id: slug + '.web', ...rest.web } : null,
   };
 }
 
@@ -338,7 +340,7 @@ function withDom(run: (dom: JSDOM) => Promise<void>): Promise<void> {
 }
 
 async function withCatalogView(
-  props: Partial<AppsPanelViewProps>,
+  props: Partial<AppsPanelViewProps> & Pick<AppsPanelViewProps, 'unifiedDirectory'>,
   check: (doc: Document, render: (changes: Partial<AppsPanelViewProps>) => Promise<void>) => Promise<void>,
 ) {
   await initI18n();
@@ -2431,7 +2433,8 @@ it('removes a withdrawn detail from discovery and opens the local copy from the 
     detail: async () => {
       if (mode === 'missing') throw Error('storefront-not-found');
       if (mode === 'offline') throw Error('offline');
-      return makeDetail(card, { blocked: mode === 'blocked', detail_status: mode as StorefrontDetail['detail_status'] });
+      return { ...makeDetail(card, { blocked: mode === 'blocked', detail_status: mode as StorefrontDetail['detail_status'] }),
+        freshUntil: Date.now() };
     },
   };
   const catalog = async () => ({ hostTarget: 'windows-x86_64', targets: [], status: 'loaded' as const, updatedAtUnixMs: 1, refreshInProgress: false });
@@ -2559,6 +2562,12 @@ it('searches the server beyond 200 apps, retains pages on failure, and reopens t
       assert.equal(detailCalls.length, 0);
       await more();
       assert.equal(directory.products.length, 100);
+      await show('Notes 201');
+      await show();
+      assert.deepEqual(directory.products.map(product => product.app_id), products.slice(0, 100).map(product => product.app_id));
+      assert.deepEqual(calls.slice(-2).map(query => query.after), [undefined, '50']);
+      assert.ok(directory.more);
+      assert.deepEqual(batches.splice(-3).map(ids => ids.length), [1, 50, 50]);
       failure = 'storefront-directory-unavailable';
       await more();
       assert.equal(directory.more?.failed, true);
@@ -2692,4 +2701,112 @@ it('refreshes the filtered Apps panel once after a changed detail or Runtime cho
       store.navigation.dispose();
     }
   });
+});
+
+it('presents the shared public discovery order, localized facts and matching results', async () => {
+  const api: StorefrontDirectory = {
+    home: async () => appHome,
+    list: async () => discoveryPage,
+    detail: async slug => makeDetail(discoveryPage.products.find(item => item.slug === slug)!),
+  };
+  await withCatalogView({
+    unifiedDirectory: { status: 'loaded', home: appHome, products: discoveryPage.products, api },
+  }, async (doc, render) => {
+    assertDiscovery(doc);
+    await render({ searchQuery: '园' });
+    assertDiscovery(doc, true);
+  });
+});
+
+it('revokes a held Web detail at its own deadline and never repeats a launch on retry', async t => {
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const card = makeProduct({
+    app_id: 'nimi.notes', slug: 'notes', display_name: 'Notes',
+    web: { url: 'https://notes.nimi.xyz/', version: '1.0.0' },
+  });
+  const home = makeHome();
+  const opened: string[] = [];
+  let reads = 0;
+  const api: StorefrontDirectory = {
+    home: async () => home,
+    list: async () => ({ schema_version: 2, revision: REVISION, products: [card], next: null }),
+    detail: async () => {
+      if (++reads === 2) throw new Error('offline');
+      return { ...makeDetail(card), freshUntil: now + 50 };
+    },
+  };
+  await withCatalogView({
+    unifiedDirectory: { status: 'loaded', home, products: [card], api },
+    selectedProductSlug: card.slug, hostTarget: 'windows-x86_64',
+    onOpenExternal: async url => { opened.push(url); },
+  }, async doc => {
+    const open = () => doc.querySelector<HTMLButtonElement>('[data-testid="apps-store-detail-open-web"]');
+    const recheck = () => doc.querySelector<HTMLButtonElement>('[data-testid="apps-store-detail-recheck"]');
+    assert.ok(open());
+    now += 51;
+    await act(async () => open()!.click());
+    assert.deepEqual(opened, [], 'the click must recheck even before the scheduled update');
+    assert.equal(open(), null);
+    assert.ok(doc.querySelector('[data-testid="apps-store-detail-install"]'), 'Web expiry does not cancel desktop selection');
+    await act(async () => recheck()!.click());
+    assert.equal(open(), null);
+    assert.match(doc.body.textContent!, /暂时无法读取应用详情/);
+    await act(async () => doc.querySelector<HTMLButtonElement>('button.sf-action')!.click());
+    assert.equal(reads, 3);
+    assert.deepEqual(opened, []);
+    await act(async () => open()!.click());
+    assert.deepEqual(opened, [card.web!.url]);
+    now += 51;
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 65)); });
+    assert.equal(open(), null);
+    assert.ok(recheck());
+  });
+});
+
+it('never hands an expired recent shortcut to the browser while the timer is delayed', async t => {
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const card = makeProduct({
+    app_id: 'nimi.notes', slug: 'notes', display_name: 'Notes', freshUntil: now + 20,
+    web: { url: 'https://notes.nimi.xyz/', version: '1.0.0' },
+  });
+  const home = makeHome();
+  const opened: string[] = [];
+  const api: StorefrontDirectory = {
+    home: async () => home,
+    list: async () => ({ schema_version: 2, revision: REVISION, products: [card], next: null }),
+    detail: async () => makeDetail(card),
+  };
+  await withCatalogView({
+    unifiedDirectory: { status: 'loaded', home, products: [card], api },
+    recentWeb: { products: [card], open: url => opened.push(url) },
+    onSelectProductSlug: slug => opened.push('detail/' + slug),
+  }, async doc => {
+    const button = doc.querySelector<HTMLButtonElement>('[data-testid="apps-continue-open-notes"]');
+    assert.ok(button);
+    now += 21;
+    await act(async () => button.click());
+    assert.deepEqual(opened, ['detail/notes']);
+  });
+});
+
+it('keeps expired Web listings searchable while removing them from Ready to open', () => {
+  const card = makeProduct({
+    app_id: 'nimi.notes', slug: 'notes', display_name: 'Notes', freshUntil: Date.now() - 1,
+    web: { url: 'https://notes.nimi.xyz/', version: '1.0.0' },
+  });
+  const home = makeHome();
+  const directory: UnifiedDirectoryState = {
+    status: 'loaded', home, products: [card],
+    api: { home: async () => home, list: async () => ({ schema_version: 2, revision: REVISION, products: [card], next: null }),
+      detail: async () => makeDetail(card) },
+  };
+  const results = (filterId: 'all' | 'installed') => resolveUnifiedAppResults({
+    directory, loadedEntries: [], pendingActions: [], language: 'en', searchQuery: 'Notes',
+    filterId, sourceFilter: 'all', carrierFilter: 'hosted-web',
+  });
+  assert.deepEqual(results('all').matchingProducts, [card]);
+  assert.equal(results('all').statusByAppId.get(card.app_id)?.webUrl, null);
+  assert.deepEqual(results('installed').matchingProducts, []);
 });

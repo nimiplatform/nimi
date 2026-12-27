@@ -1,11 +1,9 @@
 import {
-  memo,
   useEffect,
   useMemo,
   useRef,
   useState,
   type KeyboardEvent,
-  type MouseEvent,
   type ReactElement,
 } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -22,34 +20,20 @@ import type { AppsActionError } from './apps-panel-controller.js';
 import type { NimiAIConfigOverwriteResult } from '@nimiplatform/kit/core/sdk-contract';
 import {
   Box,
-  Check,
-  Code2,
   Download,
   Info,
-  ListFilter,
-  LoaderCircle,
-  MoreHorizontal,
-  PackageCheck,
   Plus,
-  SearchX,
 } from 'lucide-react';
 import {
   ActionMenu,
   Button,
   EmptyState,
-  IconButton,
   InlineAlert,
   Popover,
-  PopoverAnchor,
   PopoverContent,
   PopoverTrigger,
-  ScrollArea,
-  SearchField,
-  Tooltip,
-  type NimiMenuItem,
 } from '@nimiplatform/kit/ui';
 import {
-  DesktopModuleSidebar,
   useDesktopModuleSidebarClose,
   type DesktopModuleSidebarHandle,
 } from '../../components/desktop-module-sidebar.js';
@@ -61,35 +45,26 @@ import {
 import {
   appsActionsLocked,
   hasAvailableCatalogUpdate,
-  pendingActionForApp,
   pendingActionForEntry,
   type AppCardActionId,
   type AppsPendingAction,
 } from './apps-card-actions.js';
 import {
-  appRunTransition,
-  appRunVisualState,
   entryNeedsAttention,
   sortAppsEntries,
 } from './apps-card-fields.js';
-import { AppArtworkIcon } from './apps-card-visuals.js';
-import { resolveEntryLocalizedName } from './apps-storefront.js';
 import { AppListRow } from './apps-list-row.js';
 import { AppsDetailView } from './apps-detail-view.js';
 import { AppsInstallConfirmationDialog } from './apps-install-confirmation.js';
 import type { AppsInstallIntentSnapshot } from './apps-install-intent.js';
-import { useAppEntryMenu } from './apps-entry-menu.js';
 import {
   appIconUrlsForEntries,
-  filterAppGroups,
-  filterAppGroupsByState,
   groupAppsEntries,
   hideBlockedDiscoveryEntries,
   isGroupInstalled,
   reconcileAppGroups,
   siblingSourceEntries,
   sortAppGroups,
-  splitRailGroups,
   type AppsRailFilterId,
   type DesktopAppGroup,
 } from './apps-entry-groups.js';
@@ -119,7 +94,7 @@ import { AppsRecentShortcuts } from './apps-recent-shortcuts.js';
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-001a
 
 export interface AppsPanelViewProps {
-  readonly unifiedDirectory?: UnifiedDirectoryState;
+  readonly unifiedDirectory: UnifiedDirectoryState;
   readonly recentWeb?: { readonly products: readonly StorefrontCard[]; readonly open: (url: string) => void };
   readonly selectedProductSlug?: string | null;
   readonly destination?: HomeDestination;
@@ -165,9 +140,6 @@ const FILTER_LABEL_KEYS: Readonly<Record<AppsRailFilterId, string>> = {
   updates: 'Apps.library.filterUpdates',
   attention: 'Apps.library.filterAttention',
 };
-
-/** The home 最近活跃 section stays a quick-launch subset, not a second list. */
-const RECENT_GROUPS_LIMIT = 6;
 
 export function AppsPanelView({
   unifiedDirectory,
@@ -245,8 +217,6 @@ export function AppsPanelView({
   // Ordinary discovery lists hide Catalog-only rows blocked by current policy;
   // the projection keeps them so detail and installed joins stay exact.
   const discoveryEntries = useMemo(() => hideBlockedDiscoveryEntries(loadedEntries), [loadedEntries]);
-  // Group-level structural sharing: quiet polls keep group identity so the
-  // memoized rail rows skip re-rendering.
   const reconciledGroupsRef = useRef<readonly DesktopAppGroup[]>([]);
   const groups = useMemo(() => {
     const next = reconcileAppGroups(reconciledGroupsRef.current, groupAppsEntries(discoveryEntries));
@@ -266,27 +236,6 @@ export function AppsPanelView({
     }
     return dispatcher;
   };
-  const searching = searchQuery.trim() !== '';
-  const filtering = filterId !== 'all';
-  const sortedGroups = useMemo(
-    () => sortAppGroups(filterAppGroupsByState(filterAppGroups(groups, searchQuery), filterId), 'updated'),
-    [groups, searchQuery, filterId],
-  );
-  // Steam-style rail: Running on top, then Installed/local-dev apps bright,
-  // then muted uninstalled Catalog apps below; searching or filtering
-  // collapses sections into a single flat result set (still installed-first).
-  const flatRailMode = searching || filtering;
-  const { running: runningGroups, installed: installedGroups, catalog: catalogGroups, flat: flatRestGroups } = useMemo(
-    () => (flatRailMode
-      ? {
-          running: [] as readonly DesktopAppGroup[],
-          installed: [] as readonly DesktopAppGroup[],
-          catalog: [] as readonly DesktopAppGroup[],
-          flat: sortedGroups,
-        }
-      : { ...splitRailGroups(sortedGroups), flat: [] as readonly DesktopAppGroup[] }),
-    [flatRailMode, sortedGroups],
-  );
   const attentionEntries = useMemo(
     () => sortAppsEntries(discoveryEntries.filter(entryNeedsAttention), 'updated'),
     [discoveryEntries],
@@ -342,7 +291,7 @@ export function AppsPanelView({
 
   const filterOptions = FILTER_IDS.map((id) => ({
     id,
-    label: unifiedDirectory && id === 'installed' ? t('Apps.unified.readyToOpen') : t(FILTER_LABEL_KEYS[id]),
+    label: id === 'installed' ? t('Apps.unified.readyToOpen') : t(FILTER_LABEL_KEYS[id]),
   }));
 
   const resetAllFilters = () => {
@@ -358,79 +307,40 @@ export function AppsPanelView({
     setCarrier(undefined);
   };
 
-  const publicDetailMode = Boolean(
-    selectedProductSlug
-    && unifiedDirectory
-    && destination
-    && navigation,
-  );
-
-  const results = useMemo(() => unifiedDirectory && resolveUnifiedAppResults({
+  const results = useMemo(() => resolveUnifiedAppResults({
     directory: unifiedDirectory, loadedEntries, pendingActions, language: i18n.language, hostTarget,
     searchQuery, filterId, sourceFilter, genreFilter: effectiveGenre, carrierFilter: effectiveCarrier,
     shelfId: discoveryView.shelfId,
   }), [unifiedDirectory, loadedEntries, pendingActions, i18n.language, hostTarget, searchQuery,
     filterId, sourceFilter, effectiveGenre, effectiveCarrier, discoveryView.shelfId]);
   const selectedProduct = selectedProductSlug
-    ? unifiedDirectory?.products.find((product) => product.slug === selectedProductSlug)
+    ? unifiedDirectory.products.find((product) => product.slug === selectedProductSlug)
     : undefined;
-  const exploring = !results?.filtered && (discoveryView.mode === 'explore' || !results?.productsById.size);
-  const sidebar = unifiedDirectory && results ? (
-      <AppsUnifiedRail
-        directory={unifiedDirectory}
-        projection={projection}
-        results={results}
-        selectedProductSlug={selectedProductSlug}
-        selectedEntryKey={selectedEntryKey}
-        searchQuery={searchQuery}
-        onSearchChange={onSearchChange}
-        genreFilter={effectiveGenre}
-        onGenreChange={setGenre}
-        filterId={filterId}
-        filterOptions={filterOptions}
-        onFilterChange={setFilterId}
-        onSourceChange={setSourceFilter}
-        onResetFilters={resetAllFilters}
-        searchInputRef={railSearchRef}
-        sidebarRef={railRef}
-        onSelectProductSlug={selectProduct}
-        onOpenLocalEntry={(entryKey) => onCardAction(entryKey, 'details')}
-        onKeyDown={handleRailKeyDown}
-        downloadsFooter={downloads ? <RailDownloadsEntry downloads={downloads} onLeaveDownloads={onBack} /> : null}
-      />
-    ) : (
-      <AppsRail
-        projection={projection}
-        groupsCount={groups.length}
-        flatMode={flatRailMode}
-        runningGroups={runningGroups}
-        installedGroups={installedGroups}
-        catalogGroups={catalogGroups}
-        flatRestGroups={flatRestGroups}
-        selectedEntryKey={selectedEntryKey}
-        searchQuery={searchQuery}
-        onSearchChange={onSearchChange}
-        onClearSearch={() => onSearchChange('')}
-        onResetFilters={() => {
-          onSearchChange('');
-          setFilterId('all');
-        }}
-        onToggleInstalledOnly={() => setFilterId((current) => (current === 'installed' ? 'all' : 'installed'))}
-        searchInputRef={railSearchRef}
-        sidebarRef={railRef}
-        filterId={filterId}
-        filterMenuItems={filterOptions.map(({ id, label }) => ({
-          id,
-          label,
-          trailingIcon: id === filterId ? <Check className="h-4 w-4" aria-hidden="true" /> : undefined,
-          onSelect: () => setFilterId(id),
-        }))}
-        downloads={downloads}
-        pendingActions={pendingActions}
-        actionDispatcherFor={actionDispatcherFor}
-        onLeaveDownloads={onBack}
-      />
-    );
+  const exploring = !results.filtered && (discoveryView.mode === 'explore' || !results.productsById.size);
+  const sidebar = (
+    <AppsUnifiedRail
+      directory={unifiedDirectory}
+      projection={projection}
+      results={results}
+      selectedProductSlug={selectedProductSlug}
+      selectedEntryKey={selectedEntryKey}
+      searchQuery={searchQuery}
+      onSearchChange={onSearchChange}
+      genreFilter={effectiveGenre}
+      onGenreChange={setGenre}
+      filterId={filterId}
+      filterOptions={filterOptions}
+      onFilterChange={setFilterId}
+      onSourceChange={setSourceFilter}
+      onResetFilters={resetAllFilters}
+      searchInputRef={railSearchRef}
+      sidebarRef={railRef}
+      onSelectProductSlug={selectProduct}
+      onOpenLocalEntry={(entryKey) => onCardAction(entryKey, 'details')}
+      onKeyDown={handleRailKeyDown}
+      downloadsFooter={downloads ? <RailDownloadsEntry downloads={downloads} onLeaveDownloads={onBack} /> : null}
+    />
+  );
 
   return (
     <DesktopUnifiedStageLayout sidebar={sidebar}>
@@ -448,14 +358,14 @@ export function AppsPanelView({
             />
           </div>
         )}
-        {publicDetailMode && unifiedDirectory && selectedProductSlug && destination && navigation ? (
+        {selectedProductSlug && destination && navigation ? (
           <AppsUnifiedPublicDetail
             key={selectedProductSlug}
             api={unifiedDirectory.api}
             targets={unifiedDirectory.targets}
             slug={selectedProductSlug}
             card={selectedProduct}
-            installed={Boolean(selectedProduct && results?.statusByAppId.get(selectedProduct.app_id)?.verifiedEntry?.committedRelease)}
+            installed={Boolean(selectedProduct && results.statusByAppId.get(selectedProduct.app_id)?.verifiedEntry?.committedRelease)}
             destination={destination}
             navigation={navigation}
             entries={loadedEntries}
@@ -494,7 +404,7 @@ export function AppsPanelView({
               'apps', searchQuery.trim(), effectiveGenre, effectiveCarrier, filterId, sourceFilter,
               discoveryView.mode, discoveryView.shelfId, discoveryView.list,
             ])}
-            filters={unifiedDirectory && results && !results.localOnly ? (
+            filters={!results.localOnly ? (
               <AppsStoreFilters
                 directory={unifiedDirectory}
                 genreFilter={effectiveGenre}
@@ -503,7 +413,7 @@ export function AppsPanelView({
                 onCarrierChange={setCarrier}
               />
             ) : null}
-            discovery={unifiedDirectory && results && (unifiedDirectory.status !== 'unavailable' || results.filtered) ? (
+            discovery={(unifiedDirectory.status !== 'unavailable' || results.filtered) ? (
               <AppsUnifiedCoverWall
                 key={unifiedDirectory.home?.revision}
                 directory={unifiedDirectory}
@@ -519,7 +429,7 @@ export function AppsPanelView({
               />
             ) : null}
             projection={projection}
-            shortcuts={unifiedDirectory && exploring ? (
+            shortcuts={exploring ? (
               <AppsRecentShortcuts
                 groups={recentGroups}
                 directory={unifiedDirectory.status === 'loaded' ? results : undefined}
@@ -533,7 +443,6 @@ export function AppsPanelView({
             ) : null}
             attentionEntries={attentionEntries}
             updateEntries={updateEntries}
-            recentGroups={recentGroups}
             pendingActions={pendingActions}
             actionDispatcherFor={actionDispatcherFor}
             onRetry={onRetry}
@@ -553,205 +462,6 @@ export function AppsPanelView({
         onClose={onCancelInstall}
       />
     </DesktopUnifiedStageLayout>
-  );
-}
-
-function AppsRail({
-  projection,
-  groupsCount,
-  flatMode,
-  runningGroups,
-  installedGroups,
-  catalogGroups,
-  flatRestGroups,
-  selectedEntryKey,
-  searchQuery,
-  onSearchChange,
-  onClearSearch,
-  onResetFilters,
-  onToggleInstalledOnly,
-  searchInputRef,
-  sidebarRef,
-  filterId,
-  filterMenuItems,
-  downloads,
-  pendingActions,
-  actionDispatcherFor,
-  onLeaveDownloads,
-}: {
-  readonly projection: DesktopAppsPanelProjection | null;
-  readonly groupsCount: number;
-  readonly flatMode: boolean;
-  readonly runningGroups: readonly DesktopAppGroup[];
-  readonly installedGroups: readonly DesktopAppGroup[];
-  readonly catalogGroups: readonly DesktopAppGroup[];
-  readonly flatRestGroups: readonly DesktopAppGroup[];
-  readonly selectedEntryKey: string | null;
-  readonly searchQuery: string;
-  readonly onSearchChange: (value: string) => void;
-  readonly onClearSearch: () => void;
-  readonly onResetFilters: () => void;
-  readonly onToggleInstalledOnly: () => void;
-  readonly searchInputRef: React.RefObject<HTMLInputElement | null>;
-  readonly sidebarRef: React.Ref<DesktopModuleSidebarHandle>;
-  readonly filterId: AppsRailFilterId;
-  readonly filterMenuItems: NimiMenuItem[];
-  readonly downloads?: AppsDownloadsContextValue;
-  readonly pendingActions: readonly AppsPendingAction[];
-  readonly actionDispatcherFor: (entryKey: string) => (action: AppCardActionId) => void;
-  readonly onLeaveDownloads: () => void;
-}): ReactElement {
-  const { t } = useTranslation();
-  const installedOnly = filterId === 'installed';
-  const searching = searchQuery.trim() !== '';
-  const flatGroups = useMemo(
-    () => (flatMode ? flatRestGroups : [...runningGroups, ...installedGroups, ...catalogGroups]),
-    [flatMode, flatRestGroups, runningGroups, installedGroups, catalogGroups],
-  );
-  const inventoryLoaded = projection?.status === 'loaded' && !projection.runtimeError;
-  const selectedGroupVisible = flatGroups.some((group) => (
-    group.entries.some((entry) => entry.identity.entryKey === selectedEntryKey)
-  ));
-  const tabbableEntryKey = selectedGroupVisible ? selectedEntryKey : flatGroups[0]?.primary.identity.entryKey ?? null;
-  const renderRow = (group: DesktopAppGroup) => (
-    <RailGroupRow
-      key={group.appId}
-      group={group}
-      active={group.entries.some((entry) => entry.identity.entryKey === selectedEntryKey)}
-      tabIndex={group.entries.some((entry) => entry.identity.entryKey === tabbableEntryKey) ? 0 : -1}
-      activeAction={pendingActionForApp(pendingActions, group.appId)}
-      actionsDisabled={appsActionsLocked(pendingActions, group.appId)}
-      onAction={actionDispatcherFor(group.primary.identity.entryKey)}
-      onKeyDown={handleRailKeyDown}
-    />
-  );
-  return (
-    <DesktopModuleSidebar ref={sidebarRef} searchInputRef={searchInputRef} label={t('Navigation.apps')} selectionKey={selectedEntryKey} data-testid="apps-sidebar">
-      <div className="desktop-sidebar__header flex min-w-0 items-center justify-between gap-2">
-        <h2 className="desktop-sidebar__title shrink-0 font-semibold text-[var(--nimi-text-primary)]">
-          {t('Navigation.apps', { defaultValue: 'Apps' })}
-        </h2>
-        <p className="min-w-0 text-right text-xs leading-4 text-[var(--nimi-text-secondary)]">
-          {projection?.status === 'loaded'
-            ? t('Apps.inventoryCount', { count: groupsCount })
-            : t('Apps.sidebar.subtitle')}
-        </p>
-      </div>
-
-      <div className="desktop-sidebar__search flex items-center" data-testid="apps-sidebar-search">
-        <SearchField
-          ref={searchInputRef}
-          value={searchQuery}
-          onChange={(event) => onSearchChange(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') onClearSearch();
-          }}
-          onClear={onClearSearch}
-          clearLabel={t('Apps.sidebar.clearSearch')}
-          clearButtonTestId="apps-search-clear"
-          placeholder={t('Apps.sidebar.searchPlaceholder')}
-          aria-label={t('Apps.sidebar.searchLabel')}
-          className="min-w-0 flex-1"
-        />
-        <Tooltip content={t('Apps.library.filterInstalledTooltip')} placement="bottom">
-          <IconButton
-            data-testid="apps-filter-installed-toggle"
-            icon={<PackageCheck className="h-3.5 w-3.5" aria-hidden="true" />}
-            tone={installedOnly ? 'primary' : 'ghost'}
-            active={installedOnly}
-            size="sm"
-            aria-label={t('Apps.library.filterInstalled')}
-            aria-pressed={installedOnly}
-            onClick={onToggleInstalledOnly}
-            className="desktop-sidebar__icon-action shrink-0"
-          />
-        </Tooltip>
-        <Popover>
-          <Tooltip content={`${t('Apps.library.filterLabel')} · ${t(FILTER_LABEL_KEYS[filterId])}`} placement="bottom">
-            <PopoverTrigger asChild>
-              <IconButton
-                data-testid="apps-filter-menu"
-                icon={<ListFilter className="h-3.5 w-3.5" aria-hidden="true" />}
-                tone="ghost"
-                size="sm"
-                aria-label={`${t('Apps.library.filterLabel')} · ${t(FILTER_LABEL_KEYS[filterId])}`}
-                className="desktop-sidebar__icon-action shrink-0"
-              />
-            </PopoverTrigger>
-          </Tooltip>
-          <PopoverContent align="end" sideOffset={6} className="p-1">
-            <ActionMenu items={filterMenuItems} ariaLabel={t('Apps.library.filterLabel')} />
-          </PopoverContent>
-        </Popover>
-      </div>
-
-      <ScrollArea className="min-h-0 flex-1" viewportClassName="[&>div]:!block" contentClassName="desktop-sidebar__body">
-        {projection === null ? (
-          <div className="space-y-1.5 px-1 py-2" aria-label={t('Apps.loading')}>
-            {Array.from({ length: 6 }).map((_, index) => (
-              <div key={index} className="h-8 animate-pulse motion-reduce:animate-none rounded-lg bg-[color-mix(in_srgb,var(--nimi-surface-active)_64%,transparent)]" />
-            ))}
-          </div>
-        ) : inventoryLoaded && projection.entries.length === 0 ? (
-          <p className="px-2 py-4 text-xs leading-5 text-[color:var(--nimi-text-muted)]">
-            {t('Apps.sidebar.emptyHint')}
-          </p>
-        ) : inventoryLoaded && flatGroups.length === 0 ? (
-          <div className="px-2 py-6 text-center">
-            <SearchX className="mx-auto h-5 w-5 text-[var(--nimi-text-muted)]" aria-hidden="true" />
-            <p className="mt-2 text-xs leading-5 text-[color:var(--nimi-text-muted)]">{t('Apps.sidebar.noResultsDescription')}</p>
-            <Button data-testid="apps-rail-reset-filters" tone="ghost" size="sm" className="mt-2" onClick={onResetFilters}>
-              {t(searching ? 'Apps.sidebar.clearSearch' : 'Apps.library.clearFilters')}
-            </Button>
-          </div>
-        ) : (
-          <div className="desktop-sidebar__groups" data-app-rail-list>
-            {flatMode ? (
-              <div className="desktop-sidebar__items">
-                {flatRestGroups.map(renderRow)}
-              </div>
-            ) : (
-              <>
-                {runningGroups.length > 0 ? (
-                  <section data-testid="apps-rail-running-section" aria-label={t('Apps.rail.runningSection')} className="desktop-sidebar__items">
-                    <h2 className="desktop-sidebar__section-label">
-                      {t('Apps.rail.runningSection')}
-                    </h2>
-                    <div className="desktop-sidebar__items">
-                      {runningGroups.map(renderRow)}
-                    </div>
-                  </section>
-                ) : null}
-                {installedGroups.length > 0 ? (
-                  <section data-testid="apps-rail-installed-section" aria-label={t('Apps.rail.installedSection')} className="desktop-sidebar__items">
-                    {catalogGroups.length > 0 || runningGroups.length > 0 ? (
-                      <h2 className="desktop-sidebar__section-label">
-                        {t('Apps.rail.installedSection')}
-                      </h2>
-                    ) : null}
-                    <div className="desktop-sidebar__items">
-                      {installedGroups.map(renderRow)}
-                    </div>
-                  </section>
-                ) : null}
-                {catalogGroups.length > 0 ? (
-                  <section data-testid="apps-rail-catalog-section" aria-label={t('Apps.rail.catalogSection')} className="desktop-sidebar__items">
-                    <h2 className="desktop-sidebar__section-label">
-                      {t('Apps.rail.catalogSection')}
-                    </h2>
-                    <div className="desktop-sidebar__items">
-                      {catalogGroups.map(renderRow)}
-                    </div>
-                  </section>
-                ) : null}
-              </>
-            )}
-          </div>
-        )}
-      </ScrollArea>
-
-      {downloads ? <RailDownloadsEntry downloads={downloads} onLeaveDownloads={onLeaveDownloads} /> : null}
-    </DesktopModuleSidebar>
   );
 }
 
@@ -811,203 +521,6 @@ function RailDownloadsEntry({
   );
 }
 
-/** Marks a merged rail row that also carries a local-development registration; other source kinds stay silent in the rail. */
-function RailSourceGlyph(): ReactElement {
-  const { t } = useTranslation();
-  return (
-    <Tooltip content={t('Apps.sourceBadge.localDevelopment')} placement="top">
-      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center text-[color:var(--nimi-text-muted)]">
-        <Code2 className="h-3 w-3" aria-hidden="true" />
-        <span className="sr-only">{t('Apps.sourceBadge.localDevelopment')}</span>
-      </span>
-    </Tooltip>
-  );
-}
-
-function railGroupRowPropsEqual(
-  prev: RailGroupRowProps,
-  next: RailGroupRowProps,
-): boolean {
-  const sameGroup = prev.group === next.group || (
-    prev.group.appId === next.group.appId
-    && prev.group.primary === next.group.primary
-    && prev.group.displayName === next.group.displayName
-    && prev.group.iconUrl === next.group.iconUrl
-    && prev.group.running === next.group.running
-    && prev.group.starting === next.group.starting
-    && isGroupInstalled(prev.group) === isGroupInstalled(next.group)
-    && prev.group.sourceClasses.length === next.group.sourceClasses.length
-    && prev.group.sourceClasses.every((source, index) => source === next.group.sourceClasses[index])
-  );
-  return sameGroup
-    && prev.active === next.active
-    && prev.tabIndex === next.tabIndex
-    && prev.activeAction === next.activeAction
-    && prev.actionsDisabled === next.actionsDisabled
-    && prev.onAction === next.onAction
-    && prev.onKeyDown === next.onKeyDown;
-}
-
-interface RailGroupRowProps {
-  readonly group: DesktopAppGroup;
-  readonly active: boolean;
-  readonly tabIndex?: number;
-  readonly activeAction: AppCardActionId | null;
-  readonly actionsDisabled: boolean;
-  readonly onAction: (action: AppCardActionId) => void;
-  readonly onKeyDown?: (event: KeyboardEvent<HTMLButtonElement>) => void;
-}
-
-const RailGroupRow = memo(function RailGroupRow({
-  group,
-  active,
-  tabIndex,
-  activeAction,
-  actionsDisabled,
-  onAction,
-  onKeyDown,
-}: RailGroupRowProps): ReactElement {
-  const { t, i18n } = useTranslation();
-  const closeSidebar = useDesktopModuleSidebarClose();
-  const primary = group.primary;
-  const localizedDisplayName = resolveEntryLocalizedName(primary, i18n.language) || group.displayName;
-  const visual = appRunVisualState(primary.run?.state ?? null);
-  const transition = appRunTransition(visual, activeAction);
-  // A not-yet-installed Catalog row keeps a muted, Steam-like look.
-  const notInstalled = !isGroupInstalled(group);
-  const { menuItems, confirmElement } = useAppEntryMenu({
-    entry: primary,
-    actionsDisabled,
-    removePending: activeAction === 'remove',
-    activeAction,
-    onAction,
-  });
-  const rowButtonRef = useRef<HTMLButtonElement | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [menuPoint, setMenuPoint] = useState<{ readonly x: number; readonly y: number } | null>(null);
-  // Pointer coordinates are viewport-relative. A fixed DOM anchor inside the
-  // rail can acquire a different containing block from an ancestor's effects.
-  const menuAnchorRef = useMemo(() => menuPoint ? {
-    current: {
-      getBoundingClientRect: () => new DOMRect(menuPoint.x, menuPoint.y, 0, 0),
-    },
-  } : null, [menuPoint]);
-
-  const openContextMenu = (event: MouseEvent<HTMLDivElement>): void => {
-    event.preventDefault();
-    event.stopPropagation();
-    let point = { x: event.clientX, y: event.clientY };
-    if (point.x === 0 && point.y === 0) {
-      // A keyboard-triggered context menu carries no pointer position;
-      // anchor it to the row instead of the window corner.
-      const rect = event.currentTarget.getBoundingClientRect();
-      point = { x: rect.right, y: rect.top };
-    }
-    setMenuPoint(point);
-    setMenuOpen(true);
-  };
-
-  return (
-    <div className="group/rail-row relative" data-rail-group={group.appId}>
-      <Popover
-        open={menuOpen}
-        onOpenChange={(next) => {
-          setMenuOpen(next);
-          if (!next) setMenuPoint(null);
-        }}
-      >
-        <div
-          className="desktop-sidebar__row-surface flex w-full min-w-0 items-center transition-colors"
-          data-active={active}
-          onContextMenu={openContextMenu}
-        >
-          <button
-            type="button"
-            ref={rowButtonRef}
-            data-app-row
-            aria-current={active ? 'page' : undefined}
-            data-testid={`apps-rail-app-${group.appId}`}
-            tabIndex={tabIndex}
-            onClick={() => {
-              onAction('details');
-              closeSidebar();
-            }}
-            onKeyDown={onKeyDown}
-            className="desktop-sidebar__row flex min-w-0 flex-1 items-center text-left"
-          >
-            <AppArtworkIcon
-              appId={group.appId}
-              displayName={localizedDisplayName}
-              iconUrl={group.iconUrl}
-              size="xs"
-              className={`desktop-sidebar__icon ${notInstalled ? 'opacity-60' : ''}`}
-            />
-            <span className={`desktop-sidebar__label min-w-0 flex-1 ${notInstalled
-              ? 'text-[color:var(--nimi-text-muted)]'
-              : visual === 'running'
-                ? 'font-semibold text-[color:var(--nimi-text-primary)]'
-                : 'text-[color:var(--nimi-text-primary)]'
-            }`}>
-              {localizedDisplayName}
-            </span>
-            {transition ? (
-              <span data-rail-transition={transition} className="inline-flex shrink-0 items-center gap-1 text-[var(--nimi-action-primary-bg)]">
-                <LoaderCircle className="h-3 w-3 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                <span className="sr-only">{t(`Apps.runState.${transition}`)}</span>
-              </span>
-            ) : visual === 'running' ? (
-              <span className="inline-flex shrink-0 items-center gap-1">
-                <span className="h-1.5 w-1.5 rounded-full bg-[var(--nimi-status-success)]" aria-hidden="true" />
-                <span className="sr-only">{t('Apps.runState.running')}</span>
-              </span>
-            ) : visual === 'failed' ? (
-              <span className="inline-flex shrink-0 items-center gap-1">
-                <span className="h-1.5 w-1.5 rounded-full bg-[var(--nimi-status-danger)]" aria-hidden="true" />
-                <span className="sr-only">{t('Apps.runState.failed')}</span>
-              </span>
-            ) : null}
-            {group.sourceClasses.length > 1 && group.sourceClasses.includes('local_development') ? (
-              <span className="inline-flex shrink-0 items-center justify-end group-focus-within/rail-row:hidden group-has-[[aria-expanded=true]]/rail-row:hidden">
-                <RailSourceGlyph />
-              </span>
-            ) : null}
-          </button>
-          {/* Actions live in the row's context menu; the ⋯ stays out of the
-              mouse flow and only appears for keyboard focus so it never
-              competes with the name for the narrow row. */}
-          <Tooltip content={t('Apps.library.cardMenuLabel')} placement="top">
-            <PopoverTrigger asChild>
-              <IconButton
-                data-testid={`apps-rail-app-${group.appId}-menu`}
-                icon={<MoreHorizontal className="h-3.5 w-3.5" aria-hidden="true" />}
-                tone="ghost"
-                size="sm"
-                aria-label={t('Apps.library.cardMenuLabel')}
-                className="desktop-sidebar__icon-action mr-1 hidden shrink-0 group-focus-within/rail-row:inline-flex group-has-[[aria-expanded=true]]/rail-row:inline-flex"
-              />
-            </PopoverTrigger>
-          </Tooltip>
-        </div>
-        {menuAnchorRef ? <PopoverAnchor virtualRef={menuAnchorRef} /> : null}
-        <PopoverContent
-          align={menuPoint ? 'start' : 'end'}
-          sideOffset={menuPoint ? 2 : 6}
-          className="p-1"
-          onCloseAutoFocus={(event) => {
-            // The ⋯ trigger hides again once the menu closes; return focus to
-            // the row so keyboard users keep their place.
-            event.preventDefault();
-            rowButtonRef.current?.focus();
-          }}
-        >
-          <ActionMenu items={menuItems} ariaLabel={t('Apps.library.cardMenuLabel')} />
-        </PopoverContent>
-      </Popover>
-      {confirmElement}
-    </div>
-  );
-}, railGroupRowPropsEqual);
-
 function AppsHome({
   unifiedDirectory,
   positionKey,
@@ -1019,7 +532,6 @@ function AppsHome({
   projection,
   attentionEntries,
   updateEntries,
-  recentGroups,
   pendingActions,
   actionDispatcherFor,
   onRetry,
@@ -1030,7 +542,7 @@ function AppsHome({
   actionError,
   sourceChoiceNotice,
 }: {
-  readonly unifiedDirectory?: UnifiedDirectoryState;
+  readonly unifiedDirectory: UnifiedDirectoryState;
   readonly loadedEntries: readonly DesktopAppsEntry[];
   readonly downloads?: AppsDownloadsContextValue;
   readonly positionKey: string;
@@ -1040,7 +552,6 @@ function AppsHome({
   readonly projection: DesktopAppsPanelProjection | null;
   readonly attentionEntries: readonly DesktopAppsEntry[];
   readonly updateEntries: readonly DesktopAppsEntry[];
-  readonly recentGroups: readonly DesktopAppGroup[];
   readonly pendingActions: readonly AppsPendingAction[];
   readonly actionDispatcherFor: (entryKey: string) => (action: AppCardActionId) => void;
   readonly onRetry: () => void;
@@ -1052,10 +563,10 @@ function AppsHome({
   readonly sourceChoiceNotice?: string | null;
 }): ReactElement {
   const { t, i18n } = useTranslation();
-  const viewport = useHomeListPosition(positionKey, unifiedDirectory?.status !== 'loading');
+  const viewport = useHomeListPosition(positionKey, unifiedDirectory.status !== 'loading');
   const catalog = projection?.status === 'loaded' ? projection : null;
   const refreshing = catalog?.catalogStatus === 'loading' || catalog?.catalogRefreshInProgress;
-  const directoryFailed = unifiedDirectory?.status === 'unavailable' || unifiedDirectory?.refreshFailed;
+  const directoryFailed = unifiedDirectory.status === 'unavailable' || unifiedDirectory.refreshFailed;
   const activeDownloadsCount = downloads
     ? downloads.jobs.filter((job) => isAppDownloadJob(job) && !packageJobIsTerminal(job)).length
     : 0;
@@ -1066,7 +577,12 @@ function AppsHome({
           {t('Apps.library.pageTitle')}
         </h1>
         <div className="flex min-w-0 items-center gap-2">
-          {unifiedDirectory && downloads ? (
+          {unifiedDirectory.webExpired && !directoryFailed && (
+            <Button tone="secondary" size="sm" onClick={onRetry} data-testid="apps-directory-recheck">
+              {t('Apps.unified.checkAvailability')}
+            </Button>
+          )}
+          {downloads ? (
             <Button
               data-testid="apps-home-downloads"
               tone="secondary"
@@ -1126,7 +642,6 @@ function AppsHome({
         projection={projection}
         attentionEntries={attentionEntries}
         updateEntries={updateEntries}
-        recentGroups={recentGroups}
         pendingActions={pendingActions}
         actionDispatcherFor={actionDispatcherFor}
         onRetry={onRetry}
@@ -1134,7 +649,7 @@ function AppsHome({
         onImportLocal={onImportLocal}
         onFocusRailSearch={onFocusRailSearch}
       />
-      {catalog?.catalogStatus === 'not-implemented' && !unifiedDirectory?.products.length && (
+      {catalog?.catalogStatus === 'not-implemented' && !unifiedDirectory.products.length && (
         <p
           data-testid="apps-catalog-unavailable"
           className="mt-4 flex flex-wrap items-center gap-1.5 px-1 text-[11px] leading-4 text-[color:var(--nimi-text-muted)]"
@@ -1155,7 +670,6 @@ function AppsHomeBody({
   projection,
   attentionEntries,
   updateEntries,
-  recentGroups,
   pendingActions,
   actionDispatcherFor,
   onRetry,
@@ -1163,14 +677,13 @@ function AppsHomeBody({
   onImportLocal,
   onFocusRailSearch,
 }: {
-  readonly unifiedDirectory?: UnifiedDirectoryState;
+  readonly unifiedDirectory: UnifiedDirectoryState;
   readonly loadedEntries: readonly DesktopAppsEntry[];
   readonly discovery: ReactElement | null;
   readonly shortcuts: ReactElement | null;
   readonly projection: DesktopAppsPanelProjection | null;
   readonly attentionEntries: readonly DesktopAppsEntry[];
   readonly updateEntries: readonly DesktopAppsEntry[];
-  readonly recentGroups: readonly DesktopAppGroup[];
   readonly pendingActions: readonly AppsPendingAction[];
   readonly actionDispatcherFor: (entryKey: string) => (action: AppCardActionId) => void;
   readonly onRetry: () => void;
@@ -1179,7 +692,7 @@ function AppsHomeBody({
   readonly onFocusRailSearch: () => void;
 }): ReactElement | null {
   const { t } = useTranslation();
-  const localFallback = !unifiedDirectory || unifiedDirectory.status === 'unavailable';
+  const localFallback = unifiedDirectory.status === 'unavailable';
 
   if (projection === null && localFallback) {
     return (
@@ -1252,32 +765,6 @@ function AppsHomeBody({
       ) : null}
 
       {shortcuts}
-      {!unifiedDirectory && recentGroups.length > 0 ? (
-        <DesktopRecessedWell
-          as="section"
-          padding="md"
-          data-testid="apps-home-recent"
-          aria-label={t('Apps.home.recentTitle')}
-        >
-          <h2 className="desktop-module-section-title">
-            {t('Apps.home.recentTitle')}
-          </h2>
-          <div className="mt-3 grid grid-cols-1 gap-1 @min-[720px]:grid-cols-2 @min-[720px]:gap-x-4">
-            {recentGroups.slice(0, RECENT_GROUPS_LIMIT).map((group) => (
-              <AppListRow
-                key={group.primary.identity.entryKey}
-                entry={group.primary}
-                iconUrl={group.iconUrl}
-                showSourceBadge={group.entries.length > 1}
-                activeAction={pendingActionForEntry(pendingActions, group.primary.identity.entryKey)}
-                actionsDisabled={appsActionsLocked(pendingActions, group.appId)}
-                onAction={actionDispatcherFor(group.primary.identity.entryKey)}
-              />
-            ))}
-          </div>
-        </DesktopRecessedWell>
-      ) : null}
-
       {discovery}
     </div>
   );

@@ -23,6 +23,7 @@ import { AppSourcesBanner } from '../apps-detail-view.js';
 import { buildAppsCatalogReturnDestination } from '../apps-catalog-navigation.js';
 import { type DesktopAppsEntry } from '../apps-panel-projection.js';
 import { AppsReadmeMarkdown } from '../apps-readme-markdown.js';
+import { currentWebEntry, usePublicationClock } from '../apps-publication.js';
 import { resolveUnifiedAppStatus } from '../apps-unified-model.js';
 
 export type AppsStoreViewProps = {
@@ -50,8 +51,10 @@ export function StoreDetail({
   hostTarget,
   onOpenExternal,
   onBack,
-}: AppsStoreViewProps & { readonly p: StorefrontDetail & { recentAt?: number }; readonly language: string; readonly onBack: () => void }) {
+  onRefresh,
+}: AppsStoreViewProps & { readonly p: StorefrontDetail & { recentAt?: number }; readonly language: string; readonly onBack: () => void; readonly onRefresh?: () => void }) {
   const { t } = useTranslation();
+  const now = usePublicationClock([p]);
   const catalogTarget = targets?.get(p.app_id);
   const status = resolveUnifiedAppStatus({
     catalogTarget,
@@ -94,6 +97,7 @@ export function StoreDetail({
     void opener(url).catch(() => setError(t('Apps.store.openFailed')));
   };
 
+  const verifyWeb = !!p.web && !status.policyBlocked && !currentWebEntry(p, now);
   const target = status.desktopTarget;
   const sizeSuffix = target?.sizeLabel ? ` · ${target.sizeLabel}` : '';
   const hasDesktopPrimary = Boolean(
@@ -199,10 +203,22 @@ export function StoreDetail({
           data-testid="apps-store-detail-open-web"
           aria-describedby={status.webRequiresAiPc ? webHintId : undefined}
           className={'sf-action ' + (webIsPrimary ? 'sf-primary' : 'sf-secondary')}
-          onClick={() => handleOpenExternal(status.webUrl!)}
+          onClick={() => {
+            const web = currentWebEntry(p);
+            if (!web) {
+              setError(t('Apps.unified.webExpired'));
+              return;
+            }
+            handleOpenExternal(web.url);
+          }}
         >
           {t('Apps.store.web')}
           <ExternalLink size={15} aria-hidden="true" />
+        </button>
+      )}
+      {(verifyWeb || p.recentAt) && onRefresh && (
+        <button type="button" className="sf-action sf-secondary" data-testid="apps-store-detail-recheck" onClick={onRefresh}>
+          {t('Apps.unified.checkAvailability')}
         </button>
       )}
       {!verified?.committedRelease && !status.activePackageJob && target && (
@@ -259,6 +275,7 @@ export function StoreDetail({
             })}
           </p>
         )}
+        {verifyWeb && !error && <p role="status">{t('Apps.unified.webExpired')}</p>}
         {p.recentAt && <p role="status">{t('Apps.unified.recentDetail', { time: new Date(p.recentAt).toLocaleString(language) })}</p>}
         {error && (
           <p role="alert" data-testid="apps-store-detail-error" className="text-[var(--nimi-status-danger)]">

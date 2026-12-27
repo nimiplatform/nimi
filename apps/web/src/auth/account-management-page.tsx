@@ -1,3 +1,4 @@
+import { AccountCatalogProvider } from '../shared/catalog-cache.js';
 import { AuthParticleBackground } from '@nimiplatform/home-shell-ui/particle-background';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useBeforeUnload, useBlocker, useLocation, useOutletContext } from 'react-router-dom';
@@ -137,19 +138,21 @@ function ManagedAccountFrame({
           ? 'offline'
           : 'unknown';
   return (
-    <AccountFrame
-      user={user}
-      working={working}
-      pendingReceivedCount={pendingReceivedCount}
-      hostActive={manager.connected || manager.presence === 'recently_online'}
-      hostStatus={{
-        displayName: manager.primary?.displayName ?? null,
-        state: hostState,
-      }}
-      onSignOut={onSignOut}
-    >
-      {children}
-    </AccountFrame>
+    <AccountCatalogProvider owner={String(user.id)}>
+      <AccountFrame
+        user={user}
+        working={working}
+        pendingReceivedCount={pendingReceivedCount}
+        hostActive={manager.connected || manager.presence === 'recently_online'}
+        hostStatus={{
+          displayName: manager.primary?.displayName ?? null,
+          state: hostState,
+        }}
+        onSignOut={onSignOut}
+      >
+        {children}
+      </AccountFrame>
+    </AccountCatalogProvider>
   );
 }
 

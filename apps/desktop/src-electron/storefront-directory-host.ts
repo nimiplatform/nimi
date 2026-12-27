@@ -3,6 +3,7 @@ import { app, net } from 'electron';
 import type { NimiElectronIpcMainInvokeEvent } from '@nimiplatform/kit/shell/electron/main';
 import { z } from 'zod';
 import {
+  publicationDeadline,
   storefrontDetailSchema,
   storefrontFiltersSchema,
   storefrontHomeSchema,
@@ -139,6 +140,7 @@ export function storefrontDirectoryCommands(
   async function read<T>(event: NimiElectronIpcMainInvokeEvent, path: string, schema: z.ZodType<T>) {
     if (!authorize(event)) throw new Error('storefront-home-sender-required');
     const endpoint = resolveStorefrontDirectoryEndpoint(options);
+    const requestedAt = Date.now();
     let response: Response;
     try {
       response = await fetchImpl(endpoint + path, {
@@ -169,25 +171,30 @@ export function storefrontDirectoryCommands(
     }
     const body = await readBoundedJson(response, maxBytes);
     try {
-      return { value: schema.parse(body), headers: response.headers };
+      return { value: schema.parse(body), headers: response.headers, freshUntil: publicationDeadline(response.headers, requestedAt, Date.now()) };
     } catch {
       throw new Error('storefront-directory-unavailable');
     }
   }
   return {
-    storefront_read_home({ event, payload }: Request) {
+    async storefront_read_home({ event, payload }: Request) {
       empty.parse(payload);
-      return read(event, '/home', storefrontHomeSchema).then(result => result.value);
+      const { value, freshUntil } = await read(event, '/home', storefrontHomeSchema);
+      for (const spot of value.hero_spotlight) Object.assign(spot.product, { freshUntil });
+      for (const shelf of value.shelves) for (const card of shelf.items) Object.assign(card, { freshUntil });
+      return { ...value, freshUntil };
     },
-    storefront_list_catalog({ event, payload }: Request) {
+    async storefront_list_catalog({ event, payload }: Request) {
       const params = new URLSearchParams();
       for (const [k, v] of Object.entries(storefrontFiltersSchema.parse(payload)))
         if (v !== undefined) params.set(k, String(v));
-      return read(event, params.size ? '?' + params.toString() : '', storefrontPageSchema).then(result => result.value);
+      const { value, freshUntil } = await read(event, params.size ? '?' + params.toString() : '', storefrontPageSchema);
+      // Cards from earlier pages keep their own deadline when the renderer appends a page.
+      return { ...value, freshUntil, products: value.products.map(card => ({ ...card, freshUntil })) };
     },
     async storefront_read_detail({ event, payload }: Request) {
       const { slug, version } = detailInput.parse(payload);
-      const { value: result, headers } = await read(
+      const { value: result, headers, freshUntil } = await read(
         event,
         '/' + slug + (version ? '?version=' + encodeURIComponent(version) : ''),
         storefrontDetailSchema,
@@ -198,13 +205,7 @@ export function storefrontDirectoryCommands(
       if (/\bno-store\b/iu.test(control) && !result.blocked && result.detail_status !== 'blocked') {
         return { ...result, detail_status: 'pending' as const };
       }
-      // Reuse previews only through the remaining edge lifetime.
-      const lifetime = Number(control.match(/\bmax-age=(\d+)/iu)?.[1] ?? 0);
-      const age = Number(headers.get('age') ?? 0);
-      const now = Date.now();
-      const date = Date.parse(headers.get('date') ?? '');
-      const elapsed = Math.max(0, age * 1000, Number.isFinite(date) ? now - date : 0);
-      return { ...result, freshUntil: now + Math.min(60, lifetime) * 1000 - elapsed };
+      return { ...result, freshUntil };
     },
   };
 }

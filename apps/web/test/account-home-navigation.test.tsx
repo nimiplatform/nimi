@@ -4,7 +4,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 import { AccountFrame } from '../src/auth/account-center-layout.js';
 import { initializeWebAccountI18n } from '../src/auth/i18n.js';
-import { readStorefrontFilters } from '../src/shared/storefront.js';
+import { readStorefrontFilters } from '../src/shared/catalog-query.js';
 
 it.each([
   ['zh', '  字幕 & C++  ', '字幕 & C++'],

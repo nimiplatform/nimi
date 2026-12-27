@@ -1056,6 +1056,8 @@
     "emptyDirectoryHint": "你仍然可以从应用列表启动本机应用，或添加本地应用。",
     "viewMyApps": "查看我的应用",
     "recentDirectory": "商店暂时无法连接。当前仅显示 {{time}} 保存的浏览内容和本机应用。",
+    "webExpired": "请重新检查网页版是否可用。",
+    "checkAvailability": "重新检查",
     "recentDetail": "这是 {{time}} 保存的资料。请联网后查看可用版本。",
     "moreFailed": "暂时无法加载更多应用。可以重试，已加载的结果会保留。",
     "directoryUnavailable": "无法读取公开应用目录。",

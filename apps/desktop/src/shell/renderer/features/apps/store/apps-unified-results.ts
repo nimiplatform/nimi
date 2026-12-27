@@ -1,4 +1,4 @@
-import { storefrontImage, type StorefrontCard, type StorefrontFilters } from '@nimiplatform/storefront-ui/core';
+import { isDiscoverableProduct, matchesDiscoveryProduct, storefrontImage, type StorefrontCard, type StorefrontFilters } from '@nimiplatform/storefront-ui/core';
 import { ReasonCode } from '@nimiplatform/sdk/runtime/wire-types';
 import { actionPlanForEntry, appPolicyDenial, appsActionsLocked, type AppsPendingAction } from '../apps-card-actions.js';
 import { appRunVisualState, entryNeedsAttention } from '../apps-card-fields.js';
@@ -31,13 +31,6 @@ function railGroup(status: UnifiedAppStatus): RailGroup {
   if (status.needsRepair) return 'repair';
   if (status.stateKind === 'available-to-install' && status.desktopTarget) return 'install';
   return 'unavailable';
-}
-
-function supportsCarrier(product: StorefrontCard | null, status: UnifiedAppStatus, carrier: NonNullable<StorefrontFilters['carrier']>) {
-  if (carrier === 'hosted-web') return status.webOpenable;
-  if (!product) return carrier === 'desktop';
-  return product.distribution_modes.includes(carrier)
-    || (carrier === 'desktop' && Object.keys(product.pc_target_releases).length > 0);
 }
 
 // The rail and center share membership. Public cards keep directory order, while
@@ -105,22 +98,18 @@ export function resolveUnifiedAppResults({
     if (filterId === 'running' && !status.isRunning && !status.runTransition) return;
     if (filterId === 'updates' && !status.hasUpdate) return;
     if (filterId === 'attention' && !status.needsRepair && !(installed && entryNeedsAttention(installed))) return;
-    if (genreFilter && product?.primary_genre !== genreFilter && !product?.secondary_genres.includes(genreFilter)) return;
-    if (carrierFilter && !supportsCarrier(product, status, carrierFilter)) return;
-    if (!matches(product ? [
-      appId, product.slug, product.display_name, ...Object.values(product.names), ...Object.values(product.taglines),
-      ...Object.values(product.summaries), ...product.tag_ids,
-    ] : [appId, name])) return;
+    if (product) {
+      if (!matchesDiscoveryProduct(product, { genre: genreFilter, carrier: carrierFilter, q: query })) return;
+    } else if (genreFilter || (carrierFilter && carrierFilter !== 'desktop') || !matches([appId, name])) return;
     const iconUrl = product ? storefrontImage(product.media.icon, language).url
       : installed?.iconUrl ?? null;
     rows.set(appId, { appId, status: { ...status, displayName: name }, iconUrl });
   }
   const blocked = new Set(loadedEntries.filter(entry => appPolicyDenial(entry)?.reasonCode === ReasonCode.APP_PACKAGE_POLICY_BLOCKED)
     .map(entry => entry.identity.appId));
-  const visibleProduct = (product: StorefrontCard) => !product.blocked && product.active_revision !== null
+  const visibleProduct = (product: StorefrontCard) => isDiscoverableProduct(product)
     && !directory.unavailable?.has(product.slug)
-    && !blocked.has(product.app_id) && !directory.targets?.get(product.app_id)?.policyBlocked
-    && Boolean(product.web || product.pc_targets.length || product.bundled_target?.installers.length);
+    && !blocked.has(product.app_id) && !directory.targets?.get(product.app_id)?.policyBlocked;
   const publicProducts = (shelf?.items ?? directory.products).filter(visibleProduct);
   for (const product of publicProducts) register(product.app_id, product);
   for (const entry of loadedEntries) {
