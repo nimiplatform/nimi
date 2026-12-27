@@ -27,7 +27,8 @@ import { readProductSummary } from '../src/shared/storefront.js';
 import { AccountAvatar, AccountFrame } from '../src/auth/account-center-layout.js';
 import { AccountDownloadView } from '../src/auth/account-download.js';
 import { AccountRuntimeView } from '../src/auth/account-runtime.js';
-import { AccountRuntimeManagerView, deriveLivePhase } from '../src/auth/account-runtime-manager.js';
+import { deriveLivePhase, primaryPcStatus } from '../src/auth/primary-pc-status.js';
+import { AccountRuntimeManagerView } from '../src/auth/account-runtime-manager.js';
 import { authorizeRuntimeClientOwnerInline } from '../src/auth/account-manager-session.js';
 import {
   ACCESS_POLL_IDLE_INTERVAL_MS,
@@ -878,8 +879,9 @@ test('my host view renders honest standby state, past vs future eligibility, unb
   assert.ok(standbyHtml.includes('Harness Source Dev'));
   assert.ok(standbyHtml.includes('已绑定 · 未直连'), 'Binding without direct connection never fakes online or AI readiness');
   assert.ok(standbyHtml.includes('已具备远程接入资格'), 'Past validAfter renders as calm eligibility metadata');
-  assert.ok(standbyHtml.includes('href="/account"'));
-  assert.ok(standbyHtml.includes('ac-host-refresh'), 'Refresh action is integrated into the page header');
+  assert.ok(standbyHtml.includes('href="/account/apps?lang=zh&amp;carrier=hosted-web"'));
+  assert.match(standbyHtml, /<h1[^>]*>连接与接入<\/h1>/);
+  assert.ok(standbyHtml.includes('aria-label="刷新状态"'), 'Refresh action is integrated into the page header');
 
   const pendingEligibilityHtml = renderToStaticMarkup(
     createElement(
@@ -972,6 +974,9 @@ test('my host view renders honest standby state, past vs future eligibility, unb
 });
 
 test('direct connectivity alone never claims ordinary service or maintenance', () => {
+  assert.equal(primaryPcStatus('idle', 'recently_online', 'zh'), '近期在线 · 未直连');
+  assert.equal(primaryPcStatus('idle', 'offline', 'zh'), '主电脑离线');
+  assert.equal(primaryPcStatus('maintenance', 'recently_online', 'zh'), '已直连 · 维护模式');
   assert.equal(deriveLivePhase(true, 'connected'), 'connected');
   assert.equal(deriveLivePhase(true, 'maintenance'), 'maintenance');
   assert.equal(deriveLivePhase(true, 'running'), 'running');
@@ -1114,7 +1119,7 @@ test('remote runtime manager view covers non-HTTPS unavailability, ready standby
   assert.ok(connectedHtml.includes('Nimi Web Manager'));
   assert.ok(connectedHtml.includes('官方管理端'));
   assert.ok(connectedHtml.includes('当前会话'));
-  assert.ok(connectedHtml.includes('1 活跃'));
+  assert.ok(connectedHtml.includes('1 条实时连接'));
   assert.ok(connectedHtml.includes('确认暂停并断开'), 'Pausing active manager uses inline confirmation');
   assert.ok(connectedHtml.includes('在 PC Home 确认'));
   assert.ok(connectedHtml.includes('织羽'));
@@ -1667,7 +1672,7 @@ test('runtime manager surfaces awaiting-pc-approval state cleanly and uses 1-cli
     onCancelIntent: noop,
     onVerifyAgain: noop,
   })));
-  assert.match(awaitingHeroHtml, /is-awaiting-pc-approval/);
+  assert.match(awaitingHeroHtml, /data-host-phase="awaiting-pc-approval"/);
   assert.ok(awaitingHeroHtml.includes('Waiting for PC approval'));
 
   const awaitingManagerHtml = renderToStaticMarkup(createElement(AccountRuntimeManagerView, {

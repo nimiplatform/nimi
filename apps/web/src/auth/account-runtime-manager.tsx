@@ -1,19 +1,19 @@
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Activity,
-  AppWindow,
+  HomeAccessEmpty,
+  HomeAccessSection,
+  HomeAccessSourceHeader,
+  HomeRecessedWell,
+  useHomeAccessSources,
+} from '@nimiplatform/home-shell-ui';
+import { Button, NimiText, TextField } from '@nimiplatform/kit/ui';
+import {
   ArrowRight,
   KeyRound,
-  Laptop,
   LoaderCircle,
-  Lock,
   Power,
-  Radio,
   RefreshCw,
-  Shield,
-  ShieldCheck,
-  SlidersHorizontal,
   TriangleAlert,
   Unplug,
 } from 'lucide-react';
@@ -25,7 +25,6 @@ import { validateAIConfigSlotId, type NimiAIConfigOverwriteInput, type NimiAICon
 import { ModelConfigAIConfigSurface, type ModelConfigCopy } from '@nimiplatform/kit/features/model-config';
 import { AccountFeedback } from './account-center-layout.js';
 import { accountCopyForLocale } from './account-center-copy.js';
-import type { RuntimeLivePhase, RuntimeLiveSummary } from './account-runtime.js';
 import {
   useAccountManager,
   type ManagerConnection,
@@ -52,22 +51,7 @@ const remoteModelConfigCopyZh: ModelConfigCopy = {
   cloudNoticeDescription: '你的主电脑会向所选云服务商发送请求，服务商可能收费。',
 };
 
-export function deriveLivePhase(connected: boolean, state: ManagerState): RuntimeLivePhase {
-  if (connected) {
-    if (state === 'maintenance' || state === 'running') return state;
-    return 'connected';
-  }
-  if (state === 'awaiting-pc-approval') {
-    return 'awaiting-pc-approval';
-  }
-  if (state === 'gathering' || state === 'waiting-for-pc' || state === 'connecting') {
-    return 'connecting';
-  }
-  if (state === 'stop') {
-    return 'stopped';
-  }
-  return 'idle';
-}
+type AccessSource = GetRemoteAccessStateResponse['sources'][number];
 
 export type AccountRuntimeManagerViewProps = {
   locale?: 'zh' | 'en';
@@ -85,8 +69,8 @@ export type AccountRuntimeManagerViewProps = {
   onConnect: () => void;
   onRefreshState: () => void;
   onDisconnect: () => void;
-  onRequestToggleSource: (clientId: string, currentlyPaused: boolean, isCurrentManager: boolean) => void;
-  onConfirmPauseSelf: (clientId: string) => void;
+  onRequestToggleSource: (source: AccessSource) => void;
+  onConfirmPauseSelf: (source: AccessSource) => void;
   onCancelPauseSelf: () => void;
   onSelectApp: (appId: string) => void;
   onRequestStop: () => void;
@@ -123,7 +107,17 @@ export function AccountRuntimeManagerView({
 }: AccountRuntimeManagerViewProps) {
   const zh = locale === 'zh';
   const say = (cn: string, en: string) => (zh ? cn : en);
-  const unavailableId = useId();
+  const accessHeading = {
+    title: say('外部应用与连接', 'Application access'),
+    helpLabel: say('授权说明', 'About access'),
+    help: say(
+      '授权与账号、主电脑及应用来源版本绑定。新来源或版本变化需在主电脑的 Nimi Home 确认。网页端可暂停或恢复已授权来源的访问。',
+      'Approval applies to your account, primary PC and source version. Confirm new or changed sources in Nimi Home on your PC. You can pause or resume approved sources here.',
+    ),
+  };
+  const sources = access?.sources ?? [];
+  const { controls, visibleManaged, visiblePending, connectionsBySource } =
+    useHomeAccessSources(sources, access?.connections ?? [], RemoteSourceAccessState, locale);
 
   const labels: Partial<Record<ManagerState, string>> = {
     gathering: say('正在联系你的主电脑…', 'Contacting your primary PC…'),
@@ -160,103 +154,59 @@ export function AccountRuntimeManagerView({
 
   if (!connected) {
     return (
-      <section
-        className="ac-host-connect-card"
-        data-manager-mode="standby"
-        data-manager-ready={ready ? 'true' : 'false'}
-        aria-labelledby="ac-host-remote-title"
-      >
-        <div className="ac-host-connect-head ac-host-connect-head--inline">
-          <div className="ac-host-connect-head-main">
-            <span className="ac-host-section-icon" aria-hidden="true">
-              <Radio size={18} />
-            </span>
-            <div className="ac-host-connect-head-copy">
-              <h2 id="ac-host-remote-title">{say('连接我的主电脑', 'Connect to your primary PC')}</h2>
-              <p>
-                {say(
-                  '建立直连后可查看服务运行状态、管理网页应用接入权限并调整各应用 AI 模型。',
-                  'Connect directly to inspect live host status, manage Web App access, and adjust per-app AI models.',
-                )}
-              </p>
-            </div>
-          </div>
-
-          {ready ? (
-            <button
-              type="button"
-              className="ac-button ac-button--pill"
-              disabled={busy || activationPending}
-              onClick={onConnect}
+      <div data-manager-mode="standby" data-manager-ready={ready}>
+        <HomeAccessSection {...accessHeading}>
+          <AccountFeedback error={error} message={isConnecting || (state === 'closed' && error) ? null : labels[state]} />
+          {isConnecting ? (
+            <div
+              className={`ac-host-connecting-bar${isAwaitingApproval ? ' ac-host-connecting-bar--approval' : ''}`}
+              data-live-state={state}
+              role="status"
             >
-              <span>{activationPending
-                ? accountCopyForLocale(locale)('runtimeActivationPending')
-                : busy ? say('正在连接…', 'Connecting…') : say('连接主电脑', 'Connect to primary PC')}</span>
-              {busy ? (
-                <LoaderCircle size={15} aria-hidden="true" className="is-spinning" />
+              {isAwaitingApproval ? (
+                <KeyRound size={16} aria-hidden="true" />
               ) : (
-                <ArrowRight size={15} aria-hidden="true" />
+                <LoaderCircle size={16} aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
               )}
-            </button>
-          ) : null}
-        </div>
-
-        <AccountFeedback error={error} message={isConnecting || (state === 'closed' && error) ? null : labels[state]} />
-
-        {isConnecting ? (
-          <div
-            className={`ac-host-connecting-bar${isAwaitingApproval ? ' ac-host-connecting-bar--approval' : ''}`}
-            data-live-state={state}
-            role="status"
-          >
-            {isAwaitingApproval ? (
-              <KeyRound size={16} aria-hidden="true" />
-            ) : (
-              <LoaderCircle size={16} aria-hidden="true" className="is-spinning" />
-            )}
-            <span>{labels[state]}</span>
-          </div>
-        ) : null}
-
-        {!ready ? (
-          <div className="ac-host-action-bar ac-host-action-bar--unavailable" role="note" id={unavailableId}>
-            <div className="ac-host-unavailable-copy">
-              <span className="ac-host-unavailable-icon" aria-hidden="true">
-                <Lock size={16} />
-              </span>
-              <div>
-                <strong>{say('当前环境暂不可建立网页直连', 'Direct browser management is unavailable here')}</strong>
-                <p>
-                  {say(
-                    '此部署尚未配置 HTTPS 官方管理来源。主设备绑定信息仍可查看；如需调整应用接入或 AI 模型，请直接在电脑端 Nimi Home 操作。',
-                    'This deployment has no configured HTTPS official manager origin. Primary binding details remain available; manage access and models directly in Nimi Home on your PC.',
-                  )}
-                </p>
-              </div>
+              <span>{labels[state]}</span>
             </div>
-          </div>
-        ) : (
-          <div className="ac-host-prereqs">
-            <ul className="ac-host-prereqs-list">
-              <li>
-                <Laptop size={15} aria-hidden="true" />
-                <span>
-                  {say(
-                    '首次审批或唤醒应用时，请打开主电脑上的 Nimi Home。已批准的直连只需 Runtime 在线，macOS 上可以单独退出 Home。',
-                    'Open Nimi Home on your primary PC for initial approval or to wake an app. Approved direct connections need only Runtime online. On macOS, you can quit Home and leave Runtime running.',
-                  )}
-                </span>
-              </li>
-            </ul>
-          </div>
-        )}
-      </section>
+          ) : null}
+          {ready ? (
+            <HomeAccessEmpty
+              kind="locked"
+              title={say('直连主电脑后管理外部应用', 'Connect to your primary PC to manage applications')}
+              description={say(
+                '请保持主电脑唤醒并运行本地 AI 服务。首次批准接入或唤醒应用时，请打开主电脑上的 Nimi Home。已获准的直连在 macOS 上退出 Home 后仍可使用。',
+                'Keep your PC awake and its local AI service running. Open Nimi Home on your PC for initial approval or to wake an app. On macOS, approved connections can continue after you quit Home.',
+              )}
+            >
+              <Button
+                tone="primary"
+                size="sm"
+                disabled={busy || activationPending}
+                onClick={onConnect}
+                trailingIcon={busy
+                  ? <LoaderCircle size={15} aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
+                  : <ArrowRight size={15} aria-hidden="true" />}
+              >
+                {activationPending
+                  ? accountCopyForLocale(locale)('runtimeActivationPending')
+                  : busy ? say('正在连接…', 'Connecting…') : say('连接主电脑', 'Connect to primary PC')}
+              </Button>
+            </HomeAccessEmpty>
+          ) : (
+            <HomeAccessEmpty
+              kind="locked"
+              title={say('当前环境暂不可建立网页直连', 'Direct browser management is unavailable here')}
+              description={say(
+                '此部署尚未配置 HTTPS 官方管理来源。你可以查看绑定信息。如需管理应用接入或 AI 模型，请在主电脑上打开 Nimi Home。',
+                'This deployment has no configured HTTPS official manager origin. You can still see the binding. Manage access and models in Nimi Home on your PC.',
+              )}
+            />
+          )}
+        </HomeAccessSection>
+      </div>
     );
-  }
-
-  const activeConnectionsByClient = new Map<string, number>();
-  for (const conn of access?.connections ?? []) {
-    activeConnectionsByClient.set(conn.clientId, (activeConnectionsByClient.get(conn.clientId) ?? 0) + 1);
   }
 
   const apps = new Map<string, { name: string; capabilities: Set<string> }>();
@@ -274,7 +224,6 @@ export function AccountRuntimeManagerView({
   }
 
   const selected = apps.get(selectedAppId);
-  const sources = access?.sources ?? [];
 
   return (
     <div className="ac-host-console" data-manager-mode="connected">
@@ -286,125 +235,118 @@ export function AccountRuntimeManagerView({
           </span>
         </div>
         <div className="ac-actions">
-          <button
-            type="button"
-            className="ac-button ac-button--secondary ac-button--small ac-button--pill"
+          <Button
+            tone="secondary"
+            size="sm"
             disabled={busy}
             onClick={onRefreshState}
+            leadingIcon={<RefreshCw size={14} aria-hidden="true" className={busy ? 'animate-spin motion-reduce:animate-none' : undefined} />}
           >
-            <RefreshCw size={14} aria-hidden="true" className={busy ? 'is-spinning' : undefined} />
-            <span>{say('刷新状态', 'Refresh state')}</span>
-          </button>
-          <button
-            type="button"
-            className="ac-button ac-button--secondary ac-button--small ac-button--pill"
+            {say('刷新状态', 'Refresh state')}
+          </Button>
+          <Button
+            tone="secondary"
+            size="sm"
             disabled={busy}
             onClick={onDisconnect}
+            leadingIcon={<Unplug size={14} aria-hidden="true" />}
           >
-            <Unplug size={14} aria-hidden="true" />
-            <span>{say('断开此客户端', 'Disconnect this client')}</span>
-          </button>
+            {say('断开此客户端', 'Disconnect this client')}
+          </Button>
         </div>
       </div>
 
       <AccountFeedback error={error} />
 
-      <section className="ac-host-panel" aria-labelledby="ac-host-sources-title">
-        <div className="ac-host-panel-head">
-          <span className="ac-host-section-icon" aria-hidden="true">
-            <ShieldCheck size={17} />
-          </span>
-          <div className="ac-host-panel-head-copy">
-            <div className="ac-host-panel-title-row">
-              <h2 id="ac-host-sources-title">{say('应用与管理端接入', 'Application & manager access')}</h2>
-              <span className="ac-launchpad-count">{sources.length}</span>
-            </div>
-            <p>
-              {say(
-                '暂停或恢复已授权来源的远程访问；新来源或版本变化仍需在 PC 端 Nimi Home 确认。',
-                'Pause or resume approved remote sources. New or changed sources still require confirmation in PC Nimi Home.',
-              )}
-            </p>
+      <HomeAccessSection
+        {...accessHeading}
+        controls={controls}
+        labels={{
+          all: say('全部', 'All'),
+          pending: say('待确认', 'Pending'),
+          connected: say('连接中', 'Connected'),
+          paused: say('已暂停', 'Paused'),
+          filterByAccessStatus: say('按接入状态筛选', 'Filter by access status'),
+          clearSearch: say('清除搜索', 'Clear search'),
+          searchAppsOrOrigins: say('搜索应用或域名', 'Search apps or origins'),
+          searchAccessSources: say('搜索接入来源', 'Search access sources'),
+        }}
+      >
+        {!access ? (
+          <div role="status" className="ac-host-sub-empty">
+            {say('接入记录暂不可用，请刷新状态。', 'Access records are unavailable. Refresh the status to try again.')}
           </div>
-        </div>
-
-        {sources.length === 0 ? (
-          <div className="ac-host-sub-empty">
-            <p>{say('尚无远程接入记录。', 'No remote access sources are recorded yet.')}</p>
+        ) : !sources.length ? (
+          <HomeAccessEmpty kind="empty" title={say('尚无远程接入记录。', 'No remote access sources are recorded yet.')} />
+        ) : !visiblePending.length && !visibleManaged.length ? (
+          <HomeAccessEmpty
+            kind="no-match"
+            title={say('没有找到匹配的应用', 'No matching sources')}
+            description={say('尝试更换关键词，或清除筛选查看全部应用。', 'Try another search or view all sources.')}
+          >
+            <Button tone="ghost" size="sm" onClick={() => {
+              controls.setSearch('');
+              controls.setFilter('all');
+            }}>
+              {say('清除筛选', 'Clear filters')}
+            </Button>
+          </HomeAccessEmpty>
+        ) : null}
+        {visiblePending.length > 0 && (
+          <div className="space-y-3">
+            {visiblePending.map((source) => (
+              <article key={source.clientId} className="home-access-request" aria-label={source.displayName}>
+                <HomeAccessSourceHeader
+                  source={source}
+                  pending
+                  status={source.state === RemoteSourceAccessState.CHANGED
+                    ? say('来源已更新，需重新确认', 'Source changed — confirm again')
+                    : say('请求首次接入', 'First-time request')}
+                  managerLabel={say('官方管理端', 'Official manager')}
+                  appLabel={say('生态应用', 'Ecosystem app')}
+                >
+                  <span className="text-xs text-[var(--nimi-text-secondary)]">{say('在 PC Home 确认', 'Confirm in PC Home')}</span>
+                </HomeAccessSourceHeader>
+              </article>
+            ))}
           </div>
-        ) : (
-          <ul className="ac-host-source-list">
-            {sources.map((source) => {
-              const isPaused = source.state === RemoteSourceAccessState.PAUSED;
-              const isPending =
-                source.state === RemoteSourceAccessState.PENDING
-                || source.state === RemoteSourceAccessState.CHANGED;
-              const isCurrentManager = Boolean(currentClientId && source.clientId === currentClientId);
-              const activeCount = activeConnectionsByClient.get(source.clientId) ?? 0;
-              const confirmingSelfPause = pendingPauseClientId === source.clientId;
-
-              const stateBadge =
-                source.state === RemoteSourceAccessState.ALLOWED
-                  ? { label: say('允许接入', 'Allowed'), tone: 'allowed' }
-                  : source.state === RemoteSourceAccessState.PAUSED
-                    ? { label: say('已暂停', 'Paused'), tone: 'paused' }
-                    : source.state === RemoteSourceAccessState.CHANGED
-                      ? { label: say('来源已变更', 'Source changed'), tone: 'pending' }
-                      : { label: say('待 PC 确认', 'Pending PC'), tone: 'pending' };
+        )}
+        {visibleManaged.length > 0 && (
+          <HomeRecessedWell padding="none" className="divide-y divide-[var(--nimi-border-subtle)] overflow-hidden">
+            {visibleManaged.map((source) => {
+              const paused = source.state === RemoteSourceAccessState.PAUSED;
+              const allowed = source.state === RemoteSourceAccessState.ALLOWED;
+              const isCurrentManager = source.clientId === currentClientId;
+              const activeCount = connectionsBySource.get(source.clientId)?.length ?? 0;
+              const action = paused ? say('恢复访问', 'Resume access') : say('暂停访问', 'Pause access');
+              const status = paused ? say('已暂停', 'Paused')
+                : activeCount ? say(`${activeCount} 条实时连接`, `${activeCount} live`)
+                  : allowed ? say('已允许', 'Allowed') : say('接入状态未知', 'Access status unknown');
 
               return (
-                <li className="ac-host-source-item" key={source.clientId}>
-                  <div className="ac-host-source-row">
-                    <div className="ac-host-source-main">
-                      <span
-                        className={`ac-host-source-icon${source.officialManager ? ' is-manager' : ''}`}
-                        aria-hidden="true"
+                <article className="home-access-source" key={source.clientId} aria-label={source.displayName}>
+                  <HomeAccessSourceHeader
+                    source={source}
+                    paused={paused}
+                    live={activeCount > 0}
+                    status={status}
+                    managerLabel={say('官方管理端', 'Official manager')}
+                    sessionLabel={isCurrentManager ? say('当前会话', 'This session') : undefined}
+                  >
+                    {allowed || paused ? (
+                      <Button
+                        tone="ghost"
+                        size="sm"
+                        aria-label={`${action} · ${source.displayName}`}
+                        className={paused ? 'text-[var(--home-device-accent)]' : 'text-[var(--nimi-text-secondary)]'}
+                        disabled={busy}
+                        onClick={() => onRequestToggleSource(source)}
                       >
-                        {source.officialManager ? <Shield size={16} /> : <AppWindow size={16} />}
-                      </span>
-                      <div className="ac-host-source-copy">
-                        <div className="ac-host-source-name-row">
-                          <strong>{source.displayName}</strong>
-                          {source.officialManager ? (
-                            <span className="ac-pill ac-pill--neutral">
-                              {say('官方管理端', 'Official manager')}
-                            </span>
-                          ) : null}
-                          {isCurrentManager ? (
-                            <span className="ac-pill ac-pill--brand">
-                              {say('当前会话', 'This session')}
-                            </span>
-                          ) : null}
-                          {activeCount > 0 ? (
-                            <span className="ac-host-live-chip">
-                              {say(`${activeCount} 活跃`, `${activeCount} active`)}
-                            </span>
-                          ) : null}
-                        </div>
-                        <p className="ac-host-source-origin">{source.origin}</p>
-                      </div>
-                    </div>
-
-                    <div className="ac-host-source-controls">
-                      <span className={`ac-host-source-badge is-${stateBadge.tone}`}>
-                        {stateBadge.label}
-                      </span>
-                      {isPending ? (
-                        <span className="ac-host-source-hint">{say('在 PC Home 确认', 'Confirm in PC Home')}</span>
-                      ) : (
-                        <button
-                          type="button"
-                          className="ac-button ac-button--secondary ac-button--small ac-button--pill"
-                          disabled={busy}
-                          onClick={() => onRequestToggleSource(source.clientId, isPaused, isCurrentManager)}
-                        >
-                          {isPaused ? say('恢复访问', 'Resume access') : say('暂停访问', 'Pause access')}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {confirmingSelfPause ? (
+                        {action}
+                      </Button>
+                    ) : null}
+                  </HomeAccessSourceHeader>
+                  {allowed && isCurrentManager && pendingPauseClientId === source.clientId ? (
                     <div className="ac-host-inline-confirm" role="alert">
                       <p>
                         {say(
@@ -413,39 +355,28 @@ export function AccountRuntimeManagerView({
                         )}
                       </p>
                       <div className="ac-actions">
-                        <button
-                          type="button"
-                          className="ac-button ac-button--danger ac-button--small ac-button--pill"
-                          disabled={busy}
-                          onClick={() => onConfirmPauseSelf(source.clientId)}
-                        >
+                        <Button tone="danger" size="sm" disabled={busy} onClick={() => onConfirmPauseSelf(source)}>
                           {say('确认暂停并断开', 'Pause and disconnect')}
-                        </button>
-                        <button
-                          type="button"
-                          className="ac-button ac-button--secondary ac-button--small ac-button--pill"
-                          disabled={busy}
-                          onClick={onCancelPauseSelf}
-                        >
+                        </Button>
+                        <Button tone="secondary" size="sm" disabled={busy} onClick={onCancelPauseSelf}>
                           {say('取消', 'Cancel')}
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   ) : null}
-                </li>
+                </article>
               );
             })}
-          </ul>
+          </HomeRecessedWell>
         )}
-      </section>
+      </HomeAccessSection>
 
       <section className="ac-host-panel" aria-labelledby="ac-host-ai-title">
         <div className="ac-host-panel-head">
-          <span className="ac-host-section-icon" aria-hidden="true">
-            <SlidersHorizontal size={17} />
-          </span>
           <div className="ac-host-panel-head-copy">
-            <h2 id="ac-host-ai-title">{say('远程应用 AI 配置', 'Remote application AI configuration')}</h2>
+            <NimiText as="h2" role="section-title" id="ac-host-ai-title" className="text-[0.9375rem]">
+              {say('远程应用 AI 配置', 'Remote application AI configuration')}
+            </NimiText>
             <p>
               {say(
                 '主电脑管理本地模型和云连接。这里只更改所选应用的一个配置槽，账号默认值和伙伴设置保持不变。',
@@ -455,7 +386,11 @@ export function AccountRuntimeManagerView({
           </div>
         </div>
 
-        {apps.size === 0 ? (
+        {!access ? (
+          <p className="ac-host-sub-empty">
+            {say('获取接入记录后才能选择应用。', 'Read access records before selecting an application.')}
+          </p>
+        ) : apps.size === 0 ? (
           <div className="ac-host-sub-empty">
             <p>
               {say(
@@ -474,21 +409,22 @@ export function AccountRuntimeManagerView({
               {Array.from(apps, ([id, app]) => {
                 const active = selectedAppId === id;
                 return (
-                  <button
+                  <Button
                     key={id}
-                    type="button"
-                    className={`ac-category-pill ac-host-app-pill${active ? ' is-active' : ''}`}
+                    tone={active ? 'secondary' : 'ghost'}
+                    size="sm"
+                    className="ac-host-app-pill"
                     aria-pressed={active}
                     disabled={busy}
                     onClick={() => onSelectApp(id)}
                   >
-                    <span>{app.name}</span>
+                    <span className="truncate">{app.name}</span>
                     {app.capabilities.size > 0 ? (
-                      <span className="ac-category-count">
+                      <span className="text-xs tabular-nums text-[var(--nimi-text-muted)]">
                         {say(`${app.capabilities.size} 项能力`, `${app.capabilities.size}`)}
                       </span>
                     ) : null}
-                  </button>
+                  </Button>
                 );
               })}
             </div>
@@ -525,14 +461,9 @@ export function AccountRuntimeManagerView({
           </div>
 
           {!confirmingStop ? (
-            <button
-              type="button"
-              className="ac-button ac-button--danger-outline ac-button--small ac-button--pill"
-              disabled={busy}
-              onClick={onRequestStop}
-            >
+            <Button tone="danger" size="sm" disabled={busy} onClick={onRequestStop}>
               {say('停止服务', 'Stop service')}
-            </button>
+            </Button>
           ) : null}
         </div>
 
@@ -548,22 +479,12 @@ export function AccountRuntimeManagerView({
               </strong>
             </div>
             <div className="ac-actions">
-              <button
-                type="button"
-                className="ac-button ac-button--danger ac-button--small ac-button--pill"
-                disabled={busy}
-                onClick={onConfirmStop}
-              >
+              <Button tone="danger" size="sm" disabled={busy} onClick={onConfirmStop}>
                 {busy ? say('正在停止…', 'Stopping…') : say('确认停止服务', 'Confirm stop')}
-              </button>
-              <button
-                type="button"
-                className="ac-button ac-button--secondary ac-button--small ac-button--pill"
-                disabled={busy}
-                onClick={onCancelStop}
-              >
+              </Button>
+              <Button tone="secondary" size="sm" disabled={busy} onClick={onCancelStop}>
                 {say('取消', 'Cancel')}
-              </button>
+              </Button>
             </div>
           </div>
         ) : null}
@@ -649,9 +570,8 @@ function RemoteAppModels({ connection, appId, capabilities }: {
     <>
       <div className="ac-host-app-picker" role="group" aria-label={zh ? '选择配置槽' : 'Choose a configuration slot'}>
         {[...slots].map(id => (
-          <button key={id} type="button" aria-pressed={id === slotId} disabled={busy}
-            className={`ac-category-pill ac-host-app-pill${id === slotId ? ' is-active' : ''}`}
-            onClick={() => choose(id)}>{id}</button>
+          <Button key={id} size="sm" tone={id === slotId ? 'secondary' : 'ghost'} aria-pressed={id === slotId}
+            disabled={busy} className="ac-host-app-pill" onClick={() => choose(id)}>{id}</Button>
         ))}
       </div>
       <form className="ac-host-app-picker ac-host-slot-form" onSubmit={event => {
@@ -661,19 +581,20 @@ function RemoteAppModels({ connection, appId, capabilities }: {
         catch { setInvalid(true); return; }
         choose(id);
       }}>
-        <label className="ac-field">
+        <div className="grid min-w-0 flex-[1_1_12rem] gap-1.5 text-sm">
           <span>{zh ? '应用使用的配置槽名称' : 'Slot ID used by the app'}</span>
-          <input value={draft} onChange={event => { setDraft(event.target.value); setInvalid(false); }}
+          <TextField aria-label={zh ? '应用使用的配置槽名称' : 'Slot ID used by the app'}
+            tone={invalid ? 'danger' : 'default'} value={draft} onChange={event => { setDraft(event.target.value); setInvalid(false); }}
             aria-invalid={invalid} spellCheck={false} autoCapitalize="none" disabled={busy} />
-        </label>
-        <button className="ac-button ac-button--secondary ac-button--small ac-button--pill" type="submit"
-          disabled={busy || !draft.trim()}>{zh ? '打开配置槽' : 'Open slot'}</button>
+        </div>
+        <Button tone="secondary" size="sm" type="submit"
+          disabled={busy || !draft.trim()}>{zh ? '打开配置槽' : 'Open slot'}</Button>
       </form>
       {invalid && <p role="alert">{zh ? '请输入 1–32 位，以小写字母开头，仅含小写字母、数字、短横线或下划线。'
         : 'Use 1–32 characters starting with a lowercase letter. Only lowercase letters, digits, hyphens and underscores are allowed.'}</p>}
       {conflict && <p role="alert">{zh ? '此配置槽已在其他位置修改，本次未保存。请核对最新设置后重试。'
         : 'This slot changed elsewhere. Your changes were not saved. Review the latest settings before trying again.'}</p>}
-      {failed && !slotId ? <div role="alert">{error} <button className="ac-button ac-button--small" onClick={() => void load(null)}>{zh ? '重试' : 'Retry'}</button></div>
+      {failed && !slotId ? <div role="alert">{error} <Button tone="secondary" size="sm" onClick={() => void load(null)}>{zh ? '重试' : 'Retry'}</Button></div>
         : !slotId ? <p className="ac-host-picker-hint">{zh ? '选择已有配置槽，或按应用说明输入准确名称。保存模型后才会创建新配置。'
           : 'Select a saved slot or enter the exact ID from the app. A new slot is created only when you save a model.'}</p>
           : <>
@@ -707,10 +628,8 @@ function RemoteAppModels({ connection, appId, capabilities }: {
 // @nimi-authority: rule.nimi.platform.product-lifecycle.remote-runtime-management
 export function AccountRuntimeManager({
   accountId,
-  onLiveSummaryChange,
 }: {
   accountId: string;
-  onLiveSummaryChange?: (summary: RuntimeLiveSummary) => void;
 }) {
   const { i18n } = useTranslation();
   const locale: 'zh' | 'en' = i18n.language.startsWith('zh') ? 'zh' : 'en';
@@ -728,26 +647,13 @@ export function AccountRuntimeManager({
     }
   }, [manager.connected]);
 
-  useEffect(() => {
-    if (!onLiveSummaryChange) return;
-    const phase = deriveLivePhase(manager.connected, manager.state);
-    const connectedPeers = manager.connected && manager.access ? manager.access.connectedPeers : null;
-    onLiveSummaryChange({ phase, connectedPeers });
-  }, [manager.access, manager.connected, manager.state, onLiveSummaryChange]);
-
-  useEffect(() => {
-    return () => {
-      onLiveSummaryChange?.({ phase: 'idle', connectedPeers: null });
-    };
-  }, [onLiveSummaryChange]);
-
-  async function applyToggleSource(targetClientId: string, pause: boolean) {
+  async function applyToggleSource(source: AccessSource) {
     const current = manager.connection;
     if (!current || current.closed) {
       throw new Error(locale === 'zh' ? '请先连接你的主电脑。' : 'Connect to your primary PC first.');
     }
     setPendingPauseClientId(null);
-    await manager.pauseSource(current, targetClientId, pause);
+    await manager.pauseSource(current, source.clientId, source.state !== RemoteSourceAccessState.PAUSED, source);
   }
 
   const apps = new Map<string, { name: string; capabilities: Set<string> }>();
@@ -788,14 +694,14 @@ export function AccountRuntimeManager({
       onConnect={() => void manager.connect()}
       onRefreshState={() => void manager.action(() => manager.readState())}
       onDisconnect={manager.disconnect}
-      onRequestToggleSource={(targetClientId, currentlyPaused, isCurrentManager) => {
-        if (!currentlyPaused && isCurrentManager) {
-          setPendingPauseClientId(targetClientId);
+      onRequestToggleSource={(source) => {
+        if (source.state === RemoteSourceAccessState.ALLOWED && source.clientId === manager.clientId) {
+          setPendingPauseClientId(source.clientId);
           return;
         }
-        void manager.action(() => applyToggleSource(targetClientId, !currentlyPaused));
+        void manager.action(() => applyToggleSource(source));
       }}
-      onConfirmPauseSelf={(targetClientId) => void manager.action(() => applyToggleSource(targetClientId, true))}
+      onConfirmPauseSelf={(source) => void manager.action(() => applyToggleSource(source))}
       onCancelPauseSelf={() => setPendingPauseClientId(null)}
       onSelectApp={setAppId}
       onRequestStop={() => setConfirmingStop(true)}

@@ -1,3 +1,5 @@
+import { HomeDeviceControl, HomeDeviceSummary, HomeSettingsHeading } from '@nimiplatform/home-shell-ui';
+import { Button, IconButton } from '@nimiplatform/kit/ui';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -13,9 +15,10 @@ import {
 } from 'lucide-react';
 import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
 import { createWebAccountRealm, createWebBrowserRealm } from './browser-realm.js';
-import { AccountFeedback, AccountHeading } from './account-center-layout.js';
+import { AccountFeedback } from './account-center-layout.js';
 import { accountCenterCopy, type AccountCopyKey } from './account-center-copy.js';
-import { InstallNimiPanel } from './account-overview.js';
+import { deriveLivePhase, primaryPcStatus, type RuntimeLiveSummary } from './primary-pc-status.js';
+import { InstallNimiPanel } from './install-nimi-panel.js';
 import { useAccountManager, type PrimaryPresence } from './account-manager-session.js';
 import { useDownloadPlatform, type DetectedPlatform } from '../shared/download-assets.js';
 
@@ -29,20 +32,6 @@ type Api = ReturnType<typeof createWebBrowserRealm>['generated'];
 type Snapshot = Awaited<ReturnType<Api['getMyPrimaryRuntime']>>;
 type Intent = Awaited<ReturnType<Api['getMyPrimaryRuntimeIntent']>>;
 
-export type RuntimeLivePhase =
-  | 'idle'
-  | 'connecting'
-  | 'awaiting-pc-approval'
-  | 'connected'
-  | 'running'
-  | 'maintenance'
-  | 'stopped';
-
-export type RuntimeLiveSummary = {
-  phase: RuntimeLivePhase;
-  connectedPeers: number | null;
-};
-
 const IDLE_LIVE_SUMMARY: RuntimeLiveSummary = {
   phase: 'idle',
   connectedPeers: null,
@@ -51,26 +40,6 @@ const IDLE_LIVE_SUMMARY: RuntimeLiveSummary = {
 function copyForLocale(locale: 'zh' | 'en') {
   const index = locale === 'zh' ? 1 : 0;
   return (key: AccountCopyKey) => accountCenterCopy[key][index];
-}
-
-function phaseStatusKey(phase: RuntimeLivePhase): AccountCopyKey {
-  switch (phase) {
-    case 'connecting':
-      return 'runtimeStateConnecting';
-    case 'awaiting-pc-approval':
-      return 'runtimeStateAwaitingApproval';
-    case 'connected':
-      return 'runtimeStateConnected';
-    case 'running':
-      return 'runtimeStateRunning';
-    case 'maintenance':
-      return 'runtimeStateMaintenance';
-    case 'stopped':
-      return 'runtimeStateStopped';
-    case 'idle':
-    default:
-      return 'runtimeStateStandby';
-  }
 }
 
 function formatDateTime(iso: string, locale: 'zh' | 'en', futureOnlyTime: boolean): string {
@@ -137,34 +106,28 @@ export function AccountRuntimeView({
   const referenceNow = nowMs ?? Date.now();
   const validAfterMs = binding?.validAfter ? Date.parse(binding.validAfter) : Number.NaN;
   const isActivationPending = Number.isFinite(validAfterMs) && validAfterMs > referenceNow;
-  const statusPillLabel =
-    liveSummary.phase === 'idle' && presence === 'recently_online'
-      ? (locale === 'zh' ? '在线 · 未直连' : 'Online · Standby')
-      : liveSummary.phase === 'idle' && presence === 'offline'
-        ? (locale === 'zh' ? '主电脑离线' : 'Primary PC offline')
-        : c(phaseStatusKey(liveSummary.phase));
+  const status = primaryPcStatus(liveSummary.phase, presence, locale);
+  const refreshLabel = locale === 'zh' ? '刷新状态' : 'Refresh status';
+  const primaryLabel = locale === 'zh' ? '主电脑' : 'Primary PC';
 
   return (
     <div className="ac-host-page" data-host-view={intent ? 'intent' : binding ? 'bound' : loading ? 'loading' : 'unbound'}>
-      <AccountHeading
-        title={c('runtimeHeading')}
-        description={c('runtimeIntro')}
-        action={
-          !working ? (
-            <button
-              type="button"
-              className="ac-host-refresh"
-              disabled={loading}
-              onClick={onRefresh}
-            >
-              <RefreshCw size={14} aria-hidden="true" className={loading ? 'is-spinning' : undefined} />
-              <span>{c('refresh')}</span>
-            </button>
-          ) : null
-        }
+      <HomeSettingsHeading
+        title={c('runtimeNav')}
+        action={(
+          <IconButton
+            tone="secondary"
+            size="sm"
+            title={refreshLabel}
+            aria-label={refreshLabel}
+            disabled={loading || working}
+            onClick={onRefresh}
+            icon={<RefreshCw size={15} aria-hidden="true" className={loading ? 'animate-spin motion-reduce:animate-none text-[var(--nimi-action-primary-bg)]' : ''} />}
+          />
+        )}
       />
 
-      <AccountFeedback error={error} message={completed ? c('runtimeConfirmed') : null} />
+      <AccountFeedback error={verifyAgain ? null : error} message={completed ? c('runtimeConfirmed') : null} />
 
       {verifyAgain ? (
         <div className="ac-host-verify-banner" role="alert">
@@ -172,14 +135,9 @@ export function AccountRuntimeView({
             <ShieldAlert size={18} aria-hidden="true" />
             <span>{c('runtimeVerify')}</span>
           </div>
-          <button
-            type="button"
-            className="ac-button ac-button--pill ac-button--small"
-            disabled={working}
-            onClick={onVerifyAgain}
-          >
+          <Button size="sm" tone="primary" disabled={working} onClick={onVerifyAgain}>
             {c('runtimeSignInAgain')}
-          </button>
+          </Button>
         </div>
       ) : null}
 
@@ -221,7 +179,7 @@ export function AccountRuntimeView({
                 </div>
               ) : (
                 <div className="ac-host-target-chip">
-                  <span className="ac-host-emblem ac-host-emblem--sm" aria-hidden="true">
+                  <span className="ac-host-emblem" aria-hidden="true">
                     <Monitor size={20} />
                   </span>
                   <div>
@@ -247,57 +205,39 @@ export function AccountRuntimeView({
               )}
 
               <div className="ac-actions ac-host-intent-actions">
-                <button
-                  type="button"
-                  className={`ac-button ac-button--pill${intent.operation === 'reinitialize' ? ' ac-button--ink' : ''}`}
-                  disabled={working || verifyAgain}
-                  onClick={onConfirm}
-                >
+                <Button tone="primary" size="sm" disabled={working || verifyAgain} onClick={onConfirm}>
                   {working
                     ? c('saving')
                     : intent.operation === 'reinitialize'
                       ? c('runtimeReplace')
                       : c('runtimeBind')}
-                </button>
-                <button
-                  type="button"
-                  className="ac-button ac-button--secondary ac-button--pill"
-                  disabled={working}
-                  onClick={onCancelIntent}
-                >
+                </Button>
+                <Button tone="secondary" size="sm" disabled={working} onClick={onCancelIntent}>
                   {c('cancel')}
-                </button>
+                </Button>
               </div>
             </section>
           ) : binding ? (
-            <>
-              <section
-                className="ac-host-hero"
-                data-host-phase={liveSummary.phase}
-                aria-labelledby="ac-host-device-name"
+            <div className="min-w-0 space-y-6">
+              <HomeDeviceSummary
+                label={binding.displayName || primaryLabel}
+                title={binding.displayName || primaryLabel}
+                subject={binding.displayName ? primaryLabel : undefined}
+                description={locale === 'zh'
+                  ? '通过浏览器直连主电脑，查看服务状态、管理外部应用接入和各应用的 AI 模型。'
+                  : 'Connect directly from your browser to check service status, manage access and configure AI models for each app.'}
+                phase={liveSummary.phase}
+                ready={liveSummary.phase === 'running'}
+                control={(
+                  <HomeDeviceControl
+                    label={locale === 'zh' ? '远程直连' : 'Remote access'}
+                    status={status}
+                    tone={liveSummary.phase === 'running' ? 'success'
+                      : liveSummary.phase === 'idle' ? 'muted' : 'warning'}
+                  />
+                )}
               >
-                <div className="ac-host-hero-top">
-                  <div className="ac-host-identity">
-                    <span className={`ac-host-emblem is-${liveSummary.phase}`} aria-hidden="true">
-                      <Monitor size={24} />
-                    </span>
-                    <div className="ac-host-identity-copy">
-                      <span className="ac-host-eyebrow">{c('runtimeHeroLabel')}</span>
-                      <h2 id="ac-host-device-name">{binding.displayName || c('runtime')}</h2>
-                      <p className="ac-host-identity-note">{c('runtimeBindingOnly')}</p>
-                    </div>
-                  </div>
-
-                  <span
-                    className={`ac-host-status-pill is-${liveSummary.phase}`}
-                    role="status"
-                  >
-                    <span className="ac-host-status-dot" aria-hidden="true" />
-                    <span>{statusPillLabel}</span>
-                  </span>
-                </div>
-
-                <div className="ac-host-hero-footer">
+                <div className="home-device-note ac-host-hero-footer">
                   <div className="ac-host-hero-facts">
                     {binding.validAfter ? (
                       <span
@@ -327,23 +267,22 @@ export function AccountRuntimeView({
                     ) : null}
                   </div>
 
-                  <Link to="/account" className="ac-host-space-link">
+                  <Link to={`/account/apps?lang=${locale}&carrier=hosted-web`} className="ac-host-space-link">
                     <span>{c('runtimeOpenSpace')}</span>
                     <ArrowRight size={14} aria-hidden="true" />
                   </Link>
                 </div>
-              </section>
+              </HomeDeviceSummary>
 
               {managerSlot}
-            </>
+            </div>
           ) : snapshot ? (
-            <section className="ac-hero-card ac-host-unbound-hero" aria-labelledby="ac-host-unbound-title">
-              <div className="ac-host-unbound-head">
-                <span className="ac-pill ac-pill--brand">{c('runtimeNotBound')}</span>
-                <h2 id="ac-host-unbound-title">{c('runtimeUnboundHeading')}</h2>
-                <p className="ac-host-unbound-lead">{c('runtimeStartHome')}</p>
-              </div>
-
+            <HomeDeviceSummary
+              label={c('runtimeNotBound')}
+              title={locale === 'zh' ? '绑定主电脑' : 'Bind your primary PC'}
+              subject={c('runtimeNotBound')}
+              description={c('runtimeStartHome')}
+            >
               <ol className="ac-host-steps-grid">
                 <li>
                   <span className="ac-runtime-step-num" aria-hidden="true">01</span>
@@ -371,8 +310,8 @@ export function AccountRuntimeView({
                 </li>
               </ol>
 
-              <InstallNimiPanel platform={platform} locale={locale} compact />
-            </section>
+              <InstallNimiPanel platform={platform} locale={locale} />
+            </HomeDeviceSummary>
           ) : null}
         </>
       )}
@@ -407,7 +346,6 @@ export function AccountRuntime({
   const [working, setWorking] = useState(false);
   const [verifyAgain, setVerifyAgain] = useState(false);
   const [completed, setCompleted] = useState(false);
-  const [liveSummary, setLiveSummary] = useState<RuntimeLiveSummary>(IDLE_LIVE_SUMMARY);
   const generation = useRef(0);
   const activeIntent = useRef(intentId);
   useEffect(() => {
@@ -495,10 +433,11 @@ export function AccountRuntime({
   const loading = intentLoading || (manager.primaryStatus === 'loading' && !snapshot);
   const displayError = error ?? (manager.primaryStatus === 'error' ? (manager.primaryError || c('runtimeFailed')) : null);
 
-  const activeBindingId = snapshot?.binding?.bindingId ?? null;
-  useEffect(() => {
-    setLiveSummary(IDLE_LIVE_SUMMARY);
-  }, [activeBindingId, intentId]);
+  const liveSummary: RuntimeLiveSummary = {
+    phase: deriveLivePhase(manager.connected, manager.state),
+    connectedPeers: manager.connected && manager.access?.bindingId === snapshot?.binding?.bindingId
+      ? manager.access?.connectedPeers ?? null : null,
+  };
 
   async function confirm() {
     if (!intent || working) return;
@@ -541,7 +480,6 @@ export function AccountRuntime({
         <AccountRuntimeManager
           key={snapshot.binding.bindingId}
           accountId={accountId}
-          onLiveSummaryChange={setLiveSummary}
         />
       </Suspense>
     ) : null;

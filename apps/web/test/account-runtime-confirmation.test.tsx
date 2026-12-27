@@ -124,8 +124,8 @@ it('applies the confirm receipt after a focus refresh and fences a later stale r
   expect(api.getMyPrimaryRuntime).toHaveBeenCalledTimes(3);
   await act(async () => confirmation.resolve(snapshot('Confirmed PC')));
   await act(async () => late.resolve(snapshot('Stale PC')));
-  expect(host.querySelector('#ac-host-device-name')?.textContent).toBe('Confirmed PC');
-  expect(host.querySelector<HTMLButtonElement>('.ac-host-refresh')?.disabled).toBe(false);
+  expect(host.querySelector('.home-device h2')?.textContent).toBe('Confirmed PC');
+  expect(host.querySelector<HTMLButtonElement>('header button[aria-label="Refresh status"]')?.disabled).toBe(false);
   expect(api.confirmMyPrimaryRuntime).toHaveBeenCalledTimes(1);
 });
 
@@ -145,6 +145,8 @@ function accessSnapshot(id: string, paused: boolean, bindingId = 'Previous PC') 
     bindingId,
     sources: ['manager', 'application'].map(clientId => ({
       appId: clientId, displayName: clientId, officialManager: clientId === 'manager', capabilityContractRefs: [],
+      origin: clientId === 'manager' ? location.origin : 'https://notes.example.test',
+      sourceRevision: '1',
       clientId, state: id === clientId && paused ? RemoteSourceAccessState.PAUSED : RemoteSourceAccessState.ALLOWED,
     })),
   };
@@ -185,7 +187,7 @@ async function prepareManager(capabilities: string[] = []) {
     };
   });
   await act(async () => vi.dynamicImportSettled());
-  const connect = host.querySelector<HTMLButtonElement>('[data-manager-mode="standby"] button');
+  const connect = host.querySelector<HTMLButtonElement>('[data-manager-mode="standby"] button:not([aria-expanded])');
   expect(connect, host.textContent ?? 'manager missing').toBeTruthy();
   return { connect: connect!, management, close };
 }
@@ -195,8 +197,8 @@ async function connectManager(capabilities: string[] = []) {
   await act(async () => connect.click());
   expect(manager.connected, manager.error ?? location.href).toBe(true);
   const change = async (id: string, pause: boolean) => {
-    const row = [...host.querySelectorAll('.ac-host-source-item')].find(item => item.querySelector('strong')?.textContent === id)!;
-    const button = row.querySelector<HTMLButtonElement>('.ac-host-source-controls button')!;
+    const row = host.querySelector(`article[aria-label="${id}"]`)!;
+    const button = row.querySelector<HTMLButtonElement>('button')!;
     expect(button.textContent).toBe(pause ? 'Pause access' : 'Resume access');
     await act(async () => button.click());
     if (id === 'manager' && pause) {
@@ -205,6 +207,81 @@ async function connectManager(capabilities: string[] = []) {
   };
   return { management, close, change };
 }
+
+it('withdraws service readiness after refresh failure without reporting an empty access list', async () => {
+  const { management } = await connectManager();
+  expect(manager.state).toBe('running');
+  management.state.mockRejectedValueOnce(new Error('offline'));
+  management.access.mockRejectedValueOnce(new Error('offline'));
+  await act(async () => manager.action(() => manager.readState()));
+  expect(manager.state).toBe('connected');
+  expect(host.textContent).toContain('Access records are unavailable');
+  expect(host.textContent).not.toContain('No remote access sources');
+  expect(host.querySelector('[aria-label="Filter by access status"]')).toBeNull();
+  await act(async () => manager.action(() => manager.readState()));
+  expect(manager.state).toBe('running');
+  expect(host.querySelector('[aria-label="Filter by access status"] [aria-pressed="true"]')?.textContent).toBe('All2');
+});
+
+it('filters access by state and origin without changing the selected app or executing access actions', async () => {
+  const { management } = await connectManager();
+  const section = host.querySelector('section[aria-label="Application access"]')!;
+  const help = section.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+  await act(async () => help.click());
+  expect(document.getElementById(help.getAttribute('aria-controls')!)?.hidden).toBe(false);
+  const search = section.querySelector<HTMLInputElement>('input[aria-label="Search access sources"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'NOTES.EXAMPLE');
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(section.querySelectorAll('article')).toHaveLength(1);
+  expect(section.querySelector('article')?.getAttribute('aria-label')).toBe('application');
+  const paused = [...section.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')].find(item => item.textContent?.startsWith('Paused'))!;
+  await act(async () => paused.click());
+  expect(section.textContent).toContain('No matching sources');
+  const clear = [...section.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent === 'Clear filters')!;
+  await act(async () => clear.click());
+  expect(search.value).toBe('');
+  expect(section.querySelectorAll('article')).toHaveLength(2);
+  expect(management.pauseSource).not.toHaveBeenCalled();
+  expect(management.appAIConfig).not.toHaveBeenCalled();
+});
+
+it('groups first-time and changed requests ahead of live access and leaves approval on the PC', async () => {
+  const { connect, management } = await prepareManager();
+  const initial = accessSnapshot('application', true);
+  management.access.mockResolvedValueOnce({
+    ...initial,
+    sources: [
+      ...initial.sources,
+      ...[RemoteSourceAccessState.PENDING, RemoteSourceAccessState.CHANGED].map((state, index) => ({
+        ...initial.sources[1], state, clientId: `request-${index}`, displayName: `Request ${index}`,
+      })),
+    ],
+    connections: [{ clientId: 'manager', connectionId: 'active' }],
+  });
+  await act(async () => connect.click());
+  const section = host.querySelector('section[aria-label="Application access"]')!;
+  const rows = () => [...section.querySelectorAll('article')];
+  expect(rows().map(row => row.getAttribute('aria-label'))).toEqual(['Request 0', 'Request 1', 'manager', 'application']);
+  async function filter(label: string) {
+    const button = [...section.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')].find(item => item.textContent?.startsWith(label))!;
+    await act(async () => button.click());
+  }
+  await filter('Pending');
+  expect(rows()).toHaveLength(2);
+  for (const row of rows()) {
+    expect(row.textContent).toContain('Confirm in PC Home');
+    expect(row.querySelector('button')).toBeNull();
+  }
+  await filter('Connected');
+  expect(rows()).toHaveLength(1);
+  expect(rows()[0]?.textContent).toContain('This session');
+  await filter('Paused');
+  expect(rows()).toHaveLength(1);
+  expect(rows()[0]?.querySelector('button')?.textContent).toBe('Resume access');
+  expect(management.pauseSource).not.toHaveBeenCalled();
+});
 
 it('enables a newly bound PC at validAfter without reloading or connecting automatically', async () => {
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
@@ -409,13 +486,81 @@ it('uses the pause and resume receipt, keeps audit warnings and fences a prior r
   expect(manager.access).toBe(paused);
   expect(manager.error).toMatch(/audit record/);
   const resumed = accessSnapshot('application', false);
+  management.access.mockResolvedValueOnce(accessSnapshot('application', true));
   management.pauseSource.mockResolvedValueOnce({ state: resumed });
   await change('application', false);
   expect(manager.access).toBe(resumed);
   expect(manager.error).toBeNull();
   expect(management.state).toHaveBeenCalledTimes(1);
-  expect(management.access).toHaveBeenCalledTimes(2);
+  expect(management.access).toHaveBeenCalledTimes(3);
   expect(management.pauseSource.mock.calls).toEqual([['application', true], ['application', false]]);
+});
+
+it.each([
+  ['version', { sourceRevision: '2' }],
+  ['missing version', { sourceRevision: '' }],
+  ['application', { appId: 'different.app' }],
+  ['origin', { origin: 'https://different.example.test' }],
+  ['manager role', { officialManager: true }],
+  ['client', { clientId: 'other' }],
+  ['state', { state: RemoteSourceAccessState.ALLOWED }],
+] as const)('refreshes the list and cancels resume if the displayed %s changed', async (_field, change) => {
+  const { connect, management } = await prepareManager();
+  const displayed = accessSnapshot('application', true);
+  const latest = accessSnapshot('application', true);
+  Object.assign(latest.sources[1]!, change);
+  management.access.mockResolvedValueOnce(displayed).mockResolvedValueOnce(latest);
+  await act(async () => connect.click());
+  const resume = host.querySelector<HTMLButtonElement>('button[aria-label="Resume access · application"]')!;
+  await act(async () => resume.click());
+  expect(management.pauseSource).not.toHaveBeenCalled();
+  expect(manager.access).toBe(latest);
+  expect(host.textContent).toContain('Access was not resumed');
+  expect(manager.connected).toBe(true);
+});
+
+it('does not resume from a delayed check after a newer access read wins', async () => {
+  const { connect, management } = await prepareManager();
+  const previous = accessSnapshot('application', true);
+  const delayed = deferred<typeof previous>();
+  const latest = accessSnapshot('application', false);
+  management.access.mockResolvedValueOnce(previous).mockReturnValueOnce(delayed.promise).mockResolvedValueOnce(latest);
+  await act(async () => connect.click());
+  await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Resume access · application"]')!.click());
+  expect(management.pauseSource).not.toHaveBeenCalled();
+  await act(async () => { await manager.refreshAccess(); });
+  await act(async () => delayed.resolve(previous));
+  expect(manager.access).toBe(latest);
+  expect(management.pauseSource).not.toHaveBeenCalled();
+  expect(host.querySelector('button[aria-label="Pause access · application"]')).toBeTruthy();
+  expect(host.textContent).toContain('Access was not resumed');
+});
+
+it('withdraws an unverifiable paused row without resuming or disconnecting the owner', async () => {
+  const { connect, management } = await prepareManager();
+  management.access.mockResolvedValueOnce(accessSnapshot('application', true)).mockRejectedValueOnce(new Error('unavailable'));
+  await act(async () => connect.click());
+  await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Resume access · application"]')!.click());
+  expect(management.pauseSource).not.toHaveBeenCalled();
+  expect(manager.access).toBeNull();
+  expect(manager.connected).toBe(true);
+  expect(host.textContent).toContain('Access was not resumed');
+  expect(host.querySelector('button[aria-label="Resume access · application"]')).toBeNull();
+});
+
+it('drops a delayed pre-resume check after the owner switches primary PCs', async () => {
+  const { connect, management } = await prepareManager();
+  const previous = accessSnapshot('application', true);
+  const delayed = deferred<typeof previous>();
+  management.access.mockResolvedValueOnce(previous).mockReturnValueOnce(delayed.promise);
+  await act(async () => connect.click());
+  await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Resume access · application"]')!.click());
+  act(() => manager.applyPrimarySnapshot(snapshot('Replacement') as Parameters<typeof manager.applyPrimarySnapshot>[0]));
+  await act(async () => delayed.resolve(previous));
+  expect(management.pauseSource).not.toHaveBeenCalled();
+  expect(manager.primary?.bindingId).toBe('Replacement');
+  expect(manager.access).toBeNull();
+  expect(manager.error).toBeNull();
 });
 
 it('disconnects and reports an expired sign-in without resuming access when the session is gone', async () => {
@@ -424,6 +569,7 @@ it('disconnects and reports an expired sign-in without resuming access when the 
   await change('application', true);
   api.loadAccount.mockResolvedValueOnce(null);
   await change('application', false);
+  expect(management.access).toHaveBeenCalledTimes(1);
   expect(management.pauseSource).toHaveBeenCalledExactlyOnceWith('application', true);
   expect(manager.connected).toBe(false);
   expect(host.textContent).toContain(expiredSignIn);

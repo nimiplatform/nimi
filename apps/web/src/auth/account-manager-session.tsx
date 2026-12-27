@@ -336,6 +336,7 @@ function useManagerController(accountId: string) {
             : 'connected',
       );
     } else {
+      setState('connected');
       throw service.reason;
     }
     if (sources.status === 'rejected') throw sources.reason;
@@ -496,13 +497,47 @@ function useManagerController(accountId: string) {
     });
   }, [refreshPrimary]);
 
-  async function pauseSource(current: ManagerConnection, id: string, pause: boolean) {
+  async function pauseSource(
+    current: ManagerConnection,
+    id: string,
+    pause: boolean,
+    listedSource?: Pick<GetRemoteAccessStateResponse['sources'][number], 'sourceRevision' | 'appId' | 'origin' | 'officialManager'>,
+  ) {
     const revision = epoch.current;
     const bindingId = current.primary.bindingId;
     const selfPause = pause && id === current.identity.clientId;
     const sameBinding = () => mounted.current && epoch.current === revision && primaryId.current === bindingId;
+    const stillConnected = () => sameBinding() && peer.current === current && !current.closed;
     await verifyOwner();
-    if (!sameBinding() || peer.current !== current || current.closed) return;
+    if (!stillConnected()) return;
+    // The App detail verifies its published source and access together. A list
+    // action must instead recheck the exact Runtime source the owner saw.
+    if (!pause && listedSource) {
+      let latest;
+      try {
+        latest = await refreshAccess(current);
+      } catch {
+        if (stillConnected()) {
+          setError(zh
+            ? '无法核对最新的接入记录，本次未恢复访问。请刷新状态后再试。'
+            : 'Unable to verify the latest access records. Access was not resumed. Refresh the status and try again.');
+        }
+        return;
+      }
+      if (!stillConnected()) return;
+      const live = latest?.sources.find((source) => source.clientId === id);
+      if (live?.state !== RemoteSourceAccessState.PAUSED
+        || live.appId !== listedSource.appId
+        || live.origin !== listedSource.origin
+        || live.officialManager !== listedSource.officialManager
+        || !live.sourceRevision
+        || live.sourceRevision !== listedSource.sourceRevision) {
+        setError(zh
+          ? '接入记录已变化或暂时无法确认，本次未恢复访问。请核对最新状态后再试。'
+          : 'Access records changed or could not be verified. Access was not resumed. Check the latest status and try again.');
+        return;
+      }
+    }
     const unconfirmed = zh
       ? '未能确认访问设置是否生效，请在主电脑的 Nimi Home 中核查。'
       : 'The access change could not be confirmed. Check Nimi Home on your primary PC.';

@@ -51,7 +51,9 @@ export const accountCenterCopy = {
   connectFailed: ['Could not confirm this identity. Check the signed-in account and start again from the application.', '未能确认该身份，请核对当前登录账号并从应用重新发起。'],
   localDevelopment: ['Local development', '本机开发'],
   runtime: ['Primary host', '主设备'],
-  runtimeNav: ['My host', '我的主机'],
+  pcRecentlyOnline: ['Recently online · Not connected', '近期在线 · 未直连'],
+  pcOffline: ['Primary PC offline', '主电脑离线'],
+  runtimeNav: ['Connections & access', '连接与接入'],
   runtimeHeading: ['My host', '我的主机'],
   runtimeIntro: [
     'Your personal PC for Nimi AI—models and data stay on your computer while approved apps connect to it.',
