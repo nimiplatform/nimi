@@ -1,13 +1,15 @@
 import { HomeWorkReceiverPicker, PartnerChatReceiverPicker } from './home-work-receiver-picker.js';
 import { useHomeNavigation, useHomeDestination, useAppStore } from '../../app-shell/providers/app-store.js';
 import { openHomeIntegrationPermissions } from '../../app-shell/providers/home-navigation.js';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { HomeOverview, homeGreetingPeriod } from '@nimiplatform/home-shell-ui';
+import { useHomeWorkOverview, type HomeWorkRequest } from '@nimiplatform/home-shell-ui/partner';
 import { lazy, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DesktopStageContent, DesktopUnifiedStageLayout } from '../../components/desktop-unified-stage-shell.js';
 import { useDesktopI18nResource } from '../../i18n/i18n-context.js';
 import { useDesktopRendererCommands, useDesktopRendererSdk } from '../../renderer/binding-context.js';
+import { refreshPartnerInventory } from '../agents/partner-directory-model.js';
 import { hasAvailableCatalogUpdate } from '../apps/apps-card-actions.js';
 import { appIconUrlsForEntries } from '../apps/apps-entry-groups.js';
 import { useAppsOverview } from '../apps/use-apps-overview.js';
@@ -37,8 +39,9 @@ import {
   useHomeMessagesDrawerFilter,
   useHomeMessagesDrawerOpen,
 } from './home-messages-drawer-state.js';
-import type { HomeMessageFilter, HomeSystemItemMessage } from './home-messages-model.js';
+import type { HomeMessageFilter } from './home-messages-model.js';
 import { HomeOmniComposer } from './home-omni-composer.js';
+import { useOpenHomeWorkRequest } from './home-omni-memory.js';
 import { resolveHomeOmniRouteStatus } from './home-omni-composer-model.js';
 import {
   buildHomeDrawerAttention,
@@ -46,7 +49,7 @@ import {
   selectFailedSetupTasks,
   selectInstalledAppEntries,
 } from './home-overview-attention.js';
-import { buildHomeQuickJumpItems } from './home-quick-jump-modal.js';
+import { buildHomeQuickJumpItems, homeCatalogSearch } from './home-quick-jump-modal.js';
 import { recordHomeRecentAppOpen } from './home-recent-apps-model.js';
 import { useHomeOmniContext } from './use-home-omni-context.js';
 import { useHomeSessionOverview } from './use-home-session-overview.js';
@@ -67,12 +70,10 @@ function percentOf(used: number, total: number): number {
 }
 
 /** The overview, drawer and full center share one timeline per account. */
-function HomeMessagesScope({ systemMessages, systemSources, children }: {
-  systemMessages: readonly HomeSystemItemMessage[];
-  systemSources: readonly HomeSystemListing[];
+function HomeMessagesScope({ children, ...sources }: Parameters<typeof useHomeMessages>[0] & {
   children: (messages: HomeMessages) => ReactNode;
 }) {
-  const messages = useHomeMessages({ systemMessages, systemSources });
+  const messages = useHomeMessages(sources);
   return <>{children(messages)}</>;
 }
 
@@ -127,6 +128,7 @@ function HomeOverviewAndMessages({ view, onHandoff }: {
   const navigation = useHomeNavigation();
   const { t } = useTranslation();
   const i18n = useDesktopI18nResource();
+  const queryClient = useQueryClient();
   const sdk = useDesktopRendererSdk();
   const commands = useDesktopRendererCommands();
   const { hostContext, appActivity } = useSystemEntry();
@@ -140,6 +142,15 @@ function HomeOverviewAndMessages({ view, onHandoff }: {
   const messagesDrawerOpen = useHomeMessagesDrawerOpen();
   const messagesDrawerFilter = useHomeMessagesDrawerFilter();
   const showAttention = isOverviewActive || messagesDrawerOpen;
+  const [workRequest, setWorkRequest] = useState<HomeWorkRequest>();
+  const openHomeWork = useOpenHomeWorkRequest();
+  const work = useHomeWorkOverview(authStatus === 'authenticated' && sdk.isRuntimeAccountSessionReady()
+    ? sdk.accountProduct().personal : null);
+  function openPersonalWork(workSessionRef: string) {
+    setHomeMessagesDrawerOpen(false);
+    if (isOverviewActive) setWorkRequest({ workSessionRef });
+    else void openHomeWork({ workSessionRef });
+  }
   const inventory = useCapabilityInventory({ enabled: showAttention });
   const downloads = useGlobalDownloads();
   const apps = useAppsOverview();
@@ -186,7 +197,7 @@ function HomeOverviewAndMessages({ view, onHandoff }: {
 
   const {
     agents,
-    partnerArtworkByRef,
+    partnerClient,
     omniHumanContacts,
     sharedAgentAIConfigQuery,
     committedTextRoute,
@@ -254,14 +265,15 @@ function HomeOverviewAndMessages({ view, onHandoff }: {
       },
     });
   };
-  const openPartnerChat = (localAgentRef: string, draftText?: string) => {
-    void navigation.push({
+  const openPartnerChat = async (localAgentRef: string, draftText?: string) => {
+    const result = await navigation.push({
       id: 'contacts',
       partnerChat: {
         localAgentRef,
         ...(draftText ? { draft: { text: draftText, source: 'home_omni' } } : {}),
       },
     });
+    if (result.status === 'failed' || result.status === 'invalid') throw result.error;
   };
   const openMessageSettings = () => {
     void openHomeSettings(navigation, 'notifications');
@@ -415,6 +427,7 @@ function HomeOverviewAndMessages({ view, onHandoff }: {
         jump={{
           shortcut: shortcutText,
           items: quickJumpItems,
+          search: homeCatalogSearch(t, navigation),
           labels: {
             title: t('runtimeConfig.overview.quickJump.title'),
             description: t('runtimeConfig.overview.quickJump.description'),
@@ -426,18 +439,21 @@ function HomeOverviewAndMessages({ view, onHandoff }: {
               partners: t('runtimeConfig.overview.quickJump.groups.partners'),
               capabilities: t('runtimeConfig.overview.quickJump.groups.capabilities'),
               pages: t('runtimeConfig.overview.quickJump.groups.pages'),
+              search: t('runtimeConfig.overview.quickJump.groups.search'),
             },
           },
         }}
         task={(
           <HomeOmniComposer
+            key={messagesAccountKey}
             accountKey={messagesAccountKey}
-            partners={agents.data ?? []}
-            partnersLoaded={!agents.isPending && !agents.isError}
-            partnerArtworkByRef={partnerArtworkByRef}
+            ownerUserId={ownerUserId}
+            partnerClient={partnerClient}
+            onPartnerEstablished={() => void refreshPartnerInventory(queryClient, ownerUserId)}
             humanContacts={omniHumanContacts}
-            recentSessions={sessionOverview.sessions}
-            cloudRouteActive={committedTextRoute.status === 'cloud'}
+            work={work}
+            workRequest={workRequest}
+            onRequestHandled={() => setWorkRequest(undefined)}
             cloudRouteStatus={resolveHomeOmniRouteStatus({
               isPending: sharedAgentAIConfigQuery.isPending,
               isFetching: sharedAgentAIConfigQuery.isFetching,
@@ -553,7 +569,8 @@ function HomeOverviewAndMessages({ view, onHandoff }: {
   };
 
   return messagesAccountKey ? (
-    <HomeMessagesScope key={messagesAccountKey} systemMessages={systemMessages} systemSources={systemSources}>
+    <HomeMessagesScope key={messagesAccountKey} systemMessages={systemMessages} systemSources={systemSources}
+      work={work} onOpenWork={openPersonalWork}>
       {renderPage}
     </HomeMessagesScope>
   ) : renderPage(null);

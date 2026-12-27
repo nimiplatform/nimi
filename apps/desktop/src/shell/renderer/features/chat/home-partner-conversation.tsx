@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Settings2 } from 'lucide-react';
+import { ListChecks, Settings2 } from 'lucide-react';
+import { canUseForWork } from '@nimiplatform/home-shell-ui/partner';
 import { AgentLifecycleStatus } from '@nimiplatform/sdk/runtime/wire-types';
 import type { NimiLocalAppAgentReference } from '@nimiplatform/sdk/app';
 import { Button, IconButton, InlineAlert, LoadingSkeleton, Tooltip } from '@nimiplatform/kit/ui';
@@ -19,6 +20,7 @@ import { RelationshipActionsMenu } from '../relationship/relationship-actions-me
 import { readHomePartner } from '../agents/partner-navigation.js';
 import { useHomeAppActivity } from '../system-entry/system-entry-context.js';
 import { homePartnerDraftKey } from '../home/home-partner-draft.js';
+import { useOpenHomeWorkRequest } from '../home/home-omni-memory.js';
 import { useContactsScope } from './contacts-scope.js';
 import { toAgentReferenceTargetSummary } from './chat-sidebar-targets.js';
 import { ChatComposerLeadingAvatar } from './chat-shared-composer-leading-avatar.js';
@@ -99,6 +101,8 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
   const sdk = useDesktopRendererSdk();
   const navigation = useHomeNavigation();
   const store = useAppStoreApi();
+  const openHomeWorkRequest = useOpenHomeWorkRequest();
+  const [selection, setSelection] = useState<string[]>();
   const activity = useHomeAppActivity();
   const client = useCallback(() => sdk.appProduct(), [sdk]);
   const conversation = useCallback(() => sdk.conversation(), [sdk]);
@@ -204,7 +208,7 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
   const pending = persistence.submission;
   const prefill = target.draft;
   const [consumedPrefill, setConsumedPrefill] = useState<string>();
-  const draftConflict = Boolean(prefill && prefill.text !== consumedPrefill && (text || quote.state.status !== 'empty' || pending));
+  const draftConflict = Boolean(prefill && prefill.text !== consumedPrefill && (text || quote.state.status !== 'empty' || pending || attachment));
   const finishPrefill = useCallback(() => {
     void navigation.replace({ id: 'contacts', partnerChat: { localAgentRef: target.localAgentRef } });
   }, [navigation, target.localAgentRef]);
@@ -283,6 +287,21 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
       {row.status === 'canceled' ? t('Chat.agentReplyStopped') : t('Chat.agentReplyIncomplete')}
     </p>;
   };
+  const eligible = messages.filter(canUseForWork);
+  const selected = eligible.filter(row => selection?.includes(row.id));
+  const canLeave = !working && !voice && !unavailable && !attachment && persistence.status === 'saved';
+  const openExcerptDraft = async () => {
+    if (!current.current || !selected.length || !canLeave) return;
+    const excerpt = {
+      agentBinding: reference.agentBinding,
+      text: selected.map(row => t('Chat.contactsWorkLine', {
+        name: row.role === 'user' ? t('Chat.contactsWorkSelf') : reference.displayName,
+        text: row.text,
+      })).join('\n\n'),
+    };
+    const result = await openHomeWorkRequest(excerpt);
+    if (result.status === 'invalid' || result.status === 'failed') report(result.error);
+  };
   const replies = new Map(activity.recent.records.filter(record => record.source.kind === 'runtime-agent' &&
     record.agent?.agentRef === reference.activityAgentRef && record.userView.unread).map(record => [record.key, record]));
 
@@ -356,7 +375,7 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
     onAdmitted(submission);
     await persistence.acknowledge(requestId);
   };
-  const openProfile = (settings?: 'overview') => {
+  const openProfile = (settings: 'overview' | 'appearance') => {
     setLastFailedSend(null);
     void navigation.push({ id: 'contacts', contactView: 'partners',
       partner: { localAgentRef: target.localAgentRef, settingsSection: settings } });
@@ -452,7 +471,15 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
     <ChatAgentSceneBackground />
     <CanonicalConversationPane selectedTarget={selectedTarget} chrome="transparent" viewMode="chat"
       onBackToTargets={() => {}} onViewModeChange={() => {}} stagePanel={null}
-      topContent={error || failedTarget || history.returnPosition || history.status === 'history' ? <div className={railReserved ? 'space-y-2 pr-[76px]' : 'space-y-2'}>
+      topContent={error || failedTarget || history.returnPosition || history.status === 'history' || eligible.length || selection ? <div className={railReserved ? 'space-y-2 pr-[76px]' : 'space-y-2'}>
+    {selection ? <div className="flex flex-wrap items-center gap-2">
+      <Button size="sm" tone="ghost" onClick={() => setSelection(undefined)}>{t('Common.cancel')}</Button>
+      <Button size="sm" disabled={!selected.length || !canLeave} onClick={() => void openExcerptDraft()}>
+        {t('Chat.contactsUseInWorkDraft', { count: selected.length })}
+      </Button>
+    </div> : eligible.length > 0 && <Button size="sm" tone="ghost" disabled={!canLeave} onClick={() => setSelection([])}>
+      <ListChecks size={16} aria-hidden="true" />{t('Chat.contactsSelectForWork')}
+    </Button>}
     {error ? <InlineAlert
       tone="warning"
       data-outcome-uncertain={error.isOutcomeUncertain ? 'true' : 'false'}
@@ -498,19 +525,25 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
       messageActions={{ scopeKey, playback, onLocateMessage: history.locate,
         onQuote: (messageId) => { setLastFailedSend(null); quote.prepare(messageId); },
         canQuote: row => Boolean(row.metadata?.canonicalMessageCommitted && !row.metadata?.canonicalPartial && row.kind === 'text' && (row.role === 'user' || row.role === 'assistant')),
-        onOpenVoiceSettings: () => openProfile('overview') }}
+        onOpenVoiceSettings: () => openProfile('appearance') }}
       renderMessageContent={row => row.text.trim() ? undefined : renderReplyStatus(row)}
       renderMessageAccessory={row => {
         if (row.status !== 'complete') return row.text.trim() ? renderReplyStatus(row) : null;
-        if (row.role !== 'assistant' || row.kind !== 'text') return null;
+        const pick = selection && canUseForWork(row) && <label data-chat-copy-ignore className="inline-flex cursor-pointer items-center gap-2 py-2 text-sm">
+          <input type="checkbox" className="size-4 accent-[var(--nimi-action-primary-bg)]"
+            checked={selection.includes(row.id)} onChange={event => setSelection(event.target.checked
+              ? [...selection, row.id] : selection.filter(id => id !== row.id))} />
+          {t('Chat.contactsSelectMessage')}
+        </label>;
+        if (row.role !== 'assistant' || row.kind !== 'text') return pick;
         const turnId = row.metadata?.canonicalTurnId;
         const reply = replies.get('turn:' + turnId);
-        return <>{reply ? <ChatCompanionReadReceipt reply={reply} /> : null}
-          {row.metadata?.canonicalMediaRunning && typeof turnId === 'string' ? <LocalAppConversationMediaStopButton {...identity} turnId={turnId} conversation={conversation} label={t('Chat.contactsStopMedia')} errorLabel={t('Chat.contactsActionFailed')} /> : null}
-          {playback.state.messageId === row.id ? <LocalAppConversationPlayer playback={playback} copy={copy} placement="inline" /> : null}</>;
+        return <>{pick}{reply ? <ChatCompanionReadReceipt reply={reply} /> : null}
+          {row.metadata?.canonicalMediaRunning && typeof turnId === 'string' ? <LocalAppConversationMediaStopButton {...identity} turnId={turnId} conversation={conversation} label={t('Chat.contactsStopMedia')} errorLabel={t('Chat.contactsActionFailed')} /> : null}</>;
       }} />}
     composer={<div ref={composer} className={railReserved ? CHAT_COMPOSER_RAIL_RESERVE_CLASS : undefined}>
-      <LocalAppConversationPlayer playback={playback} copy={copy} onLocateMessage={id => { void history.locate(id); }} />
+      <LocalAppConversationPlayer playback={playback} copy={copy} onOpenSettings={() => openProfile('appearance')}
+        onLocateMessage={id => { void history.locate(id); }} />
       {projection ? <AgentFollowUpControl {...identity} state={projection.state} conversation={conversation} refresh={refresh} onOpenAgentCenter={() => openProfile('overview')} /> : null}
       {prefill && (draftConflict || persistence.status === 'unsaved') ? <InlineAlert tone="warning" action={<div className="flex gap-2">
         <Button size="sm" onClick={() => takePrefill(false)}>{t('Chat.contactsKeepDraft')}</Button>

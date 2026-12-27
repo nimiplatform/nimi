@@ -148,6 +148,7 @@
     "tunnelSourceDeveloperMode": "Developer Mode",
     "domains": {
       "agent_session_manage": "Manage partner conversations",
+      "agent_personal": "Access your personal partners and work across devices",
       "agent_companion": "Interact with your partner",
       "agent_life_read": "View your partner’s space",
       "agent_life_manage": "Manage your partner’s space",

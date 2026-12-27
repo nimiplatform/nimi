@@ -1,13 +1,13 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Avatar, Button, IconButton, Popover, PopoverContent, PopoverTrigger, ScrollShell, SearchField, Tooltip } from '@nimiplatform/kit/ui';
-import { Check, ChevronDown, LayoutGrid, MessageCircle, Settings2, X } from 'lucide-react';
+import { BriefcaseBusiness, Check, ChevronDown, LayoutGrid, MessageCircle, Settings2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { messageSourceLabel } from './home-message-card.js';
 import { compareTimelineMessages, messageCenterSourceKey, type HomeMessage, type HomeMessageDomain } from './home-messages-model.js';
 
 type Translate = ReturnType<typeof useTranslation>['t'];
-const DOMAINS = ['realm', 'app', 'runtime-agent', 'system'] as const;
-const DOMAIN_ICONS = { realm: MessageCircle, app: LayoutGrid, 'runtime-agent': MessageCircle, system: Settings2 };
+const DOMAINS = ['realm', 'work', 'app', 'runtime-agent', 'system'] as const;
+const DOMAIN_ICONS = { work: BriefcaseBusiness, realm: MessageCircle, app: LayoutGrid, 'runtime-agent': MessageCircle, system: Settings2 };
 
 export type MessageSourceOption = Readonly<{
   value: string;
@@ -178,7 +178,7 @@ export function HomeMessageSourceFilter({ options, value, onChange, appIconUrl }
               const items = visible.filter((source) => source.domain === domain);
               return items.length ? (
                 <div key={domain} role="group" aria-labelledby={`${listId}-${domain}`} className="mt-1 border-t border-[var(--nimi-border-subtle)] pt-1">
-                  <div id={`${listId}-${domain}`} className="px-2.5 pb-1 pt-2 text-xs font-medium text-[var(--nimi-text-muted)]">{t(`runtimeConfig.overview.messages.sourceGroups.${domain}`)}</div>
+                  <div id={`${listId}-${domain}`} className="px-2.5 pb-1 pt-2 text-xs font-medium text-[var(--nimi-text-muted)]">{domain === 'work' ? t('runtimeConfig.systemEntry.workTitle') : t(`runtimeConfig.overview.messages.sourceGroups.${domain}`)}</div>
                   {items.map(option)}
                 </div>
               ) : null;

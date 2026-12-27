@@ -19,6 +19,8 @@ app_access:
   - runtime.consume
   - agent.local
   - agent.session.manage
+  - agent.personal
+  - agent.acquire
   - agent.configure
   - agent.life.read
   - app.activity

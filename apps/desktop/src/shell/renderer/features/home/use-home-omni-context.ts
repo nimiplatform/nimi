@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
+import type { OmniHumanContact } from '@nimiplatform/home-shell-ui/partner';
 import type { AuthStatus } from '../../app-shell/providers/app-store.js';
 import { createRuntimeAgentAIConfigAdapter } from '../../infra/runtime-agent-ai-config.js';
 import type { useDesktopRendererSdk } from '../../renderer/binding-context.js';
@@ -11,8 +12,6 @@ import {
   type CapabilityInventory,
 } from '../runtime-config/runtime-capability-inventory.js';
 import type { RuntimeSetupTask } from '../runtime-config/runtime-setup-task-store.js';
-import { useHomePartnerArtwork } from './home-agent-card.js';
-import type { OmniHumanContactOption } from './home-omni-composer.js';
 import { isHomeTextSetupNeeded, projectHomeCommittedTextRoute } from './home-omni-composer-model.js';
 
 export function useHomeOmniContext(input: {
@@ -39,7 +38,11 @@ export function useHomeOmniContext(input: {
     enabled: partnersEnabled,
     staleTime: 30_000,
   });
-  const partnerArtworkByRef = useHomePartnerArtwork(ownerUserId, agents.data ?? [], partnersEnabled);
+  const personal = partnersEnabled && sdk.isRuntimeAccountSessionReady() ? sdk.accountProduct().personal : null;
+  const publicAgents = personal ? sdk.appProduct().agents : null;
+  const partnerClient = useMemo(() => personal && publicAgents
+    ? { personal, agents: publicAgents }
+    : null, [personal, publicAgents]);
 
   const humanFriendsQuery = useQuery({
     queryKey: ['nimi-overview', 'human-friends', realmBaseUrl, ownerUserId],
@@ -49,8 +52,8 @@ export function useHomeOmniContext(input: {
     retry: false,
   });
   const humanChatsQuery = useHumanChatList(isOverviewActive ? authStatus : 'anonymous');
-  const omniHumanContacts = useMemo<OmniHumanContactOption[]>(() => {
-    const byId = new Map<string, OmniHumanContactOption>();
+  const omniHumanContacts = useMemo<OmniHumanContact[]>(() => {
+    const byId = new Map<string, OmniHumanContact>();
     for (const friend of humanFriendsQuery.data?.items ?? []) {
       const id = String(friend.id || '').trim();
       if (!id || friend.isDeleted) continue;
@@ -113,7 +116,7 @@ export function useHomeOmniContext(input: {
 
   return {
     agents,
-    partnerArtworkByRef,
+    partnerClient,
     omniHumanContacts,
     sharedAgentAIConfigQuery,
     committedTextRoute,

@@ -148,6 +148,7 @@
     "tunnelSourceDeveloperMode": "开发模式",
     "domains": {
       "agent_session_manage": "管理伙伴会话",
+      "agent_personal": "跨设备使用个人伙伴与工作",
       "agent_companion": "与伙伴互动",
       "agent_life_read": "查看伙伴空间",
       "agent_life_manage": "管理伙伴空间",

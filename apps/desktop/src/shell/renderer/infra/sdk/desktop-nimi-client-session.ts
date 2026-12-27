@@ -269,6 +269,7 @@ export function getDesktopAccountProductClient(): DesktopRendererAccountProductC
     configurationReferences: client.configurationReferences,
     profiles: client.profiles,
     agents: Object.freeze(agents),
+    personal: client.personal,
     sessions: client.sessions,
     appMessages: client.appMessages,
     artifacts: client.artifacts,

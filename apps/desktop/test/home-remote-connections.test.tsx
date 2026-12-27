@@ -24,7 +24,7 @@ test('Home separates permissions, single connection disconnect and source pause 
     sources: [{ clientId: 'source', appId: 'example.app', displayName: 'Example App', origin: 'https://example.app', sourceRevision: '1', state: RemoteSourceAccessState.ALLOWED,
       officialManager: false, appAccess: ['runtime.consume'], capabilityContractRefs: ['text.generate'], pendingRequestId: '' },
       { clientId: 'pending', appId: 'example.app', displayName: 'Pending App', origin: 'https://pending.example', sourceRevision: '2', state: RemoteSourceAccessState.CHANGED,
-        officialManager: false, appAccess: ['runtime.consume'], capabilityContractRefs: [], pendingRequestId: 'request' },
+        officialManager: false, appAccess: ['runtime.consume', 'agent.local', 'agent.personal'], capabilityContractRefs: [], pendingRequestId: 'request' },
       { clientId: 'paused', appId: 'example.app', displayName: 'Official Manager', origin: 'https://paused.example', sourceRevision: '1', state: RemoteSourceAccessState.PAUSED,
         officialManager: true, appAccess: [], capabilityContractRefs: [], pendingRequestId: '' }],
     connectedPeers: 2, connections: [
@@ -88,6 +88,7 @@ test('Home separates permissions, single connection disconnect and source pause 
     await clickFilter('Pending');
     assert.equal(document.querySelectorAll('article').length, 1);
     assert.ok(document.querySelector('[data-testid="remote-source:pending"]')?.textContent?.includes('Cloud calls use this PC'));
+    assert.match(document.querySelector('[data-testid="remote-source:pending"]')!.textContent!, /personal partners and work across devices/);
     assert.ok(document.body.textContent?.includes('AI use and this application'));
     assert.ok(document.body.textContent?.includes('Allow this source'));
     assert.ok(document.querySelector('article')?.textContent?.includes('Approval applies to this account'));

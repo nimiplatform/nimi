@@ -7,7 +7,7 @@ import {
   DesktopAIExecutionRoute,
   type DesktopAIUsageSummary,
 } from '@nimiplatform/sdk/runtime/generated';
-import type { DesktopCanonicalRendererBindings } from '../src/shell/renderer/renderer/contract.js';
+import { renderDesktopOmni } from './home-omni-render.js';
 import type { SystemEntryAIState } from '../src/shell/renderer/features/system-entry/system-entry-ai-model.js';
 import { systemEntryDayRange } from '../src/shell/renderer/features/system-entry/system-entry-time.js';
 
@@ -90,133 +90,37 @@ function makeUsageAI(overrides: Partial<DesktopAIUsageSummary> = {}): SystemEntr
   };
 }
 
-test('HomeOmniComposer normalizes @ handle prefixes and renders empty-state popovers for @, ~, and # triggers', async (t) => {
-  const dom = installDomGlobals(t);
-  const { createRoot } = await import('react-dom/client');
-  const { initI18n, changeLocale } = await import('../src/shell/renderer/i18n/index.js');
-  const { DesktopRendererBindingProvider } = await import('../src/shell/renderer/renderer/binding-context.js');
-  const { HomeOmniComposer } = await import('../src/shell/renderer/features/home/home-omni-composer.js');
-
-  await initI18n();
-  await changeLocale('en');
-
-  const bindings = {
-    app: { commands: {} },
-    sdk: {
-      accountProduct: () => ({
-        sessions: {
-          listSessions: async () => ({ items: [] }),
-        },
-      }),
+test('Desktop @ suggestions open only an unsent human draft and empty partner search links to Explore', async t => {
+  const openHuman = t.mock.fn();
+  const explore = t.mock.fn();
+  const ask = t.mock.fn();
+  const { type, click, input, send, key, button, byId } = await renderDesktopOmni(t, {
+    personal: { ask },
+    props: {
+      humanContacts: [
+        { contactId: 'u-eric', displayName: 'Eric', handle: '@eric' },
+        { contactId: 'u-alice', displayName: 'Alice', handle: 'alice' },
+      ],
+      onOpenHumanChatDraft: openHuman, onExplorePartners: explore,
     },
-  } as unknown as DesktopCanonicalRendererBindings;
-
-  const doc = dom.window.document;
-  const root = createRoot(doc.getElementById('root')!);
-  let exploreCalls = 0;
-
-  const setInputValue = async (input: HTMLTextAreaElement, value: string) => {
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!.call(input, value);
-      input.setSelectionRange(value.length, value.length);
-      input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-    });
-  };
-
-  try {
-    await act(async () => {
-      root.render(
-        <DesktopRendererBindingProvider bindings={bindings}>
-          <HomeOmniComposer
-            accountKey="acct-omni-fix"
-            partners={[]}
-            partnersLoaded
-            humanContacts={[
-              { contactId: 'u-eric', displayName: 'Eric', handle: '@eric' },
-              { contactId: 'u-alice', displayName: 'Alice', handle: 'alice' },
-              { contactId: 'u-plain', displayName: 'Plain Friend', handle: null },
-            ]}
-            recentSessions={[]}
-            onOpenWorkReceiver={() => {}}
-            onOpenModelSwitch={() => {}}
-            onOpenHumanChatDraft={() => {}}
-            onOpenPartnerChat={() => {}}
-            onExplorePartners={() => { exploreCalls += 1; }}
-          />
-        </DesktopRendererBindingProvider>,
-      );
-    });
-
-    const form = doc.querySelector<HTMLFormElement>('[data-testid="home-quick-start-bar"]')!;
-    const input = doc.querySelector<HTMLTextAreaElement>('[data-testid="home-quick-start-input"]')!;
-    assert.ok(
-      form.className.includes('focus-within:border-[color-mix(in_srgb,var(--nimi-text-primary)_20%,var(--nimi-border-strong))]')
-      && form.className.includes('[--nimi-composer-elevation-focus:var(--nimi-home-composer-shadow-focus)]'),
-      'composer form uses the shared calm neutral composer focus-within primitive with Home elevation lift',
-    );
-    assert.equal(
-      form.className.includes('focus-within:border-[var(--nimi-action-primary-bg)]'),
-      false,
-      'composer form must not wrap focus-within in full-saturation primary accent border',
-    );
-    assert.equal(
-      form.className.includes('focus-within:outline-offset'),
-      false,
-      'composer form must not draw a detached focus-within outline-offset box',
-    );
-    assert.ok(
-      input.className.includes('outline-none') && input.className.includes('focus-visible:outline-none'),
-      'composer textarea suppresses nested browser focus outline',
-    );
-
-    // OBS-001: @ Friend popover normalizes handle prefix so @eric never becomes @@eric.
-    await act(async () => {
-      doc.querySelector<HTMLButtonElement>('[data-testid="home-omni-hint:human"]')!.click();
-    });
-    const humanPopover = doc.querySelector('[data-testid="home-omni-trigger-popover:human"]');
-    assert.ok(humanPopover, '@ trigger should open human popover');
-    assert.match(humanPopover.textContent ?? '', /@eric/);
-    assert.doesNotMatch(humanPopover.textContent ?? '', /@@eric/);
-    assert.match(humanPopover.textContent ?? '', /@alice/);
-    assert.match(humanPopover.textContent ?? '', /Friend/);
-
-    // Unmatched @ query shows lightweight empty-state item instead of hiding popover silently.
-    await setInputValue(input, '@nobody-matches');
-    const humanEmpty = doc.querySelector('[data-testid="home-omni-trigger-empty:human"]');
-    assert.ok(humanEmpty, 'unmatched @ query should show empty-state item');
-    assert.match(humanEmpty.textContent ?? '', /No matching friends/);
-
-    // OBS-002: Clicking ~ Partner on 0 partners opens empty-state popover with Discover partners CTA.
-    await setInputValue(input, '');
-    await act(async () => {
-      doc.querySelector<HTMLButtonElement>('[data-testid="home-omni-hint:partner"]')!.click();
-    });
-    const partnerPopover = doc.querySelector('[data-testid="home-omni-trigger-popover:partner"]');
-    const partnerEmpty = doc.querySelector('[data-testid="home-omni-trigger-empty:partner"]');
-    assert.ok(partnerPopover && partnerEmpty, '~ trigger with 0 partners should mount empty-state popover');
-    assert.match(partnerEmpty.textContent ?? '', /No partners on this device yet/);
-    const discoverBtn = doc.querySelector<HTMLButtonElement>('[data-testid="home-omni-trigger-empty-discover-partners"]');
-    assert.ok(discoverBtn, 'empty partner popover should offer Discover partners CTA');
-    await act(async () => {
-      discoverBtn.click();
-    });
-    assert.equal(exploreCalls, 1);
-    assert.equal(input.value, '');
-
-    // OBS-002: Clicking # Past on 0 sessions opens empty-state popover and Escape dismisses it.
-    await act(async () => {
-      doc.querySelector<HTMLButtonElement>('[data-testid="home-omni-hint:session"]')!.click();
-    });
-    const sessionEmpty = doc.querySelector('[data-testid="home-omni-trigger-empty:session"]');
-    assert.ok(sessionEmpty, '# trigger with 0 sessions should mount empty-state popover');
-    assert.match(sessionEmpty.textContent ?? '', /No past sessions yet/);
-    await act(async () => {
-      input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    });
-    assert.equal(doc.querySelector('[data-testid="home-omni-trigger-popover:session"]'), null);
-  } finally {
-    await act(async () => root.unmount());
-  }
+  });
+  await click(document.querySelector('button[aria-label="Choose a contact"]')!);
+  assert.match(byId('home-omni-trigger:human:u-eric').textContent!, /Eric@eric/);
+  assert.match(byId('home-omni-trigger:human:u-alice').textContent!, /Alice@alice/);
+  await type('@nobody-matches');
+  assert.ok(byId('home-omni-trigger-empty:human'));
+  await key('Enter');
+  assert.equal(openHuman.mock.callCount(), 0);
+  await type('Read this @al');
+  await key('Enter');
+  assert.equal(openHuman.mock.callCount(), 0);
+  await send();
+  assert.deepEqual(openHuman.mock.calls[0].arguments, ['u-alice', 'Read this']);
+  assert.equal(ask.mock.callCount(), 0);
+  assert.equal(input().value, '');
+  await type('~');
+  await click(button('Explore characters'));
+  assert.equal(explore.mock.callCount(), 1);
 });
 
 test('HomeAmbientStatusStrip preserves (i) uncertainty on incomplete zero coverage without claiming cost pending or $0.00', async (t) => {
@@ -350,125 +254,31 @@ test('SystemEntryDetailsView replaces misleading Cost estimate unavailable on 0 
   assert.match(enUnpriced.querySelector('[data-testid="home-usage-cost-card"] dd')!.textContent ?? '', /Cost estimate unavailable/);
 });
 
-test('HomeOmniComposer shows outbound privacy warnings for LAN/cloud External targets and accurately identifies same_host External executors', async (t) => {
-  const dom = installDomGlobals(t);
-  const { createRoot } = await import('react-dom/client');
-  const { initI18n, changeLocale } = await import('../src/shell/renderer/i18n/index.js');
-  const { DesktopRendererBindingProvider } = await import('../src/shell/renderer/renderer/binding-context.js');
-  const { HomeOmniComposer } = await import('../src/shell/renderer/features/home/home-omni-composer.js');
-
-  await initI18n();
-
-  const bindings = {
-    app: { commands: {} },
-    sdk: {
-      accountProduct: () => ({
-        sessions: {
-          listSessions: async () => ({ items: [] }),
-        },
-      }),
-    },
-  } as unknown as DesktopCanonicalRendererBindings;
-
-  const doc = dom.window.document;
-  const root = createRoot(doc.getElementById('root')!);
-  let switchCalls = 0;
-
-  const renderWithRoute = async (
-    routeStatus: 'cloud' | 'external-same-host' | 'external-lan' | 'external-cloud' | 'local',
-    modelLabel: string | null,
-    locale: 'en' | 'zh' = 'en',
-  ) => {
-    await act(async () => {
-      await changeLocale(locale);
-      root.render(
-        <DesktopRendererBindingProvider bindings={bindings}>
-          <HomeOmniComposer
-            accountKey="acct-ext-notice"
-            partners={[]}
-            partnersLoaded
-            cloudRouteStatus={routeStatus}
-            cloudModelLabel={modelLabel}
-            onOpenWorkReceiver={() => {}}
-            onOpenModelSwitch={() => { switchCalls += 1; }}
-            onOpenHumanChatDraft={() => {}}
-            onOpenPartnerChat={() => {}}
-          />
-        </DesktopRendererBindingProvider>,
-      );
-    });
-  };
-
-  const dropReadOnlyFile = async (filePath: string) => {
-    const form = doc.querySelector<HTMLFormElement>('[data-testid="home-quick-start-bar"]')!;
-    const dropEvent = new dom.window.Event('drop', { bubbles: true, cancelable: true });
-    Object.defineProperty(dropEvent, 'dataTransfer', {
-      value: {
-        types: ['Files'],
-        files: [{ name: 'notes.md', path: filePath }],
-      },
-    });
-    await act(async () => {
-      form.dispatchEvent(dropEvent);
-    });
-  };
-
-  try {
-    // No notice before files are attached.
-    await renderWithRoute('external-lan', 'Qwen3 8B · Office Ollama', 'en');
-    assert.equal(doc.querySelector('[data-testid="home-omni-cloud-notice"]'), null);
-
-    // Attach a local file via drop.
-    await dropReadOnlyFile('/Users/tester/docs/notes.md');
-
-    // LAN external target shows outbound privacy warning.
-    const lanNotice = doc.querySelector('[data-testid="home-omni-cloud-notice"]');
-    assert.ok(lanNotice, 'LAN external target should show outbound privacy warning when files are attached');
-    assert.equal(lanNotice.getAttribute('data-route-status'), 'external-lan');
-    assert.equal(lanNotice.getAttribute('data-notice-tone'), 'warning');
-    assert.match(lanNotice.textContent ?? '', /local network \(LAN\)/);
-    assert.match(lanNotice.textContent ?? '', /Qwen3 8B · Office Ollama/);
-    assert.match(lanNotice.textContent ?? '', /do not inherit Nimi on-device privacy guarantees/);
-
-    // Remote/cloud external target shows outbound privacy warning.
-    await renderWithRoute('external-cloud', 'Flux Pro · Remote Comfy', 'en');
-    const cloudExtNotice = doc.querySelector('[data-testid="home-omni-cloud-notice"]');
-    assert.ok(cloudExtNotice, 'Cloud external target should show outbound privacy warning when files are attached');
-    assert.equal(cloudExtNotice.getAttribute('data-route-status'), 'external-cloud');
-    assert.equal(cloudExtNotice.getAttribute('data-notice-tone'), 'warning');
-    assert.match(cloudExtNotice.textContent ?? '', /remote external executor/);
-    assert.match(cloudExtNotice.textContent ?? '', /Flux Pro · Remote Comfy/);
-
-    // same_host external target is accurately displayed as a same-host external executor (NOT mislabeled as local).
-    await renderWithRoute('external-same-host', 'Qwen3 8B · Local Ollama', 'en');
-    const sameHostNotice = doc.querySelector('[data-testid="home-omni-cloud-notice"]');
-    assert.ok(sameHostNotice, 'same_host external target must remain disclosed as an external executor');
-    assert.equal(sameHostNotice.getAttribute('data-route-status'), 'external-same-host');
-    assert.equal(sameHostNotice.getAttribute('data-notice-tone'), 'info');
-    assert.match(sameHostNotice.textContent ?? '', /same-host external executor/);
-    assert.match(sameHostNotice.textContent ?? '', /Qwen3 8B · Local Ollama/);
-    assert.match(sameHostNotice.textContent ?? '', /outside Nimi/);
-
-    // Clicking switch button opens model switch.
-    const switchBtn = sameHostNotice.querySelector('button');
-    assert.ok(switchBtn);
-    await act(async () => { switchBtn.click(); });
-    assert.equal(switchCalls, 1);
-
-    // Chinese locale copy also distinguishes LAN, cloud, and same_host external executors accurately.
-    await renderWithRoute('external-lan', 'Qwen3 8B · 工作室 Ollama', 'zh');
-    assert.match(doc.querySelector('[data-testid="home-omni-cloud-notice"]')?.textContent ?? '', /局域网发往外部执行器/);
-    await renderWithRoute('external-cloud', 'Flux Pro · 远程 Comfy', 'zh');
-    assert.match(doc.querySelector('[data-testid="home-omni-cloud-notice"]')?.textContent ?? '', /远程外部执行器/);
-    await renderWithRoute('external-same-host', 'Qwen3 8B · 本机 Ollama', 'zh');
-    const zhSameHost = doc.querySelector('[data-testid="home-omni-cloud-notice"]');
-    assert.match(zhSameHost?.textContent ?? '', /本机外部执行器/);
-    assert.match(zhSameHost?.textContent ?? '', /不继承 Nimi 本机隐私承诺/);
-
-    // Nimi on-device local route hides the notice.
-    await renderWithRoute('local', null, 'en');
-    assert.equal(doc.querySelector('[data-testid="home-omni-cloud-notice"]'), null);
-  } finally {
-    await act(async () => root.unmount());
-  }
+test('Desktop discloses configured text destinations and possible charges before sending', async t => {
+  const openModel = t.mock.fn();
+  const { render, byId, changeLocale, click } = await renderDesktopOmni(t, {
+    props: { onOpenModelSwitch: openModel },
+  });
+  const notice = () => byId('home-omni-cloud-notice');
+  assert.match(notice().textContent!, /configured to run on this PC/);
+  await render({ cloudRouteStatus: 'loading' });
+  assert.match(notice().textContent!, /Checking/);
+  await render({ cloudRouteStatus: 'unknown' });
+  assert.match(notice().textContent!, /unknown.*charge/);
+  await render({ cloudRouteStatus: 'external-lan', cloudModelLabel: 'Office' });
+  assert.match(notice().textContent!, /Office.*local network.*charge/);
+  await render({ cloudRouteStatus: 'external-cloud', cloudModelLabel: 'Remote' });
+  assert.match(notice().textContent!, /remote service Remote.*Charges/);
+  await render({ cloudRouteStatus: 'external-same-host', cloudModelLabel: 'Studio' });
+  assert.match(notice().textContent!, /Studio.*on this PC outside Nimi.*charge/);
+  await click(notice().querySelector('button')!);
+  assert.equal(openModel.mock.callCount(), 1);
+  await act(async () => changeLocale('zh'));
+  assert.match(notice().textContent!, /Studio.*本机.*外部服务.*收费/);
+  await render({ cloudRouteStatus: 'cloud', cloudModelLabel: 'Cloud' });
+  assert.match(notice().textContent!, /云端模型 Cloud.*费用/);
+  await render({ cloudRouteStatus: 'external-lan', cloudModelLabel: 'Office' });
+  assert.match(notice().textContent!, /局域网.*Office.*费用/);
+  await render({ cloudRouteStatus: 'external-cloud', cloudModelLabel: 'Remote' });
+  assert.match(notice().textContent!, /远程外部服务 Remote.*费用/);
 });

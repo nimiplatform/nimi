@@ -3,6 +3,7 @@ import { RemoteSourceAccessState } from '@nimiplatform/sdk/runtime/wire-types';
 import { useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { systemMessage } from './home-messages-model.js';
 import { useMemo } from 'react';
+import { useWorkMessages, type HomeWorkMessageSnapshot } from '@nimiplatform/home-shell-ui/messages';
 import { useHomeRealmMessages, type HomeRealmMessages } from './use-home-realm-messages.js';
 
 import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
@@ -30,6 +31,7 @@ export type HomeMessages = Readonly<{
   offHomeCount: number;
   app: HomeAppActivity;
   realm: HomeRealmMessages;
+  workUnavailable?: boolean;
   systemSources: readonly HomeSystemListing[];
   preferences: HomeMessagePreferencesController;
   placement: (message: HomeMessage) => HomeMessagePlacement;
@@ -55,6 +57,8 @@ function placementOf(message: HomeMessage, preferences: HomeMessagePreferences |
 export function useHomeMessages(input: Readonly<{
   systemMessages: readonly HomeSystemItemMessage[];
   systemSources: readonly HomeSystemListing[];
+  work: HomeWorkMessageSnapshot | null;
+  onOpenWork: (ref: string) => void;
 }>): HomeMessages {
   const sdk = useDesktopRendererSdk();
 
@@ -71,6 +75,7 @@ export function useHomeMessages(input: Readonly<{
   const accessListing: HomeSystemListing = { kind: 'access', status: access.isError || primary.isError ? 'unavailable' : access.isPending || primary.isPending ? 'loading' : 'ready', retry: () => { void access.refetch(); void primary.refetch(); } };
   const app = useHomeAppActivity();
   const realm = useHomeRealmMessages();
+  const work = useWorkMessages(input.work);
   const storage = useMemo<HomeMessagePreferencesStorage>(() => ({
     readJson: (relativePath) => sdk.appProduct().storage.readJson(relativePath),
     writeJson: (relativePath, value) => sdk.appProduct().storage.writeJson(relativePath, value),
@@ -80,9 +85,9 @@ export function useHomeMessages(input: Readonly<{
 
   const messages = useMemo<HomeMessage[]>(() => [
     ...input.systemMessages, ...accessMessages,
-    ...realm.messages,
+    ...realm.messages, ...work,
     ...messageCenterActivities(app.pending, app.recent).map(activityMessage),
-  ], [app.pending, app.recent, input.systemMessages, realm.messages, accessMessages]);
+  ], [app.pending, app.recent, input.systemMessages, realm.messages, accessMessages, work]);
 
   const { homeMessages, offHomeCount } = useMemo(() => {
     if (preferences.state.status === 'loading') return { homeMessages: null, offHomeCount: 0 };
@@ -100,11 +105,13 @@ export function useHomeMessages(input: Readonly<{
     offHomeCount,
     app,
     realm,
+    workUnavailable: input.work === null,
     systemSources: [...input.systemSources, accessListing],
     preferences,
     placement: (message) => placementOf(message, ready),
     open: (message) => {
       if (message.sourceKind === 'system') message.system.open();
+      else if (message.sourceKind === 'work') input.onOpenWork(message.session.workSessionRef);
       else if (message.sourceKind === 'realm') realm.open(message);
       else if (message.sourceKind === 'app') app.open(message.record);
     },

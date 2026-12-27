@@ -3,6 +3,7 @@ import { ActionMenu, Button, IconButton, InlineAlert, LoadingSkeleton, Popover, 
 import { Bell, Check, ListFilter } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { pendingEvidence } from '@nimiplatform/home-shell-ui/messages';
 import {
   HomeMessageCard,
   HomeMessageGroupPanel,
@@ -19,8 +20,9 @@ export function pendingSummary(messages: HomeMessages, sourceKey: string | null 
   const count = messages.messages.filter(message => isPendingMessage(message) && (!sourceKey || messageCenterSourceKey(message) === sourceKey)).length;
   const complete = (domain !== null && domain !== 'app' || pending.complete)
     && (domain !== null && domain !== 'realm' || messages.realm.requests.complete)
+    && (domain !== null && domain !== 'work' || !messages.workUnavailable)
     && messages.systemSources.filter(source => source.kind === 'access' && (!sourceKey || sourceKey === 'system:access')).every(source => source.status === 'ready');
-  return { count, more: !complete, known: complete || count > 0 };
+  return pendingEvidence(count, complete);
 }
 
 function appLoading(messages: HomeMessages): boolean {
@@ -29,14 +31,15 @@ function appLoading(messages: HomeMessages): boolean {
 }
 
 /** Source-local read problems; each keeps the other sources usable. */
-export function HomeMessageSourceNotices({ messages, systemSources, app = true, realm = true, preferences = true }: {
+export function HomeMessageSourceNotices({ messages, systemSources, app = true, realm = true, work = true, preferences = true }: {
   messages: HomeMessages;
   systemSources: readonly HomeSystemListing[];
   app?: boolean;
   realm?: boolean;
+  work?: boolean;
   preferences?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { preferences: displayPreferences } = messages;
   const retry = (onClick: () => void, label = t('runtimeConfig.overview.messages.retry')) => (
     <Button tone="ghost" size="sm" onClick={onClick}>{label}</Button>
@@ -50,6 +53,9 @@ export function HomeMessageSourceNotices({ messages, systemSources, app = true, 
       ))}
       {realm && messages.realm.notifications.failed ? <InlineAlert tone="warning" action={retry(messages.realm.notifications.retry)}>{t('runtimeConfig.overview.messages.realmUnavailable')}</InlineAlert> : null}
       {realm && messages.realm.requests.failed ? <InlineAlert tone="warning" action={retry(messages.realm.requests.retry)}>{t('runtimeConfig.overview.messages.requestsUnavailable')}</InlineAlert> : null}
+      {work && messages.workUnavailable && <p role="status" className="text-xs text-[var(--nimi-text-secondary)]">
+        {i18n.language.startsWith('zh') ? '暂时无法确认个人工作的进展和待办。' : 'Personal work updates and pending actions are unavailable.'}
+      </p>}
       {app && (messages.app.pending.status === 'unavailable' || messages.app.recent.status === 'unavailable') ? (
         <InlineAlert tone="warning" action={retry(messages.app.retry)} data-testid="home-messages-app-unavailable">
           <p className="font-medium">{t('runtimeConfig.overview.messages.appUnavailable')}</p>
@@ -119,6 +125,7 @@ export function HomeMessagesColumn({ messages, context, onViewAll, appArtworkFor
     : type === 'message' ? messages.app.recent.complete
     : messages.app.pending.complete && messages.app.recent.complete;
   const complete = appComplete && messages.realm.requests.complete
+    && (status === 'unread' || !messages.workUnavailable)
     && (status === 'pending' || messages.realm.notifications.complete)
     && systemSources.every(source => source.status === 'ready');
   const clearFilters = () => setFilter('all');

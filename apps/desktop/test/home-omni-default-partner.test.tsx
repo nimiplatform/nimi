@@ -1,229 +1,198 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import React, { act } from 'react';
-import { JSDOM } from 'jsdom';
-import { RouteAndSubmitOutcome, type RouteAndSubmitInputRequest } from '@nimiplatform/sdk/runtime/generated';
-import type { DesktopCanonicalRendererBindings } from '../src/shell/renderer/renderer/contract.js';
-import type { LocalAgentListItem } from '../src/shell/renderer/features/agents/local-agent-list-model.js';
+import { act } from 'react';
+import { AgentLifecycleStatus } from '@nimiplatform/sdk/runtime/wire-types';
+import { renderDesktopOmni } from './home-omni-render.js';
 
-function makePartner(localAgentRef: string, displayName: string): LocalAgentListItem {
-  return {
-    localAgentRef,
-    ownerUserId: 'user-1',
-    runtimeSourceRef: `src:${localAgentRef}`,
-    displayName,
-    sourceRef: {
-      kind: 'persona_character',
-      worldId: 'world-1',
-      id: localAgentRef,
-      sourceHash: 'hash-1',
-    } as LocalAgentListItem['sourceRef'],
-    sourceKey: `persona:${localAgentRef}`,
-  };
-}
+const lin = { agentHandle: 'handle-lin', agentBinding: 'binding-lin', displayName: 'Lin', lifecycleStatus: 'active', avatarUrl: null };
+const other = { ...lin, agentHandle: 'other', agentBinding: 'other-binding', displayName: 'Other' };
+const inventory = async () => ({ partners: [lin, other], pinnedAgentBinding: lin.agentBinding });
 
-test('HomeOmniComposer hides idle top pill, folds single partner into placeholder, and embeds partner picker inside the composer toolbar for multi-partner accounts', async (t) => {
-  const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
-    url: 'http://localhost',
-    pretendToBeVisual: true,
+test('An incomplete inventory never shows a guessed partner or sends on recovery', async t => {
+  const unavailable = Promise.withResolvers<never>();
+  let loaded = false;
+  const ask = t.mock.fn();
+  const { dom, input, type, send, byId } = await renderDesktopOmni(t, {
+    personal: { inventory: async () => loaded ? { partners: [], pinnedAgentBinding: '' } : unavailable.promise, ask },
+    props: { onPartnerEstablished: () => assert.fail('No partner was selected') },
   });
-  class ResizeObserverStub {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  }
-  const globals: Record<string, unknown> = {
-    window: dom.window,
-    document: dom.window.document,
-    Event: dom.window.Event,
-    CustomEvent: dom.window.CustomEvent,
-    MouseEvent: dom.window.MouseEvent,
-    KeyboardEvent: dom.window.KeyboardEvent,
-    Node: dom.window.Node,
-    NodeFilter: dom.window.NodeFilter,
-    Element: dom.window.Element,
-    HTMLElement: dom.window.HTMLElement,
-    HTMLInputElement: dom.window.HTMLInputElement,
-    HTMLButtonElement: dom.window.HTMLButtonElement,
-    HTMLTextAreaElement: dom.window.HTMLTextAreaElement,
-    SVGElement: dom.window.SVGElement,
-    MutationObserver: dom.window.MutationObserver,
-    ResizeObserver: ResizeObserverStub,
-    getComputedStyle: dom.window.getComputedStyle.bind(dom.window),
-    React,
-    IS_REACT_ACT_ENVIRONMENT: true,
+  const picker = () => byId('home-omni-default-partner-picker');
+  assert.match(picker().textContent!, /Loading/);
+  assert.doesNotMatch(input().placeholder, /nimi/i);
+  await act(async () => unavailable.reject(new Error('Inventory unavailable')));
+  assert.match(picker().textContent!, /unavailable/);
+  assert.doesNotMatch(input().placeholder, /nimi/i);
+  await type('Keep this question');
+  await send();
+  assert.equal(input().value, 'Keep this question');
+  loaded = true;
+  await act(async () => { dom.window.dispatchEvent(new dom.window.Event('focus')); });
+  assert.match(picker().textContent!, /Choose a partner/);
+  assert.equal(ask.mock.callCount(), 0);
+});
+
+test('Desktop refreshes native contacts after first use, stops the displayed turn and opens the original chat without sending', async t => {
+  const rows: typeof lin[] = [];
+  const stopped = Promise.withResolvers<void>();
+  const sourceRef = { worldId: 'world', id: 'lin' };
+  const agents = {
+    listCharacters: async () => ({ items: [{ displayName: lin.displayName, sourceRef, connectable: true }] }),
+    connectCharacter: t.mock.fn(async () => { rows.push(lin); return { partner: lin }; }),
   };
-  for (const [key, value] of Object.entries(globals)) {
-    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
-    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
-    t.after(() => (previous ? Object.defineProperty(globalThis, key, previous) : Reflect.deleteProperty(globalThis, key)));
-  }
-
-  const { createRoot } = await import('react-dom/client');
-  const { initI18n, changeLocale } = await import('../src/shell/renderer/i18n');
-  const { DesktopRendererBindingProvider } = await import('../src/shell/renderer/renderer/binding-context.js');
-  const { HomeOmniComposer } = await import('../src/shell/renderer/features/home/home-omni-composer.js');
-
-  await initI18n();
-  await changeLocale('zh');
-
-  const calls: RouteAndSubmitInputRequest[] = [];
-  const sessions = {
-    listSessions: async () => ({ items: [] }),
-    async routeAndSubmitInput(request: RouteAndSubmitInputRequest) {
-      calls.push(request);
-      return {
-        outcome: RouteAndSubmitOutcome.ACCEPTED,
-        sessionKind: 'general_inbox',
-        ownerBodyKind: 'brain',
-        resolvedWorkSessionRef: 'ws-inbox-1',
-      };
+  const ask = t.mock.fn(async (_request: { agentHandle: string; text: string; requestId: string }) =>
+    ({ workSessionRef: 'inbox', turnRef: 'turn-1', afterSeq: '0', lastSeq: '1' }));
+  const stopAnswer = t.mock.fn(async () => { stopped.resolve(); return true; });
+  const personal = {
+    inventory: async () => ({ partners: [...rows] }),
+    ask, stopAnswer,
+    async *watchInbox() {
+      yield { type: 'text_delta', turnRef: 'turn-1', delta: 'Hello', seq: '1' };
+      await stopped.promise;
+      yield { type: 'turn_stopped', turnRef: 'turn-1', seq: '2' };
     },
-    subscribeBrainSessionEvents: async function* () {},
   };
-  const bindings = {
-    app: { commands: {} },
-    sdk: { accountProduct: () => ({ sessions }) },
-  } as unknown as DesktopCanonicalRendererBindings;
-
-  const doc = dom.window.document;
-  const root = createRoot(doc.getElementById('root')!);
-  const partnerA = makePartner('agent-laurent', '洛朗·德·瓦尔蒙');
-  const partnerB = makePartner('agent-lin', '林知夏');
-
-  const drafts: Array<[string, string | undefined]> = [];
-  let openedAllCount = 0;
-  let exploredCount = 0;
-
-  const renderComposer = async (partners: readonly LocalAgentListItem[], partnersLoaded = true) => {
-    await act(async () => {
-      root.render(
-        <DesktopRendererBindingProvider bindings={bindings}>
-          <HomeOmniComposer
-            accountKey="acct-home-test"
-            partners={partners}
-            partnersLoaded={partnersLoaded}
-            onOpenWorkReceiver={() => {}}
-            onOpenModelSwitch={() => {}}
-            onOpenHumanChatDraft={() => {}}
-            onOpenPartnerChat={(ref, text) => { drafts.push([ref, text]); }}
-            onOpenAllPartners={() => { openedAllCount += 1; }}
-            onExplorePartners={() => { exploredCount += 1; }}
-          />
-        </DesktopRendererBindingProvider>,
-      );
-    });
+  const sdk = {
+    accountProduct: () => ({ agents: { listAgents: async () => ({ agents: rows.map(row => ({
+      localAgentRef: 'local-agent:' + row.agentHandle, ownerUserId: 'user', displayName: row.displayName,
+      lifecycleStatus: AgentLifecycleStatus.ACTIVE,
+    })) }) } }),
+    withRuntimeProtectedScopes: async (_scopes: string[], action: () => unknown) => action(),
+    resolveDesktopAgentReference: async ({ localAgentRef }: { localAgentRef: string }) =>
+      ({ reference: rows.find(row => 'local-agent:' + row.agentHandle === localAgentRef) }),
   };
+  const onOpenPartnerChat = t.mock.fn();
+  const onPartnerEstablished = t.mock.fn();
+  const onOpenAllPartners = t.mock.fn();
+  const { type, click, byId, button, send, input } = await renderDesktopOmni(t, {
+    sdk, personal, agents, locale: 'zh', props: { onOpenPartnerChat, onPartnerEstablished, onOpenAllPartners },
+  });
+  const picker = () => byId('home-omni-default-partner-picker');
+  assert.match(picker().textContent!, /~nimi/);
+  await type('帮我总结一下');
+  await send();
+  assert.equal(input().value, '帮我总结一下');
+  assert.match(byId('home-omni-error').textContent!, /nimi/);
+  assert.equal(ask.mock.callCount(), 0);
+  await click(picker());
+  await click(button('管理伙伴'));
+  assert.equal(onOpenAllPartners.mock.callCount(), 1);
+  await click(picker());
+  await click(button('选择新角色'));
+  await click(button('Lin'));
+  assert.equal(agents.connectCharacter.mock.callCount(), 0);
+  await send();
+  assert.equal(agents.connectCharacter.mock.callCount(), 1);
+  assert.equal(onPartnerEstablished.mock.callCount(), 1);
+  assert.equal(ask.mock.callCount(), 1);
+  const [request] = ask.mock.calls[0].arguments;
+  assert.equal(request.agentHandle, lin.agentHandle);
+  assert.equal(request.text, '帮我总结一下');
+  assert.ok(request.requestId);
+  assert.equal(input().value, '');
+  assert.equal(byId('home-omni-light-qa-msg:assistant').textContent, 'Hello');
+  await click(byId('home-omni-light-qa-stop'));
+  assert.deepEqual(stopAnswer.mock.calls[0].arguments, [{ workSessionRef: 'inbox', turnRef: 'turn-1' }]);
+  assert.match(byId('home-omni-light-qa-card').textContent!, /已停止回复/);
+  await type('带入聊天');
+  await click(byId('home-omni-open-partner-chat'));
+  assert.deepEqual(onOpenPartnerChat.mock.calls[0].arguments, ['local-agent:handle-lin', '带入聊天']);
+  assert.equal(ask.mock.callCount(), 1);
+});
 
-  try {
-    // 0. Zero partners (loaded): shows compact Add partner CTA inside composer toolbar instead of external strip.
-    await renderComposer([], true);
-    assert.equal(doc.querySelector('[data-testid="home-omni-default-partner-bar"]'), null);
-    const addPartnerBtn = doc.querySelector<HTMLButtonElement>('[data-testid="home-omni-add-partner-trigger"]');
-    assert.ok(addPartnerBtn, 'add partner CTA should appear when loaded with zero partners');
-    await act(async () => {
-      addPartnerBtn.click();
-    });
-    assert.equal(exploredCount, 1);
+test('Desktop keeps an unsent question bound across navigation and clears it on authorization change or logout', async t => {
+  let pinned = lin.agentBinding;
+  const ask = t.mock.fn();
+  const { store, input, type, leave, render, byId } = await renderDesktopOmni(t, {
+    personal: { ask, inventory: async () => ({ partners: [lin, other], pinnedAgentBinding: pinned }) },
+  });
+  await type('Private draft');
+  await leave();
+  pinned = other.agentBinding;
+  const auth = store.getState().auth;
+  store.setState({ auth: { ...auth, status: 'refresh-pending' } });
+  store.setState({ auth });
+  await render();
+  assert.equal(input().value, 'Private draft');
+  assert.match(byId('home-omni-default-partner-picker').textContent!, /Lin/);
+  await act(async () => store.setState({ auth: { ...auth, status: 'unavailable', user: null, authorizationRevision: '' } }));
+  assert.equal(input().value, '');
+  await act(async () => store.setState({ auth }));
+  assert.equal(input().value, 'Private draft');
+  assert.match(byId('home-omni-default-partner-picker').textContent!, /Lin/);
+  await act(async () => store.setState({ auth: { ...auth, authorizationRevision: 'access-2' } }));
+  assert.equal(input().value, '');
+  assert.match(byId('home-omni-default-partner-picker').textContent!, /Other/);
+  await type('A second draft');
+  await leave();
+  const access = store.getState().auth;
+  store.getState().clearAuthSession();
+  store.setState({ auth: access });
+  await render();
+  assert.equal(input().value, '');
+  assert.equal(ask.mock.callCount(), 0);
+});
 
-    // 1. Single partner idle state: inline partner pill is shown inside composer toolbar with Manage all partners link.
-    await renderComposer([partnerA]);
-    assert.equal(doc.querySelector('[data-testid="home-omni-context-pills"]'), null);
-    assert.equal(doc.querySelector('[data-testid="home-omni-target-pill:auto"]'), null);
-    assert.equal(doc.querySelector('[data-testid="home-omni-add-partner-trigger"]'), null);
-    const singleComposerForm = doc.querySelector('[data-testid="home-quick-start-bar"]')!;
-    assert.ok(singleComposerForm.querySelector('[data-testid="home-omni-default-partner-bar"]'));
-    const singleTrigger = doc.querySelector<HTMLButtonElement>('[data-testid="home-omni-default-partner-trigger"]')!;
-    assert.match(singleTrigger.textContent ?? '', /洛朗·德·瓦尔蒙/);
-    await act(async () => {
-      singleTrigger.click();
-    });
-    const manageAllBtn = doc.querySelector<HTMLButtonElement>('[data-testid="home-omni-manage-all-partners"]');
-    assert.ok(manageAllBtn, 'partner menu should expose Manage all partners entry');
-    await act(async () => {
-      manageAllBtn.click();
-    });
-    assert.equal(openedAllCount, 1);
-    const input = doc.querySelector<HTMLTextAreaElement>('[data-testid="home-quick-start-input"]')!;
-    assert.match(input.placeholder, /洛朗·德·瓦尔蒙/);
+test('Desktop authorizes only an explicitly chosen directory after review and opens the original receiver by task', async t => {
+  const receiver = { displayName: 'Writer', activitySourceRef: 'original' };
+  const task = { sessionKind: 'pc_work', workSessionRef: 'work-1', agentBinding: lin.agentBinding, title: 'Review',
+    handoffReceiver: receiver, attentionItems: [], instructions: [] };
+  const submitWork = t.mock.fn(async (_input: Record<string, unknown>) => ({ kind: 'submitted', workSessionRef: task.workSessionRef }));
+  const onOpenWorkReceiver = t.mock.fn();
+  const { type, click, send, byId, button } = await renderDesktopOmni(t, {
+    props: { onOpenWorkReceiver },
+    personal: { inventory, submitWork, selectedReceiver: async () => receiver, get: async () => task },
+  });
+  const folder = 'D:\\notes';
+  const invoke = t.mock.fn(async (_command: string, _input: { payload: { kind: string } }) => ({ canceled: false, paths: [folder] }));
+  const previous = Object.getOwnPropertyDescriptor(globalThis, '__NIMI_ELECTRON_TEST__');
+  Object.defineProperty(globalThis, '__NIMI_ELECTRON_TEST__', { configurable: true, value: { invoke } });
+  t.after(() => previous ? Object.defineProperty(globalThis, '__NIMI_ELECTRON_TEST__', previous) : Reflect.deleteProperty(globalThis, '__NIMI_ELECTRON_TEST__'));
+  await type('Review this folder');
+  await click(byId('home-omni-plus-button'));
+  assert.equal(invoke.mock.callCount(), 0);
+  await click(byId('home-omni-menu-authorize-workspace'));
+  const [command, args] = invoke.mock.calls[0].arguments;
+  assert.equal(command, 'nimi.shell.fileDialog.open');
+  assert.equal(args.payload.kind, 'directory');
+  assert.equal(byId('home-omni-partner-mode-toggle'), null);
+  await send();
+  const waitFor = async (label: string) => {
+    for (let i = 0; !button(label) && i < 30; i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)); });
+    assert.ok(button(label), document.body.textContent ?? label);
+  };
+  await waitFor('Confirm task');
+  assert.match(document.body.textContent!, /Writer.*Lin/);
+  assert.ok(document.body.textContent!.includes(folder));
+  assert.equal(submitWork.mock.callCount(), 0);
+  await click(button('Confirm task'));
+  const [request] = submitWork.mock.calls[0].arguments;
+  assert.equal(request.agentHandle, lin.agentHandle);
+  assert.deepEqual(request.workspace, { root: folder, writable: true });
+  assert.equal(request.confirmedHandoffReceiverRef, receiver.activitySourceRef);
+  assert.equal(onOpenWorkReceiver.mock.callCount(), 0);
+  await waitFor('Open in app');
+  await click(button('Open in app'));
+  assert.deepEqual(onOpenWorkReceiver.mock.calls[0].arguments, [task.workSessionRef]);
+});
 
-    // 2. Multi-partner idle state: still no top pills inside form, inline default-partner picker nested inside composer toolbar.
-    await renderComposer([partnerA, partnerB]);
-    assert.equal(doc.querySelector('[data-testid="home-omni-context-pills"]'), null);
-    const composerForm = doc.querySelector('[data-testid="home-quick-start-bar"]')!;
-    const bar = composerForm.querySelector('[data-testid="home-omni-default-partner-bar"]');
-    assert.ok(bar, 'inline default partner picker should render inside composer when multiple partners exist');
-    assert.match(bar.textContent ?? '', /默认伙伴/);
-    assert.doesNotMatch(bar.textContent ?? '', /智能分流|临时换人/);
-    assert.ok(composerForm.querySelector('[data-testid="home-omni-trigger-hints"]'), 'composer should expose @ / ~ / # quick trigger hints');
-
-    const trigger = doc.querySelector<HTMLButtonElement>('[data-testid="home-omni-default-partner-trigger"]')!;
-    assert.match(trigger.textContent ?? '', /洛朗·德·瓦尔蒙/);
-
-    // Open dropdown and pin the second partner.
-    await act(async () => {
-      trigger.click();
-    });
-    const optionB = doc.querySelector<HTMLButtonElement>('[data-testid="home-omni-default-partner-option:agent-lin"]')!;
-    assert.ok(optionB, 'partner picker popover should list second partner');
-    await act(async () => {
-      optionB.click();
-    });
-    assert.match(trigger.textContent ?? '', /林知夏/);
-    assert.equal(dom.window.localStorage.getItem('nimi.home.omni.pinnedPartner:acct-home-test'), 'agent-lin');
-
-    // Free-text submit uses the newly pinned default partner handle.
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!.call(input, '帮我总结一下');
-      input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-    });
-    const submit = doc.querySelector<HTMLButtonElement>('[data-testid="home-quick-start-submit"]')!;
-    await act(async () => {
-      submit.click();
-    });
-    assert.equal(calls.length, 1);
-    assert.equal(calls[0]?.agentHandle, 'agent-lin');
-
-    // 3. Explicit ~ partner target expands top pills row on demand and hides external bar; clearing collapses back.
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!.call(input, '~洛朗');
-      input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-    });
-    const triggerOption = doc.querySelector('[role="option"]')!;
-    assert.ok(triggerOption);
-    await act(async () => {
-      triggerOption.dispatchEvent(new dom.window.MouseEvent('mousedown', { bubbles: true }));
-    });
-    assert.ok(doc.querySelector('[data-testid="home-omni-context-pills"]'));
-    assert.ok(doc.querySelector('[data-testid="home-omni-target-pill:partner"]'));
-    assert.equal(doc.querySelector('[data-testid="home-omni-default-partner-bar"]'), null);
-
-    const chatToggle = doc.querySelector<HTMLButtonElement>('[data-testid="home-omni-partner-mode-toggle"]')!;
-    await act(async () => chatToggle.click());
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!.call(input, '聊聊新计划');
-      input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-    });
-    await act(async () => submit.click());
-    assert.deepEqual(drafts, [['agent-laurent', '聊聊新计划']]);
-    assert.equal(calls.length, 1, 'opening a companion draft does not submit a work task');
-
-    const clearTargetBtn = doc.querySelector<HTMLButtonElement>('[data-testid="home-omni-target-pill:partner"] button[aria-label="清除目标"]')!;
-    await act(async () => {
-      clearTargetBtn.click();
-    });
-    assert.equal(doc.querySelector('[data-testid="home-omni-context-pills"]'), null);
-    assert.ok(doc.querySelector('[data-testid="home-omni-default-partner-bar"]'));
-
-    // 4. Clicking a quiet ~ partner hint button inserts ~ and opens partner autocomplete.
-    const partnerHintBtn = doc.querySelector<HTMLButtonElement>('[data-testid="home-omni-hint:partner"]')!;
-    await act(async () => {
-      partnerHintBtn.click();
-    });
-    assert.equal(input.value, '~');
-    assert.ok(doc.querySelector('[data-testid="home-omni-trigger-popover:partner"]'));
-  } finally {
-    await act(async () => root.unmount());
-    dom.window.close();
-  }
+test('An older inbox replay cannot be split for a newer question', async t => {
+  const resume = Promise.withResolvers<void>();
+  const personal = {
+    inventory,
+    ask: t.mock.fn(async () => ({ workSessionRef: 'inbox', turnRef: 'current', afterSeq: '0', lastSeq: null })),
+    async *watchInbox() {
+      yield { type: 'assistant_message', turnRef: 'prior', text: 'Old answer', seq: '7' };
+      await resume.promise;
+      yield { type: 'user_message', turnRef: 'current', text: 'Question', seq: '8' };
+      yield { type: 'assistant_message', turnRef: 'current', text: 'New answer', seq: '9' };
+    },
+  };
+  const { type, send, byId } = await renderDesktopOmni(t, { personal });
+  await type('Question');
+  await send();
+  assert.equal(byId('home-omni-light-qa-split'), null);
+  await act(async () => resume.resolve());
+  assert.equal(byId('home-omni-light-qa-msg:assistant').textContent, 'New answer');
+  assert.ok(byId('home-omni-light-qa-split'));
+  assert.equal(personal.ask.mock.callCount(), 1);
 });

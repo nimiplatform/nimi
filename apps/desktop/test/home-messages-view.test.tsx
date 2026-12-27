@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { JSDOM } from 'jsdom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { NimiAppActivityRecord, NimiAppActivityViewSnapshot } from '@nimiplatform/sdk/app';
+import { projectWorkMessages } from '@nimiplatform/home-shell-ui/messages';
 import { changeLocale, i18n, initI18n, productionDesktopI18n } from '../src/shell/renderer/i18n';
 import { DesktopI18nResourceProvider } from '../src/shell/renderer/i18n/i18n-context.js';
 import type { HomeMessageCardContext } from '../src/shell/renderer/features/home/home-message-card.js';
@@ -364,6 +365,27 @@ test('unloaded Realm messages and filtered Agent unread pages remain discoverabl
   assert.match(unread, /Load more/);
   assert.match(renderCenter(controller({ messages: [growthOpen, readTurn] }), 'all', readTurn.groupKey), /Pending 0/,
     'the selected Agent source does not inherit another App pending count');
+});
+
+test('work attention shares the pending list without unread, approval or hide actions', async () => {
+  await initI18n(); await changeLocale('en');
+  const work = projectWorkMessages({
+    sessions: [{ workSessionRef: 'work-1', title: 'Trip plan', agentBinding: 'partner',
+      status: 'active', updatedAt: NOW.toISOString(), archivedAt: '' }],
+    attentionItems: [{ attentionId: 'review', attentionKind: 'tool_approval', workSessionRef: 'work-1',
+      expiresAt: '', updatedAt: NOW.toISOString() }],
+  });
+  const sources = controller({ messages: [growthOpen, ...work] });
+  assert.match(renderColumn(sources), /Pending 2/);
+  const selected = renderCenter(sources, 'pending', 'work');
+  assert.match(selected, /Pending 1/);
+  assert.doesNotMatch(selected, /Growth record/);
+  const card = cardHtml(selected, 'work:work-1');
+  assert.match(card, /Review on your primary PC/);
+  assert.match(card, /Open work/);
+  assert.doesNotMatch(card, /Mark as read|Hide from Home|>Approve</);
+  assert.doesNotMatch(renderCenter(sources, 'unread'), /Trip plan/);
+  assert.doesNotMatch(renderCenter({ ...controller({ messages: [] }), workUnavailable: true }), /Pending 0/);
 });
 
 test('center sources collect registrations by app identity and search every source name', async () => {

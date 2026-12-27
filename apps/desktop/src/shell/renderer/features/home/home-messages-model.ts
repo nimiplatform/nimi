@@ -1,7 +1,8 @@
-import type { NimiRealmNotificationItemView } from '@nimiplatform/sdk/realm';
-import type { ContactRow } from '../relationship/human-contact-data.js';
-import type { NimiAppActivityRecord } from '@nimiplatform/sdk/app';
-import { isPendingTodo } from './home-app-activity-model.js';
+import {
+  compareTimelineMessages, factTime, sourcePending, sourceUnread,
+  type HomeMessageFilter, type HomeSourceMessage,
+} from '@nimiplatform/home-shell-ui/messages';
+export { activityMessage, compareTimelineMessages, type HomeActivityMessage, type HomeMessageFilter, type HomeRealmMessage } from '@nimiplatform/home-shell-ui/messages';
 
 /** A bounded preview; the Message center retains the complete loaded listing. */
 export const HOME_MESSAGE_GROUP_LIMIT = 6;
@@ -23,7 +24,7 @@ export function quickFilterSelection(filter: HomeTimelineQuickFilter): Readonly<
 }
 
 export function timelineType(message: HomeMessage): Exclude<HomeTimelineType, 'all'> {
-  if (message.sourceKind === 'realm') return message.request ? 'todo' : 'message';
+  if (message.sourceKind === 'realm' || message.sourceKind === 'work') return sourcePending(message) ? 'todo' : 'message';
   if (message.sourceKind === 'system') return (message.system.kind === 'setup' || message.system.kind === 'access') ? 'todo' : 'message';
   if (message.record.kind === 'todo') return 'todo';
   return 'message';
@@ -58,26 +59,13 @@ type MessageBase = Readonly<{
   groupKey: string;
 }>;
 
-export type HomeActivityMessage = MessageBase & Readonly<{
-  sourceKind: 'app' | 'runtime-agent';
-  time: string;
-  record: NimiAppActivityRecord;
-}>;
-
 export type HomeSystemItemMessage = MessageBase & Readonly<{
   sourceKind: 'system';
   time: string | null;
   system: HomeSystemMessage;
 }>;
 
-export type HomeRealmMessage = MessageBase & Readonly<{
-  sourceKind: 'realm';
-  time: string | null;
-  notifications: readonly NimiRealmNotificationItemView[];
-  request: ContactRow | null;
-}>;
-
-export type HomeMessage = HomeActivityMessage | HomeSystemItemMessage | HomeRealmMessage;
+export type HomeMessage = HomeSystemItemMessage | HomeSourceMessage;
 
 export type HomeMessageGroup = Readonly<{
   key: string;
@@ -85,23 +73,6 @@ export type HomeMessageGroup = Readonly<{
   /** Members in display order; the first leads a collapsed stack. */
   messages: readonly HomeMessage[];
 }>;
-
-export type HomeMessageFilter = 'all' | 'unread' | 'pending';
-
-export function activityMessage(record: NimiAppActivityRecord): HomeActivityMessage {
-  const key = `activity:${record.activityId}`;
-  if (record.source.kind === 'runtime-agent') {
-    return {
-      key,
-      sourceKind: 'runtime-agent',
-      groupKey: record.agent ? `runtime-agent:${record.agent.agentRef}` : 'runtime-agent',
-      time: record.occurredAt,
-      record,
-    };
-  }
-  // sourceRef is the registration-scoped publisher; appId never merges registrations.
-  return { key, sourceKind: 'app', groupKey: `app:${record.source.sourceRef}`, time: record.occurredAt, record };
-}
 
 export function systemMessage(system: HomeSystemMessage): HomeSystemItemMessage {
   return {
@@ -116,8 +87,7 @@ export function systemMessage(system: HomeSystemMessage): HomeSystemItemMessage 
 /** Open todos (read or not) and unresolved system items; activity summaries never are. */
 export function isPendingMessage(message: HomeMessage): boolean {
   if (message.sourceKind === 'system') return (message.system.kind === 'setup' || message.system.kind === 'access');
-  if (message.sourceKind === 'realm') return Boolean(message.request);
-  return isPendingTodo(message.record);
+  return sourcePending(message);
 }
 
 /** Only running downloads are work in progress; failures and updates wait for the user. */
@@ -129,12 +99,6 @@ export function isHideableMessage(message: HomeMessage): boolean {
   return message.sourceKind === 'app' || message.sourceKind === 'runtime-agent';
 }
 
-function factTime(message: HomeMessage): number | null {
-  if (!message.time) return null;
-  const value = Date.parse(message.time);
-  return Number.isFinite(value) ? value : null;
-}
-
 /**
  * Work in progress first, then known owner time newest first, then items
  * without a time; the stable key breaks ties so progress updates never
@@ -144,16 +108,6 @@ export function compareMessages(left: HomeMessage, right: HomeMessage): number {
   const progress = Number(isInProgressMessage(right)) - Number(isInProgressMessage(left));
   if (progress !== 0) return progress;
   return compareTimelineMessages(left, right);
-}
-
-/** Home uses only owner fact time, never progress or pending priority. */
-export function compareTimelineMessages(left: HomeMessage, right: HomeMessage): number {
-  const leftTime = factTime(left);
-  const rightTime = factTime(right);
-  if (leftTime !== null && rightTime !== null && leftTime !== rightTime) return rightTime - leftTime;
-  if (leftTime === null && rightTime !== null) return 1;
-  if (leftTime !== null && rightTime === null) return -1;
-  return left.key.localeCompare(right.key);
 }
 
 /** Groups by source; a group takes the place of its leading visible member. */
@@ -207,7 +161,7 @@ export function filterCenterMessages(
     .sort(compareTimelineMessages);
 }
 
-export type HomeMessageDomain = 'app' | 'runtime-agent' | 'system' | 'realm';
+export type HomeMessageDomain = HomeMessage['sourceKind'];
 
 // @nimi-authority: rule.nimi.desktop.product-surfaces.r036
 /** Center filtering aggregates App registrations only; records and actions retain their exact source. */
@@ -221,7 +175,7 @@ export function messageCenterSourceKey(message: HomeMessage): string {
 /** Owner domain of a source filter; null selects every source. */
 export function messageDomainOfGroup(groupKey: string | null): HomeMessageDomain | null {
   if (!groupKey) return null;
-  if (groupKey === 'realm') return 'realm';
+  if (groupKey === 'realm' || groupKey === 'work') return groupKey;
   if (groupKey.startsWith('app:') || groupKey.startsWith('app-id:')) return 'app';
   if (groupKey.startsWith('runtime-agent')) return 'runtime-agent';
   if (groupKey.startsWith('system:')) return 'system';
@@ -231,6 +185,5 @@ export function messageDomainOfGroup(groupKey: string | null): HomeMessageDomain
 /** Reading a notification is independent of todo or conversation read state. */
 export function isUnreadMessage(message: HomeMessage): boolean {
   if (message.sourceKind === 'system') return false;
-  if (message.sourceKind === 'realm') return message.notifications.some(notification => !notification.isRead);
-  return message.record.userView.unread;
+  return sourceUnread(message);
 }

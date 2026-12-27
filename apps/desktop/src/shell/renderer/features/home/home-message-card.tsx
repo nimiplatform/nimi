@@ -1,5 +1,5 @@
 import { EntityAvatar } from '../../components/entity-avatar.js';
-import { realmMessageAccount } from './home-realm-messages-model.js';
+import { HomeMessageRow, HomeWorkMessageCard, realmMessageAccount } from '@nimiplatform/home-shell-ui/messages';
 import { Button, ProgressIndicator, StatusBadge, Tooltip } from '@nimiplatform/kit/ui';
 import { ArrowUpCircle, ArrowUpRight, Check, CircleAlert, Download, X } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
@@ -34,10 +34,10 @@ export type HomeMessageCardContext = Readonly<{
   onHide: (messages: readonly HomeMessage[]) => Promise<boolean> | void;
 }>;
 
-const CARD_CLASS = 'relative flex gap-3 rounded-[var(--nimi-radius-md)] px-4 py-3';
-
 export function messageSourceLabel(message: HomeMessage, t: Translate): string {
   switch (message.sourceKind) {
+    case 'work':
+      return t('runtimeConfig.systemEntry.workTitle');
     case 'realm':
       return realmMessageAccount(message).name || t('runtimeConfig.overview.messages.realmSource');
     case 'app':
@@ -53,6 +53,8 @@ export function messageSourceLabel(message: HomeMessage, t: Translate): string {
 
 export function messageTitle(message: HomeMessage, t: Translate): string {
   switch (message.sourceKind) {
+    case 'work':
+      return message.session.title;
     case 'realm': {
       const notification = message.notifications[0];
       const type = message.request ? 'friend_request_received' : notification?.type;
@@ -68,6 +70,8 @@ export function messageTitle(message: HomeMessage, t: Translate): string {
 
 function messageSummary(message: HomeMessage): string | null {
   switch (message.sourceKind) {
+    case 'work':
+      return null;
     case 'realm':
       return message.request?.requestMessage || (message.notifications[0]?.type.startsWith('friend_request_') ? null : message.notifications[0]?.body || null);
     case 'app':
@@ -133,6 +137,7 @@ function SystemTile({ children, alert }: { children: ReactNode; alert?: boolean 
 export function MessageSourceIcon({ message, context }: { message: HomeMessage; context: HomeMessageCardContext }) {
   const { t } = useTranslation();
   switch (message.sourceKind) {
+    case 'work': return null;
     case 'realm': {
       const account = realmMessageAccount(message);
       return <EntityAvatar name={account.name} seed={account.id || account.name} imageUrl={account.avatarUrl} kind="human" sizeClassName="h-10 w-10 shrink-0" />;
@@ -177,6 +182,7 @@ function StateBadges({ message }: { message: HomeMessage }) {
     const tone = message.system.kind === 'setup' ? 'warning' : message.system.kind === 'download' ? 'info' : 'neutral';
     return <StatusBadge tone={tone}>{t(`runtimeConfig.overview.messages.system.${message.system.kind}State`)}</StatusBadge>;
   }
+  if (message.sourceKind === 'work') return null;
   if (message.sourceKind === 'realm') return message.request ? <StatusBadge tone="info">{t('runtimeConfig.overview.messages.pendingRequest')}</StatusBadge> : null;
   const { record } = message;
   return (
@@ -194,7 +200,7 @@ function StateBadges({ message }: { message: HomeMessage }) {
 }
 
 function openLabel(message: HomeMessage, busy: 'open' | 'read' | undefined, t: Translate): string | null {
-  if (message.sourceKind === 'system') return t('runtimeConfig.overview.messages.view');
+  if (message.sourceKind === 'system' || message.sourceKind === 'work') return t('runtimeConfig.overview.messages.view');
   if (message.sourceKind === 'realm') {
     if (message.request) return t('runtimeConfig.overview.messages.reviewRequest');
     if (message.notifications[0]?.target?.chatId) return t('runtimeConfig.overview.messages.openConversation');
@@ -239,33 +245,6 @@ function MessageTime({ message, now }: { message: HomeMessage; now: Date }) {
   );
 }
 
-function MessageHeading({ message, context }: {
-  message: HomeMessage;
-  context: HomeMessageCardContext;
-}) {
-  const { t } = useTranslation();
-  const title = messageTitle(message, t);
-  const unread = isUnreadMessage(message);
-  const association = message.sourceKind === 'app' && message.record.agent
-    ? t('runtimeConfig.overview.appActivity.withAgent', { agent: message.record.agent.displayName })
-    : null;
-  return (
-    <>
-      <p className="flex min-w-0 items-center gap-1.5 pr-6 text-xs text-[var(--nimi-text-muted)]">
-        {unread ? <span className="size-1.5 shrink-0 rounded-full bg-[var(--nimi-status-info)]" aria-hidden="true" /> : null}
-        <span className="truncate">{association ? `${messageSourceLabel(message, t)} · ${association}` : messageSourceLabel(message, t)}</span>
-      </p>
-      <div className="mt-0.5 flex items-baseline gap-2">
-        <h3 className={`min-w-0 flex-1 break-words text-sm ${unread ? 'font-semibold' : 'font-medium'}`}>
-          {unread ? <span className="sr-only">{`${t('runtimeConfig.overview.appActivity.unread')} `}</span> : null}
-          {title}
-        </h3>
-        <MessageTime message={message} now={context.now} />
-      </div>
-    </>
-  );
-}
-
 function HoverActionButton({ label, disabled, onClick, children }: {
   label: string;
   disabled?: boolean;
@@ -305,7 +284,7 @@ function HomeMessageCardCompact({ message, context }: {
   const association = message.sourceKind === 'app' && message.record.agent
     ? t('runtimeConfig.overview.appActivity.withAgent', { agent: message.record.agent.displayName })
     : null;
-  const hasBadges = message.sourceKind === 'system' || (message.sourceKind === 'realm' ? Boolean(message.request)
+  const hasBadges = message.sourceKind === 'system' || message.sourceKind === 'work' || (message.sourceKind === 'realm' ? Boolean(message.request)
     : (message.record.kind === 'todo' && Boolean(message.record.todoState)) || message.record.userView.needsAttention);
   const actions: ReactNode[] = [];
   if (unread) {
@@ -401,88 +380,65 @@ function HomeMessageCardCenter({ message, context, placement, onShowOnHome, onOp
   const open = openLabel(message, busy, t);
   const progress = message.sourceKind === 'system' ? message.system.progress : null;
   const title = messageTitle(message, t);
+  const source = messageSourceLabel(message, t);
+  const association = message.sourceKind === 'app' && message.record.agent
+    ? t('runtimeConfig.overview.appActivity.withAgent', { agent: message.record.agent.displayName })
+    : null;
+  const unread = isUnreadMessage(message);
   return (
-    <article
-      aria-label={title}
-      className={`group/message ${CARD_CLASS} border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)]`}
-      data-testid={`home-message:${message.key}`}
-      data-unread={isUnreadMessage(message) ? 'true' : 'false'}
-    >
-      <MessageSourceIcon message={message} context={context} />
-      <div className="min-w-0 flex-1">
-        <MessageHeading message={message} context={context} />
-        {summary ? (
-          <p className="mt-0.5 whitespace-pre-line break-words text-[13px] text-[var(--nimi-text-secondary)]">
-            {summary}
-          </p>
-        ) : null}
+    <HomeMessageRow
+      id={message.key}
+      title={title}
+      summary={summary}
+      source={association ? `${source} · ${association}` : source}
+      icon={<MessageSourceIcon message={message} context={context} />}
+      time={<MessageTime message={message} now={context.now} />}
+      unreadLabel={unread ? t('runtimeConfig.overview.appActivity.unread') : undefined}
+      badges={<StateBadges message={message} />}
+      details={<>
         {progress && progress.max > 0 ? (
           <ProgressIndicator value={progress.value} max={progress.max} className="mt-2" aria-label={title} />
         ) : null}
         {message.sourceKind === 'app' && !message.record.source.available ? (
           <p className="mt-1 text-xs text-[var(--nimi-status-warning)]">
-            {t('runtimeConfig.overview.appActivity.sourceUnavailable', { source: messageSourceLabel(message, t) })}
+            {t('runtimeConfig.overview.appActivity.sourceUnavailable', { source })}
           </p>
         ) : null}
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <StateBadges message={message} />
-          <span className="min-w-2 flex-1" />
-          {isUnreadMessage(message) ? (
-            <Button tone="ghost" size="sm" disabled={Boolean(busy)} onClick={() => context.onMarkRead(message)}>
-              {t('runtimeConfig.overview.appActivity.markRead')}
-            </Button>
-          ) : null}
-          {open ? (
-            <Button
-              tone="ghost"
-              size="sm"
-              disabled={Boolean(busy)}
-              onClick={() => context.onOpen(message)}
-              trailingIcon={message.sourceKind === 'app' ? <ArrowUpRight size={13} /> : undefined}
-              className="text-[var(--nimi-action-primary-bg)]"
+      </>}
+      busy={Boolean(busy)}
+      markRead={unread ? { label: t('runtimeConfig.overview.appActivity.markRead'), onClick: () => context.onMarkRead(message) } : undefined}
+      open={open ? { label: open, external: message.sourceKind === 'app', onClick: () => context.onOpen(message) } : undefined}
+      notice={notice}
+    >
+      {placement === 'hidden' ? (
+        <p className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-[var(--nimi-text-muted)]">
+          {t('runtimeConfig.overview.messages.hiddenFromHome')}
+          {onShowOnHome ? (
+            <button
+              type="button"
+              className="rounded text-[var(--nimi-action-primary-bg)] hover:underline focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+              onClick={onShowOnHome}
             >
-              {open}
-            </Button>
+              {t('runtimeConfig.overview.messages.showOnHome')}
+            </button>
           ) : null}
-        </div>
-        {notice ? (
-          <p
-            role="status"
-            className={`mt-1 text-xs ${notice.tone === 'warning' ? 'text-[var(--nimi-status-warning)]' : 'text-[var(--nimi-text-secondary)]'}`}
-          >
-            {notice.text}
-          </p>
-        ) : null}
-        {placement === 'hidden' ? (
-          <p className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-[var(--nimi-text-muted)]">
-            {t('runtimeConfig.overview.messages.hiddenFromHome')}
-            {onShowOnHome ? (
-              <button
-                type="button"
-                className="rounded text-[var(--nimi-action-primary-bg)] hover:underline focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
-                onClick={onShowOnHome}
-              >
-                {t('runtimeConfig.overview.messages.showOnHome')}
-              </button>
-            ) : null}
-          </p>
-        ) : null}
-        {placement === 'source-off' ? (
-          <p className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-[var(--nimi-text-muted)]">
-            {t('runtimeConfig.overview.messages.sourceOffHome')}
-            {onOpenSettings ? (
-              <button
-                type="button"
-                className="rounded text-[var(--nimi-action-primary-bg)] hover:underline focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
-                onClick={onOpenSettings}
-              >
-                {t('runtimeConfig.overview.messages.settings')}
-              </button>
-            ) : null}
-          </p>
-        ) : null}
-      </div>
-    </article>
+        </p>
+      ) : null}
+      {placement === 'source-off' ? (
+        <p className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-[var(--nimi-text-muted)]">
+          {t('runtimeConfig.overview.messages.sourceOffHome')}
+          {onOpenSettings ? (
+            <button
+              type="button"
+              className="rounded text-[var(--nimi-action-primary-bg)] hover:underline focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+              onClick={onOpenSettings}
+            >
+              {t('runtimeConfig.overview.messages.settings')}
+            </button>
+          ) : null}
+        </p>
+      ) : null}
+    </HomeMessageRow>
   );
 }
 
@@ -495,6 +451,11 @@ export function HomeMessageCard({ message, variant, context, placement, onShowOn
   onShowOnHome?: () => void;
   onOpenSettings?: () => void;
 }) {
+  const { i18n } = useTranslation();
+  if (message.sourceKind === 'work') {
+    return <HomeWorkMessageCard message={message} zh={i18n.language.startsWith('zh')}
+      time={<MessageTime message={message} now={context.now} />} onOpen={() => context.onOpen(message)} />;
+  }
   if (variant === 'home') {
     return <HomeMessageCardCompact message={message} context={context} />;
   }

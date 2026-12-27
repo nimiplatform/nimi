@@ -2,9 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React, { act } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { RouteAndSubmitOutcome } from '@nimiplatform/sdk/runtime/generated';
 import type { DesktopCanonicalRendererBindings } from '../src/shell/renderer/renderer/contract.js';
-import type { LocalAgentListItem } from '../src/shell/renderer/features/agents/local-agent-list-model.js';
 import { installDomGlobals } from './helpers/desktop-layout-dom.mjs';
 
 test('Home keeps receiver errors and pending task shortcuts separate from receiver selection', async (t) => {
@@ -13,6 +11,8 @@ test('Home keeps receiver errors and pending task shortcuts separate from receiv
   const { createRoot } = await import('react-dom/client');
   const { initI18n, changeLocale } = await import('../src/shell/renderer/i18n/index.js');
   const { DesktopRendererBindingProvider } = await import('../src/shell/renderer/renderer/binding-context.js');
+  const { createAppStore } = await import('../src/shell/renderer/app-shell/providers/app-store-factory.js');
+  const { AppStoreProvider } = await import('../src/shell/renderer/app-shell/providers/app-store.js');
   const { HomeOmniComposer } = await import('../src/shell/renderer/features/home/home-omni-composer.js');
   const { HomeWorkReceiverPicker } = await import('../src/shell/renderer/features/home/home-work-receiver-picker.js');
   await initI18n();
@@ -27,11 +27,11 @@ test('Home keeps receiver errors and pending task shortcuts separate from receiv
     },
     setPcWorkHandoffReceiver: t.mock.fn(async ({ launchSelector }: { launchSelector: Uint8Array }) =>
       ({ selected: launchSelector.length ? receiver : undefined })),
-    routeAndSubmitInput: t.mock.fn(async () => ({
-      outcome: RouteAndSubmitOutcome.AMBIGUOUS_CANDIDATES,
-      candidates: [{ workSessionRef: 'session-1', title: 'Review' }],
-    })),
   };
+  const submitWork = t.mock.fn(async () => ({
+    kind: 'candidates', candidates: [{ workSessionRef: 'session-1', title: 'Review', updatedAt: '2026-12-01' }],
+  }));
+  const store = createAppStore();
   const bindings = { app: { commands: {} }, sdk: { accountProduct: () => ({ sessions }) } } as unknown as DesktopCanonicalRendererBindings;
   const client = new QueryClient();
   const root = createRoot(document.getElementById('root')!);
@@ -40,9 +40,16 @@ test('Home keeps receiver errors and pending task shortcuts separate from receiv
     await act(async () => root.render(
       <QueryClientProvider client={client}>
         <DesktopRendererBindingProvider bindings={bindings}>
-          <HomeOmniComposer accountKey="account" recentSessions={[]}
-            partners={[{ localAgentRef: 'partner', displayName: 'Partner' } as LocalAgentListItem]}
-            onOpenWorkReceiver={() => {}} onOpenModelSwitch={() => {}} onOpenHumanChatDraft={() => {}} onOpenPartnerChat={() => {}} />
+          <AppStoreProvider store={store}>
+            <HomeOmniComposer accountKey="account" work={null} cloudRouteStatus="local"
+              ownerUserId="owner"
+              onPartnerEstablished={() => {}}
+              partnerClient={{ personal: { submitWork, selectedReceiver: async () => receiver, inbox: async () => null, inventory: async () => ({
+                pinnedAgentBinding: 'binding',
+                partners: [{ agentBinding: 'binding', agentHandle: 'partner', displayName: 'Partner', lifecycleStatus: 'active', avatarUrl: null }],
+              }) }, agents: {} } as never}
+              onOpenWorkReceiver={() => {}} onOpenModelSwitch={() => {}} onOpenHumanChatDraft={() => {}} onOpenPartnerChat={() => {}} />
+          </AppStoreProvider>
           <HomeWorkReceiverPicker accountKey="account" entries={[]} />
         </DesktopRendererBindingProvider>
       </QueryClientProvider>,
@@ -68,19 +75,31 @@ test('Home keeps receiver errors and pending task shortcuts separate from receiv
 
     const input = document.querySelector('textarea')!;
     await act(async () => {
+      Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!.call(input, '~Partner');
+      input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="home-omni-partner-mode-toggle"]')!.click());
+    await act(async () => {
       Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'Continue');
       input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
     });
     await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="home-quick-start-submit"]')!.click());
-    const strip = '[data-testid="home-omni-disambiguation-strip"]';
-    assert.ok(document.querySelector(strip));
+    assert.equal(submitWork.mock.callCount(), 0);
+    const review = () => document.querySelector('section[aria-label="Review task"]');
+    for (let i = 0; !review() && i < 40; i++) await flush();
+    const approve = [...review()!.querySelectorAll('button')].find(node => node.textContent === 'Confirm task')!;
+    await act(async () => approve.click());
+    assert.match(review()!.textContent!, /Review/);
     await act(async () => trigger.click());
     const list = () => document.getElementById(trigger.getAttribute('aria-controls')!)!;
     const selected = list().querySelector<HTMLElement>('[role="option"][data-state="checked"]')!;
     assert.equal(selected.textContent, 'Writer');
     await act(async () => { selected.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: '1', bubbles: true })); });
-    assert.equal(sessions.routeAndSubmitInput.mock.callCount(), 1);
-    assert.ok(document.querySelector(strip));
+    assert.equal(submitWork.mock.callCount(), 1);
+    assert.match(review()!.textContent!, /Review/);
 
     const choose = async (label: string, expected = label) => {
       const option = [...list().querySelectorAll<HTMLElement>('[role="option"]')].find(el => el.textContent === label);

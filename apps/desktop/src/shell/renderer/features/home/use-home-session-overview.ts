@@ -93,10 +93,11 @@ export function useHomeSessionOverview(input: {
               for (const upserted of delta.upsertedSessions ?? []) {
                 byRef.set(upserted.workSessionRef, upserted);
               }
-              return {
-                sessions: [...byRef.values()],
-                attentionItems: delta.attentionItems ?? [],
-              };
+              // The shared personal timeline owns these tasks and their approvals.
+              for (const [ref, item] of byRef) {
+                if (item.publisherScopeKey === 'personal') byRef.delete(ref);
+              }
+              return { sessions: [...byRef.values()], attentionItems: delta.attentionItems.filter(item => byRef.has(item.workSessionRef)) };
             });
           }
         } catch {

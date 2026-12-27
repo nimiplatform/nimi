@@ -7,6 +7,7 @@ import type { NimiDisplayRequest, NimiDisplaySelection, NimiLocalAppConversation
 import { AgentLifecycleStatus } from '@nimiplatform/sdk/runtime/wire-types';
 import { createNimiError } from '@nimiplatform/sdk/types';
 import type { DesktopCanonicalRendererBindings } from '../src/shell/renderer/renderer/contract.js';
+import type { AppStoreApi } from '../src/shell/renderer/app-shell/providers/app-store-factory.js';
 import type { DesktopAppsEntry } from '../src/shell/renderer/features/apps/apps-panel-projection.js';
 
 registerHooks({
@@ -34,7 +35,7 @@ type SendGates = { save?: () => Promise<void>; receipt?: () => Promise<void> };
 
 async function withHomePartnerConversation(
   t: TestContext,
-  transcript: Pick<NimiLocalAppConversationSnapshot, 'messages' | 'turns'>,
+  transcript: Pick<NimiLocalAppConversationSnapshot, 'messages' | 'turns'> & Partial<Pick<NimiLocalAppConversationSnapshot, 'voices'>>,
   inspect: (view: {
     dom: JSDOM;
     doc: Document;
@@ -44,7 +45,11 @@ async function withHomePartnerConversation(
     changeAccess: () => void;
     switchPartner: () => Promise<void>;
     showApps: (entries: DesktopAppsEntry[]) => Promise<void>;
-    reopen: (view?: React.ReactElement) => Promise<void>;
+    reopen: (view?: React.ReactElement, prefill?: string) => Promise<void>;
+    store: AppStoreApi;
+    storageMap: Map<string, unknown>;
+    voiceReads: string[];
+    voiceRenders: string[];
     failNextSend: (reason: unknown) => void;
   }) => Promise<void>,
   displayRequest?: (input: NimiDisplayRequest) => Promise<NimiDisplaySelection>,
@@ -67,6 +72,7 @@ async function withHomePartnerConversation(
     Node: dom.window.Node,
     NodeFilter: dom.window.NodeFilter,
     DocumentFragment: dom.window.DocumentFragment,
+    DOMRect: dom.window.DOMRect,
     MutationObserver: dom.window.MutationObserver,
     ResizeObserver: ObserverStub,
     IntersectionObserver: ObserverStub,
@@ -120,6 +126,8 @@ async function withHomePartnerConversation(
   const sentCalls: Array<Record<string, unknown>> = [];
   const gates: SendGates = {};
   const transcriptions: Transcription[] = [];
+  const voiceReads: string[] = [];
+  const voiceRenders: string[] = [];
   let failSendWith: unknown = null;
 
   const conversation = {
@@ -151,7 +159,7 @@ async function withHomePartnerConversation(
       truncatedBefore: false,
       ...transcript,
       actions: [],
-      voices: [],
+      voices: transcript.voices ?? [],
       state: {
         freeContactEnabled: false, maxFollowUpTurns: 8, pendingFollowUp: null,
         textTurnId: transcript.turns.find(turn => turn.status === 'active')?.turnId ?? null,
@@ -167,7 +175,14 @@ async function withHomePartnerConversation(
       }
       return { turnId: `turn-${sentCalls.length}` };
     },
-    readArtifact: async () => ({ mimeType: 'image/png', bytes: new Uint8Array([1, 2, 3]) }),
+    readArtifact: async ({ artifactId }: { artifactId: string }) => {
+      voiceReads.push(artifactId);
+      return { mimeType: 'image/png', bytes: new Uint8Array([1, 2, 3]) };
+    },
+    renderVoice: async ({ messageId }: { messageId: string }) => {
+      voiceRenders.push(messageId);
+      return { status: 'unavailable', message: 'VOICE_PRESET_TARGET_CHANGED' };
+    },
   };
 
   const bindings = {
@@ -247,7 +262,7 @@ async function withHomePartnerConversation(
   const root = createRoot(doc.getElementById('root')!);
 
   let visit = 0;
-  const reopen = async (view?: React.ReactElement) => {
+  const reopen = async (view?: React.ReactElement, prefill?: string) => {
     await act(async () => {
       root.render(
         <QueryClientProvider client={queryClient}>
@@ -256,7 +271,9 @@ async function withHomePartnerConversation(
               <DesktopMotionProvider>
                 <DesktopRendererBindingProvider bindings={bindings}>
                   <SystemEntryProviderContext.Provider value={activityValue as never}>
-                    {view ?? <HomePartnerConversation key={++visit} target={{ localAgentRef }} />}
+                    {view ?? <HomePartnerConversation key={++visit} target={{
+                      localAgentRef, draft: prefill ? { text: prefill, source: 'home_omni' } : undefined,
+                    }} />}
                   </SystemEntryProviderContext.Provider>
                 </DesktopRendererBindingProvider>
               </DesktopMotionProvider>
@@ -270,7 +287,7 @@ async function withHomePartnerConversation(
   try {
     await reopen();
     await inspect({
-      dom, doc, sentCalls, gates, transcriptions, reopen,
+      dom, doc, sentCalls, gates, transcriptions, reopen, store, storageMap, voiceReads, voiceRenders,
       showApps: async entries => {
         act(() => { queryClient.setQueryData(['desktop', 'apps-overview'], { status: 'loaded', entries }); });
         await flushUi();
@@ -978,6 +995,102 @@ const turn = (turnId: string, status: NimiLocalAppConversationSnapshot['turns'][
 const text = (id: string, value: string, partial = true) => ({
   turnId: id, messageId: id, partial, role: 'assistant' as const, quote: null,
   parts: [{ kind: 'text' as const, text: value }],
+});
+
+test('Home replays only a saved voice and links model changes to the original partner voice settings', async t => {
+  const saved = { voiceId: 'voice', turnId: 'saved', messageId: 'saved', state: 'ready' as const, artifactId: 'recording', reasonCode: null, message: null };
+  await withHomePartnerConversation(t, {
+    turns: [turn('saved', 'completed'), turn('missing', 'completed'), turn('fresh', 'completed')],
+    messages: [text('saved', 'Saved', false), text('missing', 'No file', false), text('fresh', 'Read aloud', false)],
+    voices: [saved, { ...saved, voiceId: 'incomplete', turnId: 'missing', messageId: 'missing', artifactId: null }],
+  }, async ({ doc, store, voiceReads, voiceRenders }) => {
+    const row = (id: string) => doc.querySelector('[data-canonical-message-id="' + id + '"]')!;
+    const replay = (id: string) => [...row(id).querySelectorAll('button')].find(el => el.textContent?.trim() === 'Play voice');
+    assert.equal(replay('missing'), undefined);
+    await act(async () => replay('saved')!.click());
+    assert.deepEqual(voiceReads, ['recording']);
+    assert.deepEqual(voiceRenders, []);
+    assert.equal(row('saved').querySelectorAll('[data-canonical-message-player]').length, 1);
+    await act(async () => row('fresh').querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!.click());
+    await flushUi();
+    const read = [...doc.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(el => el.textContent?.includes('Read aloud'));
+    assert.ok(read);
+    await act(async () => read.click());
+    assert.deepEqual(voiceRenders, ['fresh']);
+    assert.match(row('fresh').textContent!, /speech model changed/);
+    const settings = [...row('fresh').querySelectorAll('button')].find(el => el.textContent === 'Voice settings');
+    assert.ok(settings);
+    await act(async () => settings.click());
+    assert.deepEqual(store.navigation.getSnapshot().current.destination.partner, {
+      localAgentRef: 'local-agent:11111111-1111-4111-8111-111111111111', settingsSection: 'appearance',
+    });
+  });
+});
+
+test('Home uses only selected committed messages and the original partner in a private, unsent work draft', async t => {
+  await withHomePartnerConversation(t, {
+    turns: [turn('first', 'completed'), turn('other', 'completed'), turn('next', 'completed'), turn('live', 'active')],
+    messages: [
+      { ...text('first', 'My question', false), role: 'user' },
+      text('other', 'Unselected answer', false), text('next', 'A < B & C', false), text('live', 'Partial reply'),
+    ],
+  }, async ({ doc, store, storageMap, sentCalls, reopen }) => {
+    await store.navigation.push({ id: 'contacts' });
+    const button = (label: string) => [...doc.querySelectorAll('button')].find(item => item.textContent?.includes(label))!;
+    await act(async () => button('Select for work').click());
+    const pick = (id: string) => doc.querySelector<HTMLInputElement>('[data-canonical-message-id="' + id + '"] input[type="checkbox"]');
+    assert.equal(pick('live'), null);
+    assert.equal(button('Use in work draft').disabled, true);
+    await act(async () => pick('next')!.click());
+    await act(async () => pick('first')!.click());
+    await act(async () => button('Use in work draft').click());
+    assert.deepEqual(store.navigation.getSnapshot().current.destination, { id: 'home', homeSection: 'overview' });
+    assert.doesNotMatch(JSON.stringify([...storageMap]), /My question|Unselected answer|A < B/);
+
+    const { HomeOmniComposer } = await import('../src/shell/renderer/features/home/home-omni-composer.js');
+    const lin = { agentHandle: 'agent.lin', agentBinding: 'agent_binding_' + 'a'.repeat(43), lifecycleStatus: 'active', displayName: 'Lin' };
+    const other = { ...lin, agentHandle: 'other', agentBinding: 'other-binding', displayName: 'Other partner' };
+    const personal = {
+      inventory: async () => ({ partners: [other, lin], pinnedAgentBinding: other.agentBinding }),
+      inbox: async () => null,
+      selectedReceiver: async () => ({ displayName: 'Writer', activitySourceRef: 'writer' }),
+      submitWork: t.mock.fn(),
+    };
+    await reopen(<HomeOmniComposer accountKey="account-retry-test" ownerUserId="account-retry-test"
+      partnerClient={{ personal, agents: {} } as never} work={null} cloudRouteStatus="local"
+      onOpenWorkReceiver={() => {}} onOpenModelSwitch={() => {}} onPartnerEstablished={() => {}}
+      onOpenPartnerChat={() => {}} onOpenHumanChatDraft={() => {}} />);
+    assert.equal(doc.querySelector('textarea')!.value, '');
+    await act(async () => button('Review task').click());
+    await flushUi();
+    const review = doc.querySelector('section[aria-label="Review task"]')?.textContent ?? '';
+    assert.match(review, /Writer · Lin/);
+    assert.match(review, /Me: My question\n\nLin: A < B & C/);
+    assert.doesNotMatch(review, /Unselected answer|Partial reply|Other partner/);
+    assert.equal(personal.submitWork.mock.callCount(), 0);
+    assert.equal(sentCalls.length, 0);
+  });
+});
+
+test('Home restores the partner draft first and appends incoming text only by explicit choice', async t => {
+  await withHomePartnerConversation(t, { turns: [], messages: [] }, async ({ dom, doc, sentCalls, reopen }) => {
+    const field = () => doc.querySelector('textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!.call(field(), 'Original draft');
+      field().dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    });
+    await flushUi();
+    const button = (label: string) => [...doc.querySelectorAll('button')].find(item => item.textContent === label)!;
+    await reopen(undefined, 'From Home');
+    assert.equal(field().value, 'Original draft');
+    await act(async () => button('Keep draft').click());
+    await reopen(undefined, 'Another idea');
+    assert.equal(field().value, 'Original draft');
+    await act(async () => button('Append text').click());
+    await reopen();
+    assert.equal(field().value, 'Original draft\nAnother idea');
+    assert.equal(sentCalls.length, 0);
+  });
 });
 
 test('Home follows the current language while waiting for the first reply and offering to stop it', async t => {

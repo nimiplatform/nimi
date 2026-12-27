@@ -46,10 +46,12 @@ export function HomeMessageCenter({ messages, context, filter, sourceKey, onFilt
   // Runtime summaries are never pending.
   const appRelevant = domain === null || domain === 'app' || (domain === 'runtime-agent' && filter !== 'pending');
   const realmRelevant = domain === null || domain === 'realm';
+  const workRelevant = filter !== 'unread' && (domain === null || domain === 'work');
   const realmNotificationsRelevant = realmRelevant && filter !== 'pending';
   const systemSources = messages.systemSources.filter(source =>
     filter !== 'unread' && (filter === 'all' || source.kind === 'access') && (!sourceKey || sourceKey === `system:${source.kind}`));
   const incomplete = systemSources.some(source => source.status !== 'ready')
+    || workRelevant && messages.workUnavailable
     || appRelevant && !appView.complete || realmRelevant && !messages.realm.requests.complete
     || realmNotificationsRelevant && !messages.realm.notifications.complete;
   const loading = !list.length && (systemSources.some(source => source.status === 'loading')
@@ -96,7 +98,7 @@ export function HomeMessageCenter({ messages, context, filter, sourceKey, onFilt
       </div>
 
       <HomeExecutionNotices appArtworkFor={appArtworkForNotice} />
-      <HomeMessageSourceNotices messages={messages} app={appRelevant} realm={realmRelevant} systemSources={systemSources} />
+      <HomeMessageSourceNotices messages={messages} app={appRelevant} realm={realmRelevant} work={workRelevant} systemSources={systemSources} />
 
       <div className="flex flex-col gap-2.5" data-testid="home-message-center-list">
         {list.slice(0, visibleLimit).map((message) => (

@@ -1,5 +1,6 @@
 import { capabilityIcon } from '@nimiplatform/kit/ui';
-import type { HomeQuickJumpItem } from '@nimiplatform/home-shell-ui';
+import type { HomeQuickJumpItem, HomeQuickJumpSearch } from '@nimiplatform/home-shell-ui';
+import { STOREFRONT_SEARCH_MAX_LENGTH } from '@nimiplatform/storefront-ui/core';
 import type { TFunction } from 'i18next';
 import {
   Activity,
@@ -16,11 +17,28 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { LocalAgentListItem } from '../agents/local-agent-list-model.js';
+import type { HomeNavigation } from '../../app-shell/providers/home-navigation.js';
 import { AppArtworkIcon } from '../apps/apps-card-visuals.js';
 import { groupAppsEntries } from '../apps/apps-entry-groups.js';
 import type { DesktopAppsEntry } from '../apps/apps-panel-projection.js';
 import { displayRuntimeConfigCapabilityLabel } from '../runtime-config/runtime-config-capability-labels.js';
 
+
+export function homeCatalogSearch(t: TFunction, navigation: HomeNavigation): HomeQuickJumpSearch {
+  return {
+    labels: {
+      apps: t('Navigation.apps'),
+      worlds: t('Explore.sectionWorlds'),
+      characters: t('runtimeConfig.overview.quickJump.characters'),
+    },
+    appMaxLength: STOREFRONT_SEARCH_MAX_LENGTH,
+    onSearch: (catalog, term) => {
+      if (catalog === 'apps') void navigation.push({ id: 'apps', appsSearch: term });
+      else if (catalog === 'worlds') void navigation.push({ id: 'explore', exploreSearchKind: 'worlds', worldSearch: term });
+      else void navigation.push({ id: 'explore', exploreSearchKind: 'characters', search: term });
+    },
+  };
+}
 
 export type HomeQuickJumpActions = Readonly<{
   onOpenApp: (appId: string, entryKey: string) => void;

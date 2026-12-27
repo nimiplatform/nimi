@@ -7,7 +7,7 @@ import { captureAccountActionScope } from '../../app-shell/providers/account-act
 import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
 import { useReceivedFriendRequests } from '../relationship/human-contact-data.js';
 import { notificationQueryKeys, resolveNotificationIdentityRef } from '../notification/notification-query.js';
-import { projectRealmMessages, realmMessageAccount } from './home-realm-messages-model.js';
+import { projectRealmMessages, realmMessageAccount } from '@nimiplatform/home-shell-ui/messages';
 import type { HomeRealmMessage } from './home-messages-model.js';
 
 // @nimi-authority: rule.nimi.desktop.product-surfaces.r035
