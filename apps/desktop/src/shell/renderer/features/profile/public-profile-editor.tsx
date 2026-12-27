@@ -1,50 +1,31 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ComponentProps, type DragEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import {
-  AVATAR_MESH_PALETTES,
   Button,
-  ConfirmDialog,
-  FieldShell,
   IconButton,
-  OverlayShell,
-  SelectField,
-  TextareaField,
-  TextField,
   Tooltip,
-  cn,
   getAvatarMonogram,
   renderAvatarMeshPresetFile,
   useNimiTheme,
   type AvatarMeshPaletteId,
   type RenderAvatarMeshPresetOptions,
 } from '@nimiplatform/kit/ui';
-import { Camera, Check, Copy, ExternalLink, Eye, Globe, MapPin, Pencil, Shield } from 'lucide-react';
+import { Check, Copy, ExternalLink, Eye, Pencil, Shield } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { JsonObject } from '@nimiplatform/sdk/types';
 import { useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { useDesktopI18nResource } from '../../i18n/i18n-context.js';
 import { EntityAvatar } from '../../components/entity-avatar.js';
 import { useDesktopReducedMotion } from '../../ui/motion/desktop-motion.js';
-import { Card, FormFeedback, PageShell, Section, StatusBadge } from '../settings/settings-layout-components.js';
+import { FormFeedback, PageShell } from '../settings/settings-layout-components.js';
 import type { InlineFeedbackState } from '../../ui/feedback/inline-feedback.js';
 import { toDesktopErrorFeedback } from '../../ui/feedback/user-facing-error.js';
-import { formatCountryName, ProfileCountryField } from '../relationship/profile-country-field.js';
 import {
-  formatProfileLanguages,
-  ProfileLanguageInput,
-  ProfileTagInput,
-} from './profile-chip-fields.js';
+  formatCountryName, formatProfileLanguages, HomeProfileBasics, HomeProfileIdentity,
+  HomeProfileDirtyBar, HomeProfileLeaveDialog, HomeProfileOptionalDetails, HomeProfilePreview,
+  profileChangedFields, profileDraftFieldErrors, profileDraftPatch, PROFILE_LIMITS, type ProfileDraftFieldKey,
+} from '@nimiplatform/home-shell-ui';
 import type { HumanProfileData } from './profile-model.js';
-import {
-  buildEditableProfileDraft,
-  previewProfileDraft,
-  profileChangedFields,
-  profileDraftFieldErrors,
-  profileDraftPatch,
-  PROFILE_GENDERS,
-  PROFILE_LIMITS,
-  type EditableProfileDraft,
-  type ProfileDraftFieldKey,
-} from './profile-edit-model.js';
+import { buildEditableProfileDraft, previewProfileDraft, type EditableProfileDraft } from './profile-edit-model.js';
 
 export type ProfileVisibilitySummary = 'PUBLIC' | 'FRIENDS' | 'PRIVATE';
 
@@ -103,86 +84,34 @@ function ProfilePreviewCard({
   const formattedLanguages = formatProfileLanguages(previewProfile.languages, locale);
 
   return (
-    <Card className="overflow-hidden p-0">
-      <div data-testid={testId}>
-        <div className="flex h-12 items-start justify-end border-b border-[var(--nimi-border-subtle)] bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_8%,var(--nimi-surface-panel))] px-3 py-2">
-          {visibility ? (
-            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-2 py-0.5 text-xs text-[var(--nimi-text-secondary)]">
-              {formatVisibilityLabel(visibility, t)}
-            </span>
-          ) : null}
-        </div>
-        <div className="px-4 pb-4">
-          <div className="-mt-7 mb-2.5 flex items-end justify-between gap-2">
-            <EntityAvatar
-              key={avatar.imageUrl}
-              {...avatar}
-              name={previewProfile.displayName}
-              seed={previewProfile.id || previewProfile.handle || previewProfile.displayName}
-              kind="human"
-              sizeClassName="h-14 w-14 shrink-0"
-              className="border-2 border-[var(--nimi-surface-card)] ring-1 ring-[var(--nimi-border-subtle)]"
-              fallbackClassName="text-xl font-semibold"
-            />
-            {dirty ? (
-              <StatusBadge status="info" text={t('Profile.previewDraftTag')} />
-            ) : null}
-          </div>
-          <h3 className="break-words text-base font-semibold text-[var(--nimi-text-primary)]">
-            {previewProfile.displayName}
-          </h3>
-          {formattedHandle ? (
-            <p className="mt-0.5 font-mono text-xs text-[var(--nimi-text-secondary)]">{formattedHandle}</p>
-          ) : null}
-          <p
-            className={cn(
-              'mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed',
-              previewProfile.bio ? 'text-[var(--nimi-text-primary)]' : 'text-[var(--nimi-text-muted)]',
-            )}
-          >
-            {previewProfile.bio || t('Profile.noDescription')}
-          </p>
-          {location ? (
-            <p className="mt-3 flex items-center gap-1.5 text-xs text-[var(--nimi-text-secondary)]">
-              <MapPin size={13} className="shrink-0 text-[var(--nimi-text-muted)]" aria-hidden="true" />
-              <span className="break-words">{location}</span>
-            </p>
-          ) : null}
-          {formattedLanguages ? (
-            <p className="mt-2 flex items-center gap-1.5 text-xs text-[var(--nimi-text-secondary)]">
-              <Globe size={13} className="shrink-0 text-[var(--nimi-text-muted)]" aria-hidden="true" />
-              <span className="break-words">{formattedLanguages}</span>
-            </p>
-          ) : null}
-          {previewProfile.tags.length ? (
-            <ul className="mt-3 flex flex-wrap gap-1.5" aria-label={t('Relationship.tags')}>
-              {previewProfile.tags.map((tag) => (
-                <li
-                  key={tag}
-                  className="rounded-full bg-[var(--nimi-surface-active)] px-2.5 py-0.5 text-xs text-[var(--nimi-text-secondary)]"
-                >
-                  {tag}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {onOpenFullProfile || copyButton ? (
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--nimi-border-subtle)] pt-3">
-              {onOpenFullProfile ? (
-                <button
-                  type="button"
-                  onClick={onOpenFullProfile}
-                  className="rounded-sm text-xs font-medium text-[var(--nimi-action-primary-bg)] transition-[transform,color] duration-150 hover:underline active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
-                >
-                  {t('Profile.viewFullProfile')}
-                </button>
-              ) : <span />}
-              {copyButton}
-            </div>
-          ) : null}
-        </div>
-      </div>
-    </Card>
+    <HomeProfilePreview
+      avatar={(
+        <EntityAvatar
+          key={avatar.imageUrl}
+          {...avatar}
+          name={previewProfile.displayName}
+          seed={previewProfile.id || previewProfile.handle || previewProfile.displayName}
+          kind="human"
+          sizeClassName="h-14 w-14 shrink-0"
+          className="border-2 border-[var(--nimi-surface-card)] ring-1 ring-[var(--nimi-border-subtle)]"
+          fallbackClassName="text-xl font-semibold"
+        />
+      )}
+      displayName={previewProfile.displayName}
+      formattedHandle={formattedHandle}
+      bio={previewProfile.bio}
+      emptyBio={t('Profile.noDescription')}
+      location={location}
+      formattedLanguages={formattedLanguages}
+      tags={previewProfile.tags}
+      tagsLabel={t('Relationship.tags')}
+      visibility={visibility && formatVisibilityLabel(visibility, t)}
+      draftLabel={dirty ? t('Profile.previewDraftTag') : undefined}
+      copyButton={copyButton}
+      testId={testId}
+      onOpenFullProfile={onOpenFullProfile}
+      fullProfileLabel={t('Profile.viewFullProfile')}
+    />
   );
 }
 
@@ -214,7 +143,6 @@ export function PublicProfileEditor({
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [openingWeb, setOpeningWeb] = useState(false);
-  const [draggingAvatar, setDraggingAvatar] = useState(false);
   const [pendingPresetId, setPendingPresetId] = useState<AvatarMeshPaletteId | null>(null);
   const [uploadedPreset, setUploadedPreset] = useState<{
     paletteId: AvatarMeshPaletteId;
@@ -226,7 +154,6 @@ export function PublicProfileEditor({
   const [feedback, setFeedback] = useState<InlineFeedbackState | null>(null);
   const [leaveOpen, setLeaveOpen] = useState(false);
 
-  const fileInput = useRef<HTMLInputElement>(null);
   const displayNameRef = useRef<HTMLInputElement>(null);
   const bioRef = useRef<HTMLTextAreaElement>(null);
   const cityRef = useRef<HTMLInputElement>(null);
@@ -235,11 +162,10 @@ export function PublicProfileEditor({
   const mounted = useRef(true);
   const latestOwnerProfile = useRef(profile);
 
-  const changedFields = useMemo(() => {
-    const fields = profileChangedFields(baseline, draft);
-    if (pendingPresetId && !fields.includes('avatar')) fields.unshift('avatar');
-    return fields;
-  }, [baseline, draft, pendingPresetId]);
+  const changedFields = useMemo(
+    () => profileChangedFields(baseline, draft, Boolean(pendingPresetId)),
+    [baseline, draft, pendingPresetId],
+  );
   const dirty = changedFields.length > 0;
   const avatarDirty = changedFields.includes('avatar');
   const monogram = getAvatarMonogram(draft.displayName.trim() || profile.displayName);
@@ -262,8 +188,6 @@ export function PublicProfileEditor({
       finishLeave.current?.(false);
     };
   }, []);
-
-  const [confirmAction, setConfirmAction] = useState<'discard' | 'remove-photo' | null>(null);
 
   useEffect(() => {
     latestOwnerProfile.current = profile;
@@ -409,20 +333,6 @@ export function PublicProfileEditor({
     }
   };
 
-  const upload = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    await processAvatarFile(file);
-  };
-
-  const handleAvatarDrop = (event: DragEvent<HTMLButtonElement>) => {
-    event.preventDefault();
-    setDraggingAvatar(false);
-    if (busy) return;
-    const file = event.dataTransfer.files?.[0];
-    void processAvatarFile(file);
-  };
-
   const handleCopyUsername = async () => {
     if (!formattedHandle || !onCopyHandle) return;
     try {
@@ -508,9 +418,9 @@ export function PublicProfileEditor({
     : undefined;
   const bioErrorText = submittedOnce && fieldErrors.bio ? t('Profile.editorValidation.length') : undefined;
   const cityErrorText = submittedOnce && fieldErrors.city ? t('Profile.editorValidation.length') : undefined;
-  const languagesErrorText = submittedOnce && fieldErrors.languages ? t('Profile.editorValidation.languages') : undefined;
-  const tagsErrorText = submittedOnce && fieldErrors.tags ? t('Profile.editorValidation.tags') : undefined;
-  const bioNearLimit = draft.bio.length >= Math.floor(PROFILE_LIMITS.bio * 0.9);
+  const languagesErrorText = fieldErrors.languages ? t('Profile.editorValidation.languages') : undefined;
+  const tagsErrorText = fieldErrors.tags ? t('Profile.editorValidation.tags') : undefined;
+  const chipError = languagesErrorText || tagsErrorText;
 
   const headerActions = (
     <div className="flex flex-wrap items-center gap-2">
@@ -527,7 +437,7 @@ export function PublicProfileEditor({
               visibility: formatVisibilityLabel(profileVisibility, t),
             })}
           </span>
-          <span className="ml-1.5 font-medium text-[var(--nimi-action-primary-bg)]">{t('Profile.adjustPrivacy')}</span>
+          <span className="ml-1.5 font-medium text-[var(--nimi-status-info-soft-text)]">{t('Profile.adjustPrivacy')}</span>
         </Button>
       ) : null}
       <div className={preview ? '' : 'xl:hidden'}>
@@ -546,91 +456,39 @@ export function PublicProfileEditor({
 
   const footer = (
     <>
-      {dirty || saving ? (
-        <div
-          data-testid="profile-dirty-bar"
-          className="border-t border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-6 py-3"
-        >
-          <div className="mx-auto flex max-w-[var(--nimi-home-content-max-w)] flex-wrap items-center justify-between gap-3">
-            <p role="status" className="text-sm font-medium text-[var(--nimi-text-primary)]">
-              {dirtySummaryText}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Button tone="secondary" disabled={busy || !dirty} onClick={() => setConfirmAction('discard')}>
-                {t('Profile.discardChanges')}
-              </Button>
-              <Button tone="primary" loading={saving} disabled={busy || !dirty} onClick={() => { void save(); }}>
-                {t('Profile.saveProfile')}
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-      <ConfirmDialog
-        open={confirmAction !== null}
-        title={
-          confirmAction === 'remove-photo'
-            ? t('Profile.removePhotoConfirmTitle')
-            : t('Profile.discardChangesConfirmTitle')
-        }
-        message={
-          confirmAction === 'remove-photo'
-            ? t('Profile.removePhotoConfirmMessage')
-            : t('Profile.discardChangesConfirmMessage')
-        }
-        confirmLabel={
-          confirmAction === 'remove-photo'
-            ? t('Profile.removePhoto')
-            : t('Profile.discardChanges')
-        }
-        cancelLabel={
-          confirmAction === 'remove-photo'
-            ? t('Common.cancel')
-            : t('Profile.continueEditing')
-        }
-        confirmTone="danger"
-        onClose={() => setConfirmAction(null)}
-        onConfirm={() => {
-          const action = confirmAction;
-          setConfirmAction(null);
-          if (action === 'remove-photo') {
-            setPendingPresetId(null);
-            edit({ avatarUrl: null, avatarResourceId: null, avatarMedia: null });
-          } else if (action === 'discard') {
-            discard();
-          }
+      <HomeProfileDirtyBar
+        summary={dirtySummaryText}
+        dirty={dirty}
+        saving={saving}
+        busy={busy}
+        labels={{
+          save: t('Profile.saveProfile'),
+          discard: t('Profile.discardChanges'),
+          discardTitle: t('Profile.discardChangesConfirmTitle'),
+          discardMessage: t('Profile.discardChangesConfirmMessage'),
+          keepEditing: t('Profile.continueEditing'),
+        }}
+        onDiscard={discard}
+        onSave={chipError ? undefined : save}
+      />
+      <HomeProfileLeaveDialog
+        open={leaveOpen}
+        labels={{
+          close: t('Common.close'),
+          title: t(chipError ? 'Profile.unsavedChanges' : 'Profile.leaveTitle'),
+          description: chipError || t('Profile.leaveDescription'),
+          keepEditing: t('Profile.continueEditing'),
+          discardAndLeave: t('Settings.discardAndLeave'),
+          saveAndLeave: t('Profile.saveAndLeave'),
+        }}
+        saving={saving}
+        error={feedback?.kind === 'error' ? feedback.message : undefined}
+        onCancel={() => finishLeave.current?.(false)}
+        onLeave={() => finishLeave.current?.(true)}
+        onSaveAndLeave={chipError ? undefined : async () => {
+          if (await save()) finishLeave.current?.(true);
         }}
       />
-      <OverlayShell
-        open={leaveOpen}
-        kind="dialog"
-        onClose={() => finishLeave.current?.(false)}
-        closeLabel={t('Common.close')}
-        title={t('Profile.leaveTitle')}
-        footer={
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button tone="secondary" disabled={saving} onClick={() => finishLeave.current?.(false)}>
-              {t('Profile.continueEditing')}
-            </Button>
-            <Button tone="danger" disabled={busy} onClick={() => finishLeave.current?.(true)}>
-              {t('Settings.discardAndLeave')}
-            </Button>
-            <Button
-              tone="primary"
-              loading={saving}
-              disabled={busy}
-              onClick={() => { void save().then((ok) => { if (ok) finishLeave.current?.(true); }); }}
-            >
-              {t('Profile.saveAndLeave')}
-            </Button>
-          </div>
-        }
-      >
-        <p className="text-sm text-[var(--nimi-text-secondary)]">{t('Profile.leaveDescription')}</p>
-        {feedback?.kind === 'error' ? (
-          <p role="alert" className="mt-3 text-sm text-[var(--nimi-status-danger)]">{feedback.message}</p>
-        ) : null}
-      </OverlayShell>
     </>
   );
 
@@ -661,122 +519,48 @@ export function PublicProfileEditor({
         <div className="grid min-w-0 grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
           <fieldset disabled={busy} className="flex min-w-0 flex-col gap-5">
             {/* Module 1: Unified Identity Header Card (Avatar + Read-Only Handle + Web Handoff) */}
-            <Card className="space-y-4">
-              <div className="flex flex-wrap items-center gap-4">
-                <input
-                  ref={fileInput}
-                  type="file"
-                  accept={ACCEPTED_AVATAR_TYPES.join(',')}
-                  onChange={(event) => { void upload(event); }}
-                  className="hidden"
+            <HomeProfileIdentity
+              acceptedTypes={ACCEPTED_AVATAR_TYPES}
+              avatar={(
+                <EntityAvatar
+                  key={avatar.imageUrl}
+                  {...avatar}
+                  name={draft.displayName.trim() || profile.displayName}
+                  seed={profile.id || profile.handle || draft.displayName.trim() || profile.displayName}
+                  kind="human"
+                  sizeClassName="h-20 w-20"
+                  className="ring-1 ring-[var(--nimi-border-subtle)]"
+                  fallbackClassName="text-3xl font-semibold"
                 />
-                <button
-                  type="button"
-                  disabled={busy}
-                  aria-label={t('Profile.changePhoto')}
-                  onClick={() => fileInput.current?.click()}
-                  onDragOver={(event) => { event.preventDefault(); if (!busy) setDraggingAvatar(true); }}
-                  onDragLeave={() => setDraggingAvatar(false)}
-                  onDrop={handleAvatarDrop}
-                  className={cn(
-                    'group relative h-20 w-20 shrink-0 overflow-hidden rounded-full transition-transform duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]',
-                    draggingAvatar && 'ring-2 ring-[var(--nimi-focus-ring-color)]',
-                  )}
-                >
-                  <EntityAvatar
-                    key={avatar.imageUrl}
-                    {...avatar}
-                    name={draft.displayName.trim() || profile.displayName}
-                    seed={profile.id || profile.handle || draft.displayName.trim() || profile.displayName}
-                    kind="human"
-                    sizeClassName="h-20 w-20"
-                    className="ring-1 ring-[var(--nimi-border-subtle)]"
-                    fallbackClassName="text-3xl font-semibold"
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 bg-black/45 text-xs font-medium text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
-                  >
-                    <Camera size={16} />
-                  </span>
-                </button>
-
-                <div className="min-w-0 flex-1 space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="truncate text-base font-semibold text-[var(--nimi-text-primary)]">
-                      {draft.displayName.trim() || profile.displayName}
-                    </h3>
-                    {avatarDirty ? <StatusBadge status="info" text={t('Profile.avatarPendingSave')} /> : null}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      tone="secondary"
-                      size="sm"
-                      leadingIcon={<Camera size={15} />}
-                      onClick={() => fileInput.current?.click()}
-                    >
-                      {uploading ? t('Profile.avatarUploading') : t('Profile.changePhoto')}
-                    </Button>
-                    {pendingPresetId || draft.avatarUrl || draft.avatarResourceId ? (
-                      <Button
-                        tone="ghost"
-                        size="sm"
-                        onClick={() => setConfirmAction('remove-photo')}
-                      >
-                        {t('Profile.removePhoto')}
-                      </Button>
-                    ) : null}
-                  </div>
-                  <p className="text-xs text-[var(--nimi-text-muted)]">{t('Profile.uploadLimit')}</p>
-                </div>
-              </div>
-
-              <div
-                data-testid="profile-avatar-preset-picker"
-                className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--nimi-border-subtle)] pt-3"
-              >
-                <span className="text-xs font-medium text-[var(--nimi-text-secondary)]">
-                  {t('Profile.defaultAvatarPresets')}
-                </span>
-                <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('Profile.defaultAvatarPresets')}>
-                  {AVATAR_MESH_PALETTES.map((palette) => {
-                    const colorLabel = t(`Profile.avatarPresetColors.${palette.id}`, {
-                      defaultValue: locale.startsWith('zh') ? palette.labelZh : palette.labelEn,
-                    });
-                    const selected = selectedPresetId === palette.id;
-                    return (
-                      <button
-                        key={palette.id}
-                        type="button"
-                        disabled={busy}
-                        data-testid={`profile-avatar-preset-${palette.id}`}
-                        aria-label={t('Profile.applyAvatarPreset', { color: colorLabel })}
-                        aria-pressed={selected}
-                        title={colorLabel}
-                        onClick={() => {
-                          setPendingPresetId(palette.id === matchingPresetId ? null : palette.id);
-                          setFeedback(null);
-                        }}
-                        className={cn(
-                          'relative inline-flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-semibold transition-transform hover:scale-105 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] disabled:pointer-events-none disabled:opacity-50',
-                          selected && 'ring-2 ring-[var(--nimi-action-primary-bg)]',
-                        )}
-                      >
-                        <span
-                          aria-hidden="true"
-                          data-nimi-avatar-mesh={palette.id}
-                          className="flex h-full w-full items-center justify-center rounded-full tracking-[-0.02em]"
-                        >
-                          {monogram}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="h-px bg-[var(--nimi-border-subtle)]" />
-
+              )}
+              displayName={draft.displayName.trim() || profile.displayName}
+              busy={busy}
+              labels={{
+                change: t('Profile.changePhoto'),
+                remove: t('Profile.removePhoto'),
+                removeTitle: t('Profile.removePhotoConfirmTitle'),
+                removeMessage: t('Profile.removePhotoConfirmMessage'),
+                cancel: t('Common.cancel'),
+                action: uploading ? t('Profile.avatarUploading') : t('Profile.changePhoto'),
+                hint: t('Profile.uploadLimit'),
+                presets: t('Profile.defaultAvatarPresets'),
+                color: (palette) => t(`Profile.avatarPresetColors.${palette.id}`, {
+                  defaultValue: locale.startsWith('zh') ? palette.labelZh : palette.labelEn,
+                }),
+                apply: (color) => t('Profile.applyAvatarPreset', { color }),
+              }}
+              pendingLabel={avatarDirty ? t('Profile.avatarPendingSave') : undefined}
+              onRemove={pendingPresetId || draft.avatarUrl || draft.avatarResourceId ? () => {
+                setPendingPresetId(null);
+                edit({ avatarUrl: null, avatarResourceId: null, avatarMedia: null });
+              } : undefined}
+              selectedPresetId={selectedPresetId}
+              onUpload={processAvatarFile}
+              onPreset={(id) => {
+                setPendingPresetId(id === matchingPresetId ? null : id);
+                setFeedback(null);
+              }}
+            >
               {/* Read-Only Handle Identity Row (No Fake Input) */}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0 flex-1 space-y-0.5">
@@ -808,153 +592,56 @@ export function PublicProfileEditor({
                   </Button>
                 ) : null}
               </div>
-            </Card>
+            </HomeProfileIdentity>
 
-            {/* Module 2: Basic Presentation (Pure Draft Text Fields) */}
-            <Section title={t('Profile.sectionBasicInfo')}>
-              <Card>
-                <div className="flex flex-col gap-4">
-                  <FieldShell
-                    label={
-                      <span>
-                        {t('Profile.displayName')}
-                        <span className="ml-0.5 text-[var(--nimi-status-danger)]" aria-hidden="true">*</span>
-                      </span>
-                    }
-                    message={nameErrorText}
-                    messageTone={nameErrorText ? 'danger' : 'neutral'}
-                  >
-                    <TextField
-                      ref={displayNameRef}
-                      data-testid="profile-edit-name"
-                      tone={nameErrorText ? 'danger' : 'default'}
-                      value={draft.displayName}
-                      placeholder={t('Profile.displayNamePlaceholder')}
-                      maxLength={PROFILE_LIMITS.displayName}
-                      required
-                      onBlur={() => setTouchedName(true)}
-                      onChange={(event) => edit({ displayName: event.target.value })}
-                    />
-                  </FieldShell>
+            <HomeProfileBasics
+              title={t('Profile.sectionBasicInfo')}
+              labels={{
+                name: t('Profile.displayName'),
+                namePlaceholder: t('Profile.displayNamePlaceholder'),
+                bio: t('Profile.bio'),
+                bioPlaceholder: t('Profile.bioPlaceholder'),
+                count: t('Profile.bioCharacterCount', { count: draft.bio.length, max: PROFILE_LIMITS.bio }),
+              }}
+              draft={draft}
+              displayNameRef={displayNameRef}
+              bioRef={bioRef}
+              nameErrorText={nameErrorText}
+              bioErrorText={bioErrorText}
+              onNameBlur={() => setTouchedName(true)}
+              onNameChange={(displayName) => edit({ displayName })}
+              onBioChange={(bio) => edit({ bio })}
+            />
 
-                  <FieldShell
-                    label={
-                      <span className="flex w-full items-center justify-between gap-2">
-                        <span>{t('Profile.bio')}</span>
-                        <span
-                          className={cn(
-                            'text-[length:var(--nimi-type-caption-size)] font-normal tabular-nums',
-                            bioErrorText
-                              ? 'font-medium text-[var(--nimi-status-danger)]'
-                              : bioNearLimit
-                                ? 'font-medium text-[var(--nimi-status-warning)]'
-                                : 'text-[var(--nimi-text-muted)]',
-                          )}
-                        >
-                          {t('Profile.bioCharacterCount', { count: draft.bio.length, max: PROFILE_LIMITS.bio })}
-                        </span>
-                      </span>
-                    }
-                    message={bioErrorText}
-                    messageTone={bioErrorText ? 'danger' : 'neutral'}
-                  >
-                    <TextareaField
-                      ref={bioRef}
-                      id="profile-edit-bio-field"
-                      data-testid="profile-edit-bio"
-                      tone={bioErrorText ? 'danger' : 'default'}
-                      value={draft.bio}
-                      placeholder={t('Profile.bioPlaceholder')}
-                      rows={4}
-                      maxLength={PROFILE_LIMITS.bio}
-                      onChange={(event) => edit({ bio: event.target.value })}
-                    />
-                  </FieldShell>
-                </div>
-              </Card>
-            </Section>
-
-            {/* Module 3: Optional Details (Aligned Grid + Searchable Country + Chip Editors) */}
-            <Section title={t('Profile.optionalDetails')} description={t('Profile.optionalDetailsHint')}>
-              <Card>
-                <div className="flex min-w-0 flex-col gap-4">
-                  <div className="grid min-w-0 items-start gap-4 sm:grid-cols-2">
-                    <ProfileCountryField
-                      label={t('Relationship.country')}
-                      emptyLabel={t('Profile.notSpecified')}
-                      searchPlaceholder={t('Profile.countrySearchPlaceholder')}
-                      noResultsLabel={t('Profile.countryNoResults')}
-                      value={draft.countryCode}
-                      locale={locale}
-                      disabled={busy}
-                      onChange={(countryCode) => edit({ countryCode })}
-                    />
-                    <FieldShell
-                      label={t('Relationship.city')}
-                      message={cityErrorText}
-                      messageTone={cityErrorText ? 'danger' : 'neutral'}
-                    >
-                      <TextField
-                        ref={cityRef}
-                        tone={cityErrorText ? 'danger' : 'default'}
-                        value={draft.city}
-                        placeholder={t('Profile.cityPlaceholder')}
-                        maxLength={PROFILE_LIMITS.city}
-                        onChange={(event) => edit({ city: event.target.value })}
-                      />
-                    </FieldShell>
-                  </div>
-
-                  <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-                    <FieldShell label={t('Profile.gender')}>
-                      <SelectField
-                        aria-label={t('Profile.gender')}
-                        value={draft.gender || 'unspecified'}
-                        options={[
-                          { value: 'unspecified', label: t('Profile.notSpecified') },
-                          ...PROFILE_GENDERS.map((value) => ({ value, label: t(`Profile.genderOptions.${value}`) })),
-                        ]}
-                        onValueChange={(value) => edit({ gender: PROFILE_GENDERS.find((gender) => gender === value) || '' })}
-                      />
-                    </FieldShell>
-                  </div>
-
-                  <ProfileLanguageInput
-                    label={t('Profile.languages')}
-                    value={draft.languages}
-                    locale={locale}
-                    maxItems={PROFILE_LIMITS.items}
-                    maxItemLength={PROFILE_LIMITS.language}
-                    placeholder={t('Profile.languagesInputPlaceholder')}
-                    suggestionsHint={t('Profile.languagesSuggestionsHint')}
-                    disabled={busy}
-                    error={languagesErrorText}
-                    removeLabel={(item) => t('Profile.removeChip', { item })}
-                    duplicateMessage={t('Profile.chipDuplicate')}
-                    maxItemsMessage={t('Profile.editorValidation.languages')}
-                    maxLengthMessage={t('Profile.editorValidation.languages')}
-                    testId="profile-languages-field"
-                    onChange={(languages) => edit({ languages })}
-                  />
-
-                  <ProfileTagInput
-                    label={t('Relationship.tags')}
-                    value={draft.tags}
-                    maxItems={PROFILE_LIMITS.items}
-                    maxItemLength={PROFILE_LIMITS.tag}
-                    placeholder={t('Profile.tagsInputPlaceholder')}
-                    disabled={busy}
-                    error={tagsErrorText}
-                    removeLabel={(item) => t('Profile.removeChip', { item })}
-                    duplicateMessage={t('Profile.chipDuplicate')}
-                    maxItemsMessage={t('Profile.editorValidation.tags')}
-                    maxLengthMessage={t('Profile.editorValidation.tags')}
-                    testId="profile-tags-field"
-                    onChange={(tags) => edit({ tags })}
-                  />
-                </div>
-              </Card>
-            </Section>
+            <HomeProfileOptionalDetails
+              labels={{
+                optionalDetails: t('Profile.optionalDetails'),
+                optionalDetailsHint: t('Profile.optionalDetailsHint'),
+                country: t('Relationship.country'),
+                notSpecified: t('Profile.notSpecified'),
+                countrySearchPlaceholder: t('Profile.countrySearchPlaceholder'),
+                countryNoResults: t('Profile.countryNoResults'),
+                city: t('Relationship.city'),
+                cityPlaceholder: t('Profile.cityPlaceholder'),
+                gender: t('Profile.gender'),
+                genderOption: (value) => t(`Profile.genderOptions.${value}`),
+                languages: t('Profile.languages'),
+                languagesInputPlaceholder: t('Profile.languagesInputPlaceholder'),
+                languagesSuggestionsHint: t('Profile.languagesSuggestionsHint'),
+                tags: t('Relationship.tags'),
+                tagsInputPlaceholder: t('Profile.tagsInputPlaceholder'),
+                removeChip: (item) => t('Profile.removeChip', { item }),
+                chipDuplicate: t('Profile.chipDuplicate'),
+              }}
+              draft={draft}
+              locale={locale}
+              busy={busy}
+              cityRef={cityRef}
+              cityErrorText={cityErrorText}
+              languagesErrorText={languagesErrorText}
+              tagsErrorText={tagsErrorText}
+              edit={edit}
+            />
 
             {!dirty && !saving ? (
               <p className="px-1 text-xs text-[var(--nimi-text-muted)]">{t('Profile.explicitSaveHint')}</p>

@@ -1,4 +1,5 @@
 @import './explore/styles.css';
+@import './settings/workspace.css';
 @source "./**/*.{ts,tsx}";
 
 .nimi-home-shell {

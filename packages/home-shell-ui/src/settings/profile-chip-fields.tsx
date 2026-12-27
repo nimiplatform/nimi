@@ -1,93 +1,41 @@
 import { useId, useMemo, useRef, useState } from 'react';
+import { COMMON_LANGUAGE_PRESETS, formatLanguageChipLabel, profileChipDraft, PROFILE_LIMITS } from './profile-draft.js';
 import { cn } from '@nimiplatform/kit/ui';
 import {
   FIELD_DANGER_FOCUS_WITHIN_CLASS_NAME,
   FIELD_FOCUS_WITHIN_CLASS_NAME,
 } from '@nimiplatform/kit/ui/a11y';
 import { X } from 'lucide-react';
-import { parseProfileList } from './profile-edit-model.js';
-
-export const COMMON_LANGUAGE_PRESETS = [
-  { code: 'zh', nativeLabel: '中文' },
-  { code: 'en', nativeLabel: 'English' },
-  { code: 'ja', nativeLabel: '日本語' },
-  { code: 'ko', nativeLabel: '한국어' },
-  { code: 'fr', nativeLabel: 'Français' },
-  { code: 'de', nativeLabel: 'Deutsch' },
-  { code: 'es', nativeLabel: 'Español' },
-  { code: 'pt', nativeLabel: 'Português' },
-  { code: 'ru', nativeLabel: 'Русский' },
-] as const;
-
-const PRESET_BY_CODE = new Map<string, string>(
-  COMMON_LANGUAGE_PRESETS.map((preset) => [preset.code, preset.nativeLabel]),
-);
-
-export function formatLanguageChipLabel(raw: string): string {
-  const preset = PRESET_BY_CODE.get(raw.trim().toLowerCase());
-  return preset ? `${preset} (${raw})` : raw;
-}
-
-export function formatProfileLanguages(languages: readonly string[], locale: string): string {
-  if (!languages.length) return '';
-  let displayNames: Intl.DisplayNames | null = null;
-  try {
-    displayNames = new Intl.DisplayNames([locale], { type: 'language' });
-  } catch {
-    displayNames = null;
-  }
-  const labels = languages.map((raw) => {
-    const trimmed = raw.trim();
-    if (!trimmed) return raw;
-    if (/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/u.test(trimmed) && displayNames) {
-      try {
-        return displayNames.of(trimmed) || PRESET_BY_CODE.get(trimmed.toLowerCase()) || trimmed;
-      } catch {
-        return PRESET_BY_CODE.get(trimmed.toLowerCase()) || trimmed;
-      }
-    }
-    return trimmed;
-  });
-  try {
-    return new Intl.ListFormat(locale, { style: 'narrow', type: 'conjunction' }).format(labels);
-  } catch {
-    return labels.join(', ');
-  }
-}
 
 type ChipInputProps = {
   id?: string;
   label: string;
-  value: readonly string[];
-  maxItems: number;
+  value: string[];
+  draftText: string;
   maxItemLength: number;
   placeholder: string;
   disabled?: boolean;
   error?: string | null;
   removeLabel: (item: string) => string;
   duplicateMessage: string;
-  maxItemsMessage: string;
-  maxLengthMessage: string;
   formatItem?: (item: string) => string;
   suggestions?: readonly { value: string; label: string; searchText: string }[];
   suggestionsHint?: string;
   testId?: string;
-  onChange: (next: string[]) => void;
+  onChange: (next: string[], draftText: string) => void;
 };
 
 function ProfileChipField({
   id,
   label,
   value,
-  maxItems,
+  draftText,
   maxItemLength,
   placeholder,
   disabled,
   error,
   removeLabel,
   duplicateMessage,
-  maxItemsMessage,
-  maxLengthMessage,
   formatItem,
   suggestions,
   suggestionsHint,
@@ -99,48 +47,24 @@ function ProfileChipField({
   const messageId = `${generatedId}-message`;
   const listboxId = `${generatedId}-listbox`;
   const inputRef = useRef<HTMLInputElement>(null);
-  const [draftText, setDraftText] = useState('');
+  const maxItems = PROFILE_LIMITS.items;
   const [focused, setFocused] = useState(false);
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1);
-  const [localError, setLocalError] = useState<string | null>(null);
+  const [duplicate, setDuplicate] = useState(false);
 
-  const visibleError = error || localError;
+  const visibleError = error || (duplicate && duplicateMessage);
   const nearLimit = value.length >= maxItems;
 
-  const commitRaw = (raw: string): boolean => {
-    const tokens = parseProfileList(raw);
-    if (!tokens.length) {
-      setDraftText('');
-      return true;
-    }
-    const next = [...value];
-    let added = false;
-    let duplicateSkipped = false;
-    for (const token of tokens) {
-      if (token.length > maxItemLength) {
-        setLocalError(maxLengthMessage);
-        return false;
-      }
-      if (next.some((existing) => existing.toLocaleLowerCase() === token.toLocaleLowerCase())) {
-        duplicateSkipped = true;
-        continue;
-      }
-      if (next.length >= maxItems) {
-        setLocalError(maxItemsMessage);
-        return false;
-      }
-      next.push(token);
-      added = true;
-    }
-    setLocalError(duplicateSkipped && !added ? duplicateMessage : null);
-    setDraftText('');
-    if (added) onChange(next);
-    return true;
+  const commitRaw = (raw: string) => {
+    const next = profileChipDraft(value, raw, maxItemLength);
+    setDuplicate(next.duplicate);
+    if (next.invalid) onChange(value, raw.replace(/\r?\n/g, ','));
+    else onChange(next.values, '');
   };
 
   const removeAt = (index: number) => {
-    setLocalError(null);
-    onChange(value.filter((_, idx) => idx !== index));
+    setDuplicate(false);
+    onChange(value.filter((_, idx) => idx !== index), draftText);
   };
 
   const filteredSuggestions = useMemo(() => {
@@ -235,15 +159,16 @@ function ProfileChipField({
           }}
           onChange={(event) => {
             const raw = event.target.value;
-            setLocalError(null);
+            setDuplicate(false);
             setActiveSuggestionIndex(-1);
             if (/[,，、\n]/u.test(raw)) {
               commitRaw(raw);
             } else {
-              setDraftText(raw);
+              onChange(value, raw);
             }
           }}
           onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return;
             if (showSuggestions && event.key === 'ArrowDown') {
               event.preventDefault();
               setActiveSuggestionIndex((idx) => (idx + 1) % filteredSuggestions.length);
@@ -263,9 +188,9 @@ function ProfileChipField({
               }
               return;
             }
-            if (event.key === 'Enter' && draftText.trim()) {
+            if (event.key === 'Enter') {
               event.preventDefault();
-              commitRaw(draftText);
+              if (draftText.trim()) commitRaw(draftText);
             } else if (event.key === 'Backspace' && !draftText && value.length > 0) {
               event.preventDefault();
               removeAt(value.length - 1);

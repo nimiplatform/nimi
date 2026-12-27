@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  buildEditableProfileDraft,
   parseProfileList,
-  previewProfileDraft,
   profileChangedFields,
   profileDraftFieldErrors,
   profileDraftPatch,
   profileDraftValidation,
-} from '../src/shell/renderer/features/profile/profile-edit-model.js';
+} from '@nimiplatform/home-shell-ui';
+import { buildEditableProfileDraft, previewProfileDraft } from '../src/shell/renderer/features/profile/profile-edit-model.js';
 import { toHumanProfileData } from '../src/shell/renderer/features/profile/profile-model.js';
 
 const profile = toHumanProfileData({

@@ -3,7 +3,7 @@ import { FieldShell, Popover, PopoverContent, PopoverTrigger, ScrollArea, cn } f
 import { FIELD_FOCUS_WITHIN_CLASS_NAME, FIELD_TRIGGER_FOCUS_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
 import { Check, ChevronDown, Search } from 'lucide-react';
 
-// ISO 3166-1 alpha-2 values; Intl supplies the localized country/region names.
+// ISO 3166-1 alpha-2 values. Intl supplies the localized country/region names.
 const COUNTRY_CODES = `AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ
 BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ
 CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ
@@ -169,6 +169,7 @@ export function ProfileCountryField(input: {
                 className="min-w-0 flex-1 bg-transparent text-sm text-[var(--nimi-field-text)] outline-none focus:outline-none focus-visible:outline-none placeholder:text-[var(--nimi-field-placeholder)] [&::-webkit-search-cancel-button]:appearance-none"
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing) return;
                   if (event.key === 'ArrowDown') {
                     event.preventDefault();
                     setActiveIndex((index) => Math.min(Math.max(filtered.length - 1, 0), index + 1));
@@ -223,7 +224,7 @@ export function ProfileCountryField(input: {
                         {option.value ? (
                           <span className="font-mono text-xs text-[var(--nimi-text-muted)]">{option.value}</span>
                         ) : null}
-                        {selected ? <Check size={14} className="text-[var(--nimi-action-primary-bg)]" aria-hidden="true" /> : null}
+                        {selected ? <Check size={14} className="text-[var(--nimi-status-info-soft-text)]" aria-hidden="true" /> : null}
                       </span>
                     </button>
                   </li>

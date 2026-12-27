@@ -1,0 +1,42 @@
+.home-settings-sidebar {
+  font-size: .875rem;
+  line-height: 1.25rem;
+}
+.home-settings-sidebar .nimi-sidebar-section-label {
+  margin: 0 0 8px;
+  padding: 0 8px;
+  color: var(--nimi-text-secondary);
+  font-size: .75rem;
+  line-height: 1.125rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.home-settings-sidebar .nimi-sidebar-search svg { width: 12px; height: 12px; }
+.home-settings-sidebar .nimi-sidebar-search input { font-size: .875rem; line-height: 1.25rem; }
+.home-settings-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 32px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: var(--nimi-radius-sm);
+  color: var(--nimi-text-secondary);
+  transition: background-color var(--nimi-motion-fast), color var(--nimi-motion-fast);
+}
+.home-settings-item svg { flex: none; width: 14px; height: 14px; }
+.home-settings-item:hover {
+  background: var(--nimi-sidebar-item-hover);
+  color: var(--nimi-text-primary);
+}
+.home-settings-item[aria-current="page"], .home-settings-item:active {
+  color: var(--nimi-text-primary);
+  background: var(--nimi-sidebar-item-active);
+  font-weight: 500;
+}
+@media (pointer: coarse) {
+  .home-settings-item { min-height: 44px; }
+}

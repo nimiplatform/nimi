@@ -183,6 +183,35 @@ test('public profile editor', async (t) => {
       assert.doesNotMatch(dom.window.document.querySelector('[data-testid="profile-tags-field"]')!.textContent!, /worldbuilder/);
     });
 
+    await t.test('uncommitted chips block navigation, survive correction and never allow a partial save', async () => {
+      const input = dom.window.document.querySelector<HTMLInputElement>('[data-testid="profile-tags-field-input"]')!;
+      const enter = (text: string) => act(async () => {
+        Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+        input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+      });
+      const calls = updates.length;
+      let leave!: ReturnType<typeof store.navigation.push>;
+      await enter('travel');
+      await act(async () => { leave = store.navigation.push({ id: 'home' }); });
+      assert.ok(buttonInDialog('Save and leave'));
+      await act(async () => { buttonInDialog('Continue editing')!.click(); await leave; });
+      assert.equal(input.value, 'travel');
+      await typeBio('Edited bio');
+      const overLimit = 'x'.repeat(65);
+      await enter(overLimit);
+      assert.equal(button('Save profile')!.disabled, true);
+      await act(async () => { leave = store.navigation.push({ id: 'home' }); });
+      assert.ok(buttonInDialog('Discard and leave'));
+      assert.equal(buttonInDialog('Save and leave'), undefined);
+      await act(async () => { buttonInDialog('Continue editing')!.click(); await leave; });
+      assert.equal(input.value, overLimit);
+      assert.equal(updates.length, calls);
+      await enter('travel');
+      await act(async () => { button('Save profile')!.click(); });
+      assert.deepEqual(updates.at(-1), { bio: 'Edited bio', tags: ['design', 'travel'] });
+      assert.equal(input.value, '');
+    });
+
     await t.test('avatar colors preview locally and only the final choice uploads on explicit save', async () => {
       const renderedPresets: Array<{ name: string; paletteId: string; scheme?: string }> = [];
       const uploadedFiles: File[] = [];

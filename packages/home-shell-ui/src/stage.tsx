@@ -114,6 +114,7 @@ export function HomeStageLayout({
         {sidebar}
         <PaneTag
           id={paneId}
+          tabIndex={paneId ? -1 : undefined}
           className={cn(
             'home-stage-pane flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
             contentPaneClassName,
@@ -129,6 +130,7 @@ export function HomeStageLayout({
     <PaneTag
       ref={ref as Ref<HTMLDivElement>}
       id={paneId}
+      tabIndex={paneId ? -1 : undefined}
       data-testid={testId}
       data-stage-layout="content-only"
       className={cn(

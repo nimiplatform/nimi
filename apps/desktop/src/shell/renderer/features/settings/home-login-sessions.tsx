@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ConfirmDialog, InlineAlert, NimiText } from '@nimiplatform/kit/ui';
+import { ConfirmDialog, InlineAlert } from '@nimiplatform/kit/ui';
 import type { RealmModel } from '@nimiplatform/sdk/realm';
 import { useAppStore, useAppStoreApi } from '../../app-shell/providers/app-store.js';
 import { captureAccountActionScope } from '../../app-shell/providers/account-action-scope.js';
 import { useDesktopI18nResource } from '../../i18n/i18n-context.js';
 import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
 import { logoutAndClearSession, useLogoutSessionDependencies } from '../auth/logout.js';
-import { Button, Card, Section } from './settings-layout-components.js';
+import { HomeLoginSessionList } from '@nimiplatform/home-shell-ui';
 
 type LoginSession = RealmModel<'AccountSessionDto'>;
 type Selection = LoginSession | 'others';
@@ -74,13 +74,6 @@ export function OwnedLoginSessions({
     getNextPageParam: (page) => page.nextCursor || undefined,
     retry: false,
   });
-  const rows = [
-    ...new Map(
-      sessions.data?.pages.flatMap((page) => page.items).map((row) => [row.id, row]),
-    ).values(),
-  ];
-  const current = rows.find((row) => row.current);
-  const ordered = current ? [current, ...rows.filter((row) => !row.current)] : rows;
   const date = (value: string) =>
     i18n.formatDate(value, { dateStyle: 'medium', timeStyle: 'medium' });
   function open(target: Selection) {
@@ -174,11 +167,28 @@ export function OwnedLoginSessions({
           ? t('SecuritySettings.oneConsequence', { time: date(selection.createdAt) })
           : '';
   return (
-    <Section
-      title={t('SecuritySettings.activeSessionsTitle')}
-      description={t('SecuritySettings.activeSessionsDescription')}
-    >
-      <Card>
+    <>
+      <HomeLoginSessionList
+        title={t('SecuritySettings.activeSessionsTitle')}
+        description={t('SecuritySettings.activeSessionsDescription')}
+        rows={sessions.data?.pages.flatMap((page) => page.items) ?? []}
+        loading={sessions.isFetching}
+        busy={busy}
+        labels={{
+          current: t('SecuritySettings.currentHome'),
+          other: t('SecuritySettings.otherLogin'),
+          created: (time) => t('SecuritySettings.createdAt', { time: date(time) }),
+          verified: (time) => t('SecuritySettings.authenticatedAt', { time: date(time) }),
+          revokeCurrent: t('SecuritySettings.revokeCurrent'),
+          revoke: t('SecuritySettings.revokeOne'),
+          refresh: t('SecuritySettings.refresh'),
+          more: t('SecuritySettings.more'),
+          revokeOthers: t('SecuritySettings.revokeOthers'),
+        }}
+        onSelect={open}
+        onRefresh={() => void sessions.refetch()}
+        onMore={sessions.hasNextPage ? () => void sessions.fetchNextPage() : undefined}
+      >
         {feedback && (
           <InlineAlert tone={feedback.error ? 'warning' : 'info'}>{feedback.message}</InlineAlert>
         )}
@@ -186,54 +196,7 @@ export function OwnedLoginSessions({
           <InlineAlert tone="warning">{t('SecuritySettings.readFailed')}</InlineAlert>
         )}
         {sessions.isPending && <p role="status">{t('Common.loading')}</p>}
-        <ul className="divide-y divide-[var(--nimi-border-subtle)]">
-          {ordered.map((row) => (
-            <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <div className="flex min-w-0 flex-col gap-1">
-                <NimiText role="label">
-                  {t(row.current ? 'SecuritySettings.currentHome' : 'SecuritySettings.otherLogin')}
-                </NimiText>
-                <NimiText role="caption">
-                  {t('SecuritySettings.createdAt', { time: date(row.createdAt) })}
-                </NimiText>
-                {row.authenticatedAt && (
-                  <NimiText role="caption">
-                    {t('SecuritySettings.authenticatedAt', { time: date(row.authenticatedAt) })}
-                  </NimiText>
-                )}
-              </div>
-              <Button variant="secondary" size="sm" disabled={busy} onClick={() => open(row)}>
-                {t(row.current ? 'SecuritySettings.revokeCurrent' : 'SecuritySettings.revokeOne')}
-              </Button>
-            </li>
-          ))}
-        </ul>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={busy || sessions.isFetching}
-            onClick={() => void sessions.refetch()}
-          >
-            {t('SecuritySettings.refresh')}
-          </Button>
-          {sessions.hasNextPage && (
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={busy || sessions.isFetching}
-              onClick={() => void sessions.fetchNextPage()}
-            >
-              {t('SecuritySettings.more')}
-            </Button>
-          )}
-          {(rows.some((row) => !row.current) || sessions.hasNextPage) && (
-            <Button variant="secondary" size="sm" disabled={busy} onClick={() => open('others')}>
-              {t('SecuritySettings.revokeOthers')}
-            </Button>
-          )}
-        </div>
-      </Card>
+      </HomeLoginSessionList>
       <ConfirmDialog
         open={selection !== null}
         title={title}
@@ -245,6 +208,6 @@ export function OwnedLoginSessions({
         onConfirm={confirm}
         onClose={close}
       />
-    </Section>
+    </>
   );
 }

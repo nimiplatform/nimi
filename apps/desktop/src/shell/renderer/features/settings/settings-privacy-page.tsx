@@ -1,3 +1,4 @@
+import { HOME_PRIVACY_PRESETS, HomePrivacySettings, type HomePrivacyForm as PrivacyForm } from '@nimiplatform/home-shell-ui';
 import { useSettingsSaveGuard } from './use-settings-save-guard.js';
 import { useAppStore, useAppStoreApi } from '../../app-shell/providers/app-store.js';
 import { captureAccountActionScope } from '../../app-shell/providers/account-action-scope.js';
@@ -10,73 +11,22 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
 import { useQuery } from '@tanstack/react-query';
-import { InlineAlert, NimiText, SegmentedControl } from '@nimiplatform/kit/ui';
+import { InlineAlert, NimiText } from '@nimiplatform/kit/ui';
 import {
   Button,
   Card,
   FormFeedback,
   PageShell,
-  Section,
-  SettingRow,
   StatusBadge,
 } from './settings-layout-components.js';
-import {
-  GlobeIcon,
-  UserIcon,
-  ZapIcon,
-} from './settings-privacy-controls.js';
-import { InfoIcon, MailIcon } from './settings-assets.js';
+import { Globe } from 'lucide-react';
 import type { InlineFeedbackState } from '../../ui/feedback/inline-feedback.js';
 import { toDesktopErrorFeedback } from '../../ui/feedback/user-facing-error.js';
 
 type UpdateUserSettingsDto = RealmModel<'UpdateUserSettingsDto'>;
 type UserSettingsDto = RealmModel<'UserSettingsDto'>;
 type VisibilityValue = 'PUBLIC' | 'FRIENDS' | 'PRIVATE';
-type VisibilityMode = 'OPEN' | 'FRIENDS_ONLY' | 'STRICT';
-
-// Mode presets
-type ModePresets = Record<VisibilityMode, PrivacyForm>;
-
-const MODE_PRESETS: ModePresets = {
-  OPEN: {
-    profileVisibility: 'PUBLIC',
-    friendRequestVisibility: 'PUBLIC',
-    friendListVisibility: 'FRIENDS',
-    onlineStatusVisibility: 'PUBLIC',
-    dmVisibility: 'PUBLIC',
-  },
-  FRIENDS_ONLY: {
-    profileVisibility: 'PUBLIC',
-    friendRequestVisibility: 'PUBLIC',
-    friendListVisibility: 'FRIENDS',
-    onlineStatusVisibility: 'FRIENDS',
-    dmVisibility: 'FRIENDS',
-  },
-  STRICT: {
-    profileVisibility: 'FRIENDS',
-    friendRequestVisibility: 'PRIVATE',
-    friendListVisibility: 'PRIVATE',
-    onlineStatusVisibility: 'PRIVATE',
-    dmVisibility: 'FRIENDS',
-  },
-};
-
-type PrivacyForm = {
-  profileVisibility: VisibilityValue;
-  friendRequestVisibility: 'PUBLIC' | 'PRIVATE';
-  friendListVisibility: VisibilityValue;
-  onlineStatusVisibility: VisibilityValue;
-  dmVisibility: VisibilityValue;
-};
-
-const DEFAULT_FORM: PrivacyForm = { ...MODE_PRESETS.FRIENDS_ONLY };
-
-function normalizeVisibility(value: unknown, fallback: VisibilityValue): VisibilityValue {
-  if (value === 'PUBLIC' || value === 'FRIENDS' || value === 'PRIVATE') {
-    return value;
-  }
-  return fallback;
-}
+const DEFAULT_FORM = HOME_PRIVACY_PRESETS.FRIENDS_ONLY;
 
 export function toPrivacyForm(settings: UserSettingsDto): PrivacyForm {
   const visibility = (value: unknown): VisibilityValue => {
@@ -114,16 +64,6 @@ function formsEqual(left: PrivacyForm, right: PrivacyForm): boolean {
   );
 }
 
-// Get current mode from form settings
-function getCurrentMode(form: PrivacyForm): VisibilityMode | 'CUSTOM' {
-  for (const [mode, preset] of Object.entries(MODE_PRESETS)) {
-    if (formsEqual(form, preset)) {
-      return mode as VisibilityMode;
-    }
-  }
-  return 'CUSTOM';
-}
-
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 export function PrivacyPage() {
@@ -155,29 +95,11 @@ function AccountPrivacyPage({ accountId, realmBaseUrl }: { accountId: string; re
 
   const saving = saveState === 'saving';
 
-  const visibilitySelectOptions = useMemo(() => ([
-    { value: 'PUBLIC', label: t('PrivacySettings.visibilityPublic') },
-    { value: 'FRIENDS', label: t('PrivacySettings.visibilityFriends') },
-    { value: 'PRIVATE', label: t('PrivacySettings.visibilityPrivate') },
-  ]), [t]);
-
-  const modeOptions = useMemo(() => ([
-    { value: 'OPEN', label: t('PrivacySettings.modeOpen') },
-    { value: 'FRIENDS_ONLY', label: t('PrivacySettings.modeFriendsOnly') },
-    { value: 'STRICT', label: t('PrivacySettings.modeStrict') },
-  ]), [t]);
-
-  const currentMode = useMemo(() => getCurrentMode(form), [form]);
-
   const applyUserEdit = (patch: Partial<PrivacyForm>) => {
     editVersionRef.current += 1;
     setSaveState('idle');
     setFeedback(null);
     setForm((previous) => ({ ...previous, ...patch }));
-  };
-
-  const handleModeChange = (mode: VisibilityMode) => {
-    applyUserEdit({ ...MODE_PRESETS[mode] });
   };
 
   const settingsQuery = useQuery({
@@ -299,7 +221,7 @@ function AccountPrivacyPage({ accountId, realmBaseUrl }: { accountId: string; re
       >
         <Card>
           <div className="flex items-center gap-3">
-            <GlobeIcon className="h-5 w-5 text-[var(--nimi-text-muted)]" />
+            <Globe className="h-5 w-5 text-[var(--nimi-text-muted)]" aria-hidden />
             <NimiText role="body">{t('PrivacySettings.loading')}</NimiText>
           </div>
         </Card>
@@ -330,158 +252,11 @@ function AccountPrivacyPage({ accountId, realmBaseUrl }: { accountId: string; re
       status={saveStatus}
     >
       <FormFeedback feedback={feedback} onDismiss={() => setFeedback(null)} title={t('PrivacySettings.pageTitle')} />
-      {/* Visibility Section */}
-      <Section
-        title={t('PrivacySettings.visibilitySectionTitle')}
-        description={t('PrivacySettings.visibilitySectionDescription')}
-      >
-        <Card>
-          {/* Visibility Mode Master Control */}
-          <div className="flex flex-col gap-2">
-            <div>
-              <NimiText role="card-title">{t('PrivacySettings.visibilityModeTitle')}</NimiText>
-              <NimiText role="helper" className="mt-0.5">
-                {t('PrivacySettings.visibilityModeDescription')}
-              </NimiText>
-            </div>
-            <div>
-              <SegmentedControl
-                items={modeOptions}
-                value={currentMode === 'CUSTOM' ? '' : currentMode}
-                onValueChange={(value) => handleModeChange(value as VisibilityMode)}
-                ariaLabel={t('PrivacySettings.visibilityModeTitle')}
-              />
-            </div>
-            {currentMode === 'CUSTOM' ? (
-              <NimiText role="caption">{t('PrivacySettings.customModeHint')}</NimiText>
-            ) : null}
-          </div>
-          <div className="my-2 h-px bg-[var(--nimi-border-subtle)]" />
-          <div className="divide-y divide-[color:var(--nimi-border-subtle)]">
-            <SettingRow
-              title={t('PrivacySettings.profileVisibilityLabel')}
-              description={t('PrivacySettings.profileVisibilityHelper')}
-              control={(
-                <SegmentedControl
-                  items={visibilitySelectOptions}
-                  value={form.profileVisibility}
-                  onValueChange={(value) => applyUserEdit({
-                    profileVisibility: normalizeVisibility(value, form.profileVisibility),
-                  })}
-                  ariaLabel={t('PrivacySettings.profileVisibilityLabel')}
-                  size="sm"
-                />
-              )}
-            />
-            <SettingRow
-              title={t('PrivacySettings.friendRequestVisibilityLabel')}
-              description={t('PrivacySettings.friendRequestVisibilityHelper')}
-              control={(
-                <SegmentedControl
-                  items={[{ value: 'PUBLIC', label: t('PrivacySettings.requestsAllowed') }, { value: 'PRIVATE', label: t('PrivacySettings.requestsClosed') }]}
-                  value={form.friendRequestVisibility}
-                  onValueChange={(value) => applyUserEdit({
-                    friendRequestVisibility: value === 'PUBLIC' ? 'PUBLIC' : 'PRIVATE',
-                  })}
-                  ariaLabel={t('PrivacySettings.friendRequestVisibilityLabel')}
-                  size="sm"
-                />
-              )}
-            />
-            <SettingRow
-              title={t('PrivacySettings.friendListVisibilityLabel')}
-              description={t('PrivacySettings.friendListVisibilityHelper')}
-              control={(
-                <SegmentedControl
-                  items={visibilitySelectOptions}
-                  value={form.friendListVisibility}
-                  onValueChange={(value) => applyUserEdit({
-                    friendListVisibility: normalizeVisibility(value, form.friendListVisibility),
-                  })}
-                  ariaLabel={t('PrivacySettings.friendListVisibilityLabel')}
-                  size="sm"
-                />
-              )}
-            />
-            <SettingRow
-              title={t('PrivacySettings.onlineStatusVisibilityLabel')}
-              description={t('PrivacySettings.onlineStatusVisibilityHelper')}
-              control={(
-                <SegmentedControl
-                  items={visibilitySelectOptions}
-                  value={form.onlineStatusVisibility}
-                  onValueChange={(value) => applyUserEdit({
-                    onlineStatusVisibility: normalizeVisibility(value, form.onlineStatusVisibility),
-                  })}
-                  ariaLabel={t('PrivacySettings.onlineStatusVisibilityLabel')}
-                  size="sm"
-                />
-              )}
-            />
-          </div>
-        </Card>
-      </Section>
-
-      {/* Direct Messaging Section */}
-      <Section
-        title={t('PrivacySettings.messagingSectionTitle')}
-        description={t('PrivacySettings.messagingSectionDescription')}
-      >
-        <Card>
-          <div className="divide-y divide-[color:var(--nimi-border-subtle)]">
-            <SettingRow
-              title={t('PrivacySettings.directMessageVisibilityLabel')}
-              description={t('PrivacySettings.directMessageVisibilityHelper')}
-              control={(
-                <SegmentedControl
-                  items={visibilitySelectOptions}
-                  value={form.dmVisibility}
-                  onValueChange={(value) => applyUserEdit({
-                    dmVisibility: normalizeVisibility(value, form.dmVisibility),
-                  })}
-                  ariaLabel={t('PrivacySettings.directMessageVisibilityLabel')}
-                  size="sm"
-                />
-              )}
-            />
-          </div>
-        </Card>
-      </Section>
-
-      {/* Defaults Info Card */}
-      <Section>
-        <Card>
-          <div className="flex gap-3">
-            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--nimi-radius-md)] text-[var(--nimi-text-muted)]">
-              <InfoIcon className="h-5 w-5" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <NimiText role="card-title">{t('PrivacySettings.ssotDefaultsTitle')}</NimiText>
-              <NimiText role="helper" className="mt-1">
-                {t('PrivacySettings.ssotDefaultsDescription')}
-              </NimiText>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[color:var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-3 py-1 text-[length:var(--nimi-type-caption-size)] text-[var(--nimi-text-secondary)]">
-                  <GlobeIcon className="h-3.5 w-3.5" />
-                  {t('PrivacySettings.tagProfile')}
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[color:var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-3 py-1 text-[length:var(--nimi-type-caption-size)] text-[var(--nimi-text-secondary)]">
-                  <UserIcon className="h-3.5 w-3.5" />
-                  {t('PrivacySettings.tagRequests')}
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[color:var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-3 py-1 text-[length:var(--nimi-type-caption-size)] text-[var(--nimi-text-secondary)]">
-                  <ZapIcon className="h-3.5 w-3.5" />
-                  {t('PrivacySettings.tagSocial')}
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[color:var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-3 py-1 text-[length:var(--nimi-type-caption-size)] text-[var(--nimi-text-secondary)]">
-                  <MailIcon className="h-3.5 w-3.5" />
-                  {t('PrivacySettings.tagDirectMessage')}
-                </span>
-              </div>
-            </div>
-          </div>
-        </Card>
-      </Section>
+      <HomePrivacySettings
+        form={form}
+        label={(key) => t(`PrivacySettings.${key}`)}
+        onEdit={applyUserEdit}
+      />
     </PageShell>
   );
 }

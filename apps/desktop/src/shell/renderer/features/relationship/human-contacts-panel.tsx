@@ -3,14 +3,11 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import {
   Button,
   ConfirmDialog,
-  EmptyState,
   IconButton,
   InlineAlert,
   LoadingSkeleton,
-  NimiTabs,
   ScrollArea,
   SearchField,
-  SegmentedControl,
   Tooltip,
 } from '@nimiplatform/kit/ui';
 import type { Realm, RealmModel } from '@nimiplatform/sdk/realm';
@@ -26,13 +23,17 @@ import { FriendHandleLookupView } from './friend-handle-lookup-view.js';
 import { MyHandleShareCard } from './my-handle-share-card.js';
 import { loadHumanContactPage, useReceivedFriendRequests, type ContactSection, type ContactRow, type ContactPage } from './human-contact-data.js';
 import { RelationshipActionsMenu } from './relationship-actions-menu.js';
-import { ArrowLeft, Ban, ChevronDown, ChevronUp, Inbox, MessageCircle, UserPlus, X } from 'lucide-react';
+import {
+  HomeBlockedActions, HomeFriendListEmpty, HomeFriendRequestActions, HomeFriendRequestSwitch,
+  HomeFriendsEmpty, HomeFriendsTabs, HomeFriendSearchEmpty, type HomeFriendsView,
+} from '@nimiplatform/home-shell-ui';
+import { ArrowLeft, ChevronDown, ChevronUp, Inbox, MessageCircle, UserPlus } from 'lucide-react';
 import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 
 type RelationshipAction = RealmModel<'FriendshipAction'>;
 type Confirmation = { row: ContactRow; action: 'remove' | 'block' | 'unblock' };
 type ContactsPanelView = Exclude<ContactSection, 'conversations'> | 'add';
-export type HumanContactsManageView = 'add' | 'received' | 'sent' | 'blocked';
+export type HumanContactsManageView = HomeFriendsView;
 
 type HumanContactsPanelProps = {
   unreadByUserId?: ReadonlyMap<string, number>;
@@ -231,8 +232,6 @@ function AccountContactsPanel({
 
   const isZeroFriends = view === 'friends' && !trimmedSearch && !contacts.isPending && !contacts.isError && rows.length === 0;
   const showFriendSearchRow = view === 'friends' && (rows.length > 0 || Boolean(trimmedSearch) || contacts.isError);
-  const normalizedSearchHandle = trimmedSearch.replace(/^@+/, '');
-  const canPrefillHandle = Boolean(normalizedSearchHandle) && !/\s/.test(normalizedSearchHandle);
 
   return (
     <div
@@ -305,58 +304,20 @@ function AccountContactsPanel({
       ) : (
         <div className="min-w-0 shrink-0 space-y-4">
           {isManageMode ? (
-            <div className="flex min-w-0 items-center gap-2 border-b border-[var(--nimi-border-subtle)]">
-              <NimiTabs
-                ariaLabel={t('Relationship.contacts.title')}
-                value={view === 'sent' ? 'received' : view}
-                onValueChange={value => {
-                  if (value === 'received') setView(view === 'sent' ? 'sent' : 'received');
-                  else if (value === 'add' || value === 'blocked') setView(value);
-                }}
-                className="min-w-0 flex-1 gap-0 border-0 sm:gap-2"
-                items={[
-                  {
-                    value: 'add',
-                    dataTestId: 'contacts-manage-tab-add',
-                    label: <>
-                      <UserPlus size={15} aria-hidden="true" className="hidden sm:block" />
-                      {t('Relationship.contacts.addFriendShort')}
-                    </>,
-                  },
-                  {
-                    value: 'received',
-                    dataTestId: 'contacts-manage-tab-requests',
-                    label: <>
-                      <Inbox size={15} aria-hidden="true" className="hidden sm:block" />
-                      {t('Relationship.contacts.requestsShort')}
-                      {requestCount ? (
-                        <span className="rounded-full bg-[var(--nimi-action-primary-bg)] px-1.5 py-px text-[10px] font-semibold tabular-nums text-[var(--nimi-action-primary-text)]">
-                          {requestCount > 99 ? '99+' : requestCount}
-                        </span>
-                      ) : null}
-                    </>,
-                  },
-                  {
-                    value: 'blocked',
-                    dataTestId: 'contacts-manage-tab-blocked',
-                    label: <>
-                      <Ban size={15} aria-hidden="true" className="hidden sm:block" />
-                      {t('Relationship.contacts.blockedShort')}
-                      {view === 'blocked' && total !== undefined && <span className="tabular-nums">{total}</span>}
-                    </>,
-                  },
-                ]}
-              />
-              <Tooltip content={t('Common.close')} placement="bottom">
-                <IconButton
-                  size="sm"
-                  icon={<X size={16} aria-hidden="true" />}
-                  aria-label={t('Common.close')}
-                  data-testid="contacts-manage-back"
-                  onClick={onCloseManage}
-                />
-              </Tooltip>
-            </div>
+            <HomeFriendsTabs
+              view={view}
+              setView={setView}
+              requestCount={requestCount}
+              total={total}
+              onClose={onCloseManage}
+              labels={{
+                title: t('Relationship.contacts.title'),
+                add: t('Relationship.contacts.addFriendShort'),
+                requests: t('Relationship.contacts.requestsShort'),
+                blocked: t('Relationship.contacts.blockedShort'),
+                close: t('Common.close'),
+              }}
+            />
           ) : (
             <div className="flex min-w-0 items-center gap-2">
               <Button
@@ -377,36 +338,16 @@ function AccountContactsPanel({
             </div>
           )}
           {view === 'received' || view === 'sent' ? (
-            <SegmentedControl
-              size="sm"
-              className="grid w-full max-w-sm grid-cols-2"
-              ariaLabel={t('Relationship.contacts.requests')}
-              value={view}
-              onValueChange={value => setView(value as 'received' | 'sent')}
-              items={[
-                {
-                  value: 'received',
-                  label: requestCount ? (
-                    <span className="inline-flex items-center gap-1.5">
-                      <span>{t('Relationship.contacts.tabs.received')}</span>
-                      <span className="rounded-full bg-[var(--nimi-action-primary-bg)] px-1.5 py-px text-[10px] font-semibold tabular-nums text-[var(--nimi-action-primary-text)]">
-                        {requestCount > 99 ? '99+' : requestCount}
-                      </span>
-                    </span>
-                  ) : t('Relationship.contacts.tabs.received'),
-                },
-                {
-                  value: 'sent',
-                  label: sentCount ? (
-                    <span className="inline-flex items-center gap-1.5">
-                      <span>{t('Relationship.contacts.tabs.sent')}</span>
-                      <span className="rounded-full bg-[var(--nimi-surface-card)] px-1.5 py-px text-[10px] font-semibold tabular-nums text-[var(--nimi-text-secondary)]">
-                        {sentCount > 99 ? '99+' : sentCount}
-                      </span>
-                    </span>
-                  ) : t('Relationship.contacts.tabs.sent'),
-                },
-              ]}
+            <HomeFriendRequestSwitch
+              view={view}
+              setView={setView}
+              requestCount={requestCount}
+              sentCount={sentCount}
+              labels={{
+                title: t('Relationship.contacts.requests'),
+                received: t('Relationship.contacts.tabs.received'),
+                sent: t('Relationship.contacts.tabs.sent'),
+              }}
             />
           ) : null}
         </div>
@@ -465,45 +406,28 @@ function AccountContactsPanel({
             ) : null}
 
             {isZeroFriends ? (
-              <div className="space-y-3 px-1 pt-2" data-testid="friends-empty-state">
-                <EmptyState
-                  className="border-0 bg-transparent px-2 py-4 shadow-none"
-                  icon={<UserPlus size={20} />}
-                  title={t('Relationship.contacts.emptyTitle.friends')}
-                  description={t('Relationship.contacts.empty.friends')}
-                  action={
-                    <Button size="sm" tone="primary" leadingIcon={<UserPlus size={14} />} onClick={() => openAddFriend()}>
-                      {t('Relationship.findByHandleTitle')}
-                    </Button>
-                  }
-                />
+              <HomeFriendsEmpty
+                title={t('Relationship.contacts.emptyTitle.friends')}
+                description={t('Relationship.contacts.empty.friends')}
+                action={t('Relationship.findByHandleTitle')}
+                onAdd={() => openAddFriend()}
+              >
                 {myHandle ? <MyHandleShareCard handle={myHandle} /> : null}
-              </div>
+              </HomeFriendsEmpty>
             ) : !contacts.isPending && !contacts.isError && !rows.length && view === 'friends' && trimmedSearch ? (
-              <div className="flex flex-col items-center gap-3 px-3 py-8 text-center" data-testid="friends-search-empty">
-                <p className="text-sm leading-relaxed text-[var(--nimi-text-secondary)]">
-                  {t('Relationship.contacts.noSearchResultsFor', { query: trimmedSearch })}
-                </p>
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  <Button
-                    size="sm"
-                    tone="secondary"
-                    leadingIcon={<UserPlus size={14} />}
-                    onClick={() => openAddFriend(canPrefillHandle ? `@${normalizedSearchHandle}` : '')}
-                  >
-                    {canPrefillHandle
-                      ? t('Relationship.contacts.addFriendFromSearch', { handle: `@${normalizedSearchHandle}` })
-                      : t('Relationship.findByHandleTitle')}
-                  </Button>
-                  <Button size="sm" tone="ghost" onClick={() => setSearch('')}>
-                    {t('Relationship.contacts.clearSearch')}
-                  </Button>
-                </div>
-              </div>
+              <HomeFriendSearchEmpty
+                query={trimmedSearch}
+                onAdd={openAddFriend}
+                onClear={() => setSearch('')}
+                labels={{
+                  empty: t('Relationship.contacts.noSearchResultsFor', { query: trimmedSearch }),
+                  add: t('Relationship.findByHandleTitle'),
+                  addHandle: (handle) => t('Relationship.contacts.addFriendFromSearch', { handle }),
+                  clear: t('Relationship.contacts.clearSearch'),
+                }}
+              />
             ) : !contacts.isPending && !contacts.isError && !rows.length ? (
-              <p className="px-3 py-6 text-center text-sm leading-relaxed text-[var(--nimi-text-secondary)]">
-                {t('Relationship.contacts.empty.' + view)}
-              </p>
+              <HomeFriendListEmpty>{t('Relationship.contacts.empty.' + view)}</HomeFriendListEmpty>
             ) : null}
 
             <ul className="space-y-0.5">
@@ -598,30 +522,25 @@ function AccountContactsPanel({
                       </p>
                     ) : null}
 
-                    {view === 'received' ? (
-                      <div className="flex flex-wrap items-center gap-2 px-3 pb-2.5 pl-[62px]">
-                        <Button size="sm" tone="primary" disabled={Boolean(pending) || row.isDeleted} onClick={() => relationshipAction(row, 'accept')}>
-                          {t('Relationship.accept')}
-                        </Button>
-                        <Button size="sm" tone="secondary" disabled={Boolean(pending)} onClick={() => relationshipAction(row, 'reject')}>
-                          {t('Relationship.reject')}
-                        </Button>
-                      </div>
-                    ) : view === 'sent' ? (
-                      <div className="flex flex-wrap items-center gap-2 px-3 pb-2.5 pl-[62px]">
-                        <span className="text-xs text-[var(--nimi-text-secondary)]">
-                          {t('Relationship.contacts.awaitingConfirmation')}
-                        </span>
-                        <Button size="sm" tone="secondary" disabled={Boolean(pending)} onClick={() => relationshipAction(row, 'cancel')}>
-                          {t('Relationship.contacts.cancelRequest')}
-                        </Button>
-                      </div>
+                    {view === 'received' || view === 'sent' ? (
+                      <HomeFriendRequestActions
+                        view={view}
+                        busy={Boolean(pending)}
+                        deleted={row.isDeleted}
+                        onAction={(action) => relationshipAction(row, action)}
+                        labels={{
+                          accept: t('Relationship.accept'), reject: t('Relationship.reject'),
+                          awaiting: t('Relationship.contacts.awaitingConfirmation'),
+                          cancel: t('Relationship.contacts.cancelRequest'),
+                        }}
+                      />
                     ) : view === 'blocked' ? (
                       <div className="space-y-2 px-3 pb-2.5 pl-[62px]">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Button size="sm" tone="secondary" disabled={Boolean(pending)} onClick={() => setConfirmation({ row, action: 'unblock' })}>
-                            {t('Profile.unblock')}
-                          </Button>
+                        <HomeBlockedActions
+                          label={t('Profile.unblock')}
+                          busy={Boolean(pending)}
+                          onUnblock={() => setConfirmation({ row, action: 'unblock' })}
+                        >
                           <Button
                             size="sm"
                             tone="ghost"
@@ -632,7 +551,7 @@ function AccountContactsPanel({
                           >
                             {t('Relationship.contacts.manageRelationship')}
                           </Button>
-                        </div>
+                        </HomeBlockedActions>
 
                         {isBlockedExpanded ? (
                           <div
