@@ -142,6 +142,28 @@ units:
     relations:
       - type: applies_to
         target: definition.nimi.cognition.memory.v1-algorithm-plane
+  - id: rule.nimi.cognition.memory.remember-name-question
+    kind: rule
+    title: Asking for a name makes no assertion
+    modality: must
+    statement: A separately bound Baseline Remember revision excludes direct questions about the speaker's own name as evidence of a naming statement. Independent assertions in the same committed message remain subject to normal admission, privacy and provenance rules.
+    condition: When an eligible committed user message contains a question whose phrasing could otherwise match a first-person name declaration.
+    failure: A question alone contributes no Memory. Keep existing records and the revision of every already bound operation intact.
+    relations:
+      - type: applies_to
+        target: definition.nimi.cognition.memory.v1-algorithm-plane
+  - id: rule.nimi.cognition.memory.recall-self-address
+    kind: rule
+    title: Lexical recall of a user's stated name
+    modality: must
+    statement: A separately bound FTS Recall revision may match a direct question about the user's own name or preferred form of address against an explicit first-person naming statement in an eligible current global fact. This additional match uses only lexical evidence in the question and the saved content. It creates no identity, alias record, new Memory or model work and preserves ordinary literal matches and existing scope and lifecycle restrictions.
+    condition: When a user asks how the partner should address them using different wording from an earlier self-introduction.
+    failure: Never expand a question about the partner's or another person's name into a user-name lookup. Preserve previously bound revisions and exclude forgotten, superseded, foreign and ineligible evidence.
+    relations:
+      - type: applies_to
+        target: definition.nimi.cognition.memory.agent-private-bank
+      - type: applies_to
+        target: definition.nimi.cognition.memory.v1-algorithm-plane
   - id: rule.nimi.cognition.memory.recall-age-ranking
     kind: rule
     title: Local Recall ranks eligible hits with bounded natural decay

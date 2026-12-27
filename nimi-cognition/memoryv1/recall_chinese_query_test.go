@@ -95,7 +95,7 @@ func TestFTSRecallChineseNaturalQuestionRanksLexicalTopicsWithinExactBank(t *tes
 		t.Fatal("stale lifecycle returned Chinese hits")
 	}
 	var revision string
-	if err := core.db.QueryRowContext(ctx, `SELECT algorithm_revision FROM memory_operation_routes WHERE operation_id = 'chinese-natural-0'`).Scan(&revision); err != nil || revision != "fts-3" {
+	if err := core.db.QueryRowContext(ctx, `SELECT algorithm_revision FROM memory_operation_routes WHERE operation_id = 'chinese-natural-0'`).Scan(&revision); err != nil || revision != "fts-4" {
 		t.Fatalf("query revision not bound: %q %v", revision, err)
 	}
 	var currentGeneration string
@@ -140,5 +140,140 @@ func TestFTSRecallChineseNaturalQuestionKeepsEscapingBoundsAndForget(t *testing.
 	result, err = core.Recall(ctx, testRecallRequest(bank, "chinese-after-forget", query, 8, caps), nil)
 	if err != nil || result.Outcome != OutcomeNoHits || len(result.Hits) != 0 {
 		t.Fatalf("forgotten Chinese memory returned: %+v %v", result, err)
+	}
+}
+
+func TestRecallOwnAddressLexicallyWithoutRewritingMemory(t *testing.T) {
+	ctx := context.Background()
+	core := openTestCore(t, t.TempDir())
+	bank := ensureTestBank(t, core, "address-lexical")
+	caps := CapabilitySnapshot{Available: []Capability{CapabilityFTSIndex}}
+	wanted := rememberText(t, core, bank, 1, "我叫小禾。请帮我记住，蓝盒的第三下自行车铃要留。")
+	rememberText(t, core, bank, 2, "请记住：他叫我周三还书。")
+	rememberText(t, core, bank, 3, "请记住：猫的名字是小黑。")
+	first := "我回来了。记得我怎么称呼吗？上回我托你办的事，具体是怎么交代的？"
+	pinned := testRecallRequest(bank, "prior-address-query", first, 3, caps)
+	_, err := core.bindRoute(ctx, routeBindingRequest{OperationID: pinned.OperationID, OperationKind: "recall", BankRef: bank.BankRef, Pipeline: PipelineRecallFTS, AlgorithmRevision: "fts-3", Snapshot: caps, OperationRequest: recallRouteRequest{BindingRef: pinned.BindingRef, LifecycleRef: pinned.LifecycleRef, Subject: pinned.Subject, Query: pinned.Query, Limit: pinned.Limit}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, q := range []string{first, "你平常怎么称呼我？", "你还记得我的名字吗？", "What do you call me?"} {
+		result, err := core.Recall(ctx, testRecallRequest(bank, fmt.Sprintf("address-%d", i), q, 4, caps), nil)
+		if err != nil || result.Outcome != OutcomeReady || len(result.Hits) == 0 || result.Hits[0].MemoryRef != wanted || result.Pipeline != PipelineRecallFTS {
+			t.Errorf("did not retrieve self-introduction for %q: %+v, %v", q, result, err)
+		}
+	}
+	assertNoHits := func(req RecallRequest) {
+		t.Helper()
+		result, err := core.Recall(ctx, req, nil)
+		if err != nil || result.Outcome != OutcomeNoHits || len(result.Hits) != 0 {
+			t.Fatalf("unexpected name expansion %q: %+v, %v", req.Query, result, err)
+		}
+	}
+	assertNoHits(pinned)
+	slots := testRecallRequest(bank, "unrelated-slot", first, 2, caps)
+	slots.FilterSlotKeys = true
+	slots.AllowedSlotKeys = []string{"session_ref:another"}
+	assertNoHits(slots)
+	other := ensureTestBank(t, core, "other-address")
+	foreign := testCommit(other, 1, "foreign-name", "foreign-name-op", "我叫白露。")
+	if _, err := core.ReceiveCommittedEvent(ctx, foreign); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := core.ExecuteRemember(ctx, foreign.OperationID); err != nil {
+		t.Fatal(err)
+	}
+	correction := testCorrectionCommit(bank, 4, "address-correction", "op-address-correction", wanted, "Please call me Rowan.")
+	if _, err := core.ReceiveCommittedEvent(ctx, correction); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := core.ExecuteRemember(ctx, correction.OperationID)
+	if err != nil || len(updated.AffectedMemoryRefs) != 1 {
+		t.Fatalf("correction: %+v %v", updated, err)
+	}
+	resp, err := core.Recall(ctx, testRecallRequest(bank, "corrected-address", first, 3, caps), nil)
+	if err != nil || len(resp.Hits) != 1 || resp.Hits[0].Content != "Please call me Rowan." {
+		t.Fatalf("wrong corrected name: %+v %v", resp, err)
+	}
+	if _, err := core.ForgetExact(ctx, ForgetRequest{OperationID: "forget-address", BindingRef: bank.BindingRef, BankRef: bank.BankRef, LifecycleRef: bank.LifecycleRef, TargetMemoryRefs: []string{resp.Hits[0].MemoryRef}, Confirmed: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := core.RebuildFTS(ctx, bank.BankRef); err != nil {
+		t.Fatal(err)
+	}
+	assertNoHits(testRecallRequest(bank, "forgotten-address", first, 3, caps))
+}
+
+func TestFTSDoesNotConfuseTheSpeakerWithOtherPeople(t *testing.T) {
+	core := openTestCore(t, t.TempDir())
+	bank := ensureTestBank(t, core, "pronoun-direction")
+	rememberText(t, core, bank, 1, "叫我阿桃就好。")
+	caps := CapabilitySnapshot{Available: []Capability{CapabilityFTSIndex}}
+	for i, q := range []string{"我怎么称呼你？", "我怎么称呼 你？", "应该怎么称呼她？", "我该怎么称呼你们？", "What is your name?", "今天风大吗？"} {
+		result, err := core.Recall(context.Background(), testRecallRequest(bank, fmt.Sprintf("other-pronoun-%d", i), q, 2, caps), nil)
+		if err != nil || len(result.Hits) != 0 || result.Outcome != OutcomeNoHits {
+			t.Errorf("unrelated address %q: %+v, %v", q, result, err)
+		}
+	}
+}
+
+func TestPersonalAddressQuestionsDoNotTurnIntoNameStatements(t *testing.T) {
+	core := openTestCore(t, t.TempDir())
+	bank := ensureTestBank(t, core, "address-questions")
+	ctx := context.Background()
+	questions := []string{
+		"我叫什么名字？", "还记得我的名字是什么吗？", "你还记得我叫什么吗？",
+		"我叫什么名字来着？", "你知道我叫啥吗？", "Do you remember what my name is?", "Do you know what my name is ?",
+	}
+	for i, text := range questions {
+		id := fmt.Sprintf("implicit-question-%d", i)
+		req := testCommit(bank, uint64(i+1), "question-event-"+id, "op-"+id, text)
+		if _, err := core.ReceiveCommittedEvent(ctx, req); err != nil {
+			t.Fatal(err)
+		}
+		if result, err := core.ExecuteRemember(ctx, req.OperationID); err != nil || result.Outcome != OutcomeNoEffect || len(result.AffectedMemoryRefs) != 0 {
+			t.Errorf("question became an assertion: %q outcome %s %v", text, result.Outcome, err)
+		}
+	}
+	rememberText(t, core, bank, uint64(len(questions)+1), "我叫什么名字？请记住：我的名字是林早。")
+}
+
+func TestAddressQueryOnlyExpandsExplicitCurrentUserFacts(t *testing.T) {
+	for _, fact := range []struct {
+		text string
+		want bool
+	}{
+		{"我叫木棉，住在山脚。", true}, {"我的名字是卢安。", true}, {"请叫我小荷。", true}, {"My name is Ren.", true}, {"Call me Skye.", true},
+		{"你记得我叫什么吗？", false}, {"请记住：我叫了辆车。", false}, {"请记住，客人叫我周三来。", false}, {"Please call me back tomorrow.", false},
+	} {
+		m := Memory{EpistemicStatus: EpistemicExplicit, ScopeTag: ScopeTagGlobalFact, Content: fact.text}
+		if got := matchesStatedAddress(m); got != fact.want {
+			t.Errorf("address classification for %q: %v", fact.text, got)
+		}
+		m.EpistemicStatus = EpistemicInferred
+		if matchesStatedAddress(m) {
+			t.Fatal("inference promoted to address declaration")
+		}
+		m.EpistemicStatus = EpistemicExplicit
+		m.ScopeTag = ScopeTagSessionPointer
+		if matchesStatedAddress(m) {
+			t.Fatal("session label promoted to name")
+		}
+	}
+}
+
+func TestAddressQuestionKeepsPreviouslyBoundRememberRevision(t *testing.T) {
+	ctx := context.Background()
+	core := openTestCore(t, t.TempDir())
+	bank := ensureTestBank(t, core, "prior-remember")
+	req := testCommit(bank, 1, "prior-name-event", "prior-name-op", "我叫什么名字？")
+	if _, err := core.ReceiveCommittedEvent(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := core.bindRoute(ctx, routeBindingRequest{OperationID: req.OperationID, OperationKind: "remember", BankRef: bank.BankRef, Pipeline: PipelineRememberBaseline, AlgorithmRevision: "baseline-3", Snapshot: CapabilitySnapshot{Available: []Capability{}}}); err != nil {
+		t.Fatal(err)
+	}
+	if result, err := core.ExecuteRemember(ctx, req.OperationID); err != nil || result.Outcome != OutcomeAdmitted {
+		t.Fatalf("already bound operation changed %+v %v", result, err)
 	}
 }

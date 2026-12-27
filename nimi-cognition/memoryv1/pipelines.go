@@ -318,7 +318,9 @@ func (c *Core) executeRememberWithPipeline(ctx context.Context, operationID stri
 			return DecisionResult{Outcome: OutcomeUnavailable}, err
 		}
 		switch {
-		case !found, bound.Pipeline == PipelineRememberBaseline && bound.AlgorithmRevision == (preferenceRemember{}).Revision():
+		case !found, bound.Pipeline == PipelineRememberBaseline && bound.AlgorithmRevision == (addressAwareRemember{}).Revision():
+			pipeline = addressAwareRemember{}
+		case bound.Pipeline == PipelineRememberBaseline && bound.AlgorithmRevision == (preferenceRemember{}).Revision():
 			pipeline = preferenceRemember{}
 		case bound.Pipeline == PipelineRememberBaseline && bound.AlgorithmRevision == (BaselineRemember{}).Revision():
 			pipeline = BaselineRemember{}

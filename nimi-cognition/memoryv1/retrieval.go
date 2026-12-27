@@ -175,7 +175,7 @@ func (c *Core) Recall(ctx context.Context, request RecallRequest, port Embedding
 		route.Pipeline = descriptor.Name
 		switch route.Pipeline {
 		case PipelineRecallFTS:
-			route.AlgorithmRevision = "fts-3"
+			route.AlgorithmRevision = "fts-4"
 		case PipelineRecallEmbedding:
 			route.AlgorithmRevision = "embedding-2"
 		}
@@ -186,7 +186,7 @@ func (c *Core) Recall(ctx context.Context, request RecallRequest, port Embedding
 	}
 	var rankAt time.Time
 	switch {
-	case route.Pipeline == PipelineRecallFTS && route.AlgorithmRevision == "fts-3",
+	case route.Pipeline == PipelineRecallFTS && (route.AlgorithmRevision == "fts-3" || route.AlgorithmRevision == "fts-4"),
 		route.Pipeline == PipelineRecallEmbedding && route.AlgorithmRevision == "embedding-2":
 		rankAt = route.BoundAt
 	case route.Pipeline == PipelineRecallFTS && route.AlgorithmRevision == "fts-2",
@@ -201,7 +201,7 @@ func (c *Core) Recall(ctx context.Context, request RecallRequest, port Embedding
 	} else {
 		switch route.Pipeline {
 		case PipelineRecallFTS:
-			result, err = c.recallFTS(ctx, request, rankAt)
+			result, err = c.recallFTS(ctx, request, rankAt, route.AlgorithmRevision == "fts-4" && asksOwnName(request.Query))
 		case PipelineRecallEmbedding:
 			result, err = c.recallEmbedding(ctx, request, port, rankAt)
 		default:
@@ -283,8 +283,11 @@ func (c *Core) PendingEmbeddingRebuilds(ctx context.Context, bankRef string) ([]
 	return result, nil
 }
 
-func (c *Core) recallFTS(ctx context.Context, request RecallRequest, rankAt time.Time) (RecallResult, error) {
+func (c *Core) recallFTS(ctx context.Context, request RecallRequest, rankAt time.Time, ownName bool) (RecallResult, error) {
 	query := ftsQuery(request.Query)
+	if ownName {
+		query = addressCandidateQuery(query)
+	}
 	if query == "" {
 		return RecallResult{Outcome: OutcomeNoHits, Pipeline: PipelineRecallFTS}, nil
 	}
@@ -327,7 +330,7 @@ func (c *Core) recallFTS(ctx context.Context, request RecallRequest, rankAt time
 	eligibleRanking := request.FilterSlotKeys || !rankAt.IsZero()
 	var hits []Memory
 	if eligibleRanking {
-		hits, err = rankEligibleFTS(ctx, tx, ftsSQL, ftsArgs, memoryColumns, request.Query, request.Limit, rankAt)
+		hits, err = rankEligibleFTS(ctx, tx, ftsSQL, ftsArgs, memoryColumns, request.Query, request.Limit, rankAt, ownName)
 	} else {
 		rows, queryErr := tx.QueryContext(ctx, memoryColumns+ftsSQL+` ORDER BY bm25(memory_fts), m.updated_at DESC LIMIT ?`, append(ftsArgs, request.Limit)...)
 		if queryErr != nil {
@@ -814,7 +817,7 @@ func recallAgeWeight(at, occurred time.Time) float64 {
 
 // Rank in two passes through one SQLite read snapshot. Keep document
 // frequencies for the query and the best limit hits, not the whole bank.
-func rankEligibleFTS(ctx context.Context, tx *sql.Tx, from string, args []any, columns, query string, limit int, rankAt time.Time) ([]Memory, error) {
+func rankEligibleFTS(ctx context.Context, tx *sql.Tx, from string, args []any, columns, query string, limit int, rankAt time.Time, ownName bool) ([]Memory, error) {
 	terms := recallTokens(query)
 	frequencies := make(map[string]int, len(terms))
 	for _, term := range terms {
@@ -839,18 +842,21 @@ func rankEligibleFTS(ctx context.Context, tx *sql.Tx, from string, args []any, c
 		}
 		return length, matches
 	}
-	stats, err := tx.QueryContext(ctx, "SELECT m.content"+from, args...)
+	stats, err := tx.QueryContext(ctx, "SELECT m.content, m.epistemic_status, m.scope_tag"+from, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = stats.Close() }()
 	var docs, total int
 	for stats.Next() {
-		var content string
-		if err := stats.Scan(&content); err != nil {
+		var m Memory
+		if err := stats.Scan(&m.Content, &m.EpistemicStatus, &m.ScopeTag); err != nil {
 			return nil, err
 		}
-		length, matched := counts(content)
+		length, matched := counts(m.Content)
+		if ownName && len(matched) == 0 && !matchesStatedAddress(m) {
+			continue
+		}
 		docs++
 		total += length
 		for term := range matched {
@@ -883,7 +889,14 @@ func rankEligibleFTS(ctx context.Context, tx *sql.Tx, from string, args []any, c
 			return nil, err
 		}
 		length, matched := counts(m.Content)
+		addressMatch := ownName && matchesStatedAddress(m)
+		if ownName && len(matched) == 0 && !addressMatch {
+			continue
+		}
 		score := 0.0
+		if addressMatch {
+			score = 1
+		}
 		const k1, b = 1.2, 0.75
 		for _, term := range terms {
 			tf := float64(matched[term])
@@ -891,7 +904,7 @@ func rankEligibleFTS(ctx context.Context, tx *sql.Tx, from string, args []any, c
 				score += idf[term] * tf * (k1 + 1) / (tf + k1*(1-b+b*float64(length)/avg))
 			}
 		}
-		candidates.consider(scoredMemory{memory: m, score: score * recallAgeWeight(rankAt, m.OccurredAt)}, limit)
+		candidates.consider(scoredMemory{memory: m, addressMatch: addressMatch, score: score * recallAgeWeight(rankAt, m.OccurredAt)}, limit)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
