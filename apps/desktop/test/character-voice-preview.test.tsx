@@ -1,3 +1,4 @@
+import { interleaveCharactersByWorld } from '@nimiplatform/home-shell-ui/explore';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
@@ -7,9 +8,8 @@ import {
   CharacterVoicePreviewButton,
   stopCharacterVoicePreview,
   toggleCharacterVoicePreview,
-} from '../src/shell/renderer/features/explore/character-voice-preview.js';
+} from '@nimiplatform/home-shell-ui/explore';
 import {
-  interleaveCharactersByWorld,
   readCharacterCatalog,
   type CharacterCatalogItem,
 } from '../src/shell/renderer/features/explore/character-catalog-data.js';
@@ -140,7 +140,7 @@ test('interleaveCharactersByWorld distributes characters across worlds round-rob
 
 test('CharacterVoicePreviewButton supports icon-only mode while preserving accessible name and default labeled surface mode', () => {
   const iconOnlyHtml = renderToStaticMarkup(
-    <CharacterVoicePreviewButton src="https://assets-preview.nimi.ai/audio/a.mp3" characterName="白九谣" iconOnly />,
+    <CharacterVoicePreviewButton locale="zh" src="https://assets-preview.nimi.ai/audio/a.mp3" characterName="白九谣" iconOnly />,
   );
   const iconOnlyButton = new JSDOM(iconOnlyHtml).window.document.querySelector('[data-testid="character-voice-preview-button"]');
   assert.ok(iconOnlyButton, 'renders icon-only voice button');
@@ -150,7 +150,7 @@ test('CharacterVoicePreviewButton supports icon-only mode while preserving acces
   assert.equal(iconOnlyButton.getAttribute('title'), iconOnlyButton.getAttribute('aria-label'));
 
   const labeledHtml = renderToStaticMarkup(
-    <CharacterVoicePreviewButton src="https://assets-preview.nimi.ai/audio/a.mp3" characterName="白九谣" variant="surface" />,
+    <CharacterVoicePreviewButton locale="zh" src="https://assets-preview.nimi.ai/audio/a.mp3" characterName="白九谣" variant="surface" />,
   );
   const labeledButton = new JSDOM(labeledHtml).window.document.querySelector('[data-testid="character-voice-preview-button"]');
   assert.ok(labeledButton, 'renders labeled voice button');

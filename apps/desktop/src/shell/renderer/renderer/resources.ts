@@ -9,7 +9,7 @@ import { createDesktopRouteProvider } from './route-provider.js';
 import { createRealmSocialData } from '../features/social/data/realm-social-data.js';
 import { createRuntimeConfigConnectorSdkService } from '../features/runtime-config/runtime-config-connector-sdk-service.js';
 import { createRealmHumanChatData } from '../features/chat/data/realm-human-chat-data.js';
-import { createWorldFollowStore } from '../features/world/world-follow-store.js';
+import { createWorldFollowStore } from '@nimiplatform/home-shell-ui/explore';
 import { createChatUploadPlaceholderStore } from '../features/turns/chat-upload-placeholder-store.js';
 import { createLocalModelCenterProgressCache } from '../features/runtime-config/runtime-config-local-model-center-progress-cache.js';
 

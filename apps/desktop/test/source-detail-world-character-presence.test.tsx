@@ -47,7 +47,7 @@ test('character gallery contains keyboard focus and returns it to the selected t
   await withDom(async ({ window }) => {
     const { createRoot } = await import('react-dom/client');
     const { initI18n } = await import('../src/shell/renderer/i18n/index.ts');
-    const { CharacterVisualGallery } = await import('../src/shell/renderer/features/source-detail/source-detail-character-gallery.js');
+    const { CharacterVisualGallery } = await import('@nimiplatform/home-shell-ui/explore');
     const { toSourceDetailData } = await import('../src/shell/renderer/features/source-detail/source-detail-model.js');
     const { ouYangDeRaw } = await import('./source-detail-world-character-test-utils.js');
     await initI18n();
@@ -67,7 +67,7 @@ test('character gallery contains keyboard focus and returns it to the selected t
     });
     try {
       await act(async () => {
-        root.render(<CharacterVisualGallery characterName={source.displayName} items={source.visualGallery} />);
+        root.render(<CharacterVisualGallery locale="zh" characterName={source.displayName} items={source.visualGallery} />);
       });
       const thumbnails = document.querySelectorAll<HTMLButtonElement>('[data-testid="world-character-visual-gallery"] button');
       assert.equal(thumbnails.length, 2);
@@ -614,7 +614,7 @@ test('profile text hiding rules reject 1-line tails and tiny hidden remainders',
     PROFILE_TEXT_MIN_OVERFLOW_LINES,
     shouldCollapseProfileText,
     textVisualUnits,
-  } = await import('../src/shell/renderer/features/source-detail/source-detail-character-content.js');
+  } = await import('@nimiplatform/home-shell-ui/explore');
 
   assert.equal(PROFILE_TEXT_MIN_OVERFLOW_LINES, 2);
   assert.equal(PROFILE_TEXT_MIN_HIDDEN_UNITS, 24);
@@ -680,7 +680,7 @@ test('CharacterProfileText only clamps above threshold and tracks resize, expand
 
     const { createRoot } = await import('react-dom/client');
     const { initI18n, changeLocale } = await import('../src/shell/renderer/i18n/index.ts');
-    const { CharacterProfileText } = await import('../src/shell/renderer/features/source-detail/source-detail-character-content.js');
+    const { CharacterProfileText } = await import('@nimiplatform/home-shell-ui/explore');
     await initI18n();
     await changeLocale('zh');
 
@@ -740,7 +740,7 @@ test('CharacterProfileText only clamps above threshold and tracks resize, expand
     const root = createRoot(dom.window.document.getElementById('root')!);
     try {
       await act(async () => {
-        root.render(<CharacterProfileText testId="appearance-text" text={baseText} lines={4} />);
+        root.render(<CharacterProfileText locale="zh" testId="appearance-text" text={baseText} lines={4} />);
       });
       const p = dom.window.document.querySelector<HTMLParagraphElement>('[data-testid="appearance-text"]')!;
       assert.ok(p);
@@ -762,7 +762,7 @@ test('CharacterProfileText only clamps above threshold and tracks resize, expand
 
       // 7 lines with meaningful hidden content: clamps and shows "阅读全文".
       await act(async () => {
-        root.render(<CharacterProfileText testId="appearance-text" text={longText} lines={4} />);
+        root.render(<CharacterProfileText locale="zh" testId="appearance-text" text={longText} lines={4} />);
       });
       mockScrollHeight = 154;
       mockCutoffIndex = baseText.length - 7;
@@ -797,7 +797,7 @@ test('CharacterProfileText only clamps above threshold and tracks resize, expand
       await act(async () => { collapsedAgain.click(); });
       assert.equal(collapsedAgain.textContent, '收起全文');
       await act(async () => {
-        root.render(<CharacterProfileText testId="appearance-text" text={`${longText}补充一段细节。`} lines={4} />);
+        root.render(<CharacterProfileText locale="zh" testId="appearance-text" text={`${longText}补充一段细节。`} lines={4} />);
       });
       const afterTextChange = dom.window.document.querySelector<HTMLButtonElement>('button');
       assert.ok(afterTextChange);
@@ -840,7 +840,7 @@ test('character gallery hides native scrollbar and reveals directional scroll bu
 
     const { createRoot } = await import('react-dom/client');
     const { initI18n, changeLocale } = await import('../src/shell/renderer/i18n/index.ts');
-    const { CharacterVisualGallery } = await import('../src/shell/renderer/features/source-detail/source-detail-character-gallery.js');
+    const { CharacterVisualGallery } = await import('@nimiplatform/home-shell-ui/explore');
     await initI18n();
     await changeLocale('zh');
 
@@ -854,7 +854,7 @@ test('character gallery hides native scrollbar and reveals directional scroll bu
     const root = createRoot(dom.window.document.getElementById('root')!);
     try {
       await act(async () => {
-        root.render(<CharacterVisualGallery characterName="简错" items={items} />);
+        root.render(<CharacterVisualGallery locale="zh" characterName="简错" items={items} />);
       });
       const document = dom.window.document;
       const strip = document.querySelector<HTMLDivElement>('[data-testid="world-character-gallery-strip"]');
@@ -913,7 +913,7 @@ test('character gallery hides native scrollbar and reveals directional scroll bu
       });
       assert.equal(scrollLeft, 320);
       await act(async () => {
-        root.render(<CharacterVisualGallery characterName="另一位角色" items={items} />);
+        root.render(<CharacterVisualGallery locale="zh" characterName="另一位角色" items={items} />);
       });
       assert.equal(scrollLeft, 0);
       assert.equal(document.querySelector('[data-testid="world-character-gallery-scroll-left"]'), null);

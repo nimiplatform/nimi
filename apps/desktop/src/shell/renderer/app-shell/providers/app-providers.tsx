@@ -15,7 +15,7 @@ import type { RuntimeConfigConnectorSdkService } from '../../features/runtime-co
 import { RuntimeConfigConnectorSdkProvider } from '../../features/runtime-config/runtime-config-connector-sdk-context.js';
 import type { RealmHumanChatData } from '../../features/chat/data/realm-human-chat-data.js';
 import { RealmHumanChatDataProvider } from '../../features/chat/data/realm-human-chat-data-context.js';
-import type { WorldFollowStore } from '../../features/world/world-follow-store.js';
+import type { WorldFollowStore } from '@nimiplatform/home-shell-ui/explore';
 import { WorldFollowStoreProvider } from '../../features/world/world-follow-store-context.js';
 import type { ChatUploadPlaceholderStore } from '../../features/turns/chat-upload-placeholder-store.js';
 import { ChatUploadPlaceholderProvider } from '../../features/turns/chat-upload-placeholder-context.js';

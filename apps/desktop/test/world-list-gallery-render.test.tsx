@@ -8,10 +8,10 @@ import { AppStoreProvider } from '../src/shell/renderer/app-shell/providers/app-
 import { createAppStore } from '../src/shell/renderer/app-shell/providers/app-store-factory.js';
 import { createHomeNavigation } from '../src/shell/renderer/app-shell/providers/home-navigation.js';
 import { WorldCatalogContent, type WorldCatalogPaging } from '../src/shell/renderer/features/world/world-list.js';
-import { ExploreSectionNav } from '../src/shell/renderer/features/explore/explore-section-nav.js';
-import { WorldAlbumCard, WorldAtlasHero, WorldDiscoveryCard } from '../src/shell/renderer/features/world/world-atlas.js';
+import { ExploreSectionNav, ExploreProvider } from '@nimiplatform/home-shell-ui/explore';
+import { WorldAlbumCard, WorldAtlasHero, WorldDiscoveryCard } from '@nimiplatform/home-shell-ui/explore';
 import type { WorldListItem } from '../src/shell/renderer/features/world/world-list-model.js';
-import { WORLD_ATLAS_LEAD_WORLD_IDS, WORLD_DISCOVERY_OPENING_IDS, WORLD_DISCOVERY_DEFERRED_IDS } from '../src/shell/renderer/features/world/world-list-catalog-model.js';
+import { WORLD_ATLAS_LEAD_WORLD_IDS, WORLD_DISCOVERY_OPENING_IDS, WORLD_DISCOVERY_DEFERRED_IDS } from '@nimiplatform/home-shell-ui/explore';
 
 (globalThis as { React?: typeof React }).React = React;
 const world: WorldListItem = {
@@ -82,7 +82,7 @@ test('world gallery shows typed summaries and keeps the server total separate fr
   assert.ok(document.body.textContent?.includes('唐代文人世界'));
   assert.ok(document.querySelector('button[aria-label="探索唐代文人世界"]'));
   assert.ok(document.querySelector('[data-testid="world-catalog-load-more"]'));
-  assert.equal(document.querySelector('[data-testid="world-catalog-load-more"] button'), null);
+  assert.equal(document.querySelector('[data-testid="world-catalog-load-more"] button')?.textContent, '加载更多');
   assert.equal(document.querySelector('[data-testid="world-detail-discovery"]'), null);
 });
 
@@ -204,13 +204,13 @@ test('world layouts preserve reviewed copy including taglines on discovery cards
     <WorldAlbumCard world={reviewedWorld} topics={topics} />,
     <WorldDiscoveryCard world={reviewedWorld} topics={topics} />,
   ]) {
-    const document = new JSDOM(renderToStaticMarkup(<AppStoreProvider store={store}>{layout}</AppStoreProvider>)).window.document;
+    const document = new JSDOM(renderToStaticMarkup(<ExploreProvider locale="zh" worldTarget={() => ({ open: () => {} })}>{layout}</ExploreProvider>)).window.document;
     assert.equal(document.querySelector('h2, h3')?.textContent, reviewedWorld.name);
     assert.deepEqual(Array.from(document.querySelectorAll('p')).map(node => node.textContent), [reviewedWorld.tagline]);
     assert.ok(document.body.textContent?.includes('热血竞技'));
     assert.ok(document.body.textContent?.includes('80 位角色'));
   }
-  const heroDocument = new JSDOM(renderToStaticMarkup(<AppStoreProvider store={store}><WorldAtlasHero worlds={[reviewedWorld]} topics={topics} /></AppStoreProvider>)).window.document;
+  const heroDocument = new JSDOM(renderToStaticMarkup(<ExploreProvider locale="zh" worldTarget={() => ({ open: () => {} })}><WorldAtlasHero worlds={[reviewedWorld]} topics={topics} /></ExploreProvider>)).window.document;
   assert.ok(heroDocument.querySelector('[data-testid="world-atlas-hero-cta"]'), 'hero shows explicit entry CTA');
   const searchDocument = render({}, [world], '唐');
   assert.equal(searchDocument.querySelector('.world-album-caption p')?.textContent, world.description);
@@ -335,7 +335,7 @@ test('a ready lead renders independently of pending or failed catalog and other 
 });
 
 test('all 10 official world topics render distinct icons in the filter bar', async () => {
-  const { WORLD_TOPIC_ICONS } = await import('../src/shell/renderer/features/world/world-list.js');
+  const { WORLD_TOPIC_ICONS } = await import('@nimiplatform/home-shell-ui/explore');
   const expectedIds = ['history', 'everyday', 'fantasy', 'future', 'ecology', 'journey', 'mystery', 'romance', 'comedy', 'arena'] as const;
   const icons = expectedIds.map((id) => WORLD_TOPIC_ICONS[id]);
   assert.equal(new Set(icons).size, expectedIds.length, 'each of the 10 topics has its own distinct icon');
@@ -504,6 +504,51 @@ test('world topic rail stays single-row and exposes right-side scroll buttons wh
     dom.window.close();
     for (const [key, descriptor] of previous) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor); else Reflect.deleteProperty(globalThis, key);
+    }
+  }
+});
+
+test('the gallery requests the card family when the covered world has no hero-size rendition', () => {
+  const imageUrl = 'https://media.example/garden-640.webp';
+  const heroMedia: NonNullable<WorldListItem['heroMedia']> = {
+    resourceId: 'garden-cover', contentVersion: 'b'.repeat(64), publicationGeneration: 1,
+    policyVersion: 'v1', expiresAt: null, previewUrl: null, originalUrl: 'https://media.example/original',
+    video: null,
+    images: [{ purpose: 'card', families: [{
+      mimeType: 'image/webp', sources: [{ url: imageUrl, width: 640, height: 400, mimeType: 'image/webp' }],
+    }] }],
+  };
+  const document = render({}, [{ ...world, heroMedia }], 'Garden');
+  const image = document.querySelector('.world-album-link img');
+  assert.equal(image?.getAttribute('src'), imageUrl);
+  assert.equal(image?.getAttribute('srcset'), imageUrl + ' 640w');
+});
+
+test('the gallery keeps the accepted rows visible during refresh failure and offers retry without paging', async () => {
+  let retries = 0;
+  const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost' });
+  const globals = { window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
+    HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, IS_REACT_ACT_ENVIRONMENT: true };
+  const previous = new Map(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  const { createRoot } = await import('react-dom/client');
+  const root = createRoot(dom.window.document.getElementById('root')!);
+  try {
+    await act(async () => root.render(<AppStoreProvider store={store}>
+      <WorldCatalogContent worlds={[world]} paging={paging} refreshFailed onRetry={() => { retries++; }} />
+    </AppStoreProvider>));
+    assert.match(dom.window.document.body.textContent ?? '', /更新探索内容失败.*唐代文人世界/);
+    assert.equal(dom.window.document.querySelector('[data-testid="world-catalog-load-more"]'), null);
+    const retry = [...dom.window.document.querySelectorAll('button')].find(node => node.textContent === '重试');
+    assert.ok(retry);
+    await act(async () => retry.click());
+    assert.equal(retries, 1);
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+    for (const [key, descriptor] of previous) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else Reflect.deleteProperty(globalThis, key);
     }
   }
 });

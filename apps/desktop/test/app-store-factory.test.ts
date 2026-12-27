@@ -45,7 +45,7 @@ import type { AppearancePreferences } from '../src/shell/renderer/features/setti
 import { createDesktopRendererRuntimeConfigNavigationPort } from '../src/shell/renderer/renderer/runtime-config-navigation-port.js';
 import { createHomeNavigation, type HomeNavigation } from '../src/shell/renderer/app-shell/providers/home-navigation.js';
 
-import { createWorldFollowStore } from '../src/shell/renderer/features/world/world-follow-store.js';
+import { createWorldFollowStore } from '@nimiplatform/home-shell-ui/explore';
 import { createChatUploadPlaceholderStore } from '../src/shell/renderer/features/turns/chat-upload-placeholder-store.js';
 import { createLocalModelCenterProgressCache } from '../src/shell/renderer/features/runtime-config/runtime-config-local-model-center-progress-cache.js';
 import { createRealmSocialData } from '../src/shell/renderer/features/social/data/realm-social-data.js';

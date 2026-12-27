@@ -1,3 +1,4 @@
+import { groupedCharacters, discoveryOrder } from '../../../packages/home-shell-ui/test/explore-cases.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import React, { act } from 'react';
@@ -197,52 +198,6 @@ test('character discovery renders single-row topics rail, random encounter strip
   await store.navigation.push({ id: 'explore', exploreSearchKind: 'characters' });
   store.getState().setBootstrapReady(true);
 
-  const hash = 'a'.repeat(64);
-  const catalogItems = [
-    {
-      id: 'char-1',
-      sourceRef: { kind: 'worldCharacter', id: 'char-1', worldId: 'w-1', worldEntityRef: { kind: 'worldEntity', worldId: 'w-1', entityId: 'e-1' }, sourceHash: hash },
-      displayName: 'Chi Wanzhao',
-      summary: 'A free-spirited flutist wandering spring hills.',
-      role: 'Flutist',
-      worldName: 'Spring Breeze: Lantern Harbor',
-      avatarMedia: null,
-      avatarUrl: null,
-      portraitMedia: null,
-      portraitUrl: 'https://assets-preview.nimi.ai/p1.webp',
-      voiceSampleUrl: 'https://assets-preview.nimi.ai/v1.mp3',
-      relation: { state: 'connectable' },
-    },
-    {
-      id: 'char-2',
-      sourceRef: { kind: 'worldCharacter', id: 'char-2', worldId: 'w-2', worldEntityRef: { kind: 'worldEntity', worldId: 'w-2', entityId: 'e-2' }, sourceHash: hash },
-      displayName: 'Lan E',
-      summary: 'Steady deep-sea ecological observer.',
-      role: null,
-      worldName: 'Deepblue Stations',
-      avatarMedia: null,
-      avatarUrl: 'https://assets-preview.nimi.ai/a2.webp',
-      portraitMedia: null,
-      portraitUrl: null,
-      voiceSampleUrl: null,
-      relation: { state: 'connectable' },
-    },
-  ];
-  const firstCharacter = catalogItems[0]!;
-  for (const number of [3, 4, 5]) {
-    const id = `char-${number}`;
-    catalogItems.push({
-      ...firstCharacter,
-      id,
-      displayName: `Traveler ${number}`,
-      sourceRef: {
-        ...firstCharacter.sourceRef,
-        id,
-        worldEntityRef: { ...firstCharacter.sourceRef.worldEntityRef, entityId: `e-${number}` },
-      },
-    });
-  }
-
   const worldPublic = {
     worldPublicControllerListWorldTopics: async () => [
       { id: 'history', title: '历史', titleEn: 'History' },
@@ -262,7 +217,7 @@ test('character discovery renders single-row topics rail, random encounter strip
       totalCount: 1,
     }),
     worldPublicControllerListCharacterCatalog: async ({ query }: { query: { worldId?: string } }) => {
-      const items = query.worldId ? catalogItems.filter(item => item.sourceRef.worldId === query.worldId) : catalogItems;
+      const items = query.worldId ? groupedCharacters.filter(item => item.sourceRef.worldId === query.worldId) : groupedCharacters;
       return { items, nextCursor: null, hasMore: false, totalCount: items.length };
     },
   };
@@ -295,9 +250,9 @@ test('character discovery renders single-row topics rail, random encounter strip
     const results = document.querySelector<HTMLElement>('[data-testid="explore-character-results"]');
     assert.ok(results);
     const cards = [...results.querySelectorAll('article')];
-    assert.equal(cards.length, catalogItems.length);
-    for (const [index, character] of catalogItems.entries()) {
-      assert.ok(cards[index]?.querySelector('button')?.textContent?.includes(character.displayName),
+    assert.equal(cards.length, discoveryOrder.length);
+    for (const [index, name] of discoveryOrder.entries()) {
+      assert.ok(cards[index]?.querySelector('button')?.textContent?.includes(name),
         'poster buttons follow catalog order across masonry columns');
     }
     assert.equal(cards[0]!.querySelector('[data-testid="character-poster-subtitle"]')?.textContent?.trim(), 'Flutist');
@@ -338,7 +293,7 @@ test('character discovery renders single-row topics rail, random encounter strip
       && Boolean(document.querySelector('[data-testid="explore-character-reset-filters"]'))
     ));
     await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="explore-character-reset-filters"]')!.click());
-    await waitFor(() => document.querySelectorAll('[data-testid="character-poster-world-pill"]').length === catalogItems.length);
+    await waitFor(() => document.querySelectorAll('[data-testid="character-poster-world-pill"]').length === discoveryOrder.length);
 
     // Selecting a topic hides the browse-only encounter strip and shows reset filters control
     await act(async () => document.querySelector<HTMLButtonElement>('[data-topic-id="fantasy"]')!.click());

@@ -9,6 +9,16 @@
       "import": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./explore": {
+      "types": "./src/explore/index.ts",
+      "import": "./src/explore/index.ts",
+      "default": "./src/explore/index.ts"
+    },
+    "./world-reader": {
+      "types": "./src/explore/reader/index.ts",
+      "import": "./src/explore/reader/index.ts",
+      "default": "./src/explore/reader/index.ts"
+    },
     "./particle-background": {
       "types": "./src/particle-background.tsx",
       "import": "./src/particle-background.tsx",
@@ -23,6 +33,11 @@
     "test": "vitest run --environment jsdom"
   },
   "dependencies": {
+    "lucide-react": "1.89.0",
+    "motion": "14.14.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "remark-parse": "11.0.0",
     "simplex-noise": "^4.0.3",
     "three": "0.187.0"
   },

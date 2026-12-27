@@ -18,8 +18,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import { changeLocale, initI18n } from '../src/shell/renderer/i18n';
 import { JSDOM } from 'jsdom';
-import { worldReadingEntries, worldReadingProseBlocks } from '../src/shell/renderer/features/world/world-detail-reading-model';
-import { worldTimeDisplay } from '../src/shell/renderer/features/world/world-detail-paper-model';
+import { worldReadingEntries, worldReadingProseBlocks } from '@nimiplatform/home-shell-ui/world-reader';
+import { worldTimeDisplay } from '@nimiplatform/home-shell-ui/explore';
 import { derivedScenes } from '../src/shell/renderer/features/world/world-detail-template-model';
 import { WorldRelationshipExplorer } from '../src/shell/renderer/features/world/world-detail-relationship-explorer';
 import {
@@ -429,27 +429,13 @@ test('paper world detail hero omits banner tags even when metadata has display t
 });
 
 test('paper world detail shows only the label of a static world', () => {
-  assert.equal(worldTimeDisplay({ mode: 'static', label: '第三次退潮', currentWorldTime: null }, String), '第三次退潮');
-  assert.equal(worldTimeDisplay({ mode: 'static', label: null, currentWorldTime: null }, String), null);
+  assert.equal(worldTimeDisplay({ mode: 'static', label: '第三次退潮' }, 'zh'), '第三次退潮');
+  assert.equal(worldTimeDisplay({ mode: 'static', label: null }, 'zh'), null);
 });
 
 test('paper world detail formats ISO wall-clock world time labels before rendering', () => {
   const isoWorldTime = '2026-06-28T03:32:40.159Z';
-  const display = worldTimeDisplay({
-    mode: 'wallClockAnchored',
-    currentWorldTime: isoWorldTime,
-    currentLabel: isoWorldTime,
-    anchorLabel: 'June 2026',
-    flowRatio: 1,
-    isPaused: false,
-  }, (value) => new Intl.DateTimeFormat('en', {
-    year: 'numeric',
-    month: 'short',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(String(value))));
-
+  const display = worldTimeDisplay({ mode: 'wallClockAnchored', currentLabel: isoWorldTime }, 'en');
   assert.notEqual(display, isoWorldTime);
   assert.doesNotMatch(display ?? '', /T03:32:40\.159Z/);
   assert.match(display ?? '', /2026/);
@@ -534,7 +520,7 @@ test('world discovery replaces placeholder 进入时刻 with world era and prior
 });
 
 test('world story renders CJK emphasis while preserving literal Markdown and code', async () => {
-  const { WorldStoryMarkdown } = await import('../src/shell/renderer/features/world/world-story-markdown.js');
+  const { WorldStoryMarkdown } = await import('@nimiplatform/home-shell-ui/world-reader');
   const content = [
     '在**“第一句”**里，与**「第二句」**。', '',
     '转义 \\*\\*“保持原样”\\*\\*。', '',
@@ -788,7 +774,7 @@ test('world stories use their existing Markdown and expose one reading action af
 });
 
 test('Markdown headings stay faithful through code fences, duplicate titles and unsafe embedded content', async () => {
-  const { WorldStoryMarkdown } = await import('../src/shell/renderer/features/world/world-story-markdown.js');
+  const { WorldStoryMarkdown } = await import('@nimiplatform/home-shell-ui/world-reader');
   const content = '# 标题\n\n```text\n## 不是目录\n```\n\n## 相同标题\n\n保留 **加粗** 和列表。\n\n- 第一项\n- 第二项\n\n## 相同标题\n\n[危险链接](javascript:alert(1))\n\n<script>alert(1)</script>\n\n![来源说明](https://example.test/unissued.png)';
   const document = new JSDOM(renderToStaticMarkup(<WorldStoryMarkdown content={content} title="标题" />)).window.document;
   const headings = [...document.querySelectorAll('[data-world-heading]')];
@@ -879,7 +865,7 @@ test('the reading journey uses shell navigation and resets scroll for another wo
     assert.ok(dom.window.document.querySelector('main[data-testid="world-detail-reader"]'));
     assert.ok(dom.window.document.querySelector('main[data-testid="world-detail-reader"] [data-stage-layout="sidebar-content"]'));
     const contentsSidebar = dom.window.document.querySelector<HTMLElement>('[data-testid="world-reader-contents"]');
-    assert.ok(contentsSidebar?.className.includes('desktop-module-sidebar'), 'reader TOC mounts inside DesktopModuleSidebar');
+    assert.equal(contentsSidebar?.getAttribute('aria-label'), 'Contents');
     const chapterToggles = [...dom.window.document.querySelectorAll<HTMLButtonElement>('[data-testid="world-reader-contents"] button[aria-expanded]')];
     assert.equal(chapterToggles.length, 3, 'the authored title and volumes retain their nested hierarchy');
     const secondVolume = chapterToggles.find((button) => button.getAttribute('aria-label')?.includes('第二卷'))!;
@@ -908,7 +894,7 @@ test('world reader normalizes reading preferences and renders unified editorial 
   const {
     DEFAULT_READER_PREFERENCES,
     normalizeReaderPreferences,
-  } = await import('../src/shell/renderer/features/world/world-reader-controls.js');
+  } = await import('@nimiplatform/home-shell-ui/world-reader');
 
   assert.deepEqual(DEFAULT_READER_PREFERENCES, {
     theme: 'clean',

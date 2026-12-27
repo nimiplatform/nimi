@@ -6,7 +6,7 @@ import {
   type PropsWithChildren,
 } from 'react';
 import { useAppStore } from '../../app-shell/providers/app-store.js';
-import type { WorldFollowStore } from './world-follow-store.js';
+import type { WorldFollowStore } from '@nimiplatform/home-shell-ui/explore';
 
 const WorldFollowStoreContext = createContext<WorldFollowStore | null>(null);
 

@@ -1,3 +1,4 @@
+import { WORLD_DISCOVERY_PAGE_SIZE } from '@nimiplatform/home-shell-ui/explore';
 import type { Realm } from '@nimiplatform/sdk/realm';
 import {
   isRealmOfflineErrorLike as isRealmOfflineError,
@@ -105,7 +106,7 @@ async function listWorldCatalogPage(
 ): Promise<RealmCatalogPage<WorldDetailDto>> {
   const page = requireCatalogPage(
     await realm.worldPublic.worldPublicControllerListWorldCatalog({
-      path: {}, query: { ...catalogQuery({ ...request, limit: request.limit ?? 36 }), media: 'cover' },
+      path: {}, query: { ...catalogQuery({ ...request, limit: request.limit ?? WORLD_DISCOVERY_PAGE_SIZE }), media: 'cover' },
     }),
     'World catalog',
   );

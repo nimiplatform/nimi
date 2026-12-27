@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import type { RealmWorldData } from './data/realm-world-data.js';
 import { useWorldSummaryBatches, worldSummaryQueryOptions } from './use-world-summary-batches.js';
-import { WORLD_ATLAS_LEAD_WORLD_IDS, WORLD_DISCOVERY_OPENING_IDS, WORLD_DISCOVERY_DEFERRED_IDS } from './world-list-catalog-model.js';
+import { WORLD_ATLAS_LEAD_WORLD_IDS, WORLD_DISCOVERY_OPENING_IDS, WORLD_DISCOVERY_DEFERRED_IDS } from '@nimiplatform/home-shell-ui/explore';
 
 export type WorldAtlasSource = { data: RealmWorldData; realmBaseUrl: string; enabled: boolean; offline: boolean };
 
@@ -14,5 +14,6 @@ export function useWorldAtlasLeadWorlds(source: WorldAtlasSource, includeDeferre
   if (request.enabled && !client.getQueryState(request.queryKey)) {
     void client.query(request).catch(() => { /* The shared query observer handles failures. */ });
   }
-  return useWorldSummaryBatches(source, includeDeferred ? [opening, WORLD_DISCOVERY_DEFERRED_IDS] : [opening]);
+  return useWorldSummaryBatches(source, includeDeferred && WORLD_DISCOVERY_DEFERRED_IDS.length
+    ? [opening, WORLD_DISCOVERY_DEFERRED_IDS] : [opening]);
 }

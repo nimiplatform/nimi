@@ -573,7 +573,7 @@ test('undated typed events appear once without inventing world, artifact or epoc
   const { buildWorldPublicHistoryItems } = await import('../src/shell/renderer/features/world/data/world-public-projection.js');
   const { toWorldDisplayHistoryBundle } = await import('../src/shell/renderer/features/world/world-detail-history-projection.js');
   const { toWorldDisplaySemanticBundle } = await import('../src/shell/renderer/features/world/world-detail-semantic-projection.js');
-  const { worldReadingEntries } = await import('../src/shell/renderer/features/world/world-detail-reading-model.js');
+  const { worldReadingEntries } = await import('@nimiplatform/home-shell-ui/world-reader');
   const payload = publicWorld({ timeline: [{ eventId: 'start', title: 'Beginning', summary: 'A beginning.', timestamp: null, startsAt: null, createdAt: '2026-10-15T00:00:00Z' }] });
   const history = toWorldDisplayHistoryBundle(buildWorldPublicHistoryItems(payload));
   const semantic = toWorldDisplaySemanticBundle(buildWorldPublicSemanticBundle(payload));
@@ -587,10 +587,10 @@ test('undated typed events appear once without inventing world, artifact or epoc
 
 test('structured system principles have one reading location', async () => {
   const { toWorldDisplaySemanticBundle } = await import('../src/shell/renderer/features/world/world-detail-semantic-projection.js');
-  const { worldReadingEntries } = await import('../src/shell/renderer/features/world/world-detail-reading-model.js');
+  const { worldReadingEntries } = await import('@nimiplatform/home-shell-ui/world-reader');
   const payload = publicWorld({ rules: ['Explicit principle'], systems: [{ systemId: 'system', name: 'Mechanism', summary: 'Concise mechanism overview', principles: ['Explicit principle'] }] });
   const semantic = toWorldDisplaySemanticBundle(buildWorldPublicSemanticBundle(payload));
-  const entries = worldReadingEntries({ name: 'World' } as never, semantic, { items: [], summary: null });
+  const entries = worldReadingEntries({ name: 'World' }, semantic, { items: [] });
   assert.equal(entries.flatMap((entry) => entry.text).filter((text) => text === 'Explicit principle').length, 1);
   assert.ok(entries.some((entry) => entry.section === 'systems' && entry.text.includes('Concise mechanism overview')));
 });

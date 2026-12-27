@@ -1,3 +1,4 @@
+import { ExploreWorldPeopleMore } from '@nimiplatform/home-shell-ui/explore';
 import { useTranslation } from 'react-i18next';
 import { Button, EmptyState } from '@nimiplatform/kit/ui';
 import { formatNum } from './world-detail-template-model.js';
@@ -58,39 +59,27 @@ export function PeopleCatalogMoreControl({
   readonly catalog: WorldPeopleCatalogState;
   readonly loadedCount: number;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   if ((catalog.status !== 'ready' && catalog.status !== 'partial') || !catalog.hasMore) {
     return null;
   }
   const failedOffline = catalog.loadMoreFailed && catalog.offline;
   return (
-    <div
-      data-testid="world-detail-people-load-more"
-      style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, marginTop: 16 }}
-    >
-      {catalog.loadMorePaused ? (
-        <span role="status" style={{ fontSize: 12, color: 'var(--nimi-text-secondary)' }}>
+    <ExploreWorldPeopleMore
+      locale={i18n.language.startsWith('zh') ? 'zh' : 'en'}
+      counts={catalog.status === 'ready' ? { loaded: formatNum(loadedCount), total: formatNum(catalog.totalCount) } : undefined}
+      loading={catalog.loadingMore} disabled={catalog.loadMorePaused} onLoadMore={catalog.onLoadMore}
+      label={catalog.loadMoreFailed ? t('WorldDetail.paper.gallery.retry')
+        : catalog.status === 'partial' ? t('runtimeConfig.partners.loadMore') : undefined}
+      notice={catalog.loadMorePaused ? (
+        <span role="status" className="text-xs text-[var(--nimi-text-secondary)]">
           {t('WorldDetail.paper.gallery.loadMoreWaiting')}
         </span>
       ) : catalog.loadMoreFailed ? (
-        <span role="status" style={{ fontSize: 12, color: 'var(--nimi-status-danger)' }}>
+        <span role="status" className="text-xs text-[var(--nimi-status-danger)]">
           {failedOffline ? t('WorldDetail.paper.gallery.loadMoreOffline') : t('WorldDetail.paper.gallery.loadMoreError')}
         </span>
       ) : null}
-      <Button
-        tone="secondary" size="sm"
-        disabled={catalog.loadingMore || catalog.loadMorePaused}
-        onClick={catalog.onLoadMore}
-      >
-        {catalog.loadingMore
-          ? t('WorldDetail.paper.gallery.loadingMore')
-          : catalog.loadMoreFailed
-            ? t('WorldDetail.paper.gallery.retry')
-            : catalog.status === 'partial' ? t('runtimeConfig.partners.loadMore') : t('WorldDetail.paper.gallery.loadMore', {
-              loaded: formatNum(loadedCount),
-              total: formatNum(catalog.totalCount),
-            })}
-      </Button>
-    </div>
+    />
   );
 }

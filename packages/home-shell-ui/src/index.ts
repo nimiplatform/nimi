@@ -1,3 +1,4 @@
+export { ExploreCatalogSkeleton } from './explore/loading.js';
 export {
   HOME_STAGE_CONTENT_COLUMN_CLASS,
   HomeRecessedWell,

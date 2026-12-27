@@ -238,7 +238,7 @@ test('fetchWorldPublicAssets drops malformed external refs instead of inventing 
 });
 
 test('world illustration delivery survives the public asset projection without adding scene or hero pictures', async () => {
-  const { worldIllustrations } = await import('../src/shell/renderer/features/world/world-detail-illustrations.js');
+  const { worldIllustrations } = await import('@nimiplatform/home-shell-ui/world-reader');
   const delivery = {
     resourceId: 'issued-highlight', contentVersion: 'b'.repeat(64), publicationGeneration: 2,
     policyVersion: 'v2', expiresAt: null, originalUrl: null, previewUrl: null, video: null,
@@ -255,4 +255,12 @@ test('world illustration delivery survives the public asset projection without a
   assert.deepEqual(illustrations[0]?.delivery, delivery);
   assert.equal(illustrations[0]?.ratio, 640 / 960);
   assert.deepEqual(assets.scenes, []);
+});
+
+test('external illustration dimensions stay unknown until the image loads', async () => {
+  const { worldIllustrations } = await import('@nimiplatform/home-shell-ui/world-reader');
+  const illustrations = worldIllustrations({ externalRefs: [
+    { refId: 'portrait', kind: 'highlight', uri: 'https://example.test/portrait.png' },
+  ] });
+  assert.equal(illustrations[0]?.ratio, null);
 });

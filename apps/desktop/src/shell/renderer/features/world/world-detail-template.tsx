@@ -10,7 +10,7 @@ import { WorldCharacterQuickSheet } from './world-detail-quick-sheets.js';
 import { WorldRelationshipExplorer } from './world-detail-relationship-explorer.js';
 import { WorldDetailDiscovery } from './world-detail-discovery.js';
 import { WorldDetailReader } from './world-detail-reader.js';
-import type { WorldAtlasTopic } from './world-atlas.js';
+import type { WorldAtlasTopic } from '@nimiplatform/home-shell-ui/explore';
 import type { WorldDetailInitialSubpage } from '../../app-shell/providers/store-types.js';
 import { derivedScenes } from './world-detail-template-model.js';
 import { WorldDetailPageSkeleton } from './world-detail-skeletons.js';
@@ -64,16 +64,29 @@ export function WorldDetailLoadingState() {
 function WorldDetailPageBody(props: WorldDetailPageProps) {
   const [subpage, setSubpage] = useState<Subpage>(props.initialSubpage ?? 'root');
   const [selectedCharacter, setSelectedCharacter] = useState<WorldCharacter | null>(null);
-  const overviewScrollTop = useRef(0);
+  const overviewPosition = useRef<{ top: number; control?: string } | null>(null);
   const scenes = useMemo(() => derivedScenes(props.publicAssets, props.semantic), [props.publicAssets, props.semantic]);
 
-  useEffect(() => { overviewScrollTop.current = 0; }, [props.world.id]);
+  useEffect(() => { overviewPosition.current = null; }, [props.world.id]);
   useEffect(() => {
     setSubpage(props.initialSubpage ?? 'root');
     setSelectedCharacter(null);
   }, [props.world.id, props.initialSubpage]);
   useEffect(() => {
-    const frame = requestAnimationFrame(() => props.rootScrollViewportRef?.current?.scrollTo({ top: subpage === 'root' ? overviewScrollTop.current : 0, behavior: 'auto' }));
+    // The host restores the list after a character visit. Only a reader opened
+    // in this mounted page has its own captured overview offset.
+    const position = subpage === 'root' ? overviewPosition.current : { top: 0 };
+    if (!position) return;
+    const frame = requestAnimationFrame(() => {
+      const viewport = props.rootScrollViewportRef?.current;
+      if (!viewport) return;
+      viewport.scrollTo({ top: position.top, behavior: 'auto' });
+      if (position.control) {
+        const controls = viewport.querySelectorAll<HTMLButtonElement>('button[data-view-key]');
+        Array.from(controls).find(button => button.dataset.viewKey === position.control)?.focus({ preventScroll: true });
+      }
+      if (subpage === 'root') overviewPosition.current = null;
+    });
     return () => cancelAnimationFrame(frame);
   }, [subpage, props.rootScrollViewportRef, props.world.id]);
 
@@ -90,7 +103,11 @@ function WorldDetailPageBody(props: WorldDetailPageProps) {
     else setSubpage('root');
   };
   const readWorld = () => {
-    overviewScrollTop.current = props.rootScrollViewportRef?.current?.scrollTop ?? 0;
+    const viewport = props.rootScrollViewportRef?.current;
+    overviewPosition.current = {
+      top: viewport?.scrollTop ?? 0,
+      control: viewport?.querySelector<HTMLElement>('button[data-view-key]:focus')?.dataset.viewKey,
+    };
     if (props.onReadWorld) props.onReadWorld();
     else setSubpage('reader');
   };

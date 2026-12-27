@@ -7,7 +7,7 @@ import {
   WORLD_ATLAS_LEAD_WORLD_IDS,
   WORLD_DISCOVERY_DEFERRED_IDS,
   WORLD_DISCOVERY_OPENING_IDS,
-} from '../src/shell/renderer/features/world/world-list-catalog-model.js';
+} from '@nimiplatform/home-shell-ui/explore';
 import { toWorldListItem, type WorldListItem } from '../src/shell/renderer/features/world/world-list-model.js';
 
 function world(id: string, topicIds: string[] = [], genre: string | null = null): WorldListItem {

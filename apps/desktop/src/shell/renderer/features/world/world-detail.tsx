@@ -1,6 +1,7 @@
 import { useHomeDestination, useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { useDesktopI18nResource } from '../../i18n/i18n-context';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useHomeListPosition } from '../../app-shell/providers/use-home-list-position.js';
 import { useQuery } from '@tanstack/react-query';
 import { useAppStore } from '../../app-shell/providers/app-store';
 
@@ -33,7 +34,6 @@ export function WorldDetail({ detail, onRetry, onBack, initialSubpage }: WorldDe
   const { world, primary: primaryRecord } = detail;
   const authStatus = useAppStore((state) => state.auth.status);
 
-  const detailViewportRef = useRef<HTMLDivElement | null>(null);
   const isReady = authStatus === 'authenticated' && !!world.id;
   const setFeedback = emitFeedbackToast;
   const realmBaseUrl = useAppStore((state) => String(state.runtimeDefaults?.realm.realmBaseUrl || '').replace(/\/$/, ''));
@@ -79,6 +79,10 @@ export function WorldDetail({ detail, onRetry, onBack, initialSubpage }: WorldDe
     networkOffline: offlineTier !== 'L0',
     source: realmWorldData,
   });
+  const detailViewportRef = useHomeListPosition(
+    JSON.stringify(['world-people', realmBaseUrl, world.id]),
+    !initialSubpage && (peopleCatalog.status === 'ready' || peopleCatalog.status === 'partial'),
+  );
   const savePeopleQuery = async () => {
     const position = navigation.getSnapshot().current.destination;
     if (position.id !== 'world-detail' || position.worldId !== world.id) return false;

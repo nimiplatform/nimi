@@ -3,16 +3,15 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import test from 'node:test';
 
-import { ExploreSearchField } from '../src/shell/renderer/features/explore/explore-section-nav';
-import { initI18n } from '../src/shell/renderer/i18n';
+import { ExploreSearchInput } from '@nimiplatform/home-shell-ui/explore';
 
-test('explore titlebar search renders its visible prompt as an accessible name', async () => {
-  await initI18n();
+test('explore catalog search renders its visible prompt as an accessible name', async () => {
   const markup = renderToStaticMarkup(
-    React.createElement(ExploreSearchField, {
+    React.createElement(ExploreSearchInput, {
       value: '',
       onChange: () => {},
-      placeholder: 'Find worlds',
+      label: 'Find worlds',
+      clearLabel: 'Clear',
     }),
   );
   assert.match(markup, /aria-label="Find worlds"/);

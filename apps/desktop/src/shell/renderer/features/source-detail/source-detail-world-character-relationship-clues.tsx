@@ -6,7 +6,7 @@ import type { SourceDetailData } from './source-detail-model.js';
 import { uniqueStrings } from './source-detail-world-character-labels.js';
 import { relationKindLabel } from './source-detail-world-character-theme.js';
 import { relationshipDetailCopy, sourceDetailDisplayText } from './source-detail-world-character-copy.js';
-import { DOSSIER_BODY_TEXT_CLASS, DOSSIER_SECTION_HEADING_CLASS } from './source-detail-character-content.js';
+import { DOSSIER_BODY_TEXT_CLASS, DOSSIER_SECTION_HEADING_CLASS } from '@nimiplatform/home-shell-ui/explore';
 
 type RelationshipClueItem = {
   id: string;

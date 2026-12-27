@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import React, { act } from 'react';
+import { createNimiError } from '@nimiplatform/sdk/types';
 import { JSDOM } from 'jsdom';
 
 type Page = { items: string[]; nextCursor: string | null; hasMore: boolean; totalCount: number };
@@ -26,6 +27,8 @@ async function mountCatalog(loadPage: (cursor: string | null) => Promise<Page>, 
       <output id="unavailable">{String(state.initialUnavailable)}</output>
       <output id="offline">{String(state.offline)}</output>
       <output id="failedMore">{String(state.query.isFetchNextPageError)}</output>
+      <output id="refreshFailed">{String(state.refreshFailed)}</output>
+      <output id="denied">{String(state.accessDenied)}</output>
       <output id="items">{state.query.data?.pages.flatMap((page) => page.items).join(',')}</output>
       <button onClick={() => void state.query.fetchNextPage()}>More</button>
     </>;
@@ -38,6 +41,10 @@ async function mountCatalog(loadPage: (cursor: string | null) => Promise<Page>, 
   await settle();
   return {
     value: (id: string) => dom.window.document.getElementById(id)?.textContent,
+    refresh: async () => {
+      await act(async () => { await client.refetchQueries({ queryKey: ['test-catalog', 'original'] }); });
+      await settle();
+    },
     more: async () => { await act(async () => { dom.window.document.querySelector('button')!.click(); }); await settle(); },
     online: async (value: boolean) => { await act(async () => { onlineManager.setOnline(value); }); await settle(); },
     search: async (value: string) => { await act(async () => { selectQuery(value); }); await settle(); },
@@ -94,6 +101,7 @@ test('a later page failure leaves the accepted catalog visible and retryable', a
     assert.equal(view.value('items'), 'first');
     assert.equal(view.value('unavailable'), 'false');
     assert.equal(view.value('failedMore'), 'true');
+    assert.equal(view.value('refreshFailed'), 'false');
     failNext = false;
     await view.more();
     assert.equal(view.value('items'), 'first,second');
@@ -114,3 +122,47 @@ test('world detail caches isolate the same World id across Realm targets', async
     assert.deepEqual(client.getQueryData(key('https://realm-a.test', 'same-world')), { title: 'World from A' });
   } finally { client.clear(); }
 });
+
+test('a failed refresh retains accepted results with a retryable refresh state', async () => {
+  let round = 0;
+  const view = await mountCatalog(async () => {
+    if (++round === 2) throw new Error('temporary service failure');
+    return page(['revision ' + round], null);
+  }, true);
+  try {
+    await view.refresh();
+    assert.equal(view.value('items'), 'revision 1');
+    assert.equal(view.value('refreshFailed'), 'true');
+    assert.equal(view.value('unavailable'), 'false');
+    await view.refresh();
+    assert.equal(view.value('items'), 'revision 3');
+    assert.equal(view.value('refreshFailed'), 'false');
+  } finally { await view.cleanup(); }
+});
+
+for (const status of [401, 403, 404, 410]) {
+  test('a denied catalog read drops accepted pages until the first page is reauthorized (' + status + ')', async () => {
+    const calls: (string | null)[] = [];
+    const view = await mountCatalog(async cursor => {
+      calls.push(cursor);
+      if (calls.length === 2) throw createNimiError({
+        source: 'realm', reasonCode: 'REALM_REQUEST_FAILED', message: 'Denied', details: { status },
+      });
+      if (calls.length === 3) throw new Error('network unavailable');
+      return page([calls.length === 1 ? 'withdrawn' : 'visible'], 'next');
+    }, true);
+    try {
+      if (status === 403 || status === 410) await view.more();
+      else await view.refresh();
+      assert.equal(view.value('items'), '');
+      assert.equal(view.value('denied'), 'true');
+      assert.equal(view.value('unavailable'), 'true');
+      await view.refresh();
+      assert.equal(view.value('items'), '');
+      assert.equal(view.value('refreshFailed'), 'false');
+      await view.refresh();
+      assert.equal(view.value('items'), 'visible');
+      assert.deepEqual(calls.slice(-2), [null, null]);
+    } finally { await view.cleanup(); }
+  });
+}

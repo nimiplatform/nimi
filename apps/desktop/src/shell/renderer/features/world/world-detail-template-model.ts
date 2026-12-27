@@ -48,14 +48,6 @@ export function worldSummary(world: WorldDetailData): string {
   return world.overview || world.description || world.tagline || '';
 }
 
-// The homepage lead never cuts mid-paragraph: it shows the first paragraph in
-// full and leaves the rest to the reader opened by the continue button.
-export function worldSummaryLead(summary: string): string {
-  const text = summary.trim();
-  const breakIndex = text.search(/\n\s*\n/);
-  return breakIndex > 0 ? text.slice(0, breakIndex).trimEnd() : text;
-}
-
 export function worldStatus(world: WorldDetailData): string {
   if (world.status === 'SYSTEM') return 'System';
   if (world.status === 'PUBLIC') return 'Public';

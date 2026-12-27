@@ -3,7 +3,7 @@ import {
   readCharacterSourceRefV3,
   type CharacterSourceRefV3,
 } from '../realm-source/realm-source-identity.js';
-import { isMainWorldType } from './shared';
+import { isMainWorldType } from '@nimiplatform/home-shell-ui/explore';
 import { projectWorldPublicTime, type RealmMediaDeliveryDto } from './data/world-public-projection.js';
 
 type LooseObject = { [key: string]: unknown };

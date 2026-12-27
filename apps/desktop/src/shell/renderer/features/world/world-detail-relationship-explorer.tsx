@@ -12,7 +12,7 @@ import {
 } from './world-detail-relationship-model.js';
 import type { WorldCharacter, WorldDetailData, WorldPeopleCatalogState } from './world-detail-types.js';
 import { PeopleCatalogFirstPageStatus, PeopleCatalogMoreControl } from './world-detail-people-catalog-status.js';
-import { formatNum } from './world-detail-paper-model.js';
+import { formatNum } from './world-detail-template-model.js';
 import {
   IconArrow,
   PaperAvatar,

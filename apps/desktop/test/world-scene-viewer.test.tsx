@@ -370,7 +370,7 @@ test('single-scene worlds open the reader card without redundant prev/next contr
 });
 
 test('selectDistinctSceneImageMedia hides world-shared and cross-scene duplicate artwork while keeping scene-specific images', async () => {
-  const { selectDistinctSceneImageMedia } = await import('../src/shell/renderer/features/world/world-scene-viewer.js');
+  const { selectDistinctSceneImageMedia } = await import('@nimiplatform/home-shell-ui/world-reader');
   const worldHeroAsset = {
     id: 'asset-hero',
     kind: 'highlight',

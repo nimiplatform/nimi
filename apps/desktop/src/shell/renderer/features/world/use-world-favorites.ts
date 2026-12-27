@@ -1,3 +1,4 @@
+import { selectWorldFavorites } from '@nimiplatform/home-shell-ui/explore';
 import type { RealmWorldData } from './data/realm-world-data.js';
 import { useWorldSummaryBatches, worldSummaryBatches } from './use-world-summary-batches.js';
 import { useFollowedWorlds } from './world-follow-store-context.js';
@@ -9,9 +10,7 @@ export function useWorldFavorites(input: {
   const followed = useFollowedWorlds();
   const batch = useWorldSummaryBatches({ ...input, enabled: input.enabled && followed.available && !followed.error },
     worldSummaryBatches(followed.ids));
-  const search = input.search.trim().toLocaleLowerCase();
-  const worlds = batch.worlds.filter((world) => !search
-    || `${world.name}\n${world.description ?? ''}`.toLocaleLowerCase().includes(search));
+  const worlds = selectWorldFavorites(batch.worlds, input.search);
   return {
     worlds,
     loading: batch.loading,

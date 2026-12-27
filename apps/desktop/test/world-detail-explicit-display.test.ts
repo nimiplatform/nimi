@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 (globalThis as { React?: typeof React }).React = React;
 
 import { initI18n } from '../src/shell/renderer/i18n';
-import { worldReadingEntries } from '../src/shell/renderer/features/world/world-detail-reading-model';
+import { worldReadingEntries } from '@nimiplatform/home-shell-ui/world-reader';
 import { WorldRelationshipExplorer } from '../src/shell/renderer/features/world/world-detail-relationship-explorer';
 import { WorldCover } from '../src/shell/renderer/features/world/world-list-cover';
 import { WORLD_NEUTRAL_COVER_BACKGROUND } from '../src/shell/renderer/features/world/world-list-theme';
@@ -149,7 +149,7 @@ test('world reader groups systems by their explicit section without guessing fro
     hasContent: true,
   };
 
-  const entries = worldReadingEntries(spaceWorld, semantic, { items: [], summary: null })
+  const entries = worldReadingEntries(spaceWorld, semantic, { items: [] })
     .filter((entry) => entry.section !== 'description');
 
   assert.deepEqual(entries.map((entry) => entry.section), ['rules', 'systems', 'systems', 'systems', 'taboos', 'languages']);

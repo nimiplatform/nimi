@@ -1,0 +1,33 @@
+export function readerCopy(locale: 'en' | 'zh') {
+  const zh = locale === 'zh';
+  return {
+    contents: zh ? "目录" : "Contents",
+    hideContents: zh ? "收起" : "Hide",
+    closeContents: zh ? "关闭目录" : "Close contents",
+    expandChapter: (name: string) => zh ? "展开" + name : "Expand " + name,
+    collapseChapter: (name: string) => zh ? "收起" + name : "Collapse " + name,
+    settings: zh ? "阅读设置" : "Reading settings",
+    closeSettings: zh ? "关闭阅读设置" : "Close reading settings",
+    theme: zh ? "阅读底色" : "Paper tone",
+    themePaper: zh ? "纸白" : "Paper",
+    themeSepia: zh ? "护眼" : "Sepia",
+    themeClean: zh ? "素白" : "Clean",
+    layout: zh ? "排版风格" : "Typography",
+    layoutMagazine: zh ? "杂志" : "Editorial",
+    layoutNovel: zh ? "小说" : "Novel",
+    fontSize: zh ? "字号" : "Font size",
+    decreaseFont: zh ? "减小字号" : "Decrease font size",
+    increaseFont: zh ? "增大字号" : "Increase font size",
+    lineHeight: zh ? "行距" : "Line spacing",
+    compact: zh ? "紧凑" : "Compact",
+    standard: zh ? "标准" : "Standard",
+    relaxed: zh ? "宽松" : "Relaxed",
+    width: zh ? "正文宽度" : "Text width",
+    narrowWidth: zh ? "窄幅" : "Narrow",
+    standardWidth: zh ? "适中" : "Standard",
+    wide: zh ? "宽阔" : "Wide",
+    reset: zh ? "恢复默认" : "Reset defaults",
+    next: zh ? "下一节" : "Next section",
+    sectionNavigation: zh ? "章节导航" : "Section navigation",
+  };
+}

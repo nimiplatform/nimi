@@ -1,97 +1,41 @@
-import { useEffect, useEffectEvent, useRef, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useHomeListPosition } from '../../app-shell/providers/use-home-list-position.js';
 import { useTranslation } from 'react-i18next';
-import { Button, EmptyState, LoadingSkeleton, NimiText, SearchField } from '@nimiplatform/kit/ui';
+import { Button, NimiText } from '@nimiplatform/kit/ui';
 import {
-  DesktopRecessedWell,
   DesktopStageContent,
   DesktopUnifiedStageLayout,
 } from '../../components/desktop-unified-stage-shell.js';
-import { WorldAlbumCard, WorldAtlasHero, WorldDiscoveryCard, type WorldAtlasTopic } from './world-atlas.js';
-import { type WorldListItem } from './world-list-model';
-import { selectWorldDiscoverySlots, selectWorldSpotlight } from './world-list-catalog-model.js';
-import { WORLD_TOPIC_ICONS, WorldTopicsRail } from './world-topics-rail.js';
-
-export { WORLD_TOPIC_ICONS };
-
-export function WorldsLoadingSkeleton({ embedded = false }: { embedded?: boolean }) {
-  const { t } = useTranslation();
-  return (
-    <div className={`min-h-0 flex-1 space-y-6 ${embedded ? 'py-4' : 'h-full p-6'}`} aria-busy="true">
-      <LoadingSkeleton lines={2} label={t('World.loading')} />
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {Array.from({ length: 6 }, (_, index) => <DesktopRecessedWell key={index} padding="lg"><LoadingSkeleton lines={5} /></DesktopRecessedWell>)}
-      </div>
-    </div>
-  );
-}
-
-export function WorldsLoadError({ embedded = false, offline = false, onRetry }: {
-  embedded?: boolean; offline?: boolean; onRetry?: () => void;
-}) {
-  const { t } = useTranslation();
-  return <EmptyState className={embedded ? 'min-h-[220px]' : 'h-full'} title={offline ? t('World.atlas.searchUnavailableOffline') : t('World.loadError')} action={onRetry ? <Button tone="secondary" size="sm" onClick={onRetry}>{t('NotificationPanel.refresh')}</Button> : undefined} />;
-}
+import { ExploreCatalogHeader, ExploreRefreshNotice, ExplorePagination, ExploreProvider, ExploreWorldGallery, type WorldAtlasTopic } from '@nimiplatform/home-shell-ui/explore';
+import { useDesktopReducedMotion } from '../../ui/motion/desktop-motion.js';
+import { useHomeEntryKey, useHomeNavigation } from '../../app-shell/providers/app-store.js';
+import type { WorldListItem } from './world-list-model.js';
 
 export type WorldCatalogPaging = {
   totalCount: number; hasMore: boolean; loadingMore: boolean; loadMoreFailed: boolean;
   offlineIncomplete: boolean; onLoadMore: () => void;
 };
 
-export function WorldCatalogContent({ worlds, paging, embedded = false, searchQuery, onSearchQueryChange, railFlap, headerLeading, headerTrailing, topics = [], topicId = '', onTopicChange, topicsFailed = false, onRetryTopics, loading = false, error = false, offline = false, onRetry, favorites = false, onFavoritesSelect, favoritesUnavailable, favoritesPartialError = false, leadWorlds = [], pendingLeadIds = new Set(), spotlightLoading = false, spotlightError = false, onRetrySpotlight }: {
+export function WorldCatalogContent({ worlds, paging, embedded = false, searchQuery, onSearchQueryChange, railFlap, headerLeading, headerTrailing, topics = [], topicId = '', onTopicChange, topicsFailed = false, onRetryTopics, loading = false, error = false, offline = false, refreshFailed = false, onRetry, favorites = false, onFavoritesSelect, favoritesUnavailable, favoritesPartialError = false, leadWorlds = [], pendingLeadIds = new Set(), spotlightLoading = false, spotlightError = false, onRetrySpotlight }: {
   worlds: WorldListItem[]; paging: WorldCatalogPaging; embedded?: boolean;
   topics?: readonly WorldAtlasTopic[]; topicId?: string; onTopicChange?: (value: string) => void; topicsFailed?: boolean; onRetryTopics?: () => void;
   searchQuery?: string; onSearchQueryChange?: (value: string) => void; railFlap?: ReactNode;
   headerLeading?: ReactNode; headerTrailing?: ReactNode;
-  loading?: boolean; error?: boolean; offline?: boolean; onRetry?: () => void;
+  loading?: boolean; error?: boolean; offline?: boolean; refreshFailed?: boolean; onRetry?: () => void;
   favorites?: boolean; onFavoritesSelect?: () => void; favoritesUnavailable?: string; favoritesPartialError?: boolean;
   leadWorlds?: WorldListItem[]; pendingLeadIds?: ReadonlySet<string>; spotlightLoading?: boolean; spotlightError?: boolean; onRetrySpotlight?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const query = searchQuery ?? '';
-  const browse = !query.trim() && !topicId && !favorites;
-  const spotlightWorlds = browse ? selectWorldSpotlight(worlds, leadWorlds, pendingLeadIds) : [];
-  const { slots: discoverySlots, waitingForSpotlight } = browse
-    ? selectWorldDiscoverySlots(worlds, leadWorlds, pendingLeadIds, new Set(spotlightWorlds.map(world => world.id)))
-    : { slots: [], waitingForSpotlight: false };
-  const hasCards = browse ? discoverySlots.length > 0 : worlds.length > 0;
-  const viewport = useHomeListPosition(JSON.stringify(['worlds', topicId, query, favorites]), !error && (!loading || hasCards));
-  const loadMoreSentinel = useRef<HTMLDivElement>(null);
-  const loadMore = useEffectEvent(() => paging.onLoadMore());
-  // @nimi-authority: rule.nimi.desktop.product-surfaces.r002
-  useEffect(() => {
-    const root = viewport.current;
-    const sentinel = loadMoreSentinel.current;
-    if (!root || !sentinel || loading || waitingForSpotlight || error || offline || paging.offlineIncomplete
-      || !paging.hasMore || paging.loadingMore || paging.loadMoreFailed) return;
-    let requested = false;
-    const observer = new IntersectionObserver((entries) => {
-      if (requested || !entries.some((entry) => entry.isIntersecting)) return;
-      requested = true;
-      observer.disconnect();
-      loadMore();
-    }, { root, rootMargin: `0px 0px ${root.clientHeight}px 0px` });
-    observer.observe(sentinel);
-    return () => { requested = true; observer.disconnect(); };
-  }, [viewport, loading, waitingForSpotlight, error, offline, paging.offlineIncomplete, paging.hasMore,
-    paging.loadingMore, paging.loadMoreFailed, worlds.length, query, topicId, favorites, favoritesUnavailable]);
-  const selectedTopic = topics.find((topic) => topic.id === topicId);
-  const topicTitle = (topic: WorldAtlasTopic) => i18n.language.startsWith('zh') ? topic.title : topic.titleEn;
+  const navigation = useHomeNavigation();
+  const entry = useHomeEntryKey();
+  const reducedMotion = useDesktopReducedMotion();
+  const viewport = useHomeListPosition(JSON.stringify(['worlds', topicId, query, favorites]), !error && (!loading || worlds.length > 0 || leadWorlds.length > 0));
   const header = (
-    <header className={`world-atlas-header${headerLeading ? ' world-atlas-header-combined' : ''}`} data-nimi-density="regular">
-      <div className="world-atlas-title">
-        {headerLeading ?? <h1>{t('World.title')}</h1>}
-        {!loading && !error && !favoritesUnavailable ? <NimiText role="caption" className={headerLeading ? 'world-atlas-count' : undefined}>{t('World.atlas.worldCount', { value: paging.totalCount })}</NimiText> : null}
-      </div>
-      <div className="world-atlas-tools">
-        {topicsFailed ? <Button tone="secondary" size="sm" onClick={onRetryTopics}>{t('World.retryTopics')}</Button> : null}
-        <SearchField value={query} onChange={(event) => onSearchQueryChange?.(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') onSearchQueryChange?.(''); }}
-          onClear={() => onSearchQueryChange?.('')} clearLabel={t('World.clearSearch')}
-          placeholder={t('World.searchByNameOrDescription')} aria-label={t('World.searchByNameOrDescription')} className="world-atlas-search" />
-        {railFlap}
-        {headerTrailing}
-      </div>
-    </header>
+    <ExploreCatalogHeader view="worlds" navigation={headerLeading ?? <h1>{t('World.title')}</h1>}
+      count={!loading && !error && !favoritesUnavailable ? paging.totalCount : undefined}
+      tools={topicsFailed ? <Button tone="secondary" size="sm" onClick={onRetryTopics}>{t('World.retryTopics')}</Button> : null}
+      value={query} onChange={value => onSearchQueryChange?.(value)} trailing={<>{railFlap}{headerTrailing}</>} />
   );
   const stageContent = (
     <DesktopStageContent
@@ -102,45 +46,32 @@ export function WorldCatalogContent({ worlds, paging, embedded = false, searchQu
       viewportClassName="world-atlas-viewport"
       contentClassName="world-atlas-body"
     >
-      <div data-nimi-density="regular">
-        {browse ? spotlightWorlds.length > 0 ? <WorldAtlasHero worlds={spotlightWorlds} topics={topics} /> : spotlightLoading ? <div className="world-atlas-hero" aria-busy="true"><div className="world-atlas-hero-art"><LoadingSkeleton lines={5} label={t('World.loading')} /></div></div> : spotlightError ? <WorldsLoadError embedded offline={offline} onRetry={onRetrySpotlight} /> : null : null}
-        {onTopicChange ? (
-          <WorldTopicsRail
-            topics={topics}
-            selectedTopicId={topicId}
-            allLabel={t('World.allTopics')}
-            onTopicChange={onTopicChange}
-            favorites={favorites}
-            onFavoritesSelect={onFavoritesSelect}
-            testId="world-atlas-topic-filters"
-            className="world-atlas-filters-rail"
-          />
-        ) : null}
-        {favoritesUnavailable ? <EmptyState title={t(favoritesUnavailable)} /> : (loading || waitingForSpotlight) && !discoverySlots.length && !error ? (
-          <WorldsLoadingSkeleton embedded />
-        ) : error ? (
-          <WorldsLoadError embedded offline={offline} onRetry={onRetry} />
-        ) : <>
-        <section className={`world-atlas-section${browse ? ' world-discovery-section' : ''}`} aria-label={t(favorites ? 'World.favorites.title' : browse ? 'World.album.exploreMore' : 'World.album.allWorlds')}>
-          <div className="world-atlas-section-heading"><div><h2>{favorites ? t('World.favorites.title') : query.trim() ? t('World.searchResults') : selectedTopic ? topicTitle(selectedTopic) : t('World.album.exploreMore')}</h2>{favorites ? <NimiText role="caption">{t('World.favorites.localOnly')}</NimiText> : null}</div></div>
-          {favoritesPartialError ? <div className="mb-4 flex items-center gap-3" role="status"><NimiText role="helper">{t('World.favorites.partialError')}</NimiText>{!offline ? <Button tone="secondary" size="sm" onClick={onRetry}>{t('NotificationPanel.refresh')}</Button> : null}</div> : null}
-          {!hasCards ? <EmptyState title={t(query.trim() ? 'World.noSearchResults' : favorites ? 'World.favorites.empty' : topicId ? 'World.noTopicWorlds' : 'World.noWorlds')} description={favorites && !query.trim() ? t('World.favorites.emptyBody') : undefined} /> : browse ? (
-            <div className="world-discovery-grid">{discoverySlots.map(({ id, world }) => world
-              ? <WorldDiscoveryCard key={id} world={world} topics={topics} />
-              : <div key={id} className="world-discovery-placeholder" aria-hidden="true"><span className="world-atlas-image" /></div>)}</div>
-          ) : <div className="world-atlas-grid">{worlds.map(world => <WorldAlbumCard key={world.id} world={world} topics={topics} viewKey={`all:${world.id}`} />)}</div>}
-        </section>
-        {paging.offlineIncomplete ? <NimiText role="helper" className="mt-4 text-center" aria-live="polite">{t('World.atlas.offlineIncomplete')}</NimiText> : paging.hasMore && !waitingForSpotlight ? (
-          <div ref={loadMoreSentinel} className="mt-6 flex min-h-10 flex-col items-center justify-center gap-2" data-testid="world-catalog-load-more" aria-busy={paging.loadingMore}>
-            {paging.loadMoreFailed ? <>
+      {refreshFailed && onRetry ? (
+        <ExploreRefreshNotice locale={i18n.language.startsWith('zh') ? 'zh' : 'en'} retry={onRetry} />
+      ) : null}
+      <ExploreWorldGallery worlds={worlds} searchQuery={query} topics={topics} topicId={topicId}
+        onTopicChange={onTopicChange} loading={loading} error={error} offline={offline} onRetry={onRetry}
+        favorites={favorites} onFavoritesSelect={onFavoritesSelect} favoritesPartialError={favoritesPartialError}
+        favoritesUnavailable={favoritesUnavailable ? t(favoritesUnavailable) : undefined}
+        leadWorlds={leadWorlds} pendingLeadIds={pendingLeadIds} spotlightLoading={spotlightLoading}
+        spotlightError={spotlightError} onRetrySpotlight={onRetrySpotlight}
+        footer={paging.offlineIncomplete ? <NimiText role="helper" className="mt-4 text-center" aria-live="polite">{t('World.atlas.offlineIncomplete')}</NimiText> : paging.hasMore && !refreshFailed ? (
+          paging.loadMoreFailed ? (
+            <div data-testid="world-catalog-load-more" className="mt-6 flex flex-col items-center gap-2">
               <NimiText role="helper" className="text-[var(--nimi-status-danger)]" aria-live="polite">{t('World.atlas.loadMoreError')}</NimiText>
-              <Button tone="secondary" disabled={offline} loading={paging.loadingMore} onClick={paging.onLoadMore}>{t('WorldDetail.paper.gallery.retry')}</Button>
-            </> : paging.loadingMore ? <NimiText role="helper" aria-live="polite">{t('World.loading')}</NimiText> : null}
-          </div>
-        ) : null}
-        </>}
-      </div>
+              <Button tone="secondary" disabled={offline} onClick={paging.onLoadMore}>{t('WorldDetail.paper.gallery.retry')}</Button>
+            </div>
+          ) : (
+            <ExplorePagination key={JSON.stringify([query, topicId, worlds.length])} view="worlds"
+              disabled={offline || loading} loading={paging.loadingMore} onLoadMore={paging.onLoadMore} />
+          )
+        ) : null} />
     </DesktopStageContent>
   );
-  return embedded ? stageContent : <DesktopUnifiedStageLayout>{stageContent}</DesktopUnifiedStageLayout>;
+  return (
+    <ExploreProvider spotlightPosition={{ owner: navigation, entry }} locale={i18n.language.startsWith('zh') ? 'zh' : 'en'} reducedMotion={reducedMotion}
+      worldTarget={worldId => ({ open: () => { void navigation.push({ id: 'world-detail', worldId }); } })}>
+      {embedded ? stageContent : <DesktopUnifiedStageLayout>{stageContent}</DesktopUnifiedStageLayout>}
+    </ExploreProvider>
+  );
 }

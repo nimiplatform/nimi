@@ -1,7 +1,7 @@
-import { useState, useEffect, useEffectEvent, useMemo, useRef, type ReactNode } from 'react';
+import { useState, useEffect, useMemo, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Button, EmptyState, InlineAlert, LoadingSkeleton, NimiText, SearchField } from '@nimiplatform/kit/ui';
+import { Button, InlineAlert } from '@nimiplatform/kit/ui';
 import { useAppStore, useHomeDestination, useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { useHomeListPosition } from '../../app-shell/providers/use-home-list-position.js';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
@@ -10,24 +10,17 @@ import {
   DesktopUnifiedStageLayout,
 } from '../../components/desktop-unified-stage-shell.js';
 import {
-  ExploreSectionNav,
-  type ExploreDiscoveryViewId,
-  type ExploreSectionId,
-} from './explore-section-nav.js';
+  CharacterTopicsRail, CharacterWorldFilterPopover, ExploreCharacterResults,
+  ExplorePagination, ExploreRefreshNotice, ExploreCatalogHeader, ExploreProvider, ExploreSectionNav, characterDiscoveryQuery, selectExploreCharacters,
+  selectWorldCatalogWorlds, useExploreSearch, type ExploreDiscoveryViewId,
+} from '@nimiplatform/home-shell-ui/explore';
+import type { ExploreSectionId } from './explore-section-nav.js';
 import { useExploreCatalogQuery } from './explore-catalog-query.js';
-import { characterSourceRefKey } from '../realm-source/realm-source-identity.js';
-import { interleaveCharactersByWorld, readCharacterCatalog, type CharacterCatalogItem } from './character-catalog-data.js';
-import { stopCharacterVoicePreview } from './character-voice-preview.js';
-import {
-  CharacterEncounterStrip,
-  CharacterMasonryGallery,
-  CharacterTopicsRail,
-  CharacterWorldFilterPopover,
-} from './character-discovery-view.js';
+import { readCharacterCatalog, type CharacterCatalogItem } from './character-catalog-data.js';
+import { stopCharacterVoicePreview } from '@nimiplatform/home-shell-ui/explore';
 import { createRealmWorldData } from '../world/data/realm-world-data.js';
 import { WorldCatalogContent, type WorldCatalogPaging } from '../world/world-list.js';
 import { useWorldAtlasLeadWorlds } from '../world/world-atlas-data.js';
-import { selectWorldCatalogWorlds } from '../world/world-list-catalog-model.js';
 import { WORLD_CATALOG_CONTRACT_VERSION, fetchWorldCatalogPage, worldCatalogQueryKey } from '../world/world-detail-queries.js';
 import { useWorldFavorites } from '../world/use-world-favorites.js';
 import type { WorldListItem } from '../world/world-list-model.js';
@@ -76,12 +69,6 @@ export function ExplorePanel(props: {
   );
 }
 
-function useSearch(value: string) {
-  const [query, setQuery] = useState(value.trim());
-  useEffect(() => { const timer = setTimeout(() => setQuery(value.trim()), 300); return () => clearTimeout(timer); }, [value]);
-  return query;
-}
-
 function WorldDiscovery({ headerLeading, headerTrailing }: { headerLeading: ReactNode; headerTrailing: ReactNode }) {
   const bindings = useDesktopRendererBindings();
   const destination = useHomeDestination();
@@ -91,7 +78,7 @@ function WorldDiscovery({ headerLeading, headerTrailing }: { headerLeading: Reac
   const networkOffline = useAppStore(state => state.offlineTier !== 'L0');
   const realmWorldData = useMemo(() => createRealmWorldData(bindings.sdk), [bindings.sdk]);
   const worldSearchText = destination.worldSearch ?? '';
-  const query = useSearch(worldSearchText);
+  const query = useExploreSearch(worldSearchText);
   const topicId = destination.worldTopicId ?? '';
   const favoritesSelected = destination.worldCollection === 'favorites';
   const setTopic = (value: string) => { void navigation.replace({ ...destination, worldTopicId: value || undefined, worldCollection: undefined }); };
@@ -110,15 +97,19 @@ function WorldDiscovery({ headerLeading, headerTrailing }: { headerLeading: Reac
     favoritesUnavailable={favoritesSelected ? favorites.unavailable : undefined} favoritesPartialError={favoritesSelected && favorites.partialError}
     loading={favoritesSelected ? favorites.loading : catalog.initialLoading} error={favoritesSelected ? favorites.error : catalog.initialUnavailable}
     offline={favoritesSelected ? favorites.offline : catalog.offline} onRetry={() => { if (favoritesSelected) favorites.retry(); else void catalog.query.refetch(); }}
+    refreshFailed={!favoritesSelected && catalog.refreshFailed}
     worlds={favoritesSelected ? favorites.worlds : worlds}
-    pendingLeadIds={spotlight.pendingIds} leadWorlds={spotlight.worlds} spotlightLoading={spotlight.loading} spotlightError={spotlight.error} onRetrySpotlight={spotlight.retry}
+    pendingLeadIds={catalog.accessDenied ? undefined : spotlight.pendingIds}
+    leadWorlds={catalog.accessDenied ? [] : spotlight.worlds}
+    spotlightLoading={!catalog.accessDenied && spotlight.loading}
+    spotlightError={!catalog.accessDenied && spotlight.error} onRetrySpotlight={spotlight.retry}
     paging={favoritesSelected ? { totalCount: favorites.worlds.length, hasMore: false, loadingMore: false, loadMoreFailed: false, offlineIncomplete: favorites.offline && favorites.worlds.length > 0, onLoadMore() {} } : paging}
     topics={topics.data ?? []} topicId={topicId} onTopicChange={setTopic} topicsFailed={topics.isError} onRetryTopics={() => { void topics.refetch(); }}
     searchQuery={worldSearchText} onSearchQueryChange={worldSearch => { void navigation.replace({ ...destination, worldSearch }); }} />;
 }
 
 function CharacterDiscovery({ headerLeading }: { headerLeading: ReactNode }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const bindings = useDesktopRendererBindings();
   const destination = useHomeDestination();
   const navigation = useHomeNavigation();
@@ -127,23 +118,20 @@ function CharacterDiscovery({ headerLeading }: { headerLeading: ReactNode }) {
   const bootstrapReady = useAppStore(state => state.bootstrapReady);
   const offline = useAppStore(state => state.offlineTier !== 'L0');
   const realmWorldData = useMemo(() => createRealmWorldData(bindings.sdk), [bindings.sdk]);
-  const loadMoreSentinel = useRef<HTMLDivElement>(null);
   const queryText = destination.search ?? '';
-  const query = useSearch(queryText);
+  const query = useExploreSearch(queryText);
   const selectedWorldId = destination.exploreWorldId ?? '';
   const selectedTopicId = destination.exploreTopicId ?? '';
   const tooLong = [...query].length > 100;
-  const diversifyAcrossWorlds = !query && !selectedWorldId;
+  const { diversify, limit } = characterDiscoveryQuery(query, selectedWorldId);
   const hasActiveFilter = Boolean(queryText.trim() || selectedWorldId || selectedTopicId);
-  const [encounterKey, setEncounterKey] = useState<string | null>(null);
   const [worldSearchText, setWorldSearchText] = useState('');
   const [pickedWorld, setPickedWorld] = useState<WorldListItem | null>(null);
-  const debouncedWorldSearch = useSearch(worldSearchText);
+  const debouncedWorldSearch = useExploreSearch(worldSearchText);
   const worldSearch = !offline && worldSearchText.trim() ? debouncedWorldSearch : '';
   const worldSearchPending = !offline && worldSearchText.trim() !== worldSearch;
 
   useEffect(() => {
-    setEncounterKey(null);
     return stopCharacterVoicePreview;
   }, [query, selectedWorldId, selectedTopicId]);
 
@@ -172,45 +160,21 @@ function CharacterDiscovery({ headerLeading }: { headerLeading: ReactNode }) {
       selectedWorldId || undefined,
       {
         topicId: selectedTopicId || undefined,
-        limit: diversifyAcrossWorlds ? 100 : 24,
+        limit,
       },
     ),
     enabled: bootstrapReady && !tooLong,
     networkOffline: offline,
   });
 
-  const items = useMemo(() => {
-    const pages = catalog.query.data?.pages ?? [];
-    if (!diversifyAcrossWorlds) {
-      return pages.flatMap(page => page.items);
-    }
-    return pages.flatMap(page => interleaveCharactersByWorld(page.items));
-  }, [catalog.query.data, diversifyAcrossWorlds]);
+  const items = useMemo(() => selectExploreCharacters(catalog.query.data?.pages ?? [], diversify),
+    [catalog.query.data, diversify]);
 
   const totalCount = catalog.query.data?.pages[0]?.totalCount ?? 0;
   const viewport = useHomeListPosition(
     JSON.stringify(['characters', realmBaseUrl, accountId, query, selectedWorldId, selectedTopicId]),
     !catalog.initialLoading,
   );
-  const loadMore = useEffectEvent(() => { void catalog.query.fetchNextPage(); });
-
-  useEffect(() => {
-    const root = viewport.current;
-    const sentinel = loadMoreSentinel.current;
-    if (!root || !sentinel || catalog.initialLoading || catalog.initialUnavailable || catalog.offline
-      || !catalog.query.hasNextPage || catalog.query.isFetchingNextPage || catalog.query.isFetchNextPageError) return;
-    let requested = false;
-    const observer = new IntersectionObserver((entries) => {
-      if (requested || !entries.some((entry) => entry.isIntersecting)) return;
-      requested = true;
-      observer.disconnect();
-      loadMore();
-    }, { root, rootMargin: `0px 0px ${Math.max(root.clientHeight, 320)}px 0px` });
-    observer.observe(sentinel);
-    return () => { requested = true; observer.disconnect(); };
-  }, [viewport, catalog.initialLoading, catalog.initialUnavailable, catalog.offline, catalog.query.hasNextPage,
-    catalog.query.isFetchingNextPage, catalog.query.isFetchNextPageError, items.length, query, selectedWorldId, selectedTopicId]);
-
   const topics = topicsQuery.data ?? [];
   const worldOptions = worldCatalog.query.data?.pages.flatMap(page => page.items) ?? [];
   const selectedWorld = worldOptions.find(world => world.id === selectedWorldId)
@@ -221,11 +185,6 @@ function CharacterDiscovery({ headerLeading }: { headerLeading: ReactNode }) {
     || Boolean(selectedWorldId)
     || worldCatalog.initialUnavailable
     || worldCatalog.query.isFetchNextPageError;
-
-  const encounterItem = useMemo(
-    () => (encounterKey ? items.find((item) => characterSourceRefKey(item.sourceRef) === encounterKey) ?? null : null),
-    [encounterKey, items],
-  );
 
   const handleTopicChange = (topicId: string) => {
     void navigation.replace({
@@ -259,32 +218,11 @@ function CharacterDiscovery({ headerLeading }: { headerLeading: ReactNode }) {
     void navigation.push({ id: 'source-detail', sourceRef: item.sourceRef });
   };
 
-  const handlePickRandom = () => {
-    if (items.length === 0) return;
-    stopCharacterVoicePreview();
-    const candidates = items.length > 1 && encounterKey
-      ? items.filter((item) => characterSourceRefKey(item.sourceRef) !== encounterKey)
-      : items;
-    const chosen = candidates[Math.floor(Math.random() * candidates.length)] ?? items[0]!;
-    setEncounterKey(characterSourceRefKey(chosen.sourceRef));
-  };
-
   const header = (
-    <header className="world-atlas-header world-atlas-header-combined" data-nimi-density="regular">
-      <div className="world-atlas-title">
-        {headerLeading}
-        {!catalog.initialLoading && !catalog.initialUnavailable && !tooLong ? (
-          <NimiText
-            role="caption"
-            data-testid="explore-character-count"
-            className="world-atlas-count"
-          >
-            {t('WorldDetail.discovery.peopleCount', { count: totalCount })}
-          </NimiText>
-        ) : null}
-      </div>
-      <div className="world-atlas-tools">
-        {showWorldFilter ? (
+    <ExploreCatalogHeader view="characters" navigation={headerLeading}
+      count={!catalog.initialLoading && !catalog.initialUnavailable && !tooLong ? totalCount : undefined}
+      value={queryText} onChange={search => { void navigation.replace({ ...destination, search }); }}
+      tools={showWorldFilter ? (
           <CharacterWorldFilterPopover
             worldOptions={worldOptions}
             searchText={worldSearchText}
@@ -296,7 +234,7 @@ function CharacterDiscovery({ headerLeading }: { headerLeading: ReactNode }) {
             hasNextPage={Boolean(worldCatalog.query.hasNextPage)}
             loadingMore={worldCatalog.query.isFetchingNextPage}
             offline={worldCatalog.offline}
-            loadError={worldCatalog.initialUnavailable}
+            loadError={worldCatalog.initialUnavailable || worldCatalog.refreshFailed}
             loadMoreError={worldCatalog.query.isFetchNextPageError}
             onSelectWorld={handleWorldSelect}
             onLoadMore={() => { void worldCatalog.query.fetchNextPage(); }}
@@ -306,126 +244,48 @@ function CharacterDiscovery({ headerLeading }: { headerLeading: ReactNode }) {
             }}
           />
         ) : null}
-        <SearchField
-          className="world-atlas-search"
-          aria-label={t('runtimeConfig.partners.characterSearch')}
-          placeholder={t('runtimeConfig.partners.characterSearch')}
-          value={queryText}
-          maxLength={100}
-          onChange={event => { void navigation.replace({ ...destination, search: event.target.value }); }}
-          onKeyDown={event => { if (event.key === 'Escape' && queryText) void navigation.replace({ ...destination, search: '' }); }}
-          onClear={() => { void navigation.replace({ ...destination, search: '' }); }}
-          clearLabel={t('Common.clear')}
-        />
-      </div>
-    </header>
+    />
   );
 
   return (
-    <DesktopStageContent
-      data-testid="explore-character-discovery"
-      className="character-discovery-surface"
-      header={header}
-      scrollRef={viewport}
-      contentClassName="space-y-5"
-    >
-      <div data-nimi-density="regular" className="space-y-5">
-        <CharacterTopicsRail
-          topics={topics}
-          selectedTopicId={selectedTopicId}
-          topicsFailed={topicsQuery.isError}
-          offline={offline}
-          onTopicChange={handleTopicChange}
-          onRetryTopics={() => { void topicsQuery.refetch(); }}
-        />
-
-        {tooLong ? (
-          <InlineAlert tone="warning">{t('runtimeConfig.partners.searchLimit')}</InlineAlert>
-        ) : catalog.initialLoading ? (
-          <LoadingSkeleton lines={5} />
-        ) : catalog.initialUnavailable ? (
-          <InlineAlert
-            tone="warning"
-            action={<Button onClick={() => { void catalog.query.refetch(); }}>{t('Common.retry')}</Button>}
-          >
-            {t('runtimeConfig.partners.charactersUnavailable')}
-          </InlineAlert>
-        ) : (
-          <>
-            {catalog.offline ? (
-              <InlineAlert tone="warning">{t('runtimeConfig.partners.charactersOffline')}</InlineAlert>
-            ) : null}
-
-            {!hasActiveFilter && items.length > 0 ? (
-              <CharacterEncounterStrip
-                encounterItem={encounterItem}
-                previewItems={items}
-                canShuffle={items.length > 1}
-                onPickRandom={handlePickRandom}
-                onDismiss={() => {
-                  stopCharacterVoicePreview();
-                  setEncounterKey(null);
-                }}
-                onOpenCharacter={handleOpenCharacter}
-              />
-            ) : hasActiveFilter ? (
-              <div
-                data-testid="explore-character-active-filters"
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-3.5 py-2 text-xs"
-              >
-                <NimiText role="caption" className="text-[var(--nimi-text-secondary)]">
-                  {t('WorldDetail.discovery.peopleCount', { count: totalCount })}
-                </NimiText>
-                <Button
-                  tone="secondary"
-                  size="sm"
-                  data-testid="explore-character-reset-filters"
-                  onClick={handleResetFilters}
-                >
-                  {t('runtimeConfig.partners.resetFilters')}
+    <ExploreProvider locale={i18n.language.startsWith('zh') ? 'zh' : 'en'}
+      worldTarget={worldId => ({ open: () => { void navigation.push({ id: 'world-detail', worldId }); } })}>
+      <DesktopStageContent data-testid="explore-character-discovery" className="character-discovery-surface"
+        header={header} scrollRef={viewport} contentClassName="space-y-5">
+        <div data-nimi-density="regular" className="space-y-5">
+          <CharacterTopicsRail topics={topics} selectedTopicId={selectedTopicId} topicsFailed={topicsQuery.isError}
+            offline={offline} onTopicChange={handleTopicChange} onRetryTopics={() => { void topicsQuery.refetch(); }} />
+          {catalog.offline && !catalog.initialUnavailable ? (
+            <InlineAlert tone="warning">{t('runtimeConfig.partners.charactersOffline')}</InlineAlert>
+          ) : null}
+          {catalog.refreshFailed ? (
+            <ExploreRefreshNotice locale={i18n.language.startsWith('zh') ? 'zh' : 'en'} retry={() => { void catalog.query.refetch(); }} />
+          ) : null}
+          <ExploreCharacterResults items={items} totalCount={totalCount} filtered={hasActiveFilter}
+            selectedWorldId={selectedWorldId} onReset={handleResetFilters}
+            characterTarget={item => ({ open: () => handleOpenCharacter(item) })}
+            loading={!tooLong && catalog.initialLoading}
+            problem={tooLong ? <InlineAlert tone="warning">{t('runtimeConfig.partners.searchLimit')}</InlineAlert>
+              : catalog.initialUnavailable ? (
+                <InlineAlert tone="warning" action={<Button onClick={() => { void catalog.query.refetch(); }}>{t('Common.retry')}</Button>}>
+                  {t('runtimeConfig.partners.charactersUnavailable')}
+                </InlineAlert>
+              ) : null}
+            footer={catalog.query.isFetchNextPageError ? (
+              <InlineAlert tone="warning" action={(
+                <Button size="sm" tone="secondary" onClick={() => { void catalog.query.fetchNextPage(); }}>
+                  {t('Common.retry')}
                 </Button>
-              </div>
-            ) : null}
-
-            {items.length ? (
-              <CharacterMasonryGallery
-                items={items}
-                hideWorldBadge={Boolean(selectedWorldId)}
-                onOpenCharacter={handleOpenCharacter}
-              />
-            ) : (
-              <EmptyState title={t('runtimeConfig.partners.noCharacters')} />
-            )}
-
-            {catalog.query.isFetchNextPageError ? (
-              <InlineAlert
-                tone="warning"
-                action={(
-                  <Button size="sm" tone="secondary" onClick={() => { void catalog.query.fetchNextPage(); }}>
-                    {t('Common.retry')}
-                  </Button>
-                )}
-              >
+              )}>
                 {t('runtimeConfig.partners.moreFailed')}
               </InlineAlert>
-            ) : null}
-
-            {catalog.query.hasNextPage ? (
-              <div ref={loadMoreSentinel} className="flex min-h-10 items-center justify-center py-2" data-testid="explore-characters-load-more">
-                <Button
-                  tone="secondary"
-                  size="sm"
-                  disabled={catalog.offline || catalog.query.isFetchingNextPage}
-                  loading={catalog.query.isFetchingNextPage}
-                  onClick={() => { void catalog.query.fetchNextPage(); }}
-                >
-                  {t('runtimeConfig.partners.loadMore')}
-                </Button>
-              </div>
-            ) : null}
-          </>
-        )}
-      </div>
-    </DesktopStageContent>
+            ) : catalog.query.hasNextPage && !catalog.refreshFailed ? (
+              <ExplorePagination view="characters" key={JSON.stringify([query, selectedWorldId, selectedTopicId, items.length])}
+                disabled={catalog.offline} loading={catalog.query.isFetchingNextPage}
+                onLoadMore={() => { void catalog.query.fetchNextPage(); }} />
+            ) : null} />
+        </div>
+      </DesktopStageContent>
+    </ExploreProvider>
   );
 }

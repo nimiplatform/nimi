@@ -21,30 +21,6 @@ export type ReadCharacterCatalogOptions = {
   limit?: number;
 };
 
-export function interleaveCharactersByWorld(items: readonly CharacterCatalogItem[]): CharacterCatalogItem[] {
-  const buckets = new Map<string, CharacterCatalogItem[]>();
-  for (const item of items) {
-    const key = item.sourceRef.worldId;
-    const bucket = buckets.get(key);
-    if (bucket) bucket.push(item);
-    else buckets.set(key, [item]);
-  }
-  const queues = [...buckets.values()];
-  const result: CharacterCatalogItem[] = [];
-  let index = 0;
-  let remaining = items.length;
-  while (remaining > 0) {
-    for (const queue of queues) {
-      if (index < queue.length) {
-        result.push(queue[index]!);
-        remaining -= 1;
-      }
-    }
-    index += 1;
-  }
-  return result;
-}
-
 // @nimi-authority: rule.nimi.desktop.product-surfaces.r005
 export async function readCharacterCatalog(
   sdk: DesktopRendererSdkPort,

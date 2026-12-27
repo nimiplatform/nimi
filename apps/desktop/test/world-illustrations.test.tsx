@@ -2,14 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React, { act } from 'react';
 import { JSDOM } from 'jsdom';
-import { worldIllustrations } from '../src/shell/renderer/features/world/world-detail-illustrations.js';
-
-test('external illustration dimensions stay unknown until the image loads', () => {
-  const illustrations = worldIllustrations({ scenes: [], resourceRefs: [], intents: [], externalRefs: [
-    { refId: 'portrait', kind: 'highlight', uri: 'https://example.test/portrait.png' },
-  ] });
-  assert.equal(illustrations[0]?.ratio, null);
-});
 
 test('illustrations learn external dimensions, retain the gallery layout, and offer a resettable keyboard-dismissable viewer', async () => {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'http://localhost', pretendToBeVisual: true });
@@ -25,10 +17,7 @@ test('illustrations learn external dimensions, retain the gallery layout, and of
   const previous = new Map(Object.keys(values).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   for (const [key, value] of Object.entries(values)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
   const { createRoot } = await import('react-dom/client');
-  const { initI18n, changeLocale } = await import('../src/shell/renderer/i18n/index.js');
-  const { WorldDetailStory } = await import('../src/shell/renderer/features/world/world-detail-story.js');
-  await initI18n();
-  await changeLocale('en');
+  const { ExploreWorldStory } = await import('@nimiplatform/home-shell-ui/world-reader');
   const root = createRoot(dom.window.document.getElementById('root')!);
   const document = dom.window.document;
   const button = (label: string) => {
@@ -45,7 +34,7 @@ test('illustrations learn external dimensions, retain the gallery layout, and of
   };
   let readCount = 0;
   try {
-    await act(async () => root.render(<WorldDetailStory worldName="Gallery" story="A story worth reading." showExcerpt hasReading
+    await act(async () => root.render(<ExploreWorldStory locale="en" worldName="Gallery" story="A story worth reading." showExcerpt hasReading
       illustrations={[
         { id: 'portrait', url: 'https://example.test/portrait.png', ratio: null },
         { id: 'landscape', url: 'https://example.test/landscape.png', ratio: null },
