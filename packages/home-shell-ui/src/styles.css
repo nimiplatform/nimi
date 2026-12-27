@@ -1,4 +1,5 @@
 @import './explore/styles.css';
+@import './device-summary.css';
 @import './settings/workspace.css';
 @source "./**/*.{ts,tsx}";
 

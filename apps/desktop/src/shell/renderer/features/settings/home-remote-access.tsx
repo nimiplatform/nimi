@@ -1,8 +1,17 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  HomeAccessEmpty,
+  HomeAccessSection,
+  HomeAccessSourceHeader,
+  HomeDeviceControl,
+  HomeDeviceSummary,
+  HomeRecessedWell,
+  useHomeAccessSources,
+} from '@nimiplatform/home-shell-ui';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery, type QueryStatus } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Button, ConfirmDialog, InlineAlert, LoadingSkeleton, NimiText, SearchField, Toggle } from '@nimiplatform/kit/ui';
-import { Check, ChevronDown, ChevronRight, Globe2, Info, Monitor, Radio, SearchX, ShieldCheck } from 'lucide-react';
+import { Button, ConfirmDialog, InlineAlert, LoadingSkeleton, NimiText, Toggle } from '@nimiplatform/kit/ui';
+import { Check, ChevronDown, ChevronRight, Radio } from 'lucide-react';
 import {
   AppPackageSourceClass,
   ReasonCode,
@@ -33,39 +42,6 @@ import {
 } from './home-remote-tunnel-binding.js';
 
 type RemoteSource = GetRemoteAccessStateResponse['sources'][number];
-
-const SOURCE_AVATAR_TONES = [
-  { bg: 'color-mix(in srgb, var(--nimi-action-primary-bg) 12%, transparent)', fg: 'var(--nimi-action-primary-bg)' },
-  { bg: 'color-mix(in srgb, var(--nimi-status-success) 13%, transparent)', fg: 'var(--nimi-status-success)' },
-  { bg: 'color-mix(in srgb, var(--nimi-color-indigo) 13%, transparent)', fg: 'var(--nimi-color-indigo)' },
-  { bg: 'color-mix(in srgb, var(--nimi-status-info) 13%, transparent)', fg: 'var(--nimi-status-info)' },
-] as const;
-
-function pickSourceTone(seed: string, officialManager: boolean, pending: boolean) {
-  if (pending) {
-    return {
-      bg: 'var(--nimi-status-warning-soft-bg)',
-      fg: 'var(--nimi-status-warning-soft-text)',
-    };
-  }
-  if (officialManager) {
-    return SOURCE_AVATAR_TONES[0];
-  }
-  let hash = 0;
-  for (let index = 0; index < seed.length; index += 1) {
-    hash = (hash * 31 + seed.charCodeAt(index)) >>> 0;
-  }
-  return SOURCE_AVATAR_TONES[hash % SOURCE_AVATAR_TONES.length]!;
-}
-
-function sourceInitial(displayName: string) {
-  const trimmed = displayName.trim();
-  return trimmed ? Array.from(trimmed)[0]!.toUpperCase() : '?';
-}
-
-function formatOriginHost(origin: string) {
-  return origin.replace(/^https?:\/\//i, '');
-}
 
 // @nimi-authority: rule.nimi.runtime.remote-access.source-admission
 // @nimi-authority: rule.nimi.runtime.remote-access.connection-management
@@ -100,15 +76,11 @@ export function HomeRemoteAccess({
   const { t, i18n } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'info' | 'error'; message: string; technicalDetail?: string } | null>(null);
-  const [search, setSearch] = useState('');
-  const [showAccessHelp, setShowAccessHelp] = useState(false);
-  const accessHelpId = useId();
   const [pauseRequest, setPauseRequest] = useState<{
     bindingId: string;
     clientId: string;
     sourceRevision: RemoteSource['sourceRevision'];
   } | null>(null);
-  const [filter, setFilter] = useState<'all' | 'pending' | 'connected' | 'paused'>('all');
   const [selectedTunnelSelectors, setSelectedTunnelSelectors] = useState<Record<string, string>>({});
   const submitting = useRef(false);
   const mounted = useRef(true);
@@ -127,34 +99,23 @@ export function HomeRemoteAccess({
   const destination = useHomeDestination();
   const navigation = useHomeNavigation();
 
-  useEffect(() => {
-    setSearch('');
-    setFilter('all');
-  }, [destination.connectionAppId, destination.connectionSourceId]);
-
   const sameBinding = Boolean(thisRuntime && primaryBindingId && query.data?.bindingId === primaryBindingId);
   const enabled = Boolean(query.data?.enabled && (sameBinding || !thisRuntime));
   const binding = enabled ? query.data?.bindingId || '' : primaryBindingId;
-  const connectionsBySource = new Map<string, GetRemoteAccessStateResponse['connections']>();
-  for (const connection of query.data?.connections ?? []) {
-    const group = connectionsBySource.get(connection.clientId);
-    if (group) group.push(connection);
-    else connectionsBySource.set(connection.clientId, [connection]);
-  }
-  const isPendingSource = (source: RemoteSource) =>
-    source.state === RemoteSourceAccessState.PENDING || source.state === RemoteSourceAccessState.CHANGED;
-  const sourcePriority = (source: RemoteSource) =>
-    isPendingSource(source) ? 2 : connectionsBySource.has(source.clientId) ? 1 : 0;
-
   const sources = sameBinding
-    ? (query.data?.sources || [])
-        .filter(
-          (source) =>
-            (!destination.connectionAppId || source.appId === destination.connectionAppId) &&
-            (!destination.connectionSourceId || source.clientId === destination.connectionSourceId),
-        )
-        .sort((a, b) => sourcePriority(b) - sourcePriority(a))
+    ? (query.data?.sources || []).filter(
+        (source) =>
+          (!destination.connectionAppId || source.appId === destination.connectionAppId) &&
+          (!destination.connectionSourceId || source.clientId === destination.connectionSourceId),
+      )
     : [];
+  const { controls, visiblePending, visibleManaged, connectionsBySource, isPendingSource } =
+    useHomeAccessSources(sources, query.data?.connections ?? [], RemoteSourceAccessState, i18n.language);
+  const { setSearch, setFilter } = controls;
+  useEffect(() => {
+    setSearch('');
+    setFilter('all');
+  }, [destination.connectionAppId, destination.connectionSourceId, setSearch, setFilter]);
 
   const hasPendingTunnelSource = sources.some(
     (source) => isPendingSource(source) && requiresTunnelInstallationBinding(source),
@@ -258,39 +219,6 @@ export function HomeRemoteAccess({
                 ? t('Settings.remoteAccess.connectingShort')
                 : t('Settings.remoteAccess.unavailableShort');
 
-  const filters = [
-    { id: 'all', label: t('Settings.remoteAccess.all'), count: sources.length, pendingAccent: false },
-    { id: 'pending', label: t('Settings.remoteAccess.pendingFilter'), count: sources.filter(isPendingSource).length, pendingAccent: true },
-    {
-      id: 'connected',
-      label: t('Settings.remoteAccess.connected'),
-      count: sources.filter((source) => connectionsBySource.has(source.clientId)).length,
-      pendingAccent: false,
-    },
-    {
-      id: 'paused',
-      label: t('Settings.remoteAccess.paused'),
-      count: sources.filter((source) => source.state === RemoteSourceAccessState.PAUSED).length,
-      pendingAccent: false,
-    },
-  ] as const;
-
-  const searchText = search.trim().toLocaleLowerCase(i18n.language);
-  const visibleSources = sources.filter((source) => {
-    const matchesFilter =
-      filter === 'all' ||
-      (filter === 'pending' && isPendingSource(source)) ||
-      (filter === 'connected' && connectionsBySource.has(source.clientId)) ||
-      (filter === 'paused' && source.state === RemoteSourceAccessState.PAUSED);
-    return (
-      matchesFilter &&
-      (!searchText ||
-        [source.displayName, source.origin, source.appId].some((value) => value.toLocaleLowerCase(i18n.language).includes(searchText)))
-    );
-  });
-
-  const visiblePending = visibleSources.filter(isPendingSource);
-  const visibleManaged = visibleSources.filter((source) => !isPendingSource(source));
   const hasVisibleLiveConnections = visibleManaged.some((source) => connectionsBySource.has(source.clientId));
 
   const recordsKnown = sameBinding && query.isSuccess;
@@ -334,22 +262,6 @@ export function HomeRemoteAccess({
 
   const toggleDisabled = busy || query.isError || !primaryStateKnown || !query.data || !binding || (!enabled && !thisRuntime);
 
-  const heroAmbientStyle: CSSProperties =
-    thisRuntime && listening && !query.isError
-      ? {
-          backgroundImage:
-            'radial-gradient(540px 180px at 94% -10%, color-mix(in srgb, var(--nimi-status-success) 10%, transparent), transparent 65%), radial-gradient(420px 150px at 8% -15%, color-mix(in srgb, var(--nimi-action-primary-bg) 8%, transparent), transparent 65%)',
-        }
-      : thisRuntime
-        ? {
-            backgroundImage:
-              'radial-gradient(500px 160px at 10% -15%, color-mix(in srgb, var(--nimi-action-primary-bg) 8%, transparent), transparent 65%)',
-          }
-        : {
-            backgroundImage:
-              'radial-gradient(480px 160px at 92% -15%, color-mix(in srgb, var(--nimi-text-muted) 7%, transparent), transparent 65%)',
-          };
-
   const nonPrimaryTitle =
     primaryStatus === 'pending'
       ? t('Settings.remoteAccess.loadingPrimaryTitle')
@@ -370,232 +282,113 @@ export function HomeRemoteAccess({
 
   return (
     <div className="min-w-0 space-y-6">
-      {/* Unified Consumer-Grade Device Hero Card */}
-      <section
-        aria-label={t('Settings.remoteAccess.sectionLabel')}
-        style={heroAmbientStyle}
-        className="desktop-recessed-well overflow-hidden"
+      <HomeDeviceSummary
+        label={t('Settings.remoteAccess.sectionLabel')}
+        title={thisRuntime ? primaryDisplayName || t('Settings.remoteAccess.primaryFallbackTitle') : nonPrimaryTitle}
+        subject={thisRuntime ? t('Settings.remoteAccess.thisPcTag') : undefined}
+        description={thisRuntime ? remoteSubtitle : nonPrimaryDescription}
+        ready={thisRuntime && listening && !query.isError}
+        control={thisRuntime ? (
+          <HomeDeviceControl
+            label={t('Settings.remoteAccess.remoteLabel')}
+            status={switchStatusText}
+            tone={listening && !query.isError ? 'success' : enabled && !query.isError ? 'warning' : 'muted'}
+          >
+            <Toggle
+              checked={enabled}
+              disabled={toggleDisabled}
+              ariaLabel={enabled ? t('Settings.remoteAccess.disable') : t('Settings.remoteAccess.enable')}
+              className={enabled && listening ? 'data-[state=checked]:bg-[var(--nimi-status-success)]' : undefined}
+              onValueChange={(nextEnabled) =>
+                void action(() => api.setRemoteAccessEnabled({ enabled: nextEnabled, expectedBindingId: binding }))
+              }
+            />
+          </HomeDeviceControl>
+        ) : primaryAction}
       >
-        <div className="space-y-5 p-5">
-          {thisRuntime ? (
-            <>
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex min-w-0 flex-1 items-center gap-4">
-                  <div
-                    className={`relative flex size-12 shrink-0 items-center justify-center rounded-[var(--nimi-radius-md)] ${
-                      listening && !query.isError
-                        ? 'bg-[var(--nimi-status-success-soft-bg)] text-[var(--nimi-status-success-soft-text)]'
-                        : 'bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_11%,transparent)] text-[var(--nimi-action-primary-bg)]'
-                    }`}
-                  >
-                    <Monitor size={22} aria-hidden="true" />
-                    {listening && !query.isError ? (
-                      <span
-                        className="absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full bg-[var(--nimi-surface-panel)] shadow-sm"
-                        aria-hidden="true"
-                      >
-                        <span className="size-2 rounded-full bg-[var(--nimi-status-success)]" />
-                      </span>
-                    ) : null}
-                  </div>
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <NimiText as="h3" role="section-title" className="truncate text-[1.0625rem]">
-                        {primaryDisplayName || t('Settings.remoteAccess.primaryFallbackTitle')}
-                      </NimiText>
-                      <span className="text-xs font-medium text-[var(--nimi-action-primary-bg)]">{t('Settings.remoteAccess.thisPcTag')}</span>
-                    </div>
-                    <NimiText role="helper" className="leading-relaxed">
-                      {remoteSubtitle}
-                    </NimiText>
-                  </div>
-                </div>
-
-                <div className="flex shrink-0 items-center gap-3 self-end sm:self-center">
-                  <div className="text-right">
-                    <div className="text-[0.8125rem] font-medium text-[var(--nimi-text-primary)]">{t('Settings.remoteAccess.remoteLabel')}</div>
-                    <div
-                      className={`text-xs font-medium tabular-nums ${
-                        listening && !query.isError
-                          ? 'text-[var(--nimi-status-success)]'
-                          : enabled && !query.isError
-                            ? 'text-[var(--nimi-status-warning-soft-text)]'
-                            : 'text-[var(--nimi-text-muted)]'
-                      }`}
-                    >
-                      {switchStatusText}
-                    </div>
-                  </div>
-                  <Toggle
-                    checked={enabled}
-                    disabled={toggleDisabled}
-                    ariaLabel={enabled ? t('Settings.remoteAccess.disable') : t('Settings.remoteAccess.enable')}
-                    className={enabled && listening ? 'data-[state=checked]:bg-[var(--nimi-status-success)]' : undefined}
-                    onValueChange={(nextEnabled) =>
-                      void action(() => api.setRemoteAccessEnabled({ enabled: nextEnabled, expectedBindingId: binding }))
-                    }
-                  />
-                </div>
+        {primaryDrawer}
+        {thisRuntime ? (
+          <div className="home-device-note">
+            {t('Settings.remoteAccess.runtimeHint')}
+            {enabled && !query.isError ? ` ${t('Settings.remoteAccess.disableHint')}` : ''}
+          </div>
+        ) : (
+          !primarySetupOpen && !statusPending ? (
+            <div className="flex items-center justify-between gap-4 border-t border-[var(--nimi-border-subtle)] pt-4">
+              <div className="flex min-w-0 items-center gap-2 text-[0.8125rem] text-[var(--nimi-text-muted)]">
+                <Radio size={15} className="shrink-0 opacity-60" aria-hidden="true" />
+                <span className="shrink-0">{t('Settings.remoteAccess.remoteLabel')}</span>
+                <span className="opacity-45" aria-hidden="true">
+                  ·
+                </span>
+                <span className="truncate text-xs">
+                  {primaryStatus === 'error' ? t('Settings.remoteAccess.unavailable') : t('Settings.remoteAccess.primaryLocked')}
+                </span>
               </div>
-
-              {primaryDrawer}
-
-              <div className="border-t border-[var(--nimi-border-subtle)] pt-3.5 text-xs leading-relaxed text-[var(--nimi-text-muted)]">
-                {t('Settings.remoteAccess.runtimeHint')}
-                {enabled && !query.isError ? ` ${t('Settings.remoteAccess.disableHint')}` : ''}
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex min-w-0 flex-1 items-center gap-4">
-                  <div className="flex size-12 shrink-0 items-center justify-center rounded-[var(--nimi-radius-md)] bg-[var(--nimi-surface-card)] text-[var(--nimi-text-secondary)]">
-                    <Monitor size={22} aria-hidden="true" />
-                  </div>
-                  <div className="min-w-0 space-y-1">
-                    <NimiText as="h3" role="section-title" className="text-base">
-                      {nonPrimaryTitle}
-                    </NimiText>
-                    <NimiText role="helper" className="leading-relaxed">
-                      {nonPrimaryDescription}
-                    </NimiText>
-                  </div>
-                </div>
-                {primaryAction ? <div className="shrink-0 self-start sm:self-center">{primaryAction}</div> : null}
-              </div>
-
-              {primaryDrawer}
-
-              {!primarySetupOpen && !statusPending ? (
-                <div className="flex items-center justify-between gap-4 border-t border-[var(--nimi-border-subtle)] pt-4">
-                  <div className="flex min-w-0 items-center gap-2 text-[0.8125rem] text-[var(--nimi-text-muted)]">
-                    <Radio size={15} className="shrink-0 opacity-60" aria-hidden="true" />
-                    <span className="shrink-0">{t('Settings.remoteAccess.remoteLabel')}</span>
-                    <span className="opacity-45" aria-hidden="true">
-                      ·
-                    </span>
-                    <span className="truncate text-xs">
-                      {primaryStatus === 'error' ? t('Settings.remoteAccess.unavailable') : t('Settings.remoteAccess.primaryLocked')}
-                    </span>
-                  </div>
-                  <Toggle
-                    checked={enabled}
-                    disabled={toggleDisabled}
-                    ariaLabel={enabled ? t('Settings.remoteAccess.disable') : t('Settings.remoteAccess.enable')}
-                    onValueChange={(nextEnabled) =>
-                      void action(() => api.setRemoteAccessEnabled({ enabled: nextEnabled, expectedBindingId: binding }))
-                    }
-                  />
-                </div>
-              ) : null}
-            </>
-          )}
-
-          {query.isError ? (
-            <div className="space-y-2 border-t border-[var(--nimi-border-subtle)] pt-4">
-              <InlineFeedback
-                feedback={{
-                  kind: 'error',
-                  message: t('Settings.remoteAccess.error'),
-                  technicalDetail:
-                    extractNimiErrorFields(query.error).reasonCode || (query.error instanceof Error ? query.error.message : undefined),
-                }}
+              <Toggle
+                checked={enabled}
+                disabled={toggleDisabled}
+                ariaLabel={enabled ? t('Settings.remoteAccess.disable') : t('Settings.remoteAccess.enable')}
+                onValueChange={(nextEnabled) =>
+                  void action(() => api.setRemoteAccessEnabled({ enabled: nextEnabled, expectedBindingId: binding }))
+                }
               />
-              <Button tone="secondary" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>
-                {t('Settings.remoteAccess.retry')}
-              </Button>
             </div>
-          ) : null}
-
-          {feedback ? (
-            <div className="border-t border-[var(--nimi-border-subtle)] pt-4">
-              <InlineFeedback feedback={feedback} onDismiss={() => setFeedback(null)} />
-            </div>
-          ) : null}
-        </div>
-      </section>
-
-      {/* Floating-Header External Applications & Live Connections Section */}
-      <section className="min-w-0 space-y-4" aria-label={t('Settings.remoteAccess.applicationAccess')}>
-        <div className="flex flex-col gap-3 px-1 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-3.5">
-            <div className="flex items-center gap-1">
-              <NimiText as="h3" role="section-title" className="text-[0.9375rem]">
-                {t('Settings.remoteAccess.applicationAccess')}
-              </NimiText>
-              <Button
-                tone="ghost"
-                size="sm"
-                leadingIcon={<Info size={14} aria-hidden="true" />}
-                aria-expanded={showAccessHelp}
-                aria-controls={accessHelpId}
-                onClick={() => setShowAccessHelp((open) => !open)}
-                className="px-2 text-xs text-[var(--nimi-text-secondary)]"
-              >
-                {t('Settings.remoteAccess.accessHelp')}
-              </Button>
-            </div>
-
-            {sources.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t('Settings.remoteAccess.filterByAccessStatus')}>
-                {filters.map((item) => {
-                  const selected = filter === item.id;
-                  const showDot = item.pendingAccent && item.count > 0;
-                  return (
-                    <Button
-                      key={item.id}
-                      tone={selected ? 'secondary' : 'ghost'}
-                      size="sm"
-                      aria-pressed={selected}
-                      onClick={() => setFilter(item.id)}
-                      className="min-h-7 px-2.5 text-xs font-medium"
-                    >
-                      {showDot ? <span className="size-1.5 rounded-full bg-[var(--nimi-status-warning)]" aria-hidden="true" /> : null}
-                      <span>{item.label}</span>
-                      {recordsKnown ? (
-                        <span className="text-[0.6875rem] tabular-nums text-[var(--nimi-text-muted)]">{item.count}</span>
-                      ) : null}
-                    </Button>
-                  );
-                })}
-              </div>
-            ) : null}
+          ) : null
+        )}
+        {query.isError ? (
+          <div className="space-y-2 border-t border-[var(--nimi-border-subtle)] pt-4">
+            <InlineFeedback
+              feedback={{
+                kind: 'error',
+                message: t('Settings.remoteAccess.error'),
+                technicalDetail:
+                  extractNimiErrorFields(query.error).reasonCode || (query.error instanceof Error ? query.error.message : undefined),
+              }}
+            />
+            <Button tone="secondary" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>
+              {t('Settings.remoteAccess.retry')}
+            </Button>
           </div>
+        ) : null}
 
-          <div className="flex flex-wrap items-center gap-2">
-            {destination.connectionAppId || destination.connectionSourceId ? (
-              <Button
-                tone="ghost"
-                size="sm"
-                onClick={() => {
-                  setSearch('');
-                  setFilter('all');
-                  void navigation.push({ id: 'connections' });
-                }}
-              >
-                {t('Settings.remoteAccess.showAllAccessSources')}
-              </Button>
-            ) : null}
-
-            {sources.length > 0 ? (
-              <div className="w-full sm:w-52">
-                <SearchField
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  onClear={() => setSearch('')}
-                  clearLabel={t('Settings.remoteAccess.clearSearch')}
-                  placeholder={t('Settings.remoteAccess.searchAppsOrOrigins')}
-                  aria-label={t('Settings.remoteAccess.searchAccessSources')}
-                />
-              </div>
-            ) : null}
+        {feedback ? (
+          <div className="border-t border-[var(--nimi-border-subtle)] pt-4">
+            <InlineFeedback feedback={feedback} onDismiss={() => setFeedback(null)} />
           </div>
-        </div>
+        ) : null}
+      </HomeDeviceSummary>
 
-        <p id={accessHelpId} hidden={!showAccessHelp} className="px-1 text-sm leading-relaxed text-[var(--nimi-text-secondary)]">
-          {t('Settings.remoteAccess.once')}
-        </p>
-
+      <HomeAccessSection
+        title={t('Settings.remoteAccess.applicationAccess')}
+        helpLabel={t('Settings.remoteAccess.accessHelp')}
+        help={t('Settings.remoteAccess.once')}
+        controls={controls}
+        showCounts={recordsKnown}
+        labels={{
+          all: t('Settings.remoteAccess.all'),
+          pending: t('Settings.remoteAccess.pendingFilter'),
+          connected: t('Settings.remoteAccess.connected'),
+          paused: t('Settings.remoteAccess.paused'),
+          filterByAccessStatus: t('Settings.remoteAccess.filterByAccessStatus'),
+          clearSearch: t('Settings.remoteAccess.clearSearch'),
+          searchAppsOrOrigins: t('Settings.remoteAccess.searchAppsOrOrigins'),
+          searchAccessSources: t('Settings.remoteAccess.searchAccessSources'),
+        }}
+        action={destination.connectionAppId || destination.connectionSourceId ? (
+          <Button
+            tone="ghost"
+            size="sm"
+            onClick={() => {
+              setSearch('');
+              setFilter('all');
+              void navigation.push({ id: 'connections' });
+            }}
+          >
+            {t('Settings.remoteAccess.showAllAccessSources')}
+          </Button>
+        ) : null}
+      >
         {query.isError && sources.length > 0 ? (
           <InlineAlert tone="warning">
             {t('Settings.remoteAccess.staleRecords')}
@@ -644,7 +437,7 @@ export function HomeRemoteAccess({
             tunnelInstallationsQuery.data?.releases ?? [],
           );
           return (
-          <div className="desktop-recessed-well divide-y divide-[var(--nimi-border-subtle)] overflow-hidden">
+          <HomeRecessedWell padding="none" className="divide-y divide-[var(--nimi-border-subtle)] overflow-hidden">
             {visibleManaged.map((source) => {
               const boundWakeSelectorText = decodeInstallationLaunchSelector(source.boundWakeLaunchSelector);
               const wakeSupported = Boolean(boundWakeSelectorText && installedWakeSelectors.has(boundWakeSelectorText));
@@ -681,7 +474,7 @@ export function HomeRemoteAccess({
               />
               );
             })}
-          </div>
+          </HomeRecessedWell>
           );
         })() : null}
 
@@ -689,23 +482,16 @@ export function HomeRemoteAccess({
           <p className="px-1 text-xs leading-relaxed text-[var(--nimi-text-muted)]">{t('Settings.remoteAccess.connectionHint')}</p>
         ) : null}
 
-        {recordsKnown && visibleSources.length === 0 ? (
-          <div className="desktop-recessed-well flex flex-col items-center gap-2.5 px-6 py-8 text-center">
-            <div className="flex size-10 items-center justify-center rounded-[var(--nimi-radius-md)] bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_10%,transparent)] text-[var(--nimi-action-primary-bg)]">
-              {sources.length === 0 ? <Globe2 size={18} aria-hidden="true" /> : <SearchX size={18} aria-hidden="true" />}
-            </div>
-            <NimiText role="label">
-              {sources.length === 0
-                ? destination.connectionAppId || destination.connectionSourceId
-                  ? t('Settings.remoteAccess.noSourceRecord')
-                  : t('Settings.remoteAccess.empty')
-                : t('Settings.remoteAccess.noMatchingSources')}
-            </NimiText>
-            <NimiText role="helper" className="max-w-sm">
-              {sources.length === 0
-                ? t('Settings.remoteAccess.firstRequestHint')
-                : t('Settings.remoteAccess.noSearchResultsHint')}
-            </NimiText>
+        {recordsKnown && !visiblePending.length && !visibleManaged.length ? (
+          <HomeAccessEmpty
+            kind={sources.length ? 'no-match' : 'empty'}
+            title={sources.length
+              ? t('Settings.remoteAccess.noMatchingSources')
+              : destination.connectionAppId || destination.connectionSourceId
+                ? t('Settings.remoteAccess.noSourceRecord')
+                : t('Settings.remoteAccess.empty')}
+            description={sources.length ? t('Settings.remoteAccess.noSearchResultsHint') : t('Settings.remoteAccess.firstRequestHint')}
+          >
             {sources.length > 0 ? (
               <Button
                 tone="ghost"
@@ -718,7 +504,7 @@ export function HomeRemoteAccess({
                 {t('Settings.remoteAccess.clearFilters')}
               </Button>
             ) : null}
-          </div>
+          </HomeAccessEmpty>
         ) : null}
 
         {!recordsKnown && sources.length === 0 ? (
@@ -729,19 +515,15 @@ export function HomeRemoteAccess({
               <LoadingSkeleton lines={2} label={t('Settings.remoteAccess.loading')} />
             </div>
           ) : (
-            <div className="desktop-recessed-well flex flex-col items-center gap-2.5 px-6 py-8 text-center">
-              <div className="flex size-10 items-center justify-center rounded-[var(--nimi-radius-md)] bg-[var(--nimi-surface-card)] text-[var(--nimi-text-muted)]">
-                <ShieldCheck size={18} aria-hidden="true" />
-              </div>
-              <NimiText role="label">
-                {primaryStateKnown && !thisRuntime
-                  ? t('Settings.remoteAccess.bindForAccess')
-                  : t('Settings.remoteAccess.enableForAccess')}
-              </NimiText>
-            </div>
+            <HomeAccessEmpty
+              kind="locked"
+              title={primaryStateKnown && !thisRuntime
+                ? t('Settings.remoteAccess.bindForAccess')
+                : t('Settings.remoteAccess.enableForAccess')}
+            />
           )
         ) : null}
-      </section>
+      </HomeAccessSection>
       <ConfirmDialog
         open={Boolean(pauseSource)}
         title={pauseSource && t('Settings.remoteAccess.pauseTitle', { name: pauseSource.displayName })}
@@ -807,7 +589,6 @@ function PendingSourceCard({
   onAllow: (boundWakeLaunchSelector?: string) => void;
   onReject: () => void;
 }) {
-  const tone = pickSourceTone(source.clientId, source.officialManager, true);
   const scopeText = source.officialManager
     ? t('Settings.remoteAccess.managerScope')
     : source.appAccess.includes('runtime.consume')
@@ -838,56 +619,29 @@ function PendingSourceCard({
 
   return (
     <article
-      style={{
-        backgroundImage:
-          'radial-gradient(460px 140px at 0% 0%, color-mix(in srgb, var(--nimi-status-warning) 9%, transparent), transparent 70%)',
-      }}
-      className="space-y-4 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-status-warning-soft-border)] bg-[var(--nimi-surface-panel)] p-4"
+      className="home-access-request space-y-4"
       data-testid={`remote-source:${source.clientId}`}
       aria-label={source.displayName}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-1 items-center gap-3.5">
-          <div
-            style={{ backgroundColor: tone.bg, color: tone.fg }}
-            className="flex size-10 shrink-0 items-center justify-center rounded-[var(--nimi-radius-md)] text-[0.9375rem] font-semibold"
-          >
-            {source.officialManager ? <ShieldCheck size={19} aria-hidden="true" /> : sourceInitial(source.displayName)}
-          </div>
-          <div className="min-w-0 space-y-0.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <NimiText as="h4" role="label" className="break-words text-[var(--nimi-text-primary)]">
-                {source.displayName}
-              </NimiText>
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--nimi-status-warning-soft-text)]">
-                <span className="size-1.5 rounded-full bg-[var(--nimi-status-warning)]" aria-hidden="true" />
-                {source.state === RemoteSourceAccessState.CHANGED ? t('Settings.remoteAccess.changed') : t('Settings.remoteAccess.pending')}
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--nimi-text-muted)]">
-              <span className="font-mono break-all select-text">{formatOriginHost(source.origin)}</span>
-              <span className="opacity-50" aria-hidden="true">
-                ·
-              </span>
-              <span>{source.officialManager ? t('Settings.remoteAccess.manager') : t('Settings.remoteAccess.app')}</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2">
-          <Button tone="secondary" size="sm" disabled={disabled || !source.pendingRequestId} onClick={onReject}>
-            {t('Settings.remoteAccess.reject')}
-          </Button>
-          <Button
-            tone="primary"
-            size="sm"
-            disabled={allowDisabled}
-            onClick={() => onAllow(tunnelBinding.selectedLaunchSelector)}
-          >
-            {t('Settings.remoteAccess.allow')}
-          </Button>
-        </div>
-      </div>
+      <HomeAccessSourceHeader
+        source={source}
+        pending
+        status={source.state === RemoteSourceAccessState.CHANGED ? t('Settings.remoteAccess.changed') : t('Settings.remoteAccess.pending')}
+        managerLabel={t('Settings.remoteAccess.manager')}
+        appLabel={t('Settings.remoteAccess.app')}
+      >
+        <Button tone="secondary" size="sm" disabled={disabled || !source.pendingRequestId} onClick={onReject}>
+          {t('Settings.remoteAccess.reject')}
+        </Button>
+        <Button
+          tone="primary"
+          size="sm"
+          disabled={allowDisabled}
+          onClick={() => onAllow(tunnelBinding.selectedLaunchSelector)}
+        >
+          {t('Settings.remoteAccess.allow')}
+        </Button>
+      </HomeAccessSourceHeader>
 
       <div className="space-y-2.5 pl-0 sm:pl-[58px]">
         <NimiText role="body" className="text-[0.8125rem] leading-relaxed text-[var(--nimi-text-secondary)]">
@@ -1027,85 +781,49 @@ function ManagedSourceRow({
   const paused = source.state === RemoteSourceAccessState.PAUSED;
   const accessAction = paused ? t('Settings.remoteAccess.resume') : t('Settings.remoteAccess.pause');
   const [expanded, setExpanded] = useState(false);
-  const tone = pickSourceTone(source.clientId, source.officialManager, false);
   const hasBoundWakeSelector = Boolean(source.boundWakeLaunchSelector && source.boundWakeLaunchSelector.length > 0 && onToggleRemoteWake);
   const remoteWakeAllowed = Boolean(source.remoteWakeAllowed);
 
   return (
     <article
-      className="px-4 py-3.5 transition-colors hover:bg-[color-mix(in_srgb,var(--nimi-surface-card)_45%,var(--nimi-surface-panel))]"
+      className="home-access-source"
       data-testid={`remote-source:${source.clientId}`}
       aria-label={source.displayName}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-1 items-center gap-3.5">
-          <div
-            style={paused ? undefined : { backgroundColor: tone.bg, color: tone.fg }}
-            className={`flex size-10 shrink-0 items-center justify-center rounded-[var(--nimi-radius-md)] text-sm font-semibold ${
-              paused ? 'bg-[var(--nimi-surface-card)] text-[var(--nimi-text-muted)]' : ''
-            }`}
-          >
-            {source.officialManager ? <ShieldCheck size={18} aria-hidden="true" /> : sourceInitial(source.displayName)}
-          </div>
-
-          <div className="min-w-0 flex-1 space-y-0.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <NimiText
-                as="h4"
-                role="label"
-                className={`break-words ${paused ? 'text-[var(--nimi-text-muted)]' : 'text-[var(--nimi-text-primary)]'}`}
-              >
-                {source.displayName}
-              </NimiText>
-              {source.officialManager ? (
-                <span className="text-xs font-medium text-[var(--nimi-action-primary-bg)]">{t('Settings.remoteAccess.manager')}</span>
-              ) : null}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="font-mono break-all select-text text-[var(--nimi-text-muted)]">{formatOriginHost(source.origin)}</span>
-              <span className="text-[var(--nimi-border-subtle)]" aria-hidden="true">
-                ·
-              </span>
-              {paused ? (
-                <span className="text-[var(--nimi-text-muted)]">{t('Settings.remoteAccess.paused')}</span>
-              ) : connections.length > 0 ? (
-                <span className="inline-flex items-center gap-1.5 font-medium text-[var(--nimi-status-success)]">
-                  <span className="size-1.5 rounded-full bg-[var(--nimi-status-success)]" aria-hidden="true" />
-                  {t('Settings.remoteAccess.liveConnections', { count: connections.length })}
-                </span>
-              ) : (
-                <span className="text-[var(--nimi-text-secondary)]">{t('Settings.remoteAccess.allowed')}</span>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-1">
-          <Button
-            tone="ghost"
-            size="sm"
-            disabled={disabled}
-            onClick={onPause}
-            aria-label={`${accessAction} · ${source.displayName}`}
-            aria-haspopup={!paused && connections.length > 0 ? 'dialog' : undefined}
-            className={paused ? 'text-[var(--nimi-action-primary-bg)]' : 'text-[var(--nimi-text-secondary)]'}
-          >
-            {accessAction}
-          </Button>
-          <Button
-            tone="ghost"
-            size="sm"
-            aria-label={`${t('Settings.remoteAccess.viewAccessPermissions')} · ${source.displayName}`}
-            aria-expanded={expanded}
-            onClick={() => setExpanded((prev) => !prev)}
-            className="text-[var(--nimi-text-secondary)]"
-            trailingIcon={<ChevronDown size={12} className={`transition-transform duration-150 ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" />}
-          >
-            {t('Settings.remoteAccess.access')}
-          </Button>
-        </div>
-      </div>
+      <HomeAccessSourceHeader
+        source={source}
+        paused={paused}
+        live={connections.length > 0}
+        status={paused
+          ? t('Settings.remoteAccess.paused')
+          : connections.length
+            ? t('Settings.remoteAccess.liveConnections', { count: connections.length })
+            : t('Settings.remoteAccess.allowed')}
+        managerLabel={t('Settings.remoteAccess.manager')}
+      >
+        <Button
+          tone="ghost"
+          size="sm"
+          disabled={disabled}
+          onClick={onPause}
+          aria-label={`${accessAction} · ${source.displayName}`}
+          aria-haspopup={!paused && connections.length > 0 ? 'dialog' : undefined}
+          className={paused ? 'text-[var(--home-device-accent)]' : 'text-[var(--nimi-text-secondary)]'}
+        >
+          {accessAction}
+        </Button>
+        <Button
+          tone="ghost"
+          size="sm"
+          aria-label={`${t('Settings.remoteAccess.viewAccessPermissions')} · ${source.displayName}`}
+          aria-expanded={expanded}
+          onClick={() => setExpanded((prev) => !prev)}
+          className="text-[var(--nimi-text-secondary)]"
+          trailingIcon={<ChevronDown size={12} className={`transition-transform duration-150 ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" />}
+        >
+          {t('Settings.remoteAccess.access')}
+        </Button>
+      </HomeAccessSourceHeader>
 
       {hasBoundWakeSelector && onToggleRemoteWake ? (
         <div
