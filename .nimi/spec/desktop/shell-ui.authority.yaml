@@ -114,11 +114,11 @@ units:
         target: definition.nimi.desktop.shell-ui.shell-plane
   - id: rule.nimi.desktop.shell-ui.r009
     kind: rule
-    title: Shell mode is a closed host projection
+    title: Installed Home retains its native host identity
     modality: must
-    statement: Desktop resolves shell mode as exactly desktop or web from VITE_NIMI_SHELL_MODE, then the Electron preload bridge, then desktop for server rendering; canonical renderer hosts receive the opaque host binding.
+    statement: Installed Home receives its opaque Desktop host binding and consumes the shared Home presentation through its existing native controller. Generic environment detection confers no product identity or host permissions. Authenticated browser Home remains a separately built client.
     condition: Whenever shell mode or host-specific feature defaults are resolved.
-    failure: Reject unknown modes, global-probe host detection, and a third shell branch.
+    failure: Reject inferred host privileges, a browser mode of Desktop Home or an unbound native operation.
     relations:
       - type: applies_to
         target: definition.nimi.desktop.shell-ui.shell-plane

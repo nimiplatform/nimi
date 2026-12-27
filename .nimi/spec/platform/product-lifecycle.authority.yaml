@@ -744,9 +744,49 @@ units:
     kind: rule
     title: P-HOME-001 product-entry ownership split
     modality: must
-    statement: Desktop Home and Nimi Home Web implement the same product entry contract within their respective carrier limits. Desktop Home uses the protected Home Host Contract for installer, native service control and OS integration. For LocalAgent creation it invokes the Realm-owned public PersonaCharacter creation path and uses the resulting Realm-issued Character Source to request Runtime-owned materialization. Nimi Home Web uses the public browser and verified remote owner contracts. Both presentations may consume carrier-independent UI from private workspace packages through carrier-specific actions. Ordinary product capabilities use public SDK and Kit surfaces.
+    statement: Desktop Home and Nimi Home Web implement the same product entry contract within their respective carrier limits. Desktop Home uses the protected Home Host Contract for installer, native service control and OS integration. For LocalAgent creation it invokes the Realm-owned public PersonaCharacter creation path and uses the resulting Realm-issued Character Source to request Runtime-owned materialization. Nimi Home Web uses the public browser and verified remote owner contracts. Both presentations consume the same carrier-independent implementations of common Home experiences from private workspace packages through carrier-specific actions. Ordinary product capabilities use public SDK and Kit surfaces.
     condition: Whenever Nimi Home scope or ownership is defined.
     failure: Reject Desktop-only product ontology, host ownership of Realm or Runtime truth, or ordinary capability exposed only through a private Desktop API.
+    relations:
+      - type: applies_to
+        target: definition.nimi.platform.product-lifecycle.home-surface
+  - id: rule.nimi.platform.product-lifecycle.home-workspace
+    kind: rule
+    title: One Home workspace across supported carriers
+    modality: must
+    statement: Installed and authenticated browser Home share the primary navigation body, destination meanings and relative order, workspace composition, and responsive presentation. The logo opens the overview, followed by Explore and Apps in discovery order. Device and connection management and account utilities retain their task groups. Carriers bind their own navigation and history and supply only authorized actions. Native window controls, browser deep links, narrow layouts and focused authentication or confirmation flows retain their entry conditions.
+    condition: When either presentation composes Home navigation or a shared destination.
+    failure: Reject a parallel product shell, duplicate navigation authority, lost direct destination or a carrier-specific change to a common task without a capability or viewport constraint.
+    relations:
+      - type: applies_to
+        target: definition.nimi.platform.product-lifecycle.home-surface
+  - id: rule.nimi.platform.product-lifecycle.home-overview
+    kind: rule
+    title: Personal task overview
+    modality: must
+    statement: Both carriers use one personal overview for greeting, available attention and quick navigation, starting or continuing work, accessible applications and source-qualified device status. Desktop retains its admitted composer and local controls. Browser Home offers actionable destination lookup within its current authority. A setup requirement changes only the dependent actions. Recent activity requires scoped evidence and catalog suggestions remain distinct.
+    condition: When Home opens its ordinary overview.
+    failure: Reject a separate editorial or installation landing page, simulated execution, invented activity or a binding failure that blocks unrelated tasks.
+    relations:
+      - type: applies_to
+        target: definition.nimi.platform.product-lifecycle.home-surface
+  - id: rule.nimi.platform.product-lifecycle.home-discovery
+    kind: rule
+    title: Common discovery and reading
+    modality: must
+    statement: Home uses one implementation for public App discovery and common detail presentation, and one for authorized World and Character discovery and common reading. Equivalent inputs yield the same selection, ordering, search scope and action meanings. The carrier binds its own data and actions. Viewing a listing does not launch, install, grant access or materialize a partner.
+    condition: When either Home presentation offers an admitted discovery or detail task.
+    failure: Reject parallel catalogs, a private source joined by public identity alone or navigation that implicitly performs an action.
+    relations:
+      - type: applies_to
+        target: definition.nimi.platform.product-lifecycle.home-surface
+  - id: rule.nimi.platform.product-lifecycle.home-continuity
+    kind: rule
+    title: Scoped browsing continuity
+    modality: must
+    statement: Home reserves loading space, restores still-authorized results and position for a returning view, and distinguishes refresh failure from an empty result. Historical display data never extends a publication, permission, readiness or connection decision beyond its owner's validity. Identity or binding loss invalidates the corresponding observations and actions without replay.
+    condition: When Home restores or refreshes browsing state.
+    failure: Withhold unverified actions, clear inaccessible content and preserve independent destinations and recovery.
     relations:
       - type: applies_to
         target: definition.nimi.platform.product-lifecycle.home-surface
@@ -874,7 +914,7 @@ units:
     kind: rule
     title: P-HOME-009 no displaced app truth or recursive naming
     modality: must_not
-    statement: Selecting an independent display App moves package, install, or update truth into LocalAgent Conversation, or the shell introduces a Home tab named Home as recursive authority.
+    statement: Selecting an independent display App moves package, install, or update truth into LocalAgent Conversation, or the shell adds a second Home destination alongside the logo's overview destination. The accessible name of the overview control identifies its existing destination.
     condition: When app truth is placed or Home navigation is named.
     failure: Reject the displaced truth or recursive name and retain the canonical owner and placement.
     relations:
