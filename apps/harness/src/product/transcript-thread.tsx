@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { NimiAppScope } from '@nimiplatform/app-shell';
-import { ReceivedAttachment } from './received-attachment.js';
+import { ReceivedAttachment, TaskAttachment } from './received-attachment.js';
 import { ChatMarkdownRenderer } from '@nimiplatform/kit/features/chat';
 import { Button } from '@nimiplatform/kit/ui';
 import {
@@ -39,6 +39,7 @@ import { attachmentSummary } from './session-drafts.js';
 
 function toolIcon(name: string) {
   switch (name) {
+    case 'read_work_attachment':
     case 'read': return FileText;
     case 'write': return FilePlus;
     case 'edit': return FileEdit;
@@ -111,6 +112,7 @@ function ToolCallRow({
   const Icon = toolIcon(call.name);
   const action = call.name === 'find_nimi_integrations' ? t('transcript.findIntegration')
     : call.name === 'invoke_nimi_integration' ? t('transcript.runIntegration')
+    : call.name === 'read_work_attachment' ? t('transcript.readTaskFile')
     : call.name === 'open_attachment' ? t('transcript.copyAttachment') : call.name;
   const summary = call.attachmentSource ?? summarizeArgs(call.name, call.args);
 
@@ -499,6 +501,9 @@ export function TranscriptThread({
                           <pre className="harness-code-block">{picked.details}</pre>
                         </details>
                       </> : <p className="harness-msg__plain">{group.entry.text}</p>}
+                      {scope && group.entry.workAttachments?.map(file => (
+                        <TaskAttachment key={file.artifactId} scope={scope} session={view.sessionId} file={file} />
+                      ))}
                     </div>
                   </article>
                 ) : (

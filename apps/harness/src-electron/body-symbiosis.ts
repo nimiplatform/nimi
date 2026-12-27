@@ -82,12 +82,14 @@ export interface BodyPendingAttention {
 }
 
 export interface BodyProjectionInput {
+  readonly outboxId?: string;
+  readonly instructionStatus?: 'received' | 'running' | 'waiting_approval' | 'paused' | 'completed' | 'stopped' | 'failed';
+  readonly resultText?: string;
   readonly milestoneRef?: string;
   readonly workSessionRef: string;
   readonly status: string;
   readonly title?: string;
   readonly workspaceRoot?: string;
-  readonly permissionMode?: string;
   readonly latestReceiptJson?: string;
   readonly milestoneKind?: string;
   readonly topicSummary?: string;
@@ -105,10 +107,15 @@ export interface BodyOutboxHandlers {
     workSessionRef: string;
     agentBinding: string;
     payloadJson: string;
-  }): Promise<void>;
+  }): Promise<void | { resume: Promise<void> }>;
   onReconcileAfterTombstones(): Promise<readonly BodyProjectionInput[]>;
   onMilestoneAccepted?(sessionRef: string, milestoneRef: string): Promise<void>;
+  onInstructionAccepted?(sessionRef: string, outboxId: string): Promise<void>;
   onLeaseLost?: (reason: string) => void;
+}
+
+export function isTerminalInstruction(status: BodyProjectionInput['instructionStatus']) {
+  return status === 'completed' || status === 'stopped' || status === 'failed';
 }
 
 /**
@@ -227,6 +234,21 @@ export class HarnessBodySymbiosisClient {
     return this.leaseEpoch;
   }
 
+  async readWorkAttachment(workSessionRef: string, artifactId: string, signal: AbortSignal) {
+    if (!this.isReadyForProjections()) throw new Error('Reconnect to read task files.');
+    const epoch = this.leaseEpoch;
+    const { attachment, content } = await this.client.readWorkAttachment({
+      workSessionRef, artifactId, deviceId: this.deviceId,
+      capabilityNamespace: HARNESS_PC_CAPABILITY_NAMESPACE, leaseEpoch: String(epoch),
+    }, { signal });
+    signal.throwIfAborted();
+    if (!this.isReadyForProjections() || this.leaseEpoch !== epoch || attachment?.artifactId !== artifactId
+      || Number(attachment.sizeBytes) !== content.byteLength || content.byteLength > 32 * 1024 * 1024) {
+      throw new Error('The task file is no longer available.');
+    }
+    return { attachment, content };
+  }
+
   isRunning(): boolean {
     return this.running && this.leaseEpoch > 0;
   }
@@ -311,6 +333,9 @@ export class HarnessBodySymbiosisClient {
         signal.throwIfAborted();
         await this.reportProjection(item);
         if (item.milestoneRef) await this.handlers.onMilestoneAccepted?.(item.workSessionRef, item.milestoneRef);
+        if (item.outboxId && isTerminalInstruction(item.instructionStatus)) {
+          await this.handlers.onInstructionAccepted?.(item.workSessionRef, item.outboxId);
+        }
       }
 
       // Step 4: Drain initial pending intents.
@@ -452,7 +477,16 @@ export class HarnessBodySymbiosisClient {
     } else if (kind === 2 || kind === 'BODY_OUTBOX_COMMAND_KIND_INVALIDATE_MEMORY') {
       await this.handlers.onInvalidateMemory(workSessionRef, outboxId);
     } else if (kind === 1 || kind === 'BODY_OUTBOX_COMMAND_KIND_NEW_INTENT') {
-      await this.handlers.onNewIntent({ outboxId, workSessionRef, agentBinding, payloadJson });
+      const deferred = await this.handlers.onNewIntent({ outboxId, workSessionRef, agentBinding, payloadJson });
+      if (deferred) {
+        // A cold task needs a PC decision first. Keep the intent in Runtime's outbox.
+        // A fresh subscription will deliver unacknowledged items with the current lease.
+        const epoch = this.leaseEpoch;
+        void deferred.resume.then(() => {
+          if (epoch === this.leaseEpoch) this.leaseStream?.abort();
+        });
+        return;
+      }
     } else {
       throw new Error(`Unsupported body outbox command kind "${String(kind)}" for outbox "${outboxId}".`);
     }
@@ -507,8 +541,9 @@ export class HarnessBodySymbiosisClient {
 
   async reportProjection(input: BodyProjectionInput): Promise<void> {
     if (!this.isReadyForProjections() || !input.workSessionRef.trim()) throw new Error('Body projection is unavailable.');
+    const epoch = this.leaseEpoch;
     const run = this.projectionChain.then(async () => {
-      if (!this.isReadyForProjections()) throw new Error('Body lease changed before reporting projection.');
+      if (!this.isReadyForProjections() || this.leaseEpoch !== epoch) throw new Error('Body lease changed before reporting projection.');
       this.projectionSeq += 1;
       const seq = this.projectionSeq;
       const receipt = await this.client.reportBodySessionProjection({
@@ -518,30 +553,24 @@ export class HarnessBodySymbiosisClient {
         leaseEpoch: String(this.leaseEpoch),
         projectionSeq: String(seq),
         status: input.status,
-        ...(input.title ? { title: input.title } : {}),
-        ...(input.workspaceRoot ? { workspaceRoot: input.workspaceRoot } : {}),
-        ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
-        ...(input.latestReceiptJson ? { latestReceiptJson: input.latestReceiptJson } : {}),
-        ...(input.milestoneKind ? { milestoneKind: input.milestoneKind } : {}),
-        ...(input.topicSummary ? { topicSummary: input.topicSummary } : {}),
-        ...(input.deliverablePaths ? { deliverablePaths: [...input.deliverablePaths] } : {}),
-        ...(input.pendingAttention ? {
-          pendingAttention: {
-            attentionId: input.pendingAttention.attentionId,
-            workSessionRef: input.workSessionRef,
-            attentionKind: input.pendingAttention.attentionKind,
-            summaryJson: input.pendingAttention.summaryJson,
-            expiresAt: input.pendingAttention.expiresAt,
-          },
-        } : {}),
-        ...(input.clearPendingAttention ? { clearPendingAttention: true } : {}),
-      } as never) as { applied?: boolean };
+        ...(input.outboxId ? { outboxId: input.outboxId, instructionStatus: input.instructionStatus } : {}),
+        ...(input.resultText ? { resultText: input.resultText } : {}),
+        title: input.title ?? '',
+        workspaceRoot: input.workspaceRoot ?? '',
+        // Runtime owns the saved mode. Only UpdateSession changes it explicitly.
+        permissionMode: '',
+        latestReceiptJson: input.latestReceiptJson ?? '',
+        milestoneKind: input.milestoneKind ?? '',
+        topicSummary: input.topicSummary ?? '',
+        deliverablePaths: [...(input.deliverablePaths ?? [])],
+        pendingAttention: input.pendingAttention ? { ...input.pendingAttention, trustScope: '' } : undefined,
+        clearPendingAttention: input.clearPendingAttention ?? false,
+      });
       if (receipt?.applied !== true) throw new Error('Runtime did not apply the Body projection.');
     });
-    const epoch = this.leaseEpoch;
     this.projectionChain = run.catch(error => {
-      if (input.milestoneRef && this.leaseEpoch === epoch) {
-        this.handleLeaseLost(error instanceof Error ? error.message : 'Milestone projection was not confirmed.');
+      if ((input.milestoneRef || input.outboxId) && this.leaseEpoch === epoch) {
+        this.handleLeaseLost(error instanceof Error ? error.message : 'Body projection was not confirmed.');
       }
     });
     return run;

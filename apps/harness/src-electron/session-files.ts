@@ -1,12 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
 import { defineExtension, defineTool } from '@earendil-works/pi-durable';
-import { obj, str } from '@earendil-works/pi-schema';
+import { int, obj, opt, str } from '@earendil-works/pi-schema';
 import type { NimiElectronAppBusinessServices } from '@nimiplatform/kit/shell/electron/main';
+import type { HarnessBodySymbiosisClient } from './body-symbiosis.js';
 import { validateRawWorkspacePathInput } from './security-policy.js';
-import { extensionForMediaType, mediaTypeForFileName } from './shared/media-types.js';
+import { extensionForMediaType, isPreviewableImageMediaType, mediaTypeForFileName } from './shared/media-types.js';
+import { textPreview } from './text-preview.js';
 
 type Assets = NimiElectronAppBusinessServices['storage']['assets'];
+export type TaskFileSelection = { displayName: string; artifactId?: string };
 const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const limit = 32 * 1024 * 1024;
 
@@ -69,8 +72,42 @@ export async function publishWorkspaceFile(assets: Assets, sessionId: string, re
   } };
 }
 
-export function sessionFileTools(assets: Assets, sessionId: string, account: AbortSignal, createExclusive: (ref: string, data: Uint8Array) => Promise<void>, readWorkspace: ReadWorkspace, authorizeShare: () => void) {
+export function sessionFileTools(
+  assets: Assets, sessionId: string, account: AbortSignal,
+  createExclusive: (ref: string, data: Uint8Array) => Promise<void>, readWorkspace: ReadWorkspace,
+  authorizeShare: () => void,
+  readTaskFile: (selection: TaskFileSelection, signal: AbortSignal) => ReturnType<HarnessBodySymbiosisClient['readWorkAttachment']>,
+) {
   return defineExtension({ name: 'nimi-harness.session-files', tools: [
+    defineTool({
+      name: 'read_work_attachment',
+      description: 'Read an attachment by its exact filename (displayName). Supply artifactId only to distinguish identical names. Use the offset for more UTF-8 text. Images return format and dimensions only.',
+      parameters: obj({ displayName: str(), artifactId: opt(str()), offset: opt(int()) }), replay: 'safe',
+      async execute({ offset = 0, ...selection }, _api, ctx) {
+        const signal = ctx.abortSignal ? AbortSignal.any([account, ctx.abortSignal]) : account;
+        signal.throwIfAborted();
+        const { attachment, content } = await readTaskFile(selection, signal);
+        const filename = JSON.stringify(attachment.displayName);
+        const type = mediaTypeForFileName(attachment.displayName, attachment.mimeType);
+        if (isPreviewableImageMediaType(type)) {
+          const { default: sharp } = await import('sharp');
+          const { format, width, height } = await sharp(content).metadata();
+          signal.throwIfAborted();
+          if (type !== 'image/' + format) throw Error('The attachment does not match its declared image format.');
+          return { output: [{ type: 'text', text: `${filename}\n${format.toUpperCase()} image, ${width} × ${height} pixels. You cannot view its contents through this tool. The user can preview it in Harness.` }] };
+        }
+        // Browsers may label TypeScript as video/mp2t. Check the bytes for text.
+        const unsupported = 'Cannot parse this file. Ask the user to save a copy from the task.';
+        if (content.includes(0)) throw Error(unsupported);
+        let text: string;
+        try { text = new TextDecoder('utf-8', { fatal: true }).decode(content); }
+        catch { throw Error(unsupported); }
+        if (offset < 0 || offset > text.length) throw Error('Invalid task text offset.');
+        const page = textPreview(text.slice(offset), 8192);
+        const more = page.truncated ? '\n[Continue with offset ' + (offset + page.text.length) + ']' : '';
+        return { output: [{ type: 'text', text: filename + '\n' + page.text + more }] };
+      },
+    }),
     defineTool({
       name: 'open_attachment',
       description: 'Copy a received file to this workspace only when requested. Requires the incoming file UUID. Never call this for picked selections or transferOnly files.',

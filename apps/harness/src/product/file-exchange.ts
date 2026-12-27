@@ -25,10 +25,14 @@ export async function readPicture(scope: NimiAppScope, path: string, signal: Abo
     offset += chunk.length;
   }
   if (offset !== asset.sizeBytes) throw Error('INCOMPLETE_FILE');
-  const blob = new Blob([bytes], { type: asset.mediaType });
+  return { blob: await decodePicture(bytes, asset.mediaType), extension: extensionForMediaType(asset.mediaType) };
+}
+
+export async function decodePicture(bytes: Uint8Array<ArrayBuffer>, mimeType?: string) {
+  const blob = new Blob([bytes], { type: mimeType });
   const bitmap = await createImageBitmap(blob);
   bitmap.close();
-  return { blob, extension: extensionForMediaType(asset.mediaType) };
+  return blob;
 }
 
 export async function receivedFile(scope: NimiAppScope, path: string, signal: AbortSignal) {

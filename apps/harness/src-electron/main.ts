@@ -300,6 +300,14 @@ void app.whenReady().then(async () => {
     assertHarnessSender(event);
     return callEngine('previewFile', [id, ref, page]);
   });
+  ipcMain.handle('harness:read-work-attachment', async (event, id: string, artifactId: string) => {
+    assertHarnessSender(event);
+    if (typeof id !== 'string' || typeof artifactId !== 'string') throw Error('Invalid task file reference.');
+    const generation = accountGeneration;
+    const file = await callEngine('readWorkAttachment', [id, artifactId]);
+    if (quitting || generation !== accountGeneration) throw Error('The account changed.');
+    return file;
+  });
   ipcMain.handle('harness:reveal-file', async (event, id: string, ref: string) => {
     assertHarnessSender(event);
     const generation = accountGeneration;

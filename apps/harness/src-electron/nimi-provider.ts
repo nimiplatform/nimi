@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createAssistantMessageEventStream, type AssistantMessage, type Model, type ProviderStreams, type TranscriptContext } from '@earendil-works/pi-ai';
 import { createProvider } from '@earendil-works/pi-ai/models';
+import { getCurrentTools } from '@earendil-works/pi-ai/utils/transcript';
 import type { NimiJsonObject } from '@nimiplatform/sdk/contracts';
 import { isNimiError } from '@nimiplatform/sdk/types';
 import {
@@ -217,23 +218,14 @@ function translateContextToBodyStep(
   resolveOutboxId?: (message: { timestamp: number; content: unknown }) => string | undefined,
 ): { workingMessages: BodyStepMessage[]; tools: BodyStepToolDef[] } {
   const workingMessages: BodyStepMessage[] = [];
-  const toolsMap = new Map<string, BodyStepToolDef>();
+  // A changed tool is removed and re-added in the same transcript entry.
+  const tools = getCurrentTools(context.messages).map(tool => ({
+    name: tool.name,
+    description: tool.description,
+    inputSchemaJson: JSON.stringify(tool.parameters),
+  }));
   for (const message of context.messages) {
     signal?.throwIfAborted();
-    if (message.role === 'system') {
-      // NEVER forward Body system prompt text; ONLY collect declared tool specs!
-      for (const tool of message.toolsAdded ?? []) {
-        toolsMap.set(tool.name, {
-          name: tool.name,
-          description: tool.description,
-          inputSchemaJson: JSON.stringify(tool.parameters ?? { type: 'object', properties: {} }),
-        });
-      }
-      for (const tool of message.toolsRemoved ?? []) {
-        toolsMap.delete(tool.name);
-      }
-      continue;
-    }
     if (message.role === 'user') {
       const outboxId = resolveOutboxId?.(message);
       workingMessages.push({
@@ -261,5 +253,5 @@ function translateContextToBodyStep(
       });
     }
   }
-  return { workingMessages, tools: [...toolsMap.values()] };
+  return { workingMessages, tools };
 }

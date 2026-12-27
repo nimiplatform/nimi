@@ -26,6 +26,7 @@ import { isInsideWorkspace } from './workspace-files.js';
 
 export const AUTO_READ_ONLY_TOOLS = new Set([
   'read',
+  'read_work_attachment',
   'glob',
   'grep',
   'find_nimi_reads',

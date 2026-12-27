@@ -15,11 +15,17 @@ Ask a Nimi partner to work on code, documents or files. Review proposed changes 
 - **Strict** asks for approval before writes, edits, commands and changes to connected services.
 - **Auto-Edit** lets ordinary workspace edits proceed. Configuration files and scripts still need initial approval, which you can remember for this session. Approve each shell command separately.
 
+When you send an instruction from Home Web, **Plan Only** stays read-only. **Auto-Edit** requires approval on this computer for that instruction. Your saved session setting stays the same.
+
 Shell commands are available only in a development workspace you explicitly bind. **Approved commands run with your computer account's privileges.** Check the target and arguments carefully.
 
 Before its file tools write, edit or delete, Harness saves a snapshot. You can restore the earlier file if there are no conflicting changes. Restoring a file cannot undo a shell command or a change in another service.
 
 ## Choose what to share
+
+Files attached in Home stay with the task. Choose **Preview image** next to the original message to view a PNG, JPEG, WebP or GIF on your computer. Use **Save a copy** to keep the original file or open a PDF or Office document. These actions leave your workspace unchanged.
+
+Your partner can read UTF-8 text. For task images the partner receives only the format and dimensions. If you use a cloud model, the provider can receive this information and the text your partner reads.
 
 Choose **App handoff only** to keep file contents outside the partner's workspace. The partner can see filenames and returned results. Match the numbered file, recipient and order when approving. Temporary copies stay in this session's memory (32 MiB per file, 64 MiB total). Reattach after restarting. **Let the partner read** copies files into the workspace where the configured model can receive their contents.
 

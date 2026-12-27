@@ -9,10 +9,16 @@ import { defineDoc } from '@earendil-works/pi-durable';
 import { SqliteStorage } from '@earendil-works/pi-durable/storage/sqlite';
 import { openNodeSqliteDatabase, type NodeSqliteDatabase } from '@earendil-works/pi-durable/storage/sqlite/node';
 
+export type WorkAttachment = { artifactId: string; displayName: string; mimeType: string };
+
 export type OutboxReceiptRecord = {
   requestId: string;
   outboxId?: string;
   localRequestId?: string;
+  remotePermission?: 'strict' | 'plan-readonly';
+  workAttachments?: WorkAttachment[];
+  displayText?: string;
+  terminalReported?: boolean;
   payloadHash: string;
   submissionId: number | null;
   withdrawState: 'active' | 'withdrawn' | 'settled';

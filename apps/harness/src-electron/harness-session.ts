@@ -25,7 +25,8 @@ import {
 } from '@earendil-works/pi-durable/tools';
 import type { NimiElectronAppBusinessServices } from '@nimiplatform/kit/shell/electron/main';
 import { logicalAgentModelId, type HarnessBodySymbiosisClient } from './body-symbiosis.js';
-import { hashOutboxPayload, openDurableFullStorage, OutboxReceiptsDoc } from './durable-sqlite.js';
+import { hashOutboxPayload, openDurableFullStorage, OutboxReceiptsDoc, type OutboxReceiptRecord } from './durable-sqlite.js';
+import { observeInstructions, type InstructionChange } from './body-instructions.js';
 import type { PermissionMode, SessionStatus } from './harness.js';
 import {
   type ActiveContext,
@@ -64,7 +65,7 @@ import {
 import { inspectWebFetchUrl, type LocalPrivateFetchAuthorizationRequest, searchTools } from './search-tools.js';
 import { SecureWorkspaceExecutionEnv, type PreWriteSnapshotRecord, type RecentAiEditRecord } from './secure-workspace-env.js';
 import { isControlPlanePath } from './security-policy.js';
-import { localAttachments, publishWorkspaceFile, sessionFileTools } from './session-files.js';
+import { localAttachments, publishWorkspaceFile, sessionFileTools, type TaskFileSelection } from './session-files.js';
 import { transcriptionTools } from './transcribe.js';
 import {
   copyMaterial,
@@ -93,6 +94,7 @@ export type OpenSessionOptions = {
     message: string,
   ) => Error;
   onStatus?: (meta: SessionRuntimeMeta, latestTaskId?: number, lastStepAt?: number) => void;
+  onInstruction?: (change: InstructionChange) => void;
   onProgress: () => void;
 };
 
@@ -106,6 +108,8 @@ export async function openSession(opts: OpenSessionOptions) {
   let currentWorkspace = opts.workspaceDir ?? sessionWorkspace(folder, sessionId);
   let explicitDevWorkspace = Boolean(opts.workspaceDir);
   let currentPermissionMode: PermissionMode = opts.permissionMode;
+  let instructionState: ReturnType<typeof observeInstructions>;
+  const effectivePermission = () => instructionState.permission(currentPermissionMode);
   let effectiveContextBudgetTokens: number | undefined;
   const sessionAllowlist = new Set<string>();
   const activeTool = new AsyncLocalStorage<string>();
@@ -113,7 +117,7 @@ export async function openSession(opts: OpenSessionOptions) {
   const approvedInitialLocalPrivateFetch = new Map<string, ApprovedInitialLocalPrivateFetch>();
   function requireWriteMode() {
     signal.throwIfAborted();
-    if (currentPermissionMode === 'plan-readonly') throw Error('Plan Only blocks writes and network requests.');
+    if (effectivePermission() === 'plan-readonly') throw Error('Plan Only blocks writes and network requests.');
   }
   function currentGrant(callId = activeTool.getStore()) {
     requireWriteMode();
@@ -261,6 +265,30 @@ export async function openSession(opts: OpenSessionOptions) {
   let secureEnv = buildSecureEnv(currentWorkspace, explicitDevWorkspace);
   const picks = localAttachments((ref, limit) => secureEnv.readWorkspaceFileSecure(ref, limit));
 
+  async function readWorkAttachment(selection: string | TaskFileSelection, readSignal = signal) {
+    const client = activeSymbiosis;
+    if (!client || !effectiveWorkSessionRef) throw Error('Reconnect to read task files.');
+    const matching = await harness.commit(async tx => {
+      const receipts = await tx.doc(OutboxReceiptsDoc, ROOT_CONVERSATION_ID);
+      const ids: string[] = [];
+      for (const receipt of Object.values(receipts.byRequestId)) {
+        const candidates = receipt.workAttachments?.filter(file => typeof selection === 'string' ? file.artifactId === selection
+          : file.displayName === selection.displayName && (selection.artifactId === undefined || file.artifactId === selection.artifactId));
+        if (!candidates?.length) continue;
+        // Only placed inputs have a transcript entry. Stopping the entire queue can
+        // settle an unplaced follow-up without an explicit withdrawal.
+        const input = await tx.submissionByRequest(ROOT_CONVERSATION_ID, receipt.requestId);
+        if (input?.type === 'input' && input.entry !== undefined) ids.push(...candidates.map(file => file.artifactId));
+      }
+      return ids;
+    }, context);
+    if (!matching.length) throw Error('Select a file attached to this task.');
+    if (matching.length > 1) throw Error('Multiple task attachments share this name. Include the exact artifactId.');
+    const file = await client.readWorkAttachment(effectiveWorkSessionRef, matching[0]!, readSignal);
+    if (activeSymbiosis !== client) throw Error('The task connection changed.');
+    return file;
+  }
+
   const models = createModels();
   const registry = createRegistry();
   registry.install(process.platform === 'win32' ? defineExtension({
@@ -280,6 +308,7 @@ export async function openSession(opts: OpenSessionOptions) {
     (ref, bytes) => secureEnv.createImportedFile(ref, bytes, currentGrant),
     (ref, limit) => secureEnv.readWorkspaceFileSecure(ref, limit),
     currentGrant,
+    readWorkAttachment,
   ));
   registry.install(transcriptionTools(services.ai, () => currentWorkspace, sessionId, signal));
   let issuedCall: (id: string) => ReturnType<typeof issuedIntegrationCall>;
@@ -291,7 +320,7 @@ export async function openSession(opts: OpenSessionOptions) {
     authorizedGrants.delete(callId);
   }, { id: sessionId, assets: services.storage.assets, picks, issuedCall: id => issuedCall(id) }));
   registry.install(createApprovalsExtension({
-    getPermissionMode: () => currentPermissionMode,
+    getPermissionMode: effectivePermission,
     getWorkspace: () => currentWorkspace,
     isExplicitDevWorkspace: () => explicitDevWorkspace,
     sessionAllowlist,
@@ -341,7 +370,19 @@ export async function openSession(opts: OpenSessionOptions) {
     watch.start(async () => { if (!signal.aborted) onProgress(); });
     const storedAgent = await harness.snapshot(AgentDoc, conversation.id, context);
     let instructions = storedAgent?.instructions ?? defaultInstructions;
-    let needsResume = Boolean((await harness.snapshot(LiveDoc, conversation.id, context))?.run);
+    const initialLive = await harness.snapshot(LiveDoc, conversation.id, context);
+    let needsResume = Boolean(initialLive?.run);
+    let signalResumed: (() => void) | undefined;
+    const resume = needsResume ? new Promise<void>(resolve => { signalResumed = resolve; }) : undefined;
+    function clearResumeRequirement() {
+      needsResume = false;
+      signalResumed?.();
+      signalResumed = undefined;
+    }
+    instructionState = observeInstructions(
+      (await harness.snapshot(OutboxReceiptsDoc, conversation.id, context)) ?? { byRequestId: {} },
+      initialLive ?? {}, change => opts.onInstruction?.(change),
+    );
     if (storedAgent && storedAgent.cwd !== currentWorkspace && !needsResume) {
       await harness.commit(async (tx) => {
         await configure(tx, conversation.id, { cwd: currentWorkspace });
@@ -368,7 +409,7 @@ export async function openSession(opts: OpenSessionOptions) {
         label: logicalId,
         workspaceName: () => workspaceLabelOf(currentWorkspace) ?? 'workspace',
         workspaceInstructions: () => instructions === defaultInstructions ? '' : instructions,
-        permissionMode: () => currentPermissionMode,
+        permissionMode: effectivePermission,
         contextWindow: budgetTokens,
         onBudgetUpdated: (budget) => { effectiveContextBudgetTokens = budget; },
         readInputResolver: async () => readInputResolver(await conversation.context(context)),
@@ -393,7 +434,7 @@ export async function openSession(opts: OpenSessionOptions) {
 
     if (activeSymbiosis) await applySymbiosisProvider(activeSymbiosis);
 
-    const reportStatus = async () => {
+    const reportStatus = async (answered = false) => {
       if (signal.aborted || !onStatus) return;
       try {
         const live = await harness.snapshot(LiveDoc, conversation.id, context);
@@ -411,7 +452,9 @@ export async function openSession(opts: OpenSessionOptions) {
               : 'idle';
         const lastMessage = watch.value.entries.flatMap((entry) => entry.model ?? []).reverse().find((message) => message.role === 'assistant');
         onStatus(
-          { status, stopped: !live?.run && live?.runFailure?.reason === 'aborted', hasPendingDecision, activeTool: waitingSlot?.name ?? (pendingFetch ? 'web_fetch' : runningSlot?.name) },
+          { status, answered, needsResume: Boolean(live?.run) && needsResume,
+            stopped: !live?.run && live?.runFailure?.reason === 'aborted', hasPendingDecision,
+            activeTool: waitingSlot?.name ?? (pendingFetch ? 'web_fetch' : runningSlot?.name) },
           waitingSlot?.taskId ?? pendingFetch?.id ?? live?.run?.taskId ?? live?.runFailure?.taskId,
           lastMessage?.timestamp,
         );
@@ -419,13 +462,18 @@ export async function openSession(opts: OpenSessionOptions) {
         // Ignore transient status reads during close.
       }
     };
-    triggerReportStatus = () => { void reportStatus(); };
+    triggerReportStatus = () => {
+      instructionState.updateWaiting(pendingFetchAuthorizations.size > 0);
+      void reportStatus();
+    };
 
     harness.observeCommits({
       advance: (publication) => {
         if (publication.changes.length) {
+          instructionState.advance(publication, pendingFetchAuthorizations.size > 0);
           onProgress();
-          void reportStatus();
+          void reportStatus(publication.changes.some(change =>
+            change.type === 'submission' && change.value.type === 'input' && change.value.status === 'done'));
         }
       },
       end: onProgress,
@@ -433,6 +481,8 @@ export async function openSession(opts: OpenSessionOptions) {
 
     return {
       reader: harness,
+      isScheduling: () => !needsResume,
+      readWorkAttachment,
       attachSymbiosis: applySymbiosisProvider,
       async bindRuntimeSession(workSessionRef: string, agentBinding?: string, agentHandle?: string) {
         effectiveWorkSessionRef = workSessionRef;
@@ -525,6 +575,7 @@ export async function openSession(opts: OpenSessionOptions) {
         });
       },
       close: () => {
+        activeSymbiosis = undefined;
         for (const pending of [...pendingFetchAuthorizations.values()]) {
           pending.abort(new Error('Harness session closed.'));
         }
@@ -563,7 +614,7 @@ export async function openSession(opts: OpenSessionOptions) {
         }, context);
         if (result !== 'delivered') return 'stale' as const;
         signal.throwIfAborted();
-        needsResume = false;
+        clearResumeRequirement();
         harness.resume();
         return 'recorded' as const;
       },
@@ -579,6 +630,7 @@ export async function openSession(opts: OpenSessionOptions) {
       async snapshot() {
         signal.throwIfAborted();
         const live = await harness.snapshot(LiveDoc, conversation.id, context);
+        const receipts = await harness.snapshot(OutboxReceiptsDoc, conversation.id, context);
         const waitingFetchCallIds = new Set([...pendingFetchAuthorizations.values()].map((item) => item.callId));
         const {
           entries,
@@ -587,6 +639,7 @@ export async function openSession(opts: OpenSessionOptions) {
           workspaceRevision,
         } = projectSessionTranscriptEntries({
           rawEntries: watch.value.entries,
+          receipts,
           live,
           waitingFetchCallIds,
           currentWorkspace,
@@ -639,7 +692,7 @@ export async function openSession(opts: OpenSessionOptions) {
             args: sanitizeDecisionArgsForDisplay(displayArgsObj),
             ...(attachments.length ? { attachments: sanitizeDecisionArgsForDisplay({attachments}).attachments as string[] } : {}),
             revision,
-            allowSessionPermitted: canAllowToolForSession(currentPermissionMode, call.name, isControlPlane, isFreeShell),
+            allowSessionPermitted: canAllowToolForSession(effectivePermission(), call.name, isControlPlane, isFreeShell),
             isControlPlane,
             isFreeShell,
             ...(isFreeShell && recentAiEditedPaths.length ? { recentAiEditedWarning: recentAiEditedPaths } : {}),
@@ -671,7 +724,12 @@ export async function openSession(opts: OpenSessionOptions) {
           };
         });
         const inbox = await harness.snapshot(InboxDoc, conversation.id, context);
-        const queued = (inbox?.items ?? []).flatMap((item) => item.mode === 'followUp' && typeof item.content === 'string' ? [{ id: item.id, text: item.content }] : []);
+        const queued = (inbox?.items ?? []).flatMap(item => {
+          if (item.mode !== 'followUp' || typeof item.content !== 'string') return [];
+          const id = item.entry?.kind === 'nimi.body-input' ? item.entry.data : undefined;
+          const receipt = typeof id === 'string' ? receipts?.byRequestId[id] : undefined;
+          return [{ id: item.id, text: receipt?.displayText ?? item.content }];
+        });
         const lastMessage = watch.value.entries.flatMap((entry) => entry.model ?? []).reverse().find((message) => message.role === 'assistant');
         const conflict = isModelConflict(live?.runFailure);
         const usage = lastMessage?.role === 'assistant' && !lastMessage.diagnostics?.some((item) => item.type === 'nimi.usage-unreported')
@@ -734,14 +792,15 @@ export async function openSession(opts: OpenSessionOptions) {
         // ID can never select the newer run, even when the session is reused.
         if (await harness.abortTask(target.task, context) === 'terminal') return 'check-again' as const;
         signal.throwIfAborted();
-        needsResume = false;
+        clearResumeRequirement();
         harness.resume(); // On a reopened session, schedule only after the abort mark is durable.
         return 'requested' as const;
       },
-      async submit(text: string, requestId: string, queue: boolean, outboxId?: string, localRequestId?: string) {
+      async submit(text: string, requestId: string, queue: boolean, outboxId?: string, localRequestId?: string,
+        turn: Pick<OutboxReceiptRecord, 'remotePermission' | 'workAttachments' | 'displayText'> = {}) {
         signal.throwIfAborted();
-        const payloadHash = hashOutboxPayload(text);
-        await harness.commit(async (tx) => {
+        const payloadHash = hashOutboxPayload(turn.remotePermission || turn.workAttachments ? JSON.stringify([text, turn]) : text);
+        return harness.commit(async (tx) => {
           signal.throwIfAborted();
           // v2.1 idempotency invariant: inspect durable OutboxReceiptsDoc first so
           // re-delivered outbox_ids after withdraw return their receipt instead of
@@ -790,6 +849,9 @@ export async function openSession(opts: OpenSessionOptions) {
             return;
           }
           const live = await tx.doc(LiveDoc, conversation.id);
+          // admit() starts the scheduler even for a follow-up. Leave this delivery
+          // unacknowledged until the PC explicitly resumes or stops the interrupted run.
+          if (live.run && needsResume && resume && queue && !localRequestId) return { resume };
           if (live.run && (!queue || needsResume)) {
             throw createSubmissionError('HARNESS_SESSION_BUSY', 'Resume or stop the current task before starting another.');
           }
@@ -809,6 +871,7 @@ export async function openSession(opts: OpenSessionOptions) {
           const now = Date.now();
           receipts.byRequestId[requestId] = {
             requestId,
+            ...turn,
             ...(outboxId ? { outboxId } : {}),
             ...(localRequestId ? { localRequestId } : {}),
             payloadHash,
@@ -870,14 +933,16 @@ export async function openSession(opts: OpenSessionOptions) {
         if (allowedToolForSession) {
           sessionAllowlist.add(allowedToolForSession);
         }
-        needsResume = false;
+        clearResumeRequirement();
         harness.resume();
         return result;
       },
       resume() {
         signal.throwIfAborted();
-        needsResume = false;
+        if (needsResume) instructionState.resumed();
+        clearResumeRequirement();
         harness.resume();
+        triggerReportStatus();
         onProgress();
       },
       async withdraw(input: number) {
@@ -906,7 +971,7 @@ export async function openSession(opts: OpenSessionOptions) {
         if (!live?.run) return;
         await harness.abortTask(live.run.taskId, context);
         signal.throwIfAborted();
-        needsResume = false;
+        clearResumeRequirement();
         await conversation.abort(context);
       },
     };

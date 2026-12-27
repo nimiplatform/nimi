@@ -211,6 +211,7 @@ const ALLOWED_ENGINE_METHODS = new Set<string>([
   'releaseMaterial',
   'listFiles',
   'previewFile',
+  'readWorkAttachment',
   'revealFile',
   'revealWorkspace',
   'setWorkspace',
@@ -381,12 +382,8 @@ export function attachHarnessEngineWorker(port: WorkerPortLike): { dispose(): Pr
           return (body: unknown, options?: { signal?: AbortSignal; timeoutMs?: number }) =>
             openRuntimeStream(generation, `agentSession.${prop}`, [body, options?.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : undefined], options?.signal);
         }
-        return (body: unknown, options?: { signal?: AbortSignal; timeoutMs?: number }) => {
-          if (options?.signal?.aborted) {
-            return Promise.reject(new Error('AgentSessionService request aborted.'));
-          }
-          return runtimeCall(generation, `agentSession.${prop}`, [body, options?.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : undefined]);
-        };
+        return (body: unknown, options?: { signal?: AbortSignal; timeoutMs?: number }) =>
+          runtimeCall(generation, `agentSession.${prop}`, [body, options?.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : undefined], options?.signal);
       },
     });
 
@@ -590,10 +587,12 @@ export function attachHarnessEngineWorker(port: WorkerPortLike): { dispose(): Pr
               notifyViewChanged();
             },
             onNewIntent: async (env) => {
-              await (await getHarness()).handleBodyNewIntent(env);
+              const deferred = await (await getHarness()).handleBodyNewIntent(env);
               notifyViewChanged();
+              return deferred;
             },
             onMilestoneAccepted: async (sessionRef, ref) => (await getHarness()).acknowledgeMilestone(sessionRef, ref),
+            onInstructionAccepted: async (sessionRef, id) => (await getHarness()).acknowledgeInstruction(sessionRef, id),
             onReconcileAfterTombstones: async () => (await getHarness()).listBodyProjectionsForReconcile(),
             onLeaseLost: (reason) => {
               log(`[nimi-harness-symbiosis] lease lost: ${reason}`);
@@ -746,7 +745,7 @@ export class HarnessEngineWorkerClient {
   private readonly pendingUtility = new Map<string, { resolve: (val: unknown) => void; reject: (err: Error) => void }>();
   private readonly pendingEngine = new Map<string, { resolve: (val: unknown) => void; reject: (err: Error) => void }>();
   private readonly pendingShutdown = new Map<string, () => void>();
-  private readonly activeUploads = new Map<string, AbortController>();
+  private readonly activeTransfers = new Map<string, AbortController>();
   private readonly activeStreams = new Map<string, { cancel: () => Promise<void> }>();
   private currentGeneration = 0;
   private activeServices: NimiElectronAppBusinessServices | undefined;
@@ -782,8 +781,8 @@ export class HarnessEngineWorkerClient {
 
   private cancelRuntimeWork(): void {
     this.activeServices = undefined;
-    for (const controller of this.activeUploads.values()) controller.abort();
-    this.activeUploads.clear();
+    for (const controller of this.activeTransfers.values()) controller.abort();
+    this.activeTransfers.clear();
     for (const [streamId, handle] of this.activeStreams.entries()) {
       this.activeStreams.delete(streamId);
       void handle.cancel().catch(() => {});
@@ -856,8 +855,8 @@ export class HarnessEngineWorkerClient {
         break;
       case 'runtime-call-abort':
         if (msg.generation === this.currentGeneration) {
-          this.activeUploads.get(msg.id)?.abort();
-          this.activeUploads.delete(msg.id);
+          this.activeTransfers.get(msg.id)?.abort();
+          this.activeTransfers.delete(msg.id);
         }
         break;
       case 'runtime-stream-open':
@@ -875,19 +874,24 @@ export class HarnessEngineWorkerClient {
   }
 
   private async handleRuntimeCall(msg: Extract<WorkerToMainMessage, { type: 'runtime-call' }>): Promise<void> {
-    let upload: AbortController | undefined;
+    let transfer: AbortController | undefined;
     try {
       const services = this.activeServices;
       if (!services || msg.generation !== this.currentGeneration) {
         throw new NimiElectronLocalAppHostError('session-invalid', false);
       }
       let result: unknown;
-      if (msg.path === 'ai.artifacts.uploadStream') {
+      if (msg.path === 'ai.artifacts.uploadStream' || msg.path === 'agentSession.readWorkAttachment') {
         // AbortSignal cannot cross Electron's structured-clone boundary.
-        upload = new AbortController();
-        this.activeUploads.set(msg.id, upload);
-        const input = msg.args[0] as Omit<NimiLocalAppArtifactStreamInput, 'signal'>;
-        result = await services.ai.artifacts.uploadStream({ ...input, signal: upload.signal });
+        transfer = new AbortController();
+        this.activeTransfers.set(msg.id, transfer);
+        if (msg.path === 'agentSession.readWorkAttachment') {
+          const [input, options] = msg.args as Parameters<typeof services.agentSession.readWorkAttachment>;
+          result = await services.agentSession.readWorkAttachment(input, { ...options, signal: transfer.signal });
+        } else {
+          const input = msg.args[0] as Omit<NimiLocalAppArtifactStreamInput, 'signal'>;
+          result = await services.ai.artifacts.uploadStream({ ...input, signal: transfer.signal });
+        }
       } else if (msg.path === 'storage.assets.write') {
         const { bytes, ...metadata } = msg.args[0] as Omit<AssetWrite, 'body'> & { bytes: Uint8Array };
         result = await services.storage.assets.write({ ...metadata, body: bytes });
@@ -899,11 +903,11 @@ export class HarnessEngineWorkerClient {
         const { owner, fn } = resolveDottedMethod(services, msg.path);
         result = await fn.apply(owner, msg.args);
       }
-      if (!this.disposed && !upload?.signal.aborted) {
+      if (!this.disposed && !transfer?.signal.aborted) {
         this.proc.postMessage({ type: 'runtime-response', id: msg.id, ok: true, result } satisfies MainToWorkerMessage);
       }
     } catch (error) {
-      if (!this.disposed && !upload?.signal.aborted) {
+      if (!this.disposed && !transfer?.signal.aborted) {
         this.proc.postMessage({
           type: 'runtime-response',
           id: msg.id,
@@ -912,7 +916,7 @@ export class HarnessEngineWorkerClient {
         } satisfies MainToWorkerMessage);
       }
     } finally {
-      if (upload && this.activeUploads.get(msg.id) === upload) this.activeUploads.delete(msg.id);
+      if (transfer && this.activeTransfers.get(msg.id) === transfer) this.activeTransfers.delete(msg.id);
     }
   }
 

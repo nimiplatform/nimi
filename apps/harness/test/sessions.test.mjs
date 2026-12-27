@@ -463,7 +463,7 @@ test('named brief stays in its original session across stop, provider reads and 
     && a.objectRef === 'work-session:ws-brief' && a.summary !== 'Reply ready'));
   assert.doesNotMatch(JSON.stringify(activities), /private-brief/);
   assert.equal(projections.some(p => p.milestoneRef), false);
-  assert.equal(harness.listBodyProjectionsForReconcile().some(p => p.milestoneRef), false);
+  assert.equal((await harness.listBodyProjectionsForReconcile()).some(p => p.milestoneRef), false);
   assert.ok((await storage.readJson('harness-sessions.json')).value.sessions.find(s => s.id === sessionId).contentRestricted);
   await harness.close();
   harness = await open();

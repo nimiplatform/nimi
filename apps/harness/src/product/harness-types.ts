@@ -43,6 +43,7 @@ export type HarnessTranscriptEntry = {
   fileRef?: string;
   toolFailure?: 'invalid-arguments' | 'blocked' | 'interrupted' | 'other';
   fromHome?: boolean;
+  workAttachments?: { artifactId: string; displayName: string; mimeType: string }[];
   timestamp?: number;
 };
 
@@ -145,6 +146,10 @@ declare global {
       releaseMaterial?(id: string, attachmentId: string): Promise<boolean>;
       listFiles(id: string, folder: string, offset: number): Promise<{ items: WorkspaceItem[]; next: number | null }>;
       previewFile(id: string, ref: string, page?: number): Promise<FilePreview>;
+      readWorkAttachment(id: string, artifactId: string): Promise<{
+        attachment: { displayName: string; mimeType: string };
+        content: Uint8Array;
+      }>;
       revealFile(id: string, ref: string): Promise<void>;
       revealWorkspace(id: string): Promise<void>;
       chooseWorkspace(): Promise<string | null>;

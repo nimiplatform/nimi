@@ -554,6 +554,100 @@ async function withExchangePanel(run) {
   }
 }
 
+test('a Home task file is fetched only on Save and a late read cannot download after leaving the task', async t => {
+  await withExchangePanel(async ({ dom, act, h, createRoot }) => {
+    const { TaskAttachment } = await import('../src/product/received-attachment.tsx');
+    const { resolveObjectURL } = await import('node:buffer');
+    const root = createRoot(dom.window.document.getElementById('root'));
+    const scope = { signal: new AbortController().signal };
+    const file = { artifactId: 'artifact', displayName: 'notes.pdf' };
+    const response = { attachment: file, content: new Uint8Array([0, 10, 255]) };
+    const late = Promise.withResolvers();
+    const calls = [], downloads = [];
+    dom.window.nimiHarness = {
+      async readWorkAttachment(...args) { calls.push(args); return calls.length === 1 ? response : late.promise; },
+    };
+    dom.window.HTMLAnchorElement.prototype.click = function () {
+      downloads.push({ name: this.download, href: this.href });
+    };
+    await act(async () => root.render(h(TaskAttachment, { scope, session: 'my-task', file })));
+    const button = dom.window.document.querySelector('button');
+    assert.match(button.textContent, /Save a copy.*notes.pdf/);
+    assert.equal(calls.length, 0);
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    await act(async () => button.click());
+    assert.deepEqual(calls, [['my-task', 'artifact']]);
+    assert.equal(downloads[0].name, 'notes.pdf');
+    await act(async () => button.click());
+    await act(async () => root.unmount());
+    await act(async () => late.resolve(response));
+    assert.equal(downloads.length, 1);
+    t.mock.timers.tick(29_999);
+    assert.deepEqual(new Uint8Array(await resolveObjectURL(downloads[0].href).arrayBuffer()), response.content);
+    t.mock.timers.tick(1);
+    assert.equal(resolveObjectURL(downloads[0].href), undefined);
+  });
+});
+
+test('task pictures decode on demand and release the original preview when closed or access ends', async t => {
+  await withExchangePanel(async ({ dom, act, h, createRoot }) => {
+    const { TaskAttachment } = await import('../src/product/received-attachment.tsx');
+    const { resolveObjectURL } = await import('node:buffer');
+    const { default: sharp } = await import('sharp');
+    const root = createRoot(dom.window.document.getElementById('root'));
+    const account = new AbortController();
+    const scope = { signal: account.signal };
+    const file = { artifactId: 'photo', displayName: 'work picture', mimeType: 'image/png' };
+    const content = await sharp({ create: { width: 3, height: 2, channels: 3, background: 'green' } }).png().toBuffer();
+    const calls = [];
+    dom.window.nimiHarness = {
+      async readWorkAttachment(...args) { calls.push(args); return { attachment: file, content }; },
+    };
+    const previous = globalThis.createImageBitmap;
+    t.after(() => {
+      if (previous) globalThis.createImageBitmap = previous;
+      else delete globalThis.createImageBitmap;
+    });
+    let decoded;
+    globalThis.createImageBitmap = async blob => {
+      await sharp(Buffer.from(await blob.arrayBuffer())).raw().toBuffer();
+      return { close() { decoded.resolve(); } };
+    };
+    const dialog = dom.window.HTMLDialogElement.prototype;
+    dialog.showModal = function () { this.open = true; };
+    dialog.close = function () { this.open = false; this.dispatchEvent(new dom.window.Event('close')); };
+    try {
+      await act(async () => root.render(h(TaskAttachment, { scope, session: 'my-task', file })));
+      const document = dom.window.document;
+      const preview = document.querySelector('button');
+      assert.match(preview.textContent, /Preview image.*work picture/);
+      assert.match(document.body.textContent, /Save a copy/);
+      assert.equal(calls.length, 0);
+      for (const end of ['close', 'revoke']) {
+        decoded = Promise.withResolvers();
+        await act(async () => {
+          preview.click();
+          await decoded.promise;
+        });
+        assert.deepEqual(calls.at(-1), ['my-task', 'photo']);
+        const image = document.querySelector('dialog[open] img');
+        assert.equal(image.alt, 'work picture');
+        const url = image.src;
+        const blob = resolveObjectURL(url);
+        assert.equal(blob.type, 'image/png');
+        assert.deepEqual(Buffer.from(await blob.arrayBuffer()), content);
+        await act(async () => end === 'close' ? document.querySelector('dialog button').click() : account.abort());
+        assert.equal(document.querySelector('dialog'), null);
+        assert.equal(resolveObjectURL(url), undefined);
+      }
+      await act(async () => preview.click());
+      assert.equal(calls.length, 2);
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
+});
+
 test('unmounting OperationPanel preserves pending call in DeliveryHistory and recovers delivered file', async () => {
   await withExchangePanel(async ({ dom, act, h, createRoot, DeliveryHistory, OperationPanel }) => {
     const { assets, records } = sample();

@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('nimiHarness', {
   releaseMaterial: (id: string, attachmentId: string) => ipcRenderer.invoke('harness:release-material', id, attachmentId),
   listFiles: (id: string, folder: string, offset: number) => ipcRenderer.invoke('harness:list-files', id, folder, offset),
   previewFile: (id: string, ref: string, page?: number) => ipcRenderer.invoke('harness:preview-file', id, ref, page),
+  readWorkAttachment: (id: string, artifactId: string) => ipcRenderer.invoke('harness:read-work-attachment', id, artifactId),
   revealFile: (id: string, ref: string) => ipcRenderer.invoke('harness:reveal-file', id, ref),
   revealWorkspace: (id: string) => ipcRenderer.invoke('harness:reveal-workspace', id),
   chooseWorkspace: () => ipcRenderer.invoke('harness:choose-workspace'),

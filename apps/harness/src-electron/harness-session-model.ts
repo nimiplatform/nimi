@@ -4,7 +4,7 @@ import { basename, isAbsolute, join } from 'node:path';
 import type { createSession, Session } from '@earendil-works/pi-durable';
 import { NimiElectronLocalAppHostError, type NimiElectronAppBusinessServices } from '@nimiplatform/kit/shell/electron/main';
 import { isJsonObject } from '@nimiplatform/sdk/types';
-import { OutboxReceiptsDoc } from './durable-sqlite.js';
+import { OutboxReceiptsDoc, type WorkAttachment } from './durable-sqlite.js';
 import type { PermissionMode, SessionStatus } from './harness.js';
 import { isPermissionMode } from './harness-extensions.js';
 
@@ -73,10 +73,16 @@ export type SessionRecord = {
   updatedAt?: number;
 };
 
-export type SessionCatalog = { selected: string; sessions: SessionRecord[] };
+export type SessionCatalog = {
+  selected: string;
+  sessions: SessionRecord[];
+  rejectedWorkspaceIntents: { outboxId: string; workSessionRef: string; agentBinding: string }[];
+};
 
 export type SessionRuntimeMeta = {
   status: SessionStatus;
+  needsResume?: boolean;
+  answered?: boolean;
   hasPendingDecision: boolean;
   stopped?: boolean;
   activeTool?: string;
@@ -177,10 +183,19 @@ export async function loadSessionCatalog(
     if (new Set(sessions.map((item) => item.id)).size !== sessions.length || !sessions.some((item) => item.id === document.selected)) {
       throw new Error('Invalid Harness session selection.');
     }
-    return { selected: document.selected, sessions };
+    const rejected = document.rejectedWorkspaceIntents === undefined ? [] : document.rejectedWorkspaceIntents;
+    if (!Array.isArray(rejected)) throw new Error('Invalid workspace rejection receipts.');
+    const rejectedWorkspaceIntents = rejected.map((item: unknown) => {
+      if (!isJsonObject(item) || typeof item.outboxId !== 'string' || !item.outboxId
+        || typeof item.workSessionRef !== 'string' || !item.workSessionRef || typeof item.agentBinding !== 'string') {
+        throw new Error('Invalid workspace rejection receipt.');
+      }
+      return { outboxId: item.outboxId, workSessionRef: item.workSessionRef, agentBinding: item.agentBinding };
+    });
+    return { selected: document.selected, sessions, rejectedWorkspaceIntents };
   } catch (error) {
     if (!(error instanceof NimiElectronLocalAppHostError) || error.reasonCode !== 'not-found') throw error;
-    const initialCatalog: SessionCatalog = { selected: 'main', sessions: [{ id: 'main', title: DEFAULT_FIRST_SESSION_TITLE }] };
+    const initialCatalog: SessionCatalog = { selected: 'main', sessions: [{ id: 'main', title: DEFAULT_FIRST_SESSION_TITLE }], rejectedWorkspaceIntents: [] };
     signal.throwIfAborted();
     await storage.writeJson(sessionsFile, initialCatalog);
     return initialCatalog;
@@ -188,6 +203,8 @@ export async function loadSessionCatalog(
 }
 
 export type ParsedBodyNewIntentPayload = {
+  remoteTurn?: boolean;
+  workAttachments?: WorkAttachment[];
   bodyInputText?: string;
   text?: string;
   title?: string;
@@ -199,34 +216,42 @@ export type ParsedBodyNewIntentPayload = {
 };
 
 export function parseBodyNewIntentPayload(payloadJson: string): ParsedBodyNewIntentPayload {
-  try {
-    const raw = JSON.parse(payloadJson || '{}') as Record<string, unknown>;
-    if (!raw || typeof raw !== 'object') return {};
-    const rawHistory = Array.isArray(raw.handoffHistory) ? raw.handoffHistory : [];
-    const handoffHistory: { role: 'user' | 'assistant'; text: string }[] = [];
-    for (const entry of rawHistory) {
-      if (!entry || typeof entry !== 'object') continue;
-      const rec = entry as Record<string, unknown>;
-      const role = rec.role === 'assistant' ? 'assistant' : rec.role === 'user' ? 'user' : undefined;
-      const entryText = typeof rec.text === 'string' ? rec.text : typeof rec.content === 'string' ? rec.content : '';
-      if (role && entryText.trim()) {
-        handoffHistory.push({ role, text: entryText });
-      }
-    }
-    const rawAttachments = Array.isArray(raw.attachmentPaths) ? raw.attachmentPaths : [];
-    const attachmentPaths = rawAttachments.filter((p): p is string => typeof p === 'string' && p.trim().length > 0);
-    return {
-      bodyInputText: typeof raw.bodyInputText === 'string' ? raw.bodyInputText : undefined,
-      text: typeof raw.text === 'string' ? raw.text : undefined,
-      title: typeof raw.title === 'string' ? raw.title : undefined,
-      workspaceRoot: typeof raw.workspaceRoot === 'string' ? raw.workspaceRoot : undefined,
-      permissionMode: typeof raw.permissionMode === 'string' ? raw.permissionMode : undefined,
-      handoffBriefText: typeof raw.handoffBriefText === 'string' ? raw.handoffBriefText : undefined,
-      ...(handoffHistory.length > 0 ? { handoffHistory } : {}),
-      ...(attachmentPaths.length > 0 ? { attachmentPaths } : {}),
-    };
-  } catch {
-    // Keep empty payload if malformed; do not crash outbox loop.
-    return {};
+  const raw = JSON.parse(payloadJson || '{}') as Record<string, unknown>;
+  if (!raw || typeof raw !== 'object' || (raw.remoteTurn !== undefined && typeof raw.remoteTurn !== 'boolean')
+    || (raw.workAttachments !== undefined && !Array.isArray(raw.workAttachments))) {
+    throw new Error('Invalid Runtime instruction.');
   }
+  const workAttachments = (raw.workAttachments ?? []).map((item: unknown) => {
+    if (!isJsonObject(item) || typeof item.artifactId !== 'string' || !item.artifactId
+      || typeof item.displayName !== 'string' || !item.displayName) throw new Error('Invalid task attachment.');
+    return { artifactId: item.artifactId, displayName: item.displayName, mimeType: typeof item.mimeType === 'string' ? item.mimeType : '' };
+  });
+  if ((raw.remoteTurn || workAttachments.length) && (typeof raw.bodyInputText !== 'string' || !raw.bodyInputText)) {
+    throw new Error('Missing Runtime task input.');
+  }
+  const rawHistory = Array.isArray(raw.handoffHistory) ? raw.handoffHistory : [];
+  const handoffHistory: { role: 'user' | 'assistant'; text: string }[] = [];
+  for (const entry of rawHistory) {
+    if (!entry || typeof entry !== 'object') continue;
+    const rec = entry as Record<string, unknown>;
+    const role = rec.role === 'assistant' ? 'assistant' : rec.role === 'user' ? 'user' : undefined;
+    const entryText = typeof rec.text === 'string' ? rec.text : typeof rec.content === 'string' ? rec.content : '';
+    if (role && entryText.trim()) {
+      handoffHistory.push({ role, text: entryText });
+    }
+  }
+  const rawAttachments = Array.isArray(raw.attachmentPaths) ? raw.attachmentPaths : [];
+  const attachmentPaths = rawAttachments.filter((p): p is string => typeof p === 'string' && p.trim().length > 0);
+  return {
+    ...(raw.remoteTurn ? { remoteTurn: true } : {}),
+    ...(workAttachments.length ? { workAttachments } : {}),
+    bodyInputText: typeof raw.bodyInputText === 'string' ? raw.bodyInputText : undefined,
+    text: typeof raw.text === 'string' ? raw.text : undefined,
+    title: typeof raw.title === 'string' ? raw.title : undefined,
+    workspaceRoot: !raw.remoteTurn && typeof raw.workspaceRoot === 'string' ? raw.workspaceRoot : undefined,
+    permissionMode: typeof raw.permissionMode === 'string' ? raw.permissionMode : undefined,
+    handoffBriefText: typeof raw.handoffBriefText === 'string' ? raw.handoffBriefText : undefined,
+    ...(handoffHistory.length > 0 ? { handoffHistory } : {}),
+    ...(attachmentPaths.length > 0 ? { attachmentPaths } : {}),
+  };
 }

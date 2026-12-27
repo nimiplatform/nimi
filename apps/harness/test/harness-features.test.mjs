@@ -5,6 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createModels } from '@earendil-works/pi-ai/models';
+import { getToolStateChanges } from '@earendil-works/pi-ai/utils/transcript';
 import { nimiBodySymbiosisProvider } from '../dist-electron/nimi-provider.js';
 import { NimiElectronLocalAppHostError } from '@nimiplatform/kit/shell/electron/main';
 import { done, latestBodyInput, openBodyHarness, toolCall } from './body-session-fixture.mjs';
@@ -325,6 +326,35 @@ test('permission modes (strict, workspace-edit, plan-readonly), session allowlis
   const integrations = await harness.listIntegrations();
   assert.equal(integrations.length, 1);
   assert.deepEqual(integrations[0].operations.map(o => o.effect), ['read', 'write']);
+});
+
+test('an existing task keeps the current attachment tool after a same-name definition change', async () => {
+  const requests = [];
+  const provider = nimiBodySymbiosisProvider({
+    symbiosis: {
+      getEffectiveContextBudgetTokens: () => 8192,
+      async *streamInferenceStep(input) { requests.push(input); yield done(); },
+    },
+    agentHandle: 'partner', agentBinding: 'binding', workSessionRef: 'session', label: 'Partner',
+    workspaceName: () => 'Notes', workspaceInstructions: () => '', permissionMode: () => 'plan-readonly',
+  });
+  const models = createModels();
+  models.setProvider(provider);
+  const tool = name => ({ name, description: 'Read', parameters: { type: 'object', properties: {} } });
+  const previous = [tool('read_work_attachment'), tool('read_nimi_integration'), tool('removed')];
+  const current = [{ ...previous[0], parameters: { type: 'object', properties: { displayName: { type: 'string' } } } }, previous[1]];
+  const messages = [
+    { role: 'system', content: 'Private', ...getToolStateChanges([], previous) },
+    { role: 'system', content: 'Private', ...getToolStateChanges(previous, current) },
+  ];
+  for (const content of ['Read the file', 'Continue']) {
+    messages.push({ role: 'user', content, timestamp: messages.length });
+    await (await models.streamSimple(provider.getModels()[0], { messages })).result();
+    const request = requests.at(-1);
+    assert.deepEqual(request.toolNames.toSorted(), current.map(item => item.name).sort());
+    assert.deepEqual(JSON.parse(request.tools.find(item => item.name === current[0].name).inputSchemaJson), current[0].parameters);
+    assert.ok(request.workingMessages.every(item => item.role !== 'system'));
+  }
 });
 
 test('replaying an identical step keeps its request ID until the saved project instructions change', async () => {

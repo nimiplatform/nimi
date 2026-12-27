@@ -247,7 +247,8 @@ export function Conversations({
     || view?.failureReasonCode === 'AI_CONFIG_REVISION_CONFLICT';
   const configError = isConflict || view?.failureReasonCode === 'AI_CONFIG_INVALID'
     || view?.failureReasonCode === 'AI_CONFIG_NOT_FOUND';
-  const genericFailure = configError ? undefined : view?.failure;
+  const localUnavailable = view?.failureReasonCode === 'AI_LOCAL_SERVICE_UNAVAILABLE' || view?.failure === 'ai-local-service-unavailable';
+  const genericFailure = configError ? undefined : localUnavailable ? t('partner.localUnavailable') : view?.failure;
   const lastRequest = view?.failure
     ? view?.entries.filter(entry => entry.role === 'user' && !entry.fromHome).at(-1)?.text
     : undefined;

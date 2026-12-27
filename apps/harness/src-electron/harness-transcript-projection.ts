@@ -5,6 +5,7 @@ import {
   ToolResultEntry,
 } from '@earendil-works/pi-durable';
 import type { RemoteHistoryEntry, TranscriptEntry, TranscriptToolCall } from './harness.js';
+import type { OutboxReceiptsDocState } from './durable-sqlite.js';
 import type { SessionReader } from './harness-session-model.js';
 import { HomeHistory } from './home-handoff.js';
 import { textPreview } from './text-preview.js';
@@ -179,6 +180,7 @@ export function issuedIntegrationCall(entries: readonly StoredEntry[], callId: s
 
 export function projectSessionTranscriptEntries(input: {
   readonly rawEntries: readonly StoredEntry[];
+  readonly receipts?: OutboxReceiptsDocState;
   readonly live: LiveSnapshotValue;
   readonly waitingFetchCallIds: ReadonlySet<string>;
   readonly currentWorkspace: string;
@@ -207,8 +209,13 @@ export function projectSessionTranscriptEntries(input: {
       if (message.role === 'system') return;
       const entryId = `${entry.id}:${msgIdx}`;
       if (message.role === 'user') {
-        const text = extractUserText(message.content, true);
-        if (text) entries.push({ id: entryId, role: 'user', text, timestamp: message.timestamp });
+        const receipt = entry.kind === 'nimi.body-input' && typeof entry.data === 'string'
+          ? input.receipts?.byRequestId[entry.data] : undefined;
+        const text = receipt?.displayText ?? extractUserText(message.content, true);
+        if (text || receipt?.workAttachments) entries.push({
+          id: entryId, role: 'user', text, timestamp: message.timestamp,
+          ...(receipt?.workAttachments ? { workAttachments: receipt.workAttachments } : {}),
+        });
         return;
       }
       if (message.role === 'assistant') {
@@ -244,6 +251,11 @@ export function projectSessionTranscriptEntries(input: {
               name: part.name,
               args: (part.arguments ?? {}) as Record<string, unknown>,
               status,
+              ...(part.name === 'read_work_attachment' ? {
+                attachmentSource: typeof part.arguments.displayName === 'string' ? part.arguments.displayName
+                  : Object.values(input.receipts?.byRequestId ?? {}).flatMap(receipt => receipt.workAttachments ?? [])
+                    .find(file => file.artifactId === part.arguments.artifactId)?.displayName,
+              } : {}),
               ...(slot?.output ? { output: slot.output } : {}),
             };
             toolCallNodes.set(part.id, node);
