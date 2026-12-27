@@ -4,7 +4,7 @@ import { Laptop, LoaderCircle } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { createWebBrowserRealm, webRealmOrigin } from './browser-realm.js';
-import { AccountHeading } from './account-center-layout.js';
+import { HomeSettingsHeading as AccountHeading } from '@nimiplatform/home-shell-ui';
 import { useAccountCopy, type AccountCopyKey } from './account-center-copy.js';
 import { readRuntimeConnectRequest, type RuntimeConnectRequest } from './runtime-connect-request.js';
 import { runtimeClientConfirmationUrl } from '@nimiplatform/sdk/realm/runtime-client';

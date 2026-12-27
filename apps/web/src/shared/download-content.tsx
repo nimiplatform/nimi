@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
-import { ArrowDownToLine, ArrowRight, ArrowUpRight, Check, Clipboard, Code2, Compass, Laptop, Monitor, ShieldCheck, Terminal, TriangleAlert } from 'lucide-react';
+import { Button, InlineAlert, NimiText } from '@nimiplatform/kit/ui';
+import { HomeRecessedWell, HomeSettingsHeading } from '@nimiplatform/home-shell-ui';
+import { ArrowDownToLine, ArrowUpRight, Check, Clipboard, Code2, Laptop, Monitor, ShieldCheck, Terminal, TriangleAlert } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { withLocaleQuery, type WebLocale } from './locale.js';
 import { useCopyFeedback } from './use-copy-feedback.js';
@@ -171,13 +172,9 @@ export const DOWNLOAD_ONBOARDING_STEPS: Readonly<Record<WebLocale, {
 export function DownloadPageContent({
   locale,
   initialPlatform,
-  showWebHome = false,
-  renderWebHomeLink,
 }: {
   locale: WebLocale;
   initialPlatform?: DetectedPlatform;
-  showWebHome?: boolean;
-  renderWebHomeLink?: (props: { to: string; className: string; children: ReactNode }) => ReactNode;
 }) {
   const page = DOWNLOAD_COPY[locale];
   const shared = DOWNLOAD_RESOURCE_LABELS[locale];
@@ -193,186 +190,139 @@ export function DownloadPageContent({
 
   const showWindowsHeroCta = detectedPlatform === 'windows' || detectedPlatform === null;
   const showMacosHeroCta = detectedPlatform === 'macos' || detectedPlatform === null;
-  const webHomeTarget = withLocaleQuery('/account/apps', locale);
-  const webHomeChildren = (
-    <>
-      <span className="download-resource-icon"><Compass size={21} aria-hidden="true" /></span>
-      <span className="download-resource-copy">
-        <strong>{locale === 'zh' ? '进入 Nimi Home' : 'Open Nimi Home'}</strong>
-        <small>
-          {locale === 'zh'
-            ? '在主电脑安装 Nimi 后，可以从浏览器打开应用、查看接入状态。'
-            : 'After installing Nimi on your primary PC, open apps and check access status from your browser.'}
-        </small>
-      </span>
-      <ArrowRight size={16} aria-hidden="true" />
-    </>
-  );
 
   return (
-    <>
-      <div className="download-hero">
-        <div className="download-hero-copy">
-          <h1 tabIndex={-1}>{page.title}</h1>
-          <p id="preview-scope" className="download-scope">
-            {page.scope} {page.desktop.signInRequirement}
-          </p>
-          <p id="preview-warning" className="download-warning">
-            <TriangleAlert size={18} aria-hidden="true" />
-            <span>{page.warning}</span>
-          </p>
-          <div className="download-hero-actions">
-            {showWindowsHeroCta && windowsInstaller ? (
-              <a
-                className="release-primary-action"
-                href={windowsInstaller.url}
-                aria-describedby="preview-scope preview-warning"
-              >
-                <ArrowDownToLine size={17} aria-hidden="true" />
-                <span>{page.windowsAction} · v{windowsInstaller.version}</span>
-              </a>
-            ) : null}
-            {showMacosHeroCta && macosInstaller ? (
-              <a
-                className="release-primary-action"
-                href={macosInstaller.url}
-                aria-describedby="preview-scope"
-              >
-                <ArrowDownToLine size={17} aria-hidden="true" />
-                <span>{page.macosAction} · v{macosInstaller.version}</span>
-              </a>
-            ) : null}
-            <a
-              className="release-secondary-action"
-              href={NIMI_RELEASES_URL}
-              aria-describedby="preview-scope preview-warning"
-            >
-              <span>{page.releaseAction}</span>
+    <div className="flex min-w-0 flex-col gap-4">
+      <div id="preview-scope">
+        <HomeSettingsHeading title={page.title} description={`${page.scope} ${page.desktop.signInRequirement}`} />
+      </div>
+      <div id="preview-warning">
+        <InlineAlert tone="warning">{page.warning}</InlineAlert>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {showWindowsHeroCta && windowsInstaller ? (
+          <a
+            className="release-primary-action"
+            href={windowsInstaller.url}
+            aria-describedby="preview-scope preview-warning"
+          >
+            <ArrowDownToLine size={17} aria-hidden="true" />
+            <span>{page.windowsAction} · v{windowsInstaller.version}</span>
+          </a>
+        ) : null}
+        {showMacosHeroCta && macosInstaller ? (
+          <a
+            className="release-primary-action"
+            href={macosInstaller.url}
+            aria-describedby="preview-scope"
+          >
+            <ArrowDownToLine size={17} aria-hidden="true" />
+            <span>{page.macosAction} · v{macosInstaller.version}</span>
+          </a>
+        ) : null}
+        <a
+          className="release-secondary-action"
+          href={NIMI_RELEASES_URL}
+          aria-describedby="preview-scope preview-warning"
+        >
+          <span>{page.releaseAction}</span>
+          <ArrowUpRight size={16} aria-hidden="true" />
+        </a>
+      </div>
+      {detectedPlatform === 'mobile' && (
+        <HomeRecessedWell className="space-y-2 text-sm" role="status">
+          <p>{onboarding.mobileHint}</p>
+          <Button type="button" size="sm" onClick={copyDownloadUrl}
+            leadingIcon={copiedLink ? <Check size={15} aria-hidden /> : <Clipboard size={15} aria-hidden />}>
+            {copiedLink ? onboarding.copiedLinkLabel : onboarding.copyLinkLabel}
+          </Button>
+          {copyLinkFailed && <p role="alert">{locale === 'zh' ? '复制链接失败，请手动复制。' : 'Could not copy link. Please copy it manually.'}</p>}
+        </HomeRecessedWell>
+      )}
+      <section className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" aria-label={page.title}>
+        <HomeRecessedWell as="section" aria-labelledby="download-desktop">
+          <NimiText as="h2" role="section-title" id="download-desktop">{page.desktop.title}</NimiText>
+          <dl className="mt-2 divide-y divide-[var(--nimi-border-subtle)]">
+            {DESKTOP_PLATFORMS.map(({ id, name, icon: Icon, asset }) => {
+              const recommended = Boolean(asset && detectedPlatform === id);
+              return (
+                <div
+                  className="flex min-w-0 flex-wrap items-center justify-between gap-3 py-3"
+                  key={id}
+                >
+                  <dt className="flex min-w-0 flex-1 basis-48 items-center gap-3" id={`download-${id}`}>
+                    <span className="shrink-0 text-[var(--nimi-text-secondary)]"><Icon size={22} aria-hidden="true" /></span>
+                    <span className="flex min-w-0 flex-col gap-1 text-xs text-[var(--nimi-text-secondary)]">
+                      <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-[var(--nimi-text-primary)]">
+                        {name}
+                        {recommended ? (
+                          <span className="rounded-full bg-[var(--nimi-status-success-soft-bg)] px-2 text-xs text-[var(--nimi-status-success-soft-text)]">{onboarding.recommendedBadge}</span>
+                        ) : null}
+                      </span>
+                      {asset ? <small className="text-xs" id={`requirements-${id}`}>{page.requirements[id]} · v{asset.version}</small> : null}
+                    </span>
+                  </dt>
+                  <dd id={asset ? undefined : `requirements-${id}`} className="text-xs text-[var(--nimi-text-muted)]">
+                    {asset ? (
+                      <a
+                        id={`installer-${id}`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3 py-1.5 text-sm font-medium text-[var(--nimi-text-primary)] hover:bg-[var(--nimi-surface-active)]"
+                        href={asset.url}
+                        aria-labelledby={`installer-${id} download-${id}`}
+                        aria-describedby={id === 'windows' ? 'requirements-windows preview-warning' : 'requirements-macos'}
+                      >
+                        {shared.download}
+                        <ArrowDownToLine size={15} aria-hidden="true" />
+                      </a>
+                    ) : <span className="text-xs">{page.requirements.linux}</span>}
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+          {macosInstaller && <NimiText role="helper">{onboarding.intelMacNote}</NimiText>}
+        </HomeRecessedWell>
+        <HomeRecessedWell as="section" aria-labelledby="download-resources">
+          <NimiText as="h2" role="section-title" id="download-resources">{shared.docs}</NimiText>
+          <div className="mt-2 divide-y divide-[var(--nimi-border-subtle)]">
+            <Link reloadDocument className="flex items-center gap-3 py-3 text-sm hover:text-[var(--nimi-status-info-soft-text)]" to={withLocaleQuery('/code-signing', locale)}>
+              <span className="shrink-0 text-[var(--nimi-text-secondary)]"><ShieldCheck size={21} aria-hidden="true" /></span>
+              <span className="flex min-w-0 flex-1 flex-col gap-1 [&>small]:text-xs [&>small]:text-[var(--nimi-text-secondary)]">
+                <strong>{page.installationGuide}</strong>
+                <small>SHA-256 · Ed25519</small>
+              </span>
+              <ArrowUpRight size={16} aria-hidden="true" />
+            </Link>
+            <a className="flex items-center gap-3 py-3 text-sm hover:text-[var(--nimi-status-info-soft-text)]" href={NIMI_SECURITY_ADVISORY_URL}>
+              <span className="shrink-0 text-[var(--nimi-text-secondary)]"><TriangleAlert size={21} aria-hidden="true" /></span>
+              <span className="flex min-w-0 flex-1 flex-col gap-1 [&>small]:text-xs [&>small]:text-[var(--nimi-text-secondary)]">
+                <strong>{shared.security}</strong>
+                <small>{shared.securityAdvisoryDetail}</small>
+              </span>
+              <ArrowUpRight size={16} aria-hidden="true" />
+            </a>
+            <a className="flex items-center gap-3 py-3 text-sm hover:text-[var(--nimi-status-info-soft-text)]" href={NIMI_REPOSITORY_URL}>
+              <span className="shrink-0 text-[var(--nimi-text-secondary)]"><Code2 size={21} aria-hidden="true" /></span>
+              <span className="flex min-w-0 flex-1 flex-col gap-1 [&>small]:text-xs [&>small]:text-[var(--nimi-text-secondary)]">
+                <strong>{shared.source}</strong>
+                <small>nimiplatform/nimi</small>
+              </span>
               <ArrowUpRight size={16} aria-hidden="true" />
             </a>
           </div>
-          {detectedPlatform === 'mobile' ? (
-            <div className="download-mobile-callout" role="status">
-              <p>{onboarding.mobileHint}</p>
-              <button type="button" className="story-button story-button-outline" onClick={copyDownloadUrl}>
-                {copiedLink ? <Check size={15} aria-hidden="true" /> : <Clipboard size={15} aria-hidden="true" />}
-                <span>{copiedLink ? onboarding.copiedLinkLabel : onboarding.copyLinkLabel}</span>
-              </button>
-              <span className="sr-only" role="status" aria-live="polite">
-                {copiedLink
-                  ? onboarding.copiedLinkLabel
-                  : copyLinkFailed
-                    ? (locale === 'zh' ? '复制链接失败，请手动复制。' : 'Could not copy link. Please copy it manually.')
-                    : ''}
-              </span>
-              {copyLinkFailed ? (
-                <p role="alert">
-                  {locale === 'zh' ? '复制链接失败，请手动复制。' : 'Could not copy link. Please copy it manually.'}
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-      </div>
-
-      <section className="download-group" aria-label={page.title}>
-        <div className="download-card-grid">
-          <section className="download-panel" aria-labelledby="download-desktop">
-            <h2 id="download-desktop">{page.desktop.title}</h2>
-            <p className="download-sign-in">{page.desktop.signInRequirement}</p>
-            <dl className="download-platform-list">
-              {DESKTOP_PLATFORMS.map(({ id, name, icon: Icon, asset }) => {
-                const recommended = Boolean(asset && detectedPlatform === id);
-                return (
-                  <div
-                    className={`download-platform-row${asset ? '' : ' is-unavailable'}${recommended ? ' is-recommended' : ''}`}
-                    key={id}
-                  >
-                    <dt id={`download-${id}`}>
-                      <span className="download-platform-icon"><Icon size={22} aria-hidden="true" /></span>
-                      <span className="download-platform-name">
-                        <span className="download-platform-title-row">
-                          {name}
-                          {recommended ? (
-                            <span className="download-recommended-pill">{onboarding.recommendedBadge}</span>
-                          ) : null}
-                        </span>
-                        {asset ? <small id={`requirements-${id}`}>{page.requirements[id]} · v{asset.version}</small> : null}
-                      </span>
-                    </dt>
-                    <dd id={asset ? undefined : `requirements-${id}`} className="download-platform-action">
-                      {asset ? (
-                        <a
-                          id={`installer-${id}`}
-                          className="download-installer"
-                          href={asset.url}
-                          aria-labelledby={`installer-${id} download-${id}`}
-                          aria-describedby={id === 'windows' ? 'requirements-windows preview-warning' : 'requirements-macos'}
-                        >
-                          {shared.download}
-                          <ArrowDownToLine size={15} aria-hidden="true" />
-                        </a>
-                      ) : <span className="download-unavailable">{page.requirements.linux}</span>}
-                    </dd>
-                  </div>
-                );
-              })}
-            </dl>
-            {macosInstaller && <p className="download-intel-note">{onboarding.intelMacNote}</p>}
-          </section>
-
-          <section className="download-panel" aria-labelledby="download-resources">
-            <h2 id="download-resources">{shared.docs}</h2>
-            <div className="download-resource-list">
-              {showWebHome ? (
-                renderWebHomeLink ? (
-                  renderWebHomeLink({ to: webHomeTarget, className: 'download-resource-row', children: webHomeChildren })
-                ) : (
-                  <Link className="download-resource-row" to={webHomeTarget}>
-                    {webHomeChildren}
-                  </Link>
-                )
-              ) : null}
-              <Link reloadDocument className="download-resource-row" to={withLocaleQuery('/code-signing', locale)}>
-                <span className="download-resource-icon"><ShieldCheck size={21} aria-hidden="true" /></span>
-                <span className="download-resource-copy">
-                  <strong>{page.installationGuide}</strong>
-                  <small>SHA-256 · Ed25519</small>
-                </span>
-                <ArrowUpRight size={16} aria-hidden="true" />
-              </Link>
-              <a className="download-resource-row" href={NIMI_SECURITY_ADVISORY_URL}>
-                <span className="download-resource-icon"><TriangleAlert size={21} aria-hidden="true" /></span>
-                <span className="download-resource-copy">
-                  <strong>{shared.security}</strong>
-                  <small>{shared.securityAdvisoryDetail}</small>
-                </span>
-                <ArrowUpRight size={16} aria-hidden="true" />
-              </a>
-              <a className="download-resource-row" href={NIMI_REPOSITORY_URL}>
-                <span className="download-resource-icon"><Code2 size={21} aria-hidden="true" /></span>
-                <span className="download-resource-copy">
-                  <strong>{shared.source}</strong>
-                  <small>nimiplatform/nimi</small>
-                </span>
-                <ArrowUpRight size={16} aria-hidden="true" />
-              </a>
-            </div>
-          </section>
-        </div>
-
-        <section className="download-onboarding-card" aria-labelledby="download-onboarding-heading">
-          <h2 id="download-onboarding-heading">{onboarding.guideTitle}</h2>
-          <div className="download-onboarding-grid">
-            {onboarding.steps.map((step) => (
-              <article key={step.title} className="download-onboarding-step">
-                <h3>{step.title}</h3>
-                <p>{step.body}</p>
-              </article>
-            ))}
-          </div>
-        </section>
+        </HomeRecessedWell>
       </section>
-    </>
+      <section className="space-y-2" aria-labelledby="download-onboarding-heading">
+        <NimiText as="h2" role="section-title" id="download-onboarding-heading">{onboarding.guideTitle}</NimiText>
+        <div className="grid gap-3 md:grid-cols-3">
+          {onboarding.steps.map(step => (
+            <HomeRecessedWell key={step.title} as="article">
+              <h3 className="mb-1.5 text-sm font-semibold">{step.title}</h3>
+              <NimiText role="helper">{step.body}</NimiText>
+            </HomeRecessedWell>
+          ))}
+        </div>
+      </section>
+    </div>
   );
 }

@@ -6,7 +6,8 @@ import { BROWSER_SESSION_RESPONSE, runWebBrowserSessionLogin } from './browser-r
 import { completeTikTokAccountOAuth } from './web-provider-link.js';
 import { postLoginAccountPath } from './account-center-model.js';
 import { readValidatedOauthNext } from './oauth-continuation.js';
-import './account-center.css';
+import { Button, InlineAlert, TextField } from '@nimiplatform/kit/ui';
+import { AccountEntryPanel } from './account-entry-panel.js';
 
 type LoginDestination = { oauthNext?: string; returnTo?: string; lang?: string };
 type PendingTwoFactor = LoginDestination & { tempToken: string };
@@ -81,40 +82,33 @@ export function ProviderLinkCallbackPage() {
   };
 
   return (
-    <main className="web-account-status ac-entry" role={error ? 'alert' : 'status'}>
-      <Link reloadDocument to="/" className="web-wordmark ac-brand">
-        <img src="/logo.svg" alt="" width={28} height={28} />
-        <span>Nimi</span>
-      </Link>
-      <section className="web-account-form ac-section">
-        <h1>{error ? t('Account.oauthFailedTitle') : twoFactor ? t('Account.enterTwoFaCode') : t('Account.completingOauth')}</h1>
-        {twoFactor ? (
-          <form onSubmit={verifyTwoFactor}>
-            <label className="ac-field">
-              <span>{t('Account.sixDigitCodePlaceholder')}</span>
-              <input
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                autoFocus
-                required
-                disabled={pending}
-                value={code}
-                onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
-                placeholder={t('Account.sixDigitCodePlaceholder')}
-              />
-            </label>
-            <button type="submit" className="ac-button" disabled={pending || code.length !== 6}>
-              {pending ? t('Account.pleaseWait') : t('Account.continue')}
-            </button>
-          </form>
-        ) : null}
-        {error ? (
-          <>
-            <p className="ac-feedback ac-feedback--error">{error}</p>
-            <Link className="ac-text-link" to="/login">{t('Account.backToLogin')}</Link>
-          </>
-        ) : null}
-      </section>
-    </main>
+    <AccountEntryPanel title={error ? t('Account.oauthFailedTitle') : twoFactor ? t('Account.enterTwoFaCode') : t('Account.completingOauth')} role={error ? 'alert' : 'status'}>
+      {twoFactor ? (
+        <form className="flex flex-col gap-4" onSubmit={verifyTwoFactor}>
+          <div className="grid gap-1.5 text-sm">
+            <span>{t('Account.sixDigitCodePlaceholder')}</span>
+            <TextField aria-label={t('Account.sixDigitCodePlaceholder')}
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              autoFocus
+              required
+              disabled={pending}
+              value={code}
+              onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder={t('Account.sixDigitCodePlaceholder')}
+            />
+          </div>
+          <Button type="submit" tone="primary" disabled={pending || code.length !== 6}>
+            {pending ? t('Account.pleaseWait') : t('Account.continue')}
+          </Button>
+        </form>
+      ) : null}
+      {error ? (
+        <>
+          <InlineAlert role="alert" tone="danger">{error}</InlineAlert>
+          <Link className="w-fit text-sm font-semibold text-[var(--nimi-status-info-soft-text)] hover:underline" to="/login">{t('Account.backToLogin')}</Link>
+        </>
+      ) : null}
+    </AccountEntryPanel>
   );
 }

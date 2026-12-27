@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { createWebAccountAuthAdapter } from './web-account-adapter.js';
 import { createWebBrowserRealm } from './browser-realm.js';
-import './account-center.css';
+import { Button, InlineAlert, TextField } from '@nimiplatform/kit/ui';
+import { AccountEntryPanel } from './account-entry-panel.js';
 
 export function AccountRecoveryPage() {
   const { t } = useTranslation();
@@ -46,95 +47,88 @@ export function AccountRecoveryPage() {
   const loginSearch = typeof window === 'undefined' ? '' : window.location.search;
 
   return (
-    <main className="web-static-page ac-entry">
-      <Link reloadDocument to="/" className="web-wordmark ac-brand">
-        <img src="/logo.svg" alt="" width={28} height={28} />
-        <span>Nimi</span>
-      </Link>
-      <section className="web-account-form ac-section">
-        <h1>{t('Account.recoverTitle')}</h1>
-        {stage === 'done' ? (
-          <>
-            <p>{t('Account.passwordUpdated')}</p>
-            <Link className="ac-button" to={{ pathname: '/login', search: loginSearch }}>
-              {t('Account.backToLogin')}
-            </Link>
-          </>
-        ) : (
-          <form onSubmit={submit}>
-            {stage === 'email' ? (
-              <label className="ac-field">
-                <span>{t('Account.emailPlaceholder')}</span>
-                <input
-                  type="email"
-                  autoComplete="email"
+    <AccountEntryPanel title={t('Account.recoverTitle')}>
+      {stage === 'done' ? (
+        <>
+          <p>{t('Account.passwordUpdated')}</p>
+          <Link className="text-sm font-semibold text-[var(--nimi-status-info-soft-text)] hover:underline" to={{ pathname: '/login', search: loginSearch }}>
+            {t('Account.backToLogin')}
+          </Link>
+        </>
+      ) : (
+        <form className="flex flex-col gap-4" onSubmit={submit}>
+          {stage === 'email' ? (
+            <div className="grid gap-1.5 text-sm">
+              <span>{t('Account.emailPlaceholder')}</span>
+              <TextField aria-label={t('Account.emailPlaceholder')}
+                type="email"
+                autoComplete="email"
+                autoFocus
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder={t('Account.emailPlaceholder')}
+              />
+            </div>
+          ) : null}
+          {stage === 'verify' ? (
+            <>
+              <div className="grid gap-1.5 text-sm">
+                <span>{t('Account.sixDigitCodePlaceholder')}</span>
+                <TextField aria-label={t('Account.sixDigitCodePlaceholder')}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
                   autoFocus
                   required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder={t('Account.emailPlaceholder')}
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder={t('Account.sixDigitCodePlaceholder')}
                 />
-              </label>
-            ) : null}
-            {stage === 'verify' ? (
-              <>
-                <label className="ac-field">
-                  <span>{t('Account.sixDigitCodePlaceholder')}</span>
-                  <input
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    autoFocus
-                    required
-                    value={code}
-                    onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    placeholder={t('Account.sixDigitCodePlaceholder')}
-                  />
-                </label>
-                <label className="ac-field">
-                  <span>{t('Account.recoveryAuthenticator')}</span>
-                  <input
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    pattern="[0-9]{6}"
-                    value={authenticator}
-                    onChange={(e) => setAuthenticator(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  />
-                </label>
-                <label className="ac-field">
-                  <span>{t('Account.newPasswordPlaceholder')}</span>
-                  <input
-                    type="password"
-                    autoComplete="new-password"
-                    required
-                    minLength={12}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                </label>
-                <button
-                  disabled={pending}
-                  type="button"
-                  className="ac-button ac-button--secondary"
-                  onClick={() => {
-                    setStage('email');
-                    setCode('');
-                    setError(null);
-                  }}
-                >
-                  {t('Account.requestNewRecoveryCode')}
-                </button>
-              </>
-            ) : null}
-            {error ? <p className="ac-feedback ac-feedback--error" role="alert">{error}</p> : null}
-            <button disabled={pending} type="submit" className="ac-button">
-              {pending ? t('Account.pleaseWait') : stage === 'verify' ? t('Account.updatePassword') : t('Account.continue')}
-            </button>
-            <Link className="ac-text-link" to={{ pathname: '/login', search: loginSearch }}>
-              {t('Account.backToLogin')}
-            </Link>
-          </form>
-        )}
-      </section>
-    </main>
+              </div>
+              <div className="grid gap-1.5 text-sm">
+                <span>{t('Account.recoveryAuthenticator')}</span>
+                <TextField aria-label={t('Account.recoveryAuthenticator')}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern="[0-9]{6}"
+                  value={authenticator}
+                  onChange={(e) => setAuthenticator(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                />
+              </div>
+              <div className="grid gap-1.5 text-sm">
+                <span>{t('Account.newPasswordPlaceholder')}</span>
+                <TextField aria-label={t('Account.newPasswordPlaceholder')}
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  minLength={12}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </div>
+              <Button
+                disabled={pending}
+                type="button"
+                tone="secondary"
+                onClick={() => {
+                  setStage('email');
+                  setCode('');
+                  setError(null);
+                }}
+              >
+                {t('Account.requestNewRecoveryCode')}
+              </Button>
+            </>
+          ) : null}
+          {error ? <InlineAlert role="alert" tone="danger">{error}</InlineAlert> : null}
+          <Button disabled={pending} type="submit" tone="primary">
+            {pending ? t('Account.pleaseWait') : stage === 'verify' ? t('Account.updatePassword') : t('Account.continue')}
+          </Button>
+          <Link className="w-fit text-sm font-semibold text-[var(--nimi-status-info-soft-text)] hover:underline" to={{ pathname: '/login', search: loginSearch }}>
+            {t('Account.backToLogin')}
+          </Link>
+        </form>
+      )}
+    </AccountEntryPanel>
   );
 }
