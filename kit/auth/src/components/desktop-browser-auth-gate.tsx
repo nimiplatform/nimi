@@ -129,24 +129,23 @@ export function DesktopBrowserAuthGate(props: DesktopBrowserAuthGateProps) {
       </div>
       <div className="nimi-shell-auth-shell absolute inset-0 z-10 !p-0">
         <section className="nimi-shell-auth-content">
-          <div className="pointer-events-auto flex flex-col items-center text-center">
+          <div className="pointer-events-auto flex max-w-full flex-col items-center px-4 text-center">
             {props.logo ? (
               <div
                 aria-hidden="true"
+                data-no-drag
                 onClick={() => { if (status !== 'pending') void begin(); }}
                 onMouseEnter={() => setIsLogoHovered(true)}
                 onMouseLeave={() => setIsLogoHovered(false)}
-                className={`group relative block h-24 w-24 select-none rounded-full transition-transform duration-[var(--nimi-motion-fast)] ease-[var(--nimi-motion-ease-standard)] ${status === 'pending' ? 'cursor-default' : 'cursor-pointer active:scale-[var(--nimi-motion-pressed-scale)]'}`}
+                className={`relative block h-24 w-24 select-none rounded-full ${status === 'pending' ? 'cursor-default' : 'nimi-shell-auth-entry-logo cursor-pointer'}`}
               >
-                <span
-                  className="block h-full w-full pointer-events-none transition-transform duration-[var(--nimi-motion-base)] ease-[var(--nimi-motion-ease-standard)] group-hover:scale-105"
-                >
+                <span className="pointer-events-none block h-full w-full">
                   {props.logo}
                 </span>
               </div>
             ) : null}
 
-            <h1 className={props.logo ? 'mt-8 text-[length:var(--nimi-type-body-sm-size)] font-medium uppercase tracking-[0.38em] text-[var(--nimi-text-secondary)]' : 'text-[length:var(--nimi-type-body-sm-size)] font-medium uppercase tracking-[0.38em] text-[var(--nimi-text-secondary)]'}>
+            <h1 className={`pl-[0.38em] text-xs font-medium uppercase tracking-[0.38em] text-[var(--nimi-text-secondary)] ${props.logo ? 'mt-5' : ''}`}>
               Nimi
             </h1>
             {props.title ? (
@@ -157,9 +156,13 @@ export function DesktopBrowserAuthGate(props: DesktopBrowserAuthGateProps) {
             <p id={descriptionId} className="sr-only">{description}</p>
 
             <Button
-              tone="primary"
+              tone="secondary"
               size="lg"
-              trailingIcon={<ArrowUpRight aria-hidden="true" className="h-4 w-4" />}
+              trailingIcon={(
+                <span className="nimi-shell-auth-entry-icon" aria-hidden="true">
+                  <ArrowUpRight aria-hidden="true" size={16} />
+                </span>
+              )}
               aria-label={actionLabel}
               aria-describedby={descriptionId}
               data-testid={props.actionTestId}
@@ -167,17 +170,17 @@ export function DesktopBrowserAuthGate(props: DesktopBrowserAuthGateProps) {
               onMouseEnter={() => setIsLogoHovered(true)}
               onMouseLeave={() => setIsLogoHovered(false)}
               disabled={status === 'pending'}
-              className="mt-6 min-w-48 text-sm"
+              className="nimi-shell-auth-entry-action mt-8"
             >
               {actionLabel}
             </Button>
 
             {props.notice && status !== 'pending' ? (
-              <p className="mt-3 max-w-sm text-xs text-[var(--nimi-text-muted)]">{props.notice}</p>
+              <p className="mt-4 max-w-sm text-xs text-[var(--nimi-text-muted)]">{props.notice}</p>
             ) : null}
 
             {status === 'pending' || waitEnded || error ? (
-              <div className="mt-12 flex flex-col items-center gap-3">
+              <div className="mt-8 flex flex-col items-center gap-3">
                 {status === 'pending' ? (
                   <>
                     <div aria-hidden className="nimi-shell-auth-dots">

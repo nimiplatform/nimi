@@ -66,9 +66,71 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--nimi-focus-ring-color, #1476d4) 12%, transparent);
 }
 
+/* The browser handoff uses Kit's glass and surface tokens in both schemes. */
+.nimi-shell-auth-root .nimi-shell-auth-entry-action {
+  gap: 14px;
+  padding: 5px 5px 5px 22px;
+  border-radius: var(--nimi-radius-full);
+  border-color: var(--nimi-action-secondary-border);
+  background: linear-gradient(
+    color-mix(in srgb, var(--nimi-surface-card) 50%, var(--nimi-material-glass-thick-bg)),
+    var(--nimi-material-glass-thick-bg)
+  );
+  color: var(--nimi-text-primary);
+  font-weight: 500;
+  line-height: 1.25;
+  box-shadow: var(--nimi-elevation-base);
+  backdrop-filter: blur(var(--nimi-backdrop-blur-regular)) saturate(var(--nimi-backdrop-saturate));
+}
+
+.nimi-shell-auth-root .nimi-shell-auth-entry-action:where(:hover:enabled) {
+  border-color: color-mix(in srgb, var(--nimi-action-primary-bg) 32%, var(--nimi-action-secondary-border));
+  background: var(--nimi-surface-card);
+}
+
+.nimi-shell-auth-root .nimi-shell-auth-entry-action:focus-visible {
+  outline: var(--nimi-focus-ring-width) solid var(--nimi-focus-ring-color);
+  outline-offset: var(--nimi-focus-ring-offset);
+}
+
+.nimi-shell-auth-root .nimi-shell-auth-entry-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--nimi-radius-full);
+  background: var(--nimi-action-primary-bg);
+  color: var(--nimi-action-primary-text);
+  box-shadow: 0 4px 12px -3px color-mix(in srgb, var(--nimi-action-primary-bg) 42%, transparent);
+  transition: background-color var(--nimi-motion-fast) var(--nimi-motion-ease-standard);
+}
+
+.nimi-shell-auth-root .nimi-shell-auth-entry-action:where(:hover:enabled) .nimi-shell-auth-entry-icon {
+  background: var(--nimi-action-primary-bg-hover);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-nimi-reduced-motion="true"]) .nimi-shell-auth-entry-logo {
+    transition: transform var(--nimi-motion-fast) var(--nimi-motion-ease-standard);
+  }
+  :root:not([data-nimi-reduced-motion="true"]) .nimi-shell-auth-entry-logo:hover {
+    transform: scale(1.05);
+  }
+  :root:not([data-nimi-reduced-motion="true"]) .nimi-shell-auth-entry-logo:active {
+    transform: scale(var(--nimi-motion-pressed-scale));
+  }
+}
+
+:root[data-nimi-reduced-motion="true"] .nimi-shell-auth-root :is(.nimi-shell-auth-main-capsule, .nimi-shell-auth-entry-action, .nimi-shell-auth-entry-icon) {
+  transition: none;
+  scale: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .nimi-shell-auth-root .nimi-shell-auth-main-capsule {
+  .nimi-shell-auth-root :is(.nimi-shell-auth-main-capsule, .nimi-shell-auth-entry-action, .nimi-shell-auth-entry-icon) {
     transition: none;
+    scale: none;
   }
 }
 
@@ -110,6 +172,10 @@
     background-color: var(--nimi-action-primary-bg);
     transform: scale(1.3);
   }
+}
+
+[data-nimi-reduced-motion="true"] .nimi-shell-auth-root .nimi-shell-auth-dot {
+  animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -177,9 +243,10 @@
   -webkit-backdrop-filter: blur(var(--nimi-backdrop-blur-regular, 18px)) saturate(var(--nimi-backdrop-saturate, 180%));
 }
 
-@media (prefers-reduced-transparency: reduce) {
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .nimi-shell-auth-root .nimi-shell-auth-inline-card,
-  .nimi-shell-auth-root .nimi-shell-auth-main-capsule {
+  .nimi-shell-auth-root .nimi-shell-auth-main-capsule,
+  .nimi-shell-auth-root .nimi-shell-auth-entry-action {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     background: var(--nimi-surface-card);
@@ -188,11 +255,25 @@
 
 @media (prefers-contrast: more) {
   .nimi-shell-auth-root .nimi-shell-auth-inline-card,
-  .nimi-shell-auth-root .nimi-shell-auth-main-capsule {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    background: var(--nimi-surface-card);
+  .nimi-shell-auth-root .nimi-shell-auth-main-capsule,
+  .nimi-shell-auth-root .nimi-shell-auth-entry-action {
     border-color: var(--nimi-border-strong);
+  }
+}
+
+@media (forced-colors: active) {
+  .nimi-shell-auth-root .nimi-shell-auth-entry-action {
+    backdrop-filter: none;
+    background: ButtonFace;
+    border-color: ButtonText;
+    color: ButtonText;
+    box-shadow: none;
+  }
+
+  .nimi-shell-auth-root .nimi-shell-auth-entry-icon {
+    background: Highlight;
+    color: HighlightText;
+    box-shadow: none;
   }
 }
 
