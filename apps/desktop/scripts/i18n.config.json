@@ -37,6 +37,8 @@
       "^Nimi$",
       "^Nimi Desktop$",
       "^Nimi Runtime$",
+      "^Source Han Sans CN$",
+      "^Source Han Serif SC$",
       "^(zh-cn, en-us|t2v, i2v_first_frame|resolution, ratio, duration_sec)$",
       "^(local-agent:desktop:\\.\\.\\.|runtime-source:\\.\\.\\.|user-1|anchor-1)$",
       "^(sha256|ID):$",
