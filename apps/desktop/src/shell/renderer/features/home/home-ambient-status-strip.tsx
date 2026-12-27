@@ -1,3 +1,4 @@
+import { HomeStatusStrip, type HomeStatusItem } from '@nimiplatform/home-shell-ui';
 import { Tooltip } from '@nimiplatform/kit/ui';
 import { Info } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -22,11 +23,8 @@ export type HomeAmbientStatusStripProps = {
   onOpenIntegrations: () => void;
 };
 
-const RUNTIME_DOT: Record<HomeRuntimeState, string> = {
-  checking: 'bg-[var(--nimi-text-muted)]',
-  ready: 'bg-[var(--nimi-status-success)]',
-  attention: 'bg-[var(--nimi-status-warning)]',
-  unavailable: 'bg-[var(--nimi-status-danger)]',
+const RUNTIME_DOT: Record<HomeRuntimeState, HomeStatusItem['tone']> = {
+  checking: 'muted', ready: 'success', attention: 'warning', unavailable: 'danger',
 };
 
 const ENGINE_LABEL_KEY: Record<HomeRuntimeState, string> = {
@@ -141,9 +139,6 @@ function describeRemoteSegment(
   return null;
 }
 
-const ITEM_BUTTON_CLASS =
-  'inline-flex min-w-0 items-center gap-1.5 rounded-lg px-1.5 py-0.5 text-[11.5px] text-[var(--nimi-text-muted)] transition-[transform,background-color,color] duration-150 hover:bg-[var(--nimi-home-whisper-surface)] hover:text-[var(--nimi-text-primary)] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]';
-
 // @nimi-authority: rule.nimi.desktop.product-surfaces.r015
 // @nimi-authority: rule.nimi.desktop.product-surfaces.home-system-activity
 // @nimi-authority: rule.nimi.desktop.product-surfaces.connections
@@ -166,88 +161,32 @@ export function HomeAmbientStatusStrip({
   const usage = describeUsageSegment(ai, locale, t);
   const remoteLabel = describeRemoteSegment(remote, t);
 
-  return (
-    <footer
-      aria-label={t('runtimeConfig.overview.ambientStrip.sectionLabel')}
-      data-testid="home-ambient-status-strip"
-      className="mx-auto flex w-full max-w-[780px] flex-wrap items-center justify-center gap-x-1.5 gap-y-1 border-t border-[var(--nimi-border-subtle)]/60 pt-3.5 text-[11.5px] text-[var(--nimi-text-muted)]"
-    >
-      <button
-        type="button"
-        onClick={() => onOpenDiagnostics('services')}
-        data-testid="home-ambient-runtime"
-        data-state={runtime}
-        className={ITEM_BUTTON_CLASS}
-      >
-        <span className={`size-1.5 shrink-0 rounded-full ${RUNTIME_DOT[runtime]}`} aria-hidden="true" />
-        <span className="truncate">{t(ENGINE_LABEL_KEY[runtime])}</span>
-      </button>
-
-      {!capabilitiesLoading ? (
-        <>
-          <span className="text-[var(--nimi-border-strong)]" aria-hidden="true">·</span>
-          <button
-            type="button"
-            onClick={onOpenCapabilities}
-            data-testid="home-ambient-capabilities"
-            className={ITEM_BUTTON_CLASS}
-          >
-            <span className="truncate">
-              {capabilitiesFailed
-                ? t('runtimeConfig.overview.ambientStrip.capabilitiesUnavailable')
-                : t('runtimeConfig.overview.ambientStrip.capabilitiesReady', { count: readyCapabilityCount })}
-            </span>
-          </button>
-        </>
-      ) : null}
-
-      <span className="text-[var(--nimi-border-strong)]" aria-hidden="true">·</span>
-
-      <button
-        type="button"
-        onClick={onOpenUsageDetails}
-        data-testid="home-ambient-usage"
-        className={`${ITEM_BUTTON_CLASS} tabular-nums`}
-      >
-        <span className="truncate">{usage.text}</span>
-        {usage.incomplete ? (
-          <Tooltip content={t(usage.tooltipKey ?? 'runtimeConfig.systemEntry.costsIncomplete')} placement="top">
-            <span className="inline-flex items-center text-[var(--nimi-status-warning)]" data-testid="home-ambient-usage-incomplete">
-              <Info size={12} aria-hidden="true" />
-            </span>
-          </Tooltip>
-        ) : null}
-      </button>
-
-      {remoteLabel ? (
-        <>
-          <span className="text-[var(--nimi-border-strong)]" aria-hidden="true">·</span>
-          <button
-            type="button"
-            onClick={onOpenConnections}
-            data-testid="home-ambient-remote"
-            className={ITEM_BUTTON_CLASS}
-          >
-            <span className="truncate">{remoteLabel}</span>
-          </button>
-        </>
-      ) : null}
-
-      {activeIntegrationCount > 0 ? (
-        <>
-          <span className="text-[var(--nimi-border-strong)]" aria-hidden="true">·</span>
-          <button
-            type="button"
-            onClick={onOpenIntegrations}
-            data-testid="home-ambient-integrations"
-            className={ITEM_BUTTON_CLASS}
-          >
-            <span className="truncate">
-              {t('runtimeConfig.overview.ambientStrip.integrationsConnected', { count: activeIntegrationCount })}
-            </span>
-          </button>
-        </>
-      ) : null}
-    </footer>
-  );
+  const items: HomeStatusItem[] = [{
+    id: 'runtime', state: runtime, tone: RUNTIME_DOT[runtime],
+    label: t(ENGINE_LABEL_KEY[runtime]), onSelect: () => onOpenDiagnostics('services'),
+  }];
+  if (!capabilitiesLoading) items.push({
+    id: 'capabilities',
+    label: capabilitiesFailed
+      ? t('runtimeConfig.overview.ambientStrip.capabilitiesUnavailable')
+      : t('runtimeConfig.overview.ambientStrip.capabilitiesReady', { count: readyCapabilityCount }),
+    onSelect: onOpenCapabilities,
+  });
+  items.push({
+    id: 'usage', label: usage.text, onSelect: onOpenUsageDetails,
+    note: usage.incomplete && (
+      <Tooltip content={t(usage.tooltipKey ?? 'runtimeConfig.systemEntry.costsIncomplete')} placement="top">
+        <span className="inline-flex items-center text-[var(--nimi-status-warning)]" data-testid="home-ambient-usage-incomplete">
+          <Info size={12} aria-hidden="true" />
+        </span>
+      </Tooltip>
+    ),
+  });
+  if (remoteLabel) items.push({ id: 'remote', label: remoteLabel, onSelect: onOpenConnections });
+  if (activeIntegrationCount > 0) items.push({
+    id: 'integrations',
+    label: t('runtimeConfig.overview.ambientStrip.integrationsConnected', { count: activeIntegrationCount }),
+    onSelect: onOpenIntegrations,
+  });
+  return <HomeStatusStrip label={t('runtimeConfig.overview.ambientStrip.sectionLabel')} items={items} />;
 }

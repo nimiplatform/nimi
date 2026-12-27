@@ -1,7 +1,7 @@
 import type { PcWorkHandoffReceiver } from '@nimiplatform/sdk/runtime/wire-types';
 import { hasElectronInvoke, openShellFileDialog } from '@nimiplatform/kit/shell/renderer/bridge';
 import { Button, Popover, PopoverContent, PopoverTrigger, ScrollArea, cn } from '@nimiplatform/kit/ui';
-import { COMPOSER_FOCUS_WITHIN_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
+import { HOME_TASK_FIELD_CLASS_NAME, HomeTaskPanel } from '@nimiplatform/home-shell-ui';
 import {
   RouteAndSubmitOutcome,
   type RouteAndSubmitInputResponse,
@@ -964,7 +964,7 @@ export function HomeOmniComposer({
   return (
     <div className="relative z-30 flex w-full min-w-0 flex-col gap-3" data-testid="home-omni-composer">
       <div className="flex min-w-0 flex-col">
-        <form
+        <HomeTaskPanel
           onSubmit={handleSubmit}
           onDragEnter={(event) => {
             if (event.dataTransfer.types.includes('Files')) {
@@ -987,16 +987,7 @@ export function HomeOmniComposer({
           }}
           onDrop={handleDropFiles}
           data-testid="home-quick-start-bar"
-          data-drag-over={isDragOver ? 'true' : undefined}
-          className={cn(
-            'relative flex min-w-0 flex-col rounded-[26px] border outline-none transition-[background-color,border-color,box-shadow] duration-150 [--nimi-composer-elevation-focus:var(--nimi-home-composer-shadow-focus)]',
-            isDragOver
-              ? 'border-[var(--nimi-field-focus)] bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_6%,var(--nimi-home-porcelain-card))] shadow-[0_0_0_3px_color-mix(in_srgb,var(--nimi-focus-ring-color)_12%,transparent),var(--nimi-home-composer-shadow-focus)]'
-              : cn(
-                  'border-[var(--nimi-border-strong)]/80 bg-[var(--nimi-home-porcelain-card)] shadow-[var(--nimi-home-composer-shadow)]',
-                  COMPOSER_FOCUS_WITHIN_CLASS_NAME,
-                ),
-          )}
+          draggingFiles={isDragOver}
         >
           {/* On-Demand Target & Attachment Pills Row */}
           {hasTopPills ? (
@@ -1133,7 +1124,7 @@ export function HomeOmniComposer({
               placeholder={placeholder}
               aria-label={t('runtimeConfig.overview.quickStart.label')}
               data-testid="home-quick-start-input"
-              className="min-h-[34px] max-h-36 w-full min-w-0 resize-none bg-transparent text-[0.96875rem] leading-6 text-[var(--nimi-text-primary)] placeholder:text-[var(--nimi-text-muted)] outline-none focus:outline-none focus-visible:outline-none"
+              className={`${HOME_TASK_FIELD_CLASS_NAME} min-h-[34px] max-h-36 resize-none`}
             />
           </div>
 
@@ -1613,7 +1604,7 @@ export function HomeOmniComposer({
             )}
           </div>
         ) : null}
-        </form>
+        </HomeTaskPanel>
       </div>
 
       {/* Low-entropy 1/2/3 Disambiguation Strip (FT-02 / FT-23) */}

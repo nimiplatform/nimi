@@ -2,8 +2,8 @@ import { HomeWorkReceiverPicker, PartnerChatReceiverPicker } from './home-work-r
 import { useHomeNavigation, useHomeDestination, useAppStore } from '../../app-shell/providers/app-store.js';
 import { openHomeIntegrationPermissions } from '../../app-shell/providers/home-navigation.js';
 import { useQuery } from '@tanstack/react-query';
-import { Search } from 'lucide-react';
-import { lazy, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { HomeOverview, homeGreetingPeriod } from '@nimiplatform/home-shell-ui';
+import { lazy, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DesktopStageContent, DesktopUnifiedStageLayout } from '../../components/desktop-unified-stage-shell.js';
 import { useDesktopI18nResource } from '../../i18n/i18n-context.js';
@@ -46,7 +46,7 @@ import {
   selectFailedSetupTasks,
   selectInstalledAppEntries,
 } from './home-overview-attention.js';
-import { buildHomeQuickJumpItems, HomeQuickJumpModal } from './home-quick-jump-modal.js';
+import { buildHomeQuickJumpItems } from './home-quick-jump-modal.js';
 import { recordHomeRecentAppOpen } from './home-recent-apps-model.js';
 import { useHomeOmniContext } from './use-home-omni-context.js';
 import { useHomeSessionOverview } from './use-home-session-overview.js';
@@ -55,13 +55,6 @@ const HOME_RESOURCE_POLL_MS = 15_000;
 const IntegrationsPanel = lazy(async () => ({
   default: (await import('../integrations/integrations-panel.js')).IntegrationsPanel,
 }));
-
-function greetingKey(hour: number): string {
-  if (hour < 5) return 'runtimeConfig.overview.greetingNight';
-  if (hour < 12) return 'runtimeConfig.overview.greetingMorning';
-  if (hour < 18) return 'runtimeConfig.overview.greetingAfternoon';
-  return 'runtimeConfig.overview.greetingEvening';
-}
 
 function isMacPlatform(): boolean {
   if (typeof navigator === 'undefined') return false;
@@ -222,23 +215,6 @@ function HomeOverviewAndMessages({ view, onHandoff }: {
   const centerSource = destination.messageSource ?? null;
   const setCenterFilter = (messageFilter: HomeMessageFilter) => { void navigation.replace({ id: 'notification', messageFilter, messageSource: centerSource ?? undefined }); };
   const setCenterSource = (messageSource: string | null) => { void navigation.replace({ id: 'notification', messageFilter: centerFilter, messageSource: messageSource ?? undefined }); };
-  const [quickJumpOpen, setQuickJumpOpen] = useState(false);
-
-  useEffect(() => {
-    if (!isOverviewActive) {
-      setQuickJumpOpen(false);
-      return;
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        setQuickJumpOpen((current) => !current);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOverviewActive]);
-
   const health = useQuery({
     queryKey: ['nimi-overview', 'runtime-health'],
     queryFn: () => sdk.machineProduct().audit.getRuntimeHealth({}),
@@ -430,41 +406,30 @@ function HomeOverviewAndMessages({ view, onHandoff }: {
   });
 
   const renderOverview = (messages: HomeMessages | null, drawerAttention: HomeAttentionStripProps) => {
+    const greeting = t(`runtimeConfig.overview.greeting${homeGreetingPeriod(now.getHours())}` as const);
     return (
-      <div
-        className="flex min-h-full w-full min-w-0 flex-1 flex-col justify-between"
-        data-testid="home-overview-root"
-      >
-        {/* Quiet Top Utility Bar */}
-        <header
-          className="relative z-20 flex w-full flex-wrap items-center justify-end gap-2 pt-0.5"
-          data-testid="home-hero-header"
-        >
-          <span data-testid="home-date" className="mr-auto text-xs text-[var(--nimi-text-secondary)]">
-            {i18n.formatDate(now, { month: 'long', day: 'numeric', weekday: 'long' })}
-          </span>
-
-          <HomeMessagesDrawerTrigger messages={messages} drawerAttention={drawerAttention} open={messagesDrawerOpen} />
-
-          <button
-            type="button"
-            onClick={() => setQuickJumpOpen(true)}
-            aria-label={t('runtimeConfig.overview.quickJump.title')}
-            data-testid="home-quick-jump-trigger"
-            className="inline-flex h-[30px] items-center gap-1.5 rounded-full border border-[var(--nimi-home-whisper-border)] bg-[var(--nimi-home-whisper-surface)] px-2.5 text-xs text-[var(--nimi-text-secondary)] shadow-[var(--nimi-elevation-base)] transition-[transform,opacity,background-color,border-color,color,box-shadow] duration-150 hover:bg-[var(--nimi-home-whisper-surface-hover)] hover:text-[var(--nimi-text-primary)] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
-          >
-            <Search size={12.5} aria-hidden="true" />
-            <kbd className="font-mono text-[11px]">{shortcutText}</kbd>
-          </button>
-        </header>
-
-        <div className="mx-auto flex w-full max-w-[720px] min-w-0 flex-1 flex-col items-center justify-center pt-6 pb-8">
-          <h1 className="mb-6 min-w-0 text-center text-[1.625rem] font-semibold leading-tight tracking-tight text-[var(--nimi-text-primary)] md:text-[1.75rem]">
-            {displayName
-              ? t('runtimeConfig.overview.greetingWithName', { greeting: t(greetingKey(now.getHours())), name: displayName })
-              : t(greetingKey(now.getHours()))}
-          </h1>
-
+      <HomeOverview
+        date={i18n.formatDate(now, { month: 'long', day: 'numeric', weekday: 'long' })}
+        greeting={displayName ? t('runtimeConfig.overview.greetingWithName', { greeting, name: displayName }) : greeting}
+        attention={<HomeMessagesDrawerTrigger messages={messages} drawerAttention={drawerAttention} open={messagesDrawerOpen} />}
+        jump={{
+          shortcut: shortcutText,
+          items: quickJumpItems,
+          labels: {
+            title: t('runtimeConfig.overview.quickJump.title'),
+            description: t('runtimeConfig.overview.quickJump.description'),
+            placeholder: t('runtimeConfig.overview.quickJump.placeholder'),
+            clear: t('Common.clear'),
+            empty: t('runtimeConfig.overview.quickJump.empty'),
+            groups: {
+              apps: t('runtimeConfig.overview.quickJump.groups.apps'),
+              partners: t('runtimeConfig.overview.quickJump.groups.partners'),
+              capabilities: t('runtimeConfig.overview.quickJump.groups.capabilities'),
+              pages: t('runtimeConfig.overview.quickJump.groups.pages'),
+            },
+          },
+        }}
+        task={(
           <HomeOmniComposer
             accountKey={messagesAccountKey}
             partners={agents.data ?? []}
@@ -489,19 +454,23 @@ function HomeOverviewAndMessages({ view, onHandoff }: {
             onOpenAllPartners={() => void navigation.push({ id: 'contacts', contactView: 'partners' })}
             onExplorePartners={() => void navigation.push({ id: 'explore', exploreSearchKind: 'characters' })}
           />
-          <div className="mt-6 flex w-full min-w-0 flex-wrap items-center justify-center gap-x-7 gap-y-3" data-testid="home-shortcuts-row">
-            <HomeAppsWorkbench
-              focusGeneration={focusGeneration}
-              key={`apps-dock:${messagesAccountKey ?? 'device'}`}
-              accountKey={messagesAccountKey}
-              entries={entries}
-              iconUrls={iconUrls}
-              loading={apps.isPending}
-              unavailable={localAppsUnavailable}
-              onOpenAllApps={() => void navigation.push({ id: 'apps' })}
-              onOpenApp={openApp}
-              onAppsMutated={() => void apps.refetch()}
-            />
+        )}
+        dock={(
+          <HomeAppsWorkbench
+            focusGeneration={focusGeneration}
+            key={`apps-dock:${messagesAccountKey ?? 'device'}`}
+            accountKey={messagesAccountKey}
+            entries={entries}
+            iconUrls={iconUrls}
+            loading={apps.isPending}
+            unavailable={localAppsUnavailable}
+            onOpenAllApps={() => void navigation.push({ id: 'apps' })}
+            onOpenApp={openApp}
+            onAppsMutated={() => void apps.refetch()}
+          />
+        )}
+        receivers={(
+          <>
             {messagesAccountKey && (
               <PartnerChatReceiverPicker
                 key={`partner-chat:${messagesAccountKey}`}
@@ -516,30 +485,25 @@ function HomeOverviewAndMessages({ view, onHandoff }: {
                 entries={entries}
               />
             )}
-          </div>
-        </div>
-
-        <HomeAmbientStatusStrip
-          runtime={runtimeState}
-          capabilitiesLoading={inventory.isPending && !inventory.data}
-          capabilitiesFailed={inventory.isError}
-          readyCapabilityCount={prepared.length}
-          ai={ai}
-          remote={remoteSummary}
-          activeIntegrationCount={activeIntegrationCount}
-          onOpenDiagnostics={openDiagnostics}
-          onOpenCapabilities={() => void navigation.push({ id: 'runtime' })}
-          onOpenUsageDetails={() => setView('ai-activity')}
-          onOpenConnections={() => void navigation.push({ id: 'connections' })}
-          onOpenIntegrations={() => setView('integrations')}
-        />
-
-        <HomeQuickJumpModal
-          open={quickJumpOpen}
-          onClose={() => setQuickJumpOpen(false)}
-          items={quickJumpItems}
-        />
-      </div>
+          </>
+        )}
+        status={(
+          <HomeAmbientStatusStrip
+            runtime={runtimeState}
+            capabilitiesLoading={inventory.isPending && !inventory.data}
+            capabilitiesFailed={inventory.isError}
+            readyCapabilityCount={prepared.length}
+            ai={ai}
+            remote={remoteSummary}
+            activeIntegrationCount={activeIntegrationCount}
+            onOpenDiagnostics={openDiagnostics}
+            onOpenCapabilities={() => void navigation.push({ id: 'runtime' })}
+            onOpenUsageDetails={() => setView('ai-activity')}
+            onOpenConnections={() => void navigation.push({ id: 'connections' })}
+            onOpenIntegrations={() => setView('integrations')}
+          />
+        )}
+      />
     );
   };
 

@@ -1,7 +1,15 @@
 @import './explore/styles.css';
+@import './overview.css';
 @import './device-summary.css';
 @import './settings/workspace.css';
 @source "./**/*.{ts,tsx}";
+
+.nimi-home-shell,
+.home-quick-jump-panel {
+  font-family: var(--nimi-font-sans);
+  font-size: 1rem;
+  line-height: 1.5;
+}
 
 .nimi-home-shell {
   --nimi-home-content-max-w-reading: 640px;

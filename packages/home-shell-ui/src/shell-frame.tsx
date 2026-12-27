@@ -1,4 +1,4 @@
-import React, { type ReactNode } from 'react';
+import React, { useSyncExternalStore, type ReactNode } from 'react';
 import {
   AmbientBackground,
   Tooltip,
@@ -8,6 +8,25 @@ import {
   useNimiReducedMotion,
 } from '@nimiplatform/kit/ui';
 import { HomeStageCard } from './stage.js';
+
+const compactQuery = '(max-width: 767px)';
+
+function subscribeCompact(onChange: () => void) {
+  const viewport = window.matchMedia?.(compactQuery);
+  viewport?.addEventListener('change', onChange);
+  return () => viewport?.removeEventListener('change', onChange);
+}
+
+function isCompact() {
+  return window.matchMedia?.(compactQuery).matches ?? false;
+}
+
+// Wide workspaces use the same Kit control sizes. Keep larger touch targets
+// when the navigation moves to the bottom of the screen.
+export function useHomeViewport() {
+  const narrow = useSyncExternalStore(subscribeCompact, isCompact, () => false);
+  return { narrow, density: narrow ? 'regular' : 'compact' } as const;
+}
 
 export type HomeShellNavItem = {
   readonly id: string;

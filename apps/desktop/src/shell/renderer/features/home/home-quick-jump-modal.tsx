@@ -1,11 +1,5 @@
-import {
-  capabilityIcon,
-  DialogDescription,
-  DialogTitle,
-  OverlayShell,
-  ScrollArea,
-  SearchField,
-} from '@nimiplatform/kit/ui';
+import { capabilityIcon } from '@nimiplatform/kit/ui';
+import type { HomeQuickJumpItem } from '@nimiplatform/home-shell-ui';
 import type { TFunction } from 'i18next';
 import {
   Activity,
@@ -21,25 +15,12 @@ import {
   UserRound,
   Wrench,
 } from 'lucide-react';
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { useTranslation } from 'react-i18next';
 import type { LocalAgentListItem } from '../agents/local-agent-list-model.js';
 import { AppArtworkIcon } from '../apps/apps-card-visuals.js';
+import { groupAppsEntries } from '../apps/apps-entry-groups.js';
 import type { DesktopAppsEntry } from '../apps/apps-panel-projection.js';
 import { displayRuntimeConfigCapabilityLabel } from '../runtime-config/runtime-config-capability-labels.js';
 
-
-export type HomeQuickJumpGroup = 'apps' | 'partners' | 'capabilities' | 'pages';
-
-export type HomeQuickJumpItem = Readonly<{
-  id: string;
-  group: HomeQuickJumpGroup;
-  label: string;
-  badge?: string;
-  keywords: string;
-  icon: ReactNode;
-  onSelect: () => void;
-}>;
 
 export type HomeQuickJumpActions = Readonly<{
   onOpenApp: (appId: string, entryKey: string) => void;
@@ -80,22 +61,19 @@ export function buildHomeQuickJumpItems(input: {
   const { t, apps, iconUrls, partners, actions } = input;
   const capabilityList = input.capabilities?.length ? input.capabilities : QUICK_JUMP_CAPABILITIES;
 
-  const installedApps = [
-    ...new Map(
-      apps
-        .filter((entry) => entry.committedRelease || entry.localDevelopment)
-        .map((entry) => [entry.identity.appId, entry]),
-    ).values(),
-  ];
-
-  const appItems: HomeQuickJumpItem[] = installedApps.map((entry) => {
-    const resolvedIcon = entry.iconUrl ?? iconUrls?.get(entry.identity.appId) ?? null;
+  const installedApps = groupAppsEntries(apps.filter((entry) => entry.committedRelease || entry.localDevelopment));
+  const appItems: HomeQuickJumpItem[] = installedApps.flatMap(({ entries }) => entries.map((entry) => {
+    const multiple = entries.length > 1;
+    const resolvedIcon = entry.iconUrl ?? (!multiple ? iconUrls?.get(entry.identity.appId) : null) ?? null;
     const isLocalDevOnly = Boolean(entry.localDevelopment && !entry.committedRelease);
+    const badge = isLocalDevOnly ? t('Apps.sourceBadge.devTag')
+      : entry.identity.sourceClass === 'user_imported' ? t('Apps.sourceBadge.userImported')
+      : multiple ? t('Apps.sourceBadge.verified') : undefined;
     return {
-      id: `app:${entry.identity.appId}`,
+      id: `app:${multiple ? entry.identity.entryKey : entry.identity.appId}`,
       group: 'apps' as const,
       label: entry.identity.displayName,
-      badge: isLocalDevOnly ? t('Apps.sourceBadge.devTag') : undefined,
+      badge,
       keywords: `${entry.identity.displayName} ${entry.identity.appId} ${isLocalDevOnly ? `${t('Apps.sourceBadge.devTag')} ${t('runtimeConfig.overview.appsWorkbench.devBadge')}` : ''} ${entry.summary ?? ''}`,
       icon: (
         <AppArtworkIcon
@@ -107,7 +85,7 @@ export function buildHomeQuickJumpItems(input: {
       ),
       onSelect: () => actions.onOpenApp(entry.identity.appId, entry.identity.entryKey),
     };
-  });
+  }));
 
   const partnerItems: HomeQuickJumpItem[] = partners.map((partner) => ({
     id: `partner:${partner.localAgentRef}`,
@@ -231,175 +209,4 @@ export function buildHomeQuickJumpItems(input: {
   ];
 
   return [...appItems, ...partnerItems, ...capabilityItems, ...pageItems];
-}
-
-export function filterHomeQuickJumpItems(
-  items: readonly HomeQuickJumpItem[],
-  query: string,
-): HomeQuickJumpItem[] {
-  const normalized = query.trim().toLowerCase();
-  if (!normalized) {
-    let shownPartners = 0;
-    return items.filter((item) => item.group !== 'partners' || ++shownPartners <= 12);
-  }
-  return items.filter(
-    (item) =>
-      item.label.toLowerCase().includes(normalized)
-      || item.keywords.toLowerCase().includes(normalized),
-  );
-}
-
-// @nimi-authority: rule.nimi.desktop.shell-ui.r018
-// @nimi-authority: rule.nimi.desktop.shell-ui.standard-navigation
-export function HomeQuickJumpModal({
-  open,
-  onClose,
-  items,
-}: {
-  open: boolean;
-  onClose: () => void;
-  items: readonly HomeQuickJumpItem[];
-}) {
-  const { t } = useTranslation();
-  const [query, setQuery] = useState('');
-  const [activeIndex, setActiveIndex] = useState(0);
-  const listId = useId();
-  const activeOption = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!open) {
-      setQuery('');
-      setActiveIndex(0);
-    }
-  }, [open]);
-
-  const filtered = useMemo(() => filterHomeQuickJumpItems(items, query), [items, query]);
-  const boundedIndex = filtered.length === 0 ? -1 : Math.min(activeIndex, filtered.length - 1);
-  const selectedItem = filtered[boundedIndex];
-  useLayoutEffect(() => {
-    if (open) activeOption.current?.scrollIntoView({ block: 'nearest' });
-  }, [open, selectedItem?.id]);
-
-  const grouped = useMemo(() => {
-    const order: readonly HomeQuickJumpGroup[] = ['apps', 'partners', 'capabilities', 'pages'];
-    return order
-      .map((group) => ({
-        group,
-        entries: filtered.filter((item) => item.group === group),
-      }))
-      .filter((section) => section.entries.length > 0);
-  }, [filtered]);
-
-  const commitItem = (item: HomeQuickJumpItem) => {
-    onClose();
-    item.onSelect();
-  };
-
-  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'ArrowDown') {
-      event.preventDefault();
-      if (filtered.length > 0) {
-        setActiveIndex((boundedIndex + 1) % filtered.length);
-      }
-      return;
-    }
-    if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      if (filtered.length > 0) {
-        setActiveIndex((boundedIndex - 1 + filtered.length) % filtered.length);
-      }
-      return;
-    }
-    if (event.key === 'Enter' && boundedIndex >= 0) {
-      event.preventDefault();
-      const target = filtered[boundedIndex];
-      if (target) commitItem(target);
-    }
-  };
-
-  return (
-    <OverlayShell
-      open={open}
-      kind="dialog"
-      onClose={onClose}
-      data-testid="home-quick-jump-modal"
-      panelClassName="w-full max-w-xl overflow-hidden rounded-2xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)]"
-      contentClassName="flex flex-col p-0"
-    >
-      <DialogTitle className="sr-only">{t('runtimeConfig.overview.quickJump.title')}</DialogTitle>
-      <DialogDescription className="sr-only">{t('runtimeConfig.overview.quickJump.description')}</DialogDescription>
-      <div className="border-b border-[var(--nimi-border-subtle)] p-3">
-        <SearchField
-          autoFocus
-          role="combobox"
-          aria-autocomplete="list"
-          aria-expanded
-          aria-controls={listId}
-          aria-activedescendant={selectedItem ? `${listId}-${selectedItem.id}` : undefined}
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setActiveIndex(0);
-          }}
-          onKeyDown={handleKeyDown}
-          onClear={() => {
-            setQuery('');
-            setActiveIndex(0);
-          }}
-          clearLabel={t('Common.clear')}
-          placeholder={t('runtimeConfig.overview.quickJump.placeholder')}
-          aria-label={t('runtimeConfig.overview.quickJump.title')}
-          data-testid="home-quick-jump-input"
-        />
-      </div>
-      <ScrollArea className="max-h-96" contentClassName="p-2">
-        <div id={listId} role="listbox" aria-label={t('runtimeConfig.overview.quickJump.title')} className="flex flex-col gap-3">
-          {grouped.map((section) => (
-            <div key={section.group} role="group" aria-labelledby={`${listId}-group-${section.group}`} className="flex flex-col gap-1">
-              <p id={`${listId}-group-${section.group}`} className="px-2.5 py-1 text-xs font-semibold text-[var(--nimi-text-secondary)]">
-                {t(`runtimeConfig.overview.quickJump.groups.${section.group}`)}
-              </p>
-              {section.entries.map((item) => {
-                const selected = item === selectedItem;
-                return (
-                  <button
-                    key={item.id}
-                    id={`${listId}-${item.id}`}
-                    ref={selected ? activeOption : undefined}
-                    role="option"
-                    aria-selected={selected}
-                    tabIndex={-1}
-                    type="button"
-                    onPointerMove={() => { if (!selected) setActiveIndex(filtered.indexOf(item)); }}
-                    onClick={() => commitItem(item)}
-                    data-testid={`home-quick-jump-item:${item.id}`}
-                    className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm transition-colors ${
-                      selected
-                        ? 'bg-[var(--nimi-surface-active)] font-medium text-[var(--nimi-text-primary)]'
-                        : 'text-[var(--nimi-text-primary)] hover:bg-[var(--nimi-surface-panel)]'
-                    }`}
-                  >
-                    <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[var(--nimi-surface-panel)] text-[var(--nimi-text-secondary)]">
-                      {item.icon}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                    {item.badge ? (
-                      <span className="shrink-0 rounded-md bg-[var(--nimi-surface-panel)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--nimi-text-secondary)]">
-                        {item.badge}
-                      </span>
-                    ) : null}
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-        {grouped.length === 0 ? (
-          <p role="status" className="py-8 text-center text-sm text-[var(--nimi-text-secondary)]" data-testid="home-quick-jump-empty">
-            {t('runtimeConfig.overview.quickJump.empty')}
-          </p>
-        ) : null}
-      </ScrollArea>
-    </OverlayShell>
-  );
 }

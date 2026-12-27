@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
+import { filterHomeQuickJumpItems } from '@nimiplatform/home-shell-ui';
 import { initI18n, changeLocale, i18n } from '../src/shell/renderer/i18n/index.js';
 import {
   buildHomeQuickJumpItems,
-  filterHomeQuickJumpItems,
   type HomeQuickJumpActions,
 } from '../src/shell/renderer/features/home/home-quick-jump-modal.js';
 import type { DesktopAppsEntry } from '../src/shell/renderer/features/apps/apps-panel-projection.js';
@@ -98,4 +98,23 @@ test('quick jump opens the registered local source even when the App used to shi
   assert.equal(local?.badge, t('Apps.sourceBadge.devTag'));
   local.onSelect();
   assert.deepEqual(selected, ['nimi.zhiyu/local:zhiyu']);
+});
+
+test('Quick jump keeps each installed, imported and development destination independent of input order', async () => {
+  await initI18n();
+  const entries = ['verified', 'user_imported', 'local_development'].map(sourceClass => ({
+    identity: { appId: 'studio.paper', displayName: 'Paper', entryKey: sourceClass + ':paper', sourceClass, updatedAtUnixMs: 1 },
+    committedRelease: sourceClass === 'local_development' ? null : { version: '1' },
+    localDevelopment: sourceClass === 'local_development' ? { selector: 'paper' } : null,
+  })) as unknown as DesktopAppsEntry[];
+  for (const apps of [entries, [...entries].reverse()]) {
+    const selected: string[] = [];
+    const items = buildHomeQuickJumpItems({
+      t: i18n.t.bind(i18n), apps, partners: [],
+      actions: { ...NOOP_ACTIONS, onOpenApp: (_, key) => selected.push(key) },
+    }).filter(item => item.group === 'apps');
+    assert.equal(new Set(items.map(item => item.badge)).size, 3);
+    items.forEach(item => item.onSelect());
+    assert.deepEqual(selected, entries.map(entry => entry.identity.entryKey));
+  }
 });

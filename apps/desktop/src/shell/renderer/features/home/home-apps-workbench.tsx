@@ -1,6 +1,6 @@
-import { InlineAlert, LoadingSkeleton, Tooltip } from '@nimiplatform/kit/ui';
-import { ArrowUp, LoaderCircle, Plus, Settings } from 'lucide-react';
-import { useMemo, useState, type MouseEvent } from 'react';
+import { InlineAlert } from '@nimiplatform/kit/ui';
+import { HomeApplicationDock } from '@nimiplatform/home-shell-ui';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { emitFeedbackToast } from '../../ui/feedback/emit-feedback-toast.js';
 import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
@@ -191,160 +191,42 @@ export function HomeAppsWorkbench({
       .finally(() => setBusyKey(null));
   };
 
-  const handleContextMenu = (
-    event: MouseEvent<HTMLButtonElement>,
-    appId: string,
-    entryKey: string,
-  ) => {
-    event.preventDefault();
-    handleOpenAppDetail(appId, entryKey);
-  };
-
-  const showOverflowTile = !loading && dock.overflowCount > 0;
-
+  const overflow = dock.overflowCount;
   return (
-    <section
-      aria-label={t('runtimeConfig.overview.appsWorkbench.dockTitle')}
-      data-testid="home-apps"
-      className="flex min-w-0 max-w-full flex-col items-center gap-2"
-    >
-      {unavailable ? (
-        <InlineAlert tone="warning">{t('runtimeConfig.overview.appsUnavailable')}</InlineAlert>
-      ) : null}
-      {loading ? <LoadingSkeleton lines={1} label={t('Common.loading')} /> : null}
-
-      <div
-        className="inline-flex max-w-full flex-wrap items-center justify-center gap-1 rounded-[18px] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] py-1.5 pr-2.5 pl-3.5"
-        data-testid="home-apps-dock"
-      >
-        <h2 className="mr-1 text-[11.5px] font-medium text-[var(--nimi-text-muted)]">
-          {t('runtimeConfig.overview.appsWorkbench.dockTitle')}
-        </h2>
-        <span className="mx-1 h-4.5 w-px bg-[var(--nimi-border-subtle)]" aria-hidden="true" />
-
-        {dock.items.map((item) => {
-          const { group, hasUpdate, disambiguator } = item;
-          const entry = group.entries.find((candidate) => candidate.run?.state === 'running') ?? group.primary;
-          const running = group.running;
-          const starting = group.starting;
-          const active = group.active;
-          const isBusy = busyKey === entry.identity.entryKey;
-          const resolvedIconUrl = group.iconUrl ?? iconUrls.get(group.appId) ?? null;
-
-          const baseName = disambiguator ? `${group.displayName} · ${disambiguator}` : group.displayName;
-          const statusSuffix = running
-            ? `${t('runtimeConfig.overview.activeWork.appRunning')} · ${t('runtimeConfig.overview.activeWork.focusWindow')}`
-            : starting
-              ? t('runtimeConfig.overview.activeWork.appStarting')
-              : hasUpdate
-                ? t('runtimeConfig.overview.updateTag')
-                : null;
-          const tooltipText = statusSuffix ? `${baseName} · ${statusSuffix}` : baseName;
-
-          return (
-            <div
-              key={group.appId}
-              className="group/tile relative flex flex-col items-center"
-            >
-              <Tooltip content={tooltipText} placement="top">
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  aria-label={tooltipText}
-                  onClick={() => handleActivateApp(entry, running, starting)}
-                  onContextMenu={(event) => handleContextMenu(event, group.appId, entry.identity.entryKey)}
-                  data-testid={`home-app:${group.appId}`}
-                  className="relative flex size-9 items-center justify-center rounded-[10px] pb-0.5 transition-[transform,opacity,background-color,box-shadow] duration-150 hover:bg-[var(--nimi-home-whisper-surface-hover)] hover:shadow-[var(--nimi-elevation-base)] active:scale-[0.95] focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)] disabled:opacity-70"
-                >
-                  <span className="flex size-7 items-center justify-center">
-                    <HomeDockArtwork
-                      appId={group.appId}
-                      displayName={group.displayName}
-                      iconUrl={resolvedIconUrl}
-                    />
-                  </span>
-                  {isBusy ? (
-                    <span className="absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] text-[var(--nimi-action-primary-bg)] shadow-[var(--nimi-elevation-base)]">
-                      <LoaderCircle size={10} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                    </span>
-                  ) : hasUpdate ? (
-                    <span
-                      className="absolute right-0 top-0 flex size-3.5 items-center justify-center rounded-full bg-[var(--nimi-action-primary-bg)] text-[var(--nimi-action-primary-text)] ring-2 ring-[var(--nimi-surface-card)]"
-                      aria-hidden="true"
-                    >
-                      <ArrowUp size={8} />
-                    </span>
-                  ) : null}
-                  {entry.localDevelopment && !entry.committedRelease ? (
-                    <span
-                      data-testid={`home-app-dev-badge:${group.appId}`}
-                      className="pointer-events-none absolute -left-1 -top-1 inline-flex items-center rounded bg-[var(--nimi-surface-card)] px-1 py-[1px] text-[8px] font-bold leading-none tracking-tight text-[var(--nimi-action-primary-bg)] ring-1 ring-[var(--nimi-border-strong)] shadow-xs"
-                      aria-hidden="true"
-                    >
-                      {t('Apps.sourceBadge.devTag')}
-                    </span>
-                  ) : null}
-                  <span
-                    className={`absolute -bottom-0.5 size-1 rounded-full transition-colors ${
-                      active ? 'bg-[var(--nimi-status-success)]' : 'bg-transparent'
-                    }`}
-                    data-testid={active ? `home-app-running:${group.appId}` : undefined}
-                    aria-hidden="true"
-                  />
-                </button>
-              </Tooltip>
-
-              <Tooltip content={t('runtimeConfig.overview.appsWorkbench.manageAction')} placement="top">
-                <button
-                  type="button"
-                  aria-label={`${group.displayName} · ${t('runtimeConfig.overview.appsWorkbench.manageAction')}`}
-                  onClick={() => handleOpenAppDetail(group.appId, entry.identity.entryKey)}
-                  data-testid={`home-app-manage:${group.appId}`}
-                  className="absolute -right-2 top-1/2 -translate-y-1/2 flex size-4.5 items-center justify-center rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] text-[var(--nimi-text-secondary)] opacity-0 shadow-[var(--nimi-elevation-base)] transition-opacity duration-150 hover:text-[var(--nimi-text-primary)] group-hover/tile:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
-                >
-                  <Settings size={10} aria-hidden="true" />
-                </button>
-              </Tooltip>
-            </div>
-          );
-        })}
-
-        {showOverflowTile || !loading ? (
-          <span className="mx-1 h-4.5 w-px bg-[var(--nimi-border-subtle)]" aria-hidden="true" />
-        ) : null}
-
-        {showOverflowTile ? (
-          <Tooltip
-            content={t('runtimeConfig.overview.appsWorkbench.overflowAppsAria', { count: dock.overflowCount })}
-            placement="top"
-          >
-            <button
-              type="button"
-              onClick={onOpenAllApps}
-              aria-label={t('runtimeConfig.overview.appsWorkbench.overflowAppsAria', {
-                count: dock.overflowCount,
-              })}
-              data-testid="home-apps-overflow-tile"
-              data-overflow-count={dock.overflowCount}
-              className="inline-flex h-7 items-center justify-center rounded-[8px] border border-dashed border-[var(--nimi-border-strong)] bg-[var(--nimi-home-soft-well)]/80 px-2 text-[11.5px] font-semibold tabular-nums text-[var(--nimi-text-secondary)] transition-[transform,background-color,border-color,color] duration-150 hover:border-solid hover:border-[var(--nimi-action-primary-bg)]/40 hover:bg-[var(--nimi-home-porcelain-card)] hover:text-[var(--nimi-text-primary)] active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
-            >
-              <span>+{dock.overflowCount}</span>
-            </button>
-          </Tooltip>
-        ) : !loading ? (
-          <Tooltip content={t('runtimeConfig.overview.allApps')} placement="top">
-            <button
-              type="button"
-              onClick={onOpenAllApps}
-              aria-label={t('runtimeConfig.overview.allApps')}
-              data-testid="home-apps-more-tile"
-              className="inline-flex size-7 items-center justify-center rounded-[8px] border border-dashed border-[var(--nimi-border-strong)] bg-[var(--nimi-home-soft-well)]/80 text-[var(--nimi-text-secondary)] transition-[transform,background-color,border-color,color] duration-150 hover:border-solid hover:border-[var(--nimi-action-primary-bg)]/40 hover:bg-[var(--nimi-home-porcelain-card)] hover:text-[var(--nimi-text-primary)] active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
-            >
-              <Plus size={14} aria-hidden="true" />
-            </button>
-          </Tooltip>
-        ) : null}
-      </div>
-    </section>
+    <HomeApplicationDock
+      title={t('runtimeConfig.overview.appsWorkbench.dockTitle')}
+      allLabel={overflow ? t('runtimeConfig.overview.appsWorkbench.overflowAppsAria', { count: overflow }) : t('runtimeConfig.overview.allApps')}
+      manageLabel={t('runtimeConfig.overview.appsWorkbench.manageAction')}
+      loading={loading ? t('Common.loading') : undefined}
+      feedback={unavailable && <InlineAlert tone="warning">{t('runtimeConfig.overview.appsUnavailable')}</InlineAlert>}
+      onOpenAll={onOpenAllApps}
+      overflow={loading ? 0 : overflow}
+      items={dock.items.map(({ group, hasUpdate, disambiguator }) => {
+        const entry = group.entries.find((candidate) => candidate.run?.state === 'running') ?? group.primary;
+        const multiple = group.entries.length > 1;
+        const source = entry.localDevelopment ? t('Apps.sourceBadge.devTag')
+          : entry.identity.sourceClass === 'user_imported' ? t('Apps.sourceBadge.userImported')
+          : t('Apps.sourceBadge.verified');
+        const suffix = multiple ? source : disambiguator;
+        const name = suffix ? `${entry.identity.displayName} · ${suffix}` : group.displayName;
+        const icon = multiple ? entry.iconUrl : group.iconUrl ?? iconUrls.get(group.appId) ?? null;
+        const status = group.running
+          ? `${t('runtimeConfig.overview.activeWork.appRunning')} · ${t('runtimeConfig.overview.activeWork.focusWindow')}`
+          : group.starting ? t('runtimeConfig.overview.activeWork.appStarting')
+          : hasUpdate ? t('runtimeConfig.overview.updateTag') : null;
+        return {
+          id: group.appId,
+          name: multiple ? name : group.displayName,
+          label: status ? `${name} · ${status}` : name,
+          artwork: <HomeDockArtwork appId={group.appId} displayName={name} iconUrl={icon} />,
+          active: group.active,
+          update: hasUpdate,
+          busy: busyKey === entry.identity.entryKey,
+          badge: entry.localDevelopment && !entry.committedRelease ? t('Apps.sourceBadge.devTag') : undefined,
+          action: { onActivate: () => handleActivateApp(entry, group.running, group.starting) },
+          manage: () => handleOpenAppDetail(group.appId, entry.identity.entryKey),
+        };
+      })}
+    />
   );
 }
