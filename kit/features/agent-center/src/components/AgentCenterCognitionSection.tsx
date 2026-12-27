@@ -31,6 +31,7 @@ export interface AgentCenterCognitionSectionProps {
   readonly snapshot: AgentCenterSnapshot;
   readonly i18n?: AgentCenterI18n;
   readonly placementActions?: AgentCenterPlacementActions;
+  readonly onShowModels?: () => void;
 }
 
 const LIFECYCLE_STATUS_DEFAULTS = getAgentCenterCatalogRecord('AgentCenter.cognition.lifecycle.');
@@ -90,7 +91,7 @@ function memoryStateLabel(state: AgentCenterState['cognition']['memoryState'], i
   }
 }
 
-export function AgentCenterCognitionSection({ session, snapshot, i18n, placementActions }: AgentCenterCognitionSectionProps) {
+export function AgentCenterCognitionSection({ session, snapshot, i18n, placementActions, onShowModels }: AgentCenterCognitionSectionProps) {
   const cognition = snapshot.state.cognition;
   const memory = cognition.memory;
   const availability = snapshot.availability.inspectMemory;
@@ -108,11 +109,15 @@ export function AgentCenterCognitionSection({ session, snapshot, i18n, placement
   const memoryLabel = (item: AgentCenterMemoryItem) =>
     memorySummary(item) ?? text('AgentCenter.cognition.memory.workSessionLink');
   const memoryEnabled = Boolean(memory?.enabled && !memory.adoptionRequired);
+  // A newly enabled companion may have no Memory bank yet. Model
+  // selection is a separate observation and does not determine item count.
+  const missingEmbedding = memoryEnabled && snapshot.reads.sharedAIConfig === 'loaded'
+    && snapshot.state.capabilities.some(item => item.capability === 'text.embed' && item.configurationState === 'not_configured');
   const forgetMemory = memory?.items.find((item) => item.memoryId === forgetMemoryId);
   const emptyMemoryLabel = cognition.memoryState === 'empty'
     ? text('AgentCenter.cognition.recentMemory.empty')
-    : cognition.memoryState === 'unconfigured' && memory && !memory.enabled
-      ? text('AgentCenter.cognition.memory.offTitle')
+    : cognition.memoryState === 'unconfigured'
+      ? text(memoryEnabled ? 'AgentCenter.cognition.memory.notStarted' : 'AgentCenter.cognition.memory.offTitle')
       : cognition.memoryState === 'ready'
         ? text('AgentCenter.cognition.memory.noVisibleItems')
         : memoryStateLabel(cognition.memoryState, i18n);
@@ -222,6 +227,12 @@ export function AgentCenterCognitionSection({ session, snapshot, i18n, placement
                   onOpenRuntimeSettings={placementActions?.openRuntimeSettings}
                   session={session}
                 />
+              </div>
+            ) : null}
+            {missingEmbedding ? (
+              <div className="mt-3 flex flex-wrap items-center gap-2 text-[length:var(--nimi-type-caption-size)] text-[var(--nimi-text-secondary)]">
+                <span>{text('AgentCenter.cognition.memory.embeddingMissing')}</span>
+                {onShowModels ? <Button size="sm" tone="secondary" onClick={onShowModels}>{text('AgentCenter.cognition.memory.showModels')}</Button> : null}
               </div>
             ) : null}
             {memory?.adoptionRequired ? (

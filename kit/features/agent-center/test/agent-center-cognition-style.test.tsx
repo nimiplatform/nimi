@@ -50,6 +50,7 @@ describe('AgentCenter cognition projection surface', () => {
   });
 
   it.each([
+    { outcome: 'unconfigured' as const, enabled: true, expected: 'Memory is on. After chatting' },
     { outcome: 'ready' as const, enabled: true, expected: 'No saved memories yet' },
     { outcome: 'ready' as const, enabled: false, expected: 'Enable memory to start remembering' },
     { outcome: 'building' as const, enabled: true, expected: 'Organizing memories' },
@@ -64,6 +65,11 @@ describe('AgentCenter cognition projection surface', () => {
     });
     const markup = renderToStaticMarkup(<AgentCenter activeSection="cognition" session={session} />);
     expect(markup).toContain(expected);
+    if (enabled && outcome === 'unconfigured') {
+      expect(markup).not.toContain('Enable Memory to begin');
+      expect(markup).toContain('View model settings');
+    }
+    if (!enabled) expect(markup).not.toContain('View model settings');
     if (outcome !== 'ready' || !enabled) expect(markup).not.toContain('No saved memories yet');
     expect(markup).not.toContain('Delete all Memory');
     session.dispose();

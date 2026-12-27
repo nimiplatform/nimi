@@ -128,6 +128,7 @@ function presentationProfile(
     idlePreset: appearance.idlePreset ?? '',
     interactionPolicyRef: appearance.interactionPolicyRef ?? '',
     defaultVoiceReference: appearance.defaultVoiceReference ?? '',
+    presetVoiceTarget: appearance.presetVoiceTarget,
     avatarAutoplay: appearance.avatarAutoplay ?? false,
     backgroundAssetRef: appearance.backgroundRef ?? '',
     revision,
@@ -380,9 +381,16 @@ export async function sessionFor(
           resourcePackSelection = null;
           return this.snapshot({ agentHandle: input.agentHandle });
         }
+        const route = sharedAIConfig?.aiConfig.capabilities.find(c => c.capabilityContract === 'audio.synthesize')?.route;
+        const target = route?.oneofKind === 'cloud' ? route.cloud.target : undefined;
+        if (input.intent.expectedPresetConfigRevision !== undefined &&
+          (!target || input.intent.expectedPresetConfigRevision !== sharedAIConfig?.revision)) throw new Error('Preset configuration changed');
         previousProfile = profile;
         presentationRevision = nextRevision(input.expectedPresentationRevision);
         profile = {
+          presetVoiceTarget: input.intent.expectedPresetConfigRevision && target
+            ? { provider: target.provider, modelId: target.modelId, wireDialect: target.wireDialect }
+            : input.intent.defaultVoiceReference === undefined ? profile?.presetVoiceTarget : undefined,
           contentFormat: input.intent.contentFormat ?? profile?.contentFormat ?? null,
           motionAssetRef: input.intent.motionAssetRef ?? profile?.motionAssetRef ?? '', workRevision: presentationRevision,
           avatarAssetRef: input.intent.avatarAssetRef ?? profile?.avatarAssetRef ?? '',

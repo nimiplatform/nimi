@@ -2050,6 +2050,7 @@ function projectAppAppearance(
     resourcePackMutationPending: null,
     resourcePackPlacementAvailability,
     defaultVoiceReference: profile?.defaultVoiceReference || projection.defaultVoiceReference || null,
+    ...(profile?.presetVoiceTarget ? { presetVoiceTarget: profile.presetVoiceTarget } : {}),
     ...(voiceCatalog ? { voiceCatalog } : {}),
     avatarAutoplay: profile?.avatarAutoplay ?? projection.avatarAutoplay,
     previousSelection: projection.previousProfile
@@ -2109,6 +2110,9 @@ function appPresentationPatch(
     }),
     ...(patch.defaultVoiceReference === undefined ? {} : {
       defaultVoiceReference: nullablePresentationText(patch.defaultVoiceReference),
+    }),
+    ...(patch.expectedPresetConfigRevision === undefined ? {} : {
+      expectedPresetConfigRevision: patch.expectedPresetConfigRevision,
     }),
     ...(patch.avatarAutoplay === undefined ? {} : { avatarAutoplay: patch.avatarAutoplay }),
     ...(patch.backgroundAssetReference === undefined ? {} : {

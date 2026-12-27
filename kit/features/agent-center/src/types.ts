@@ -242,6 +242,7 @@ export interface AgentCenterPresentationIntent {
   readonly avatarAssetReference?: string | null;
   readonly motionAssetReference?: string | null;
   readonly defaultVoiceReference?: string | null;
+  readonly expectedPresetConfigRevision?: string;
   readonly avatarAutoplay?: boolean;
   readonly backgroundAssetReference?: string | null;
 }
@@ -505,6 +506,7 @@ export interface AgentCenterAppearanceProjection {
   readonly resourcePackPlacementAvailability?: AgentCenterResourcePackPlacementAvailability;
   readonly previousSelection?: AgentCenterPresentationIntent | null;
   readonly defaultVoiceReference?: string | null;
+  readonly presetVoiceTarget?: NonNullable<NimiLocalAppAgentPresentationProjection['profile']>['presetVoiceTarget'];
   readonly voiceCatalog?: AgentCenterVoiceCatalogProjection;
   readonly referenceVoice?: AgentCenterReferenceVoiceProjection;
   readonly avatarAutoplay?: boolean;

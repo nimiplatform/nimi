@@ -420,6 +420,7 @@ function renderSection(
   showResourcePack: boolean,
   onBehaviorNavigationStateChange: (state: { readonly dirty: boolean; readonly saving: boolean }) => void,
   desktopDisplay: AgentCenterProps['desktopDisplay'],
+  onShowModels: () => void,
 ) {
   switch (section) {
     case 'ai-config':
@@ -427,9 +428,9 @@ function renderSection(
     case 'behavior':
       return <AgentCenterBehaviorSection i18n={i18n} onNavigationStateChange={onBehaviorNavigationStateChange} placementActions={placementActions} session={session} snapshot={snapshot} />;
     case 'cognition':
-      return <AgentCenterCognitionSection i18n={i18n} placementActions={placementActions} session={session} snapshot={snapshot} />;
+      return <AgentCenterCognitionSection i18n={i18n} onShowModels={onShowModels} placementActions={placementActions} session={session} snapshot={snapshot} />;
     case 'appearance':
-      return <AgentCenterAppearanceSection i18n={i18n} placementActions={placementActions} session={session} snapshot={snapshot} showResourcePack={showResourcePack} desktopDisplay={desktopDisplay} />;
+      return <AgentCenterAppearanceSection i18n={i18n} onShowModels={onShowModels} placementActions={placementActions} session={session} snapshot={snapshot} showResourcePack={showResourcePack} desktopDisplay={desktopDisplay} />;
     case 'advanced':
       return <AgentCenterAdvanced copy={advancedCopy} placementActions={placementActions} state={snapshot.state} />;
   }
@@ -647,6 +648,7 @@ export function AgentCenter(props: AgentCenterProps) {
       props.showResourcePack ?? false,
       setBehaviorNavigation,
       props.desktopDisplay,
+      () => setSection('ai-config'),
     );
 
   return (

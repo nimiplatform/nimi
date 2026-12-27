@@ -813,6 +813,34 @@ describe('AgentCenter UI session contract', () => {
     }
   });
 
+  it('opens the shared memory model without treating navigation as consent to enable or configure it', async () => {
+    const session = await sessionFor({
+      cognitionMemory: { outcome: 'unconfigured', enabled: true, adoptionRequired: false, items: [],
+        currentCount: 0, supersededCount: 0, forgottenCount: 0, nextPageToken: null },
+    });
+    const node = render(<AgentCenter defaultSection="cognition" session={session} />);
+    await flush();
+    const before = session.getSnapshot().state.sharedAIConfig;
+    const setup = Array.from(node.querySelectorAll('button')).find(button => button.textContent?.trim() === 'View model settings')!;
+    act(() => setup.click());
+    await flush();
+    expect(node.querySelector('[data-nimi-model-config-capability="text.embed"]')).toBeTruthy();
+    expect(session.getSnapshot().state.sharedAIConfig).toEqual(before);
+  });
+
+  it('explains sample playback and takes an unconfigured companion to shared models without changing any voice', async () => {
+    const session = await sessionFor({});
+    const node = render(<AgentCenter defaultSection="appearance" session={session} />);
+    await flush();
+    expect(node.textContent).toContain('A profile sample is for listening only');
+    const setup = Array.from(node.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Configure speech')!;
+    const before = session.getSnapshot().state.appearance;
+    act(() => setup.click());
+    await flush();
+    expect(node.querySelector('[data-nimi-model-config-capability="audio.synthesize"]')).toBeTruthy();
+    expect(session.getSnapshot().state.appearance).toEqual(before);
+  });
+
   it('offers speech setup directly when no voices are available', async () => {
     const session = await sessionFor({});
     const openSetup = vi.fn();
@@ -1407,6 +1435,51 @@ describe('AgentCenter UI session contract', () => {
       modelId: 'gpt-test',
       wireDialect: 'openai.responses',
     });
+  });
+
+  it('confirms both owner revisions before locking a personal preset and retains manual playback', async () => {
+    const target = { provider: 'vendor', wireDialect: 'vendor.tts', modelId: 'speech-one' };
+    const session = await sessionFor({
+      sharedAIConfig: {
+        revision: '56', intents: [{ capability: 'audio.synthesize', requiredFeatures: [], route: 'cloud' }],
+        aiConfig: { owner: { owner: { oneofKind: 'runtimeLocalAgentSubsystem', runtimeLocalAgentSubsystem: {} } },
+          capabilities: [{ capabilityContract: 'audio.synthesize', requiredFeatures: [],
+            route: { oneofKind: 'cloud', cloud: { connectorRef: 'speech', target: { ...target, targetSource: 1, providerBindingId: '' } } } }] },
+      },
+      appearance: { status: 'ready', presentationRevision: '9', defaultVoiceReference: 'preset_voice_id:station', avatarAutoplay: false },
+    });
+    const write = vi.spyOn(session, 'replaceAppearance');
+    const node = render(<AgentCenter activeSection="appearance" session={session} />);
+    await flush();
+    const button = (label: string) => [...document.querySelectorAll('button')].find(el => el.textContent?.trim() === label)!;
+    expect(node.textContent).toContain('speech-one');
+    await act(async () => button('Lock to this model').click());
+    expect(document.body.textContent).toContain('vendor.tts');
+    expect(write).not.toHaveBeenCalled();
+    await act(async () => button('Cancel').click());
+    await flush();
+    expect(write).not.toHaveBeenCalled();
+    await act(async () => button('Lock to this model').click());
+    await act(async () => button('Use this voice').click());
+    await flush();
+    expect(write).toHaveBeenCalledExactlyOnceWith({ expectedRevision: '9', importedAssets: [],
+      intent: { defaultVoiceReference: 'preset_voice_id:station', expectedPresetConfigRevision: '56' } });
+    expect(session.getSnapshot().state.appearance).toMatchObject({ avatarAutoplay: false, presetVoiceTarget: target });
+    expect(node.textContent).toContain('Locked to vendor / speech-one');
+    expect(node.textContent).not.toContain('Lock to this model');
+  });
+
+  it('shows an incompatible saved cloud voice without inventing a replacement or enabling autoplay', async () => {
+    const session = await sessionFor({ appearance: {
+      status: 'ready', presentationRevision: '7', defaultVoiceReference: 'preset_voice_id:station', avatarAutoplay: false,
+      presetVoiceTarget: { provider: 'vendor', wireDialect: 'vendor.tts', modelId: 'prior-speech' },
+    } });
+    const node = render(<AgentCenter activeSection="appearance" session={session} />);
+    await flush();
+    expect(node.textContent).toContain('New speech is paused');
+    expect(node.textContent).toContain('prior-speech');
+    expect(node.querySelector<HTMLButtonElement>('[aria-label="Read new replies aloud on the desktop"]')?.disabled).toBe(true);
+    expect(session.getSnapshot().state.appearance.defaultVoiceReference).toBe('preset_voice_id:station');
   });
 
   it('commits custom preset_voice_id via input even when catalog is empty and rejects voice_asset_id smuggling', async () => {

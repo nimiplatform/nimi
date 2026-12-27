@@ -13,6 +13,7 @@ import {
   type FeedbackTone,
 } from '@nimiplatform/kit/ui';
 import { translateAgentCenter } from '../i18n.js';
+import { matchesSpeechTarget, reviewCloudPreset, speechPresetSettings, type PresetReview } from '../cloud-preset.js';
 import { appearanceFileIssue } from '../appearance-file-issue.js';
 import { agentCenterEnCatalog, getAgentCenterCatalogRecord } from '../locales/index.js';
 import type {
@@ -31,6 +32,7 @@ export interface AgentCenterAppearanceSectionProps {
   readonly showResourcePack?: boolean;
   readonly i18n?: AgentCenterI18n;
   readonly placementActions?: AgentCenterPlacementActions;
+  readonly onShowModels?: () => void;
 }
 
 type PendingKind = 'live2d' | 'glb' | 'vrm' | 'vrm-work' | 'vrma' | 'background' | { resetBackgroundAt: string } | null;
@@ -327,7 +329,7 @@ function AgentCenterResourcePackCard({
 }
 
 // @nimi-authority: rule.nimi.platform.ui-design-system.p-agent-center-008
-export function AgentCenterAppearanceSection({ session, snapshot, i18n, placementActions, showResourcePack = false, desktopDisplay }: AgentCenterAppearanceSectionProps) {
+export function AgentCenterAppearanceSection({ session, snapshot, i18n, placementActions, showResourcePack = false, desktopDisplay, onShowModels }: AgentCenterAppearanceSectionProps) {
   const appearance = snapshot.state.appearance;
   const invalid = appearance.avatarAssetValid === false || appearance.status === 'invalid';
   const cover = useWorkCover(session, invalid ? null : appearance.avatarAssetRef, appearance.motionAssetRef);
@@ -337,6 +339,7 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
   const [pendingKind, setPendingKind] = useState<PendingKind>(null);
   const [resourcePackCardBusy, setResourcePackCardBusy] = useState(false);
   const [operation, setOperation] = useState<OperationState>({ state: 'idle', message: '' });
+  const [review, setReview] = useState<(PresetReview & { session: AgentCenterSession }) | null>(null);
   const [customPresetVoiceInput, setCustomPresetVoiceInput] = useState('');
   const [customPresetVoiceError, setCustomPresetVoiceError] = useState('');
   const appearanceOperationRef = useRef<object | null>(null);
@@ -346,6 +349,7 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
     appearanceOperationRef.current = null;
     setShowFormats(false);
     setPendingKind(null);
+    setReview(null);
     setResourcePackCardBusy(false);
     setOperation({ state: 'idle', message: '' });
     setCustomPresetVoiceInput('');
@@ -408,7 +412,16 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
     && Boolean(appearance.previousSelection);
   const hasDefaultVoice = Boolean(appearance.defaultVoiceReference?.trim());
   const voiceCatalog = appearance.voiceCatalog;
+  const needsSpeechModel = snapshot.reads.sharedAIConfig === 'loaded'
+    && snapshot.state.capabilities.some(item => item.capability === 'audio.synthesize' && item.configurationState === 'not_configured');
+  const showSpeechModels = placementActions?.openReferenceVoiceSetup
+    ? () => placementActions.openReferenceVoiceSetup?.('synthesis')
+    : needsSpeechModel ? onShowModels : undefined;
   const voiceOptions = voiceCatalog?.state === 'ready' ? voiceCatalog.options : [];
+  const { cloud, target, unknown, locked, mismatch } = speechPresetSettings(snapshot);
+  const preset = appearance.defaultVoiceReference?.startsWith('preset_voice_id:');
+  const presetText = (key: keyof typeof agentCenterEnCatalog, values: Record<string, string>) =>
+    translateAgentCenter(i18n, key, agentCenterEnCatalog[key], values);
   const selectedVoiceMissing = hasDefaultVoice
     && !voiceOptions.some((voice) => voice.reference === appearance.defaultVoiceReference);
   const canWriteDefaultVoice = actionAvailable
@@ -419,7 +432,7 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
   const canToggleAutoplay = actionAvailable
     && !appearanceWritesBlocked
     && Boolean(session.appearance.setAvatarAutoplay)
-    && (appearance.avatarAutoplay || hasDefaultVoice);
+    && (appearance.avatarAutoplay || (hasDefaultVoice && !mismatch && !unknown));
 
   const beginAppearanceOperation = () => {
     if (appearanceWritesBlocked || appearanceOperationRef.current) return null;
@@ -520,14 +533,39 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
       if (appearanceOperationRef.current === token) appearanceOperationRef.current = null;
     }
   };
-  const setDefaultVoice = async (reference: string) => {
+  const setDefaultVoice = async (reference: string, approved?: PresetReview) => {
     if (!actionAvailable || !session.appearance.setDefaultVoice) return false;
+    if (reference.startsWith('preset_voice_id:') && !approved && (cloud || unknown)) {
+      const selected = reviewCloudPreset(snapshot, reference);
+      if (selected) setReview({ ...selected, session });
+      else setOperation({ state: 'validation-failed', reasonCode: 'preset-unavailable', message: t('AgentCenter.appearance.presetUnknown') });
+      return false;
+    }
     const token = beginAppearanceOperation();
     if (!token) return false;
     const operationSession = session;
     setOperation({ state: 'saving', message: copy.saving });
     try {
-      await session.appearance.setDefaultVoice(reference);
+      if (approved) {
+        const current = reviewCloudPreset(session.getSnapshot(), reference);
+        if (!current || current.sharedRevision !== approved.sharedRevision ||
+          current.presentationRevision !== approved.presentationRevision || !matchesSpeechTarget(current.target, approved.target)) {
+          setOperation({ state: 'validation-failed', reasonCode: 'preset-changed', message: t('AgentCenter.appearance.presetChanged') });
+          return false;
+        }
+        await session.replaceAppearance({
+          expectedRevision: approved.presentationRevision,
+          intent: { defaultVoiceReference: reference, expectedPresetConfigRevision: approved.sharedRevision },
+          importedAssets: [],
+        });
+        const result = session.getSnapshot().state.appearance;
+        if (result.defaultVoiceReference !== reference || !matchesSpeechTarget(result.presetVoiceTarget, approved.target)) {
+          throw new Error('Unconfirmed cloud preset');
+        }
+        setCustomPresetVoiceInput('');
+      } else {
+        await session.appearance.setDefaultVoice(reference);
+      }
       if (activeSessionRef.current !== operationSession) return false;
       setOperation({ state: 'saved', message: copy.saved });
       return true;
@@ -672,6 +710,22 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
               <h3 id="agent-center-voice-title" className="m-0 text-[length:var(--nimi-type-label-size)] font-semibold text-[var(--nimi-text-primary)]">{voiceCopy.defaultVoiceTitle}</h3>
               {hasDefaultVoice ? <Button disabled={!actionAvailable || appearanceWritesBlocked || !session.appearance.setDefaultVoice} onClick={() => void setDefaultVoice('')} size="sm" tone="ghost">{t('AgentCenter.appearance.clearDefaultVoice')}</Button> : null}
             </div>
+            {unknown && (locked || preset) ? <InlineAlert tone="warning">{t('AgentCenter.appearance.presetUnknown')}</InlineAlert>
+              : locked ? <div className="grid gap-2 break-words" data-agent-center-preset={mismatch ? 'changed' : 'fixed'}>
+                <InlineAlert tone={mismatch ? 'warning' : 'success'}>
+                  {presetText(mismatch ? 'AgentCenter.appearance.presetMismatch' : 'AgentCenter.appearance.presetLocked',
+                    { provider: locked.provider, model: locked.modelId })}
+                </InlineAlert>
+                {mismatch && onShowModels ? <Button size="sm" tone="secondary" onClick={onShowModels}>{t('AgentCenter.appearance.presetViewModels')}</Button> : null}
+              </div> : null}
+            {cloud && target && !unknown && (!locked || mismatch) ? <div className="grid min-w-0 gap-2 text-[length:var(--nimi-type-caption-size)] text-[var(--nimi-text-secondary)]">
+              <span className="break-words">{presetText('AgentCenter.appearance.presetModel', { provider: target.provider, model: target.modelId })}</span>
+              {preset && !locked ? <>
+                <span>{t('AgentCenter.appearance.presetUnbound')}</span>
+                <Button size="sm" tone="secondary" disabled={!canWriteDefaultVoice}
+                  onClick={() => void setDefaultVoice(appearance.defaultVoiceReference!)}>{t('AgentCenter.appearance.presetBind')}</Button>
+              </> : null}
+            </div> : null}
             {voiceOptions.length > 0 || hasDefaultVoice ? (
               <div className="min-w-0" data-agent-center-default-voice-reference={appearance.defaultVoiceReference || ''}>
                 <SelectField
@@ -679,16 +733,17 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
                   disabled={!canSetDefaultVoice}
                   onValueChange={(reference) => void setDefaultVoice(reference)}
                   options={[...(selectedVoiceMissing ? [{ value: appearance.defaultVoiceReference!, label: `${voiceCopy.savedVoice}: ${appearance.defaultVoiceReference}`, disabled: true }] : []), ...voiceOptions.map((voice) => ({ value: voice.reference, label: `${voice.name} · ${voice.kind === 'preset_voice_id' ? voiceCopy.voiceKindPreset : voiceCopy.voiceKindAsset}` }))]}
-                  placeholder={voiceCopy.defaultVoiceUnset}
-                  value={appearance.defaultVoiceReference || ''}
+                  placeholder={mismatch ? t('AgentCenter.appearance.presetChooseAgain') : voiceCopy.defaultVoiceUnset}
+                  value={mismatch ? '' : appearance.defaultVoiceReference || ''}
                 />
               </div>
             ) : null}
-            {selectedVoiceMissing && voiceCatalog?.state === 'ready' && !voiceCatalog.truncated ? <InlineAlert tone="warning">{voiceCopy.currentVoiceMissing}</InlineAlert> : null}
+            {cloud && !unknown ? <p className="m-0 text-[length:var(--nimi-type-caption-size)] leading-[1.5] text-[var(--nimi-text-secondary)]">{t('AgentCenter.appearance.presetCost')}</p> : null}
+            {!mismatch && selectedVoiceMissing && voiceCatalog?.state === 'ready' && !voiceCatalog.truncated ? <InlineAlert tone="warning">{voiceCopy.currentVoiceMissing}</InlineAlert> : null}
             {voiceCatalog?.state === 'ready' && voiceOptions.length === 0 ? (
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[length:var(--nimi-type-body-sm-size)] text-[var(--nimi-text-secondary)]">{voiceCopy.catalogEmpty}</span>
-                {placementActions?.openReferenceVoiceSetup ? <Button onClick={() => placementActions.openReferenceVoiceSetup?.('synthesis')} size="sm" tone="secondary">{t('AgentCenter.appearance.configureSpeech')}</Button> : null}
+                <span className="text-[length:var(--nimi-type-body-sm-size)] text-[var(--nimi-text-secondary)]">{needsSpeechModel ? t('AgentCenter.appearance.speechNotConfigured') : voiceCopy.catalogEmpty}</span>
+                {showSpeechModels ? <Button onClick={showSpeechModels} size="sm" tone="secondary">{t('AgentCenter.appearance.configureSpeech')}</Button> : null}
               </div>
             ) : null}
             {voiceCatalog?.state === 'ready' && voiceCatalog.truncated ? <InlineAlert tone="warning">{voiceCopy.catalogTruncated}</InlineAlert> : null}
@@ -768,6 +823,22 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
           </div>
         ) : null}
       </div>
+
+      {review && review.session === session ? (
+        <ConfirmDialog
+          open
+          title={presetText('AgentCenter.appearance.presetTitle', { name: review.name })}
+          message={presetText('AgentCenter.appearance.presetBody', {
+            id: review.reference.slice('preset_voice_id:'.length), provider: review.target.provider,
+            model: review.target.modelId, dialect: review.target.wireDialect,
+          })}
+          confirmLabel={t('AgentCenter.appearance.presetConfirm')}
+          cancelLabel={copy.cancel}
+          confirmTone="primary"
+          onClose={() => setReview(null)}
+          onConfirm={() => { setReview(null); void setDefaultVoice(review.reference, review); }}
+        />
+      ) : null}
 
       <ConfirmDialog
         cancelLabel={copy.cancel}
