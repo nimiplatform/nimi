@@ -261,7 +261,7 @@ export class RuntimeDataChannelTransport implements CoreTransport {
       if (this.#opening) {
         if (frame.kind !== Kind.APP_FEATURES || frame.requestId !== 0 || !frame.chunkEnd || frame.payload.byteLength > CHUNK_BYTES
           || frame.method || frame.timeoutMs || frame.traceId || frame.idempotencyKey || frame.diagnostic
-          || frame.grpcCode || frame.message || frame.errorInfo || frame.inputCredits) {
+          || frame.grpcCode || frame.message || frame.errorInfo || frame.inputCredits || frame.retryable !== undefined) {
           throw protocolError('Invalid App opening frame.');
         }
         const features = AppFeatureAvailability.fromBinary(frame.payload, { readUnknownField: 'throw' });
@@ -277,7 +277,7 @@ export class RuntimeDataChannelTransport implements CoreTransport {
         const actionHint = frame.errorInfo?.actionHint || undefined;
         const diagnostic = projectRuntimeExecutionDiagnostic(frame.diagnostic);
         let interruption: NimiExecutionInterruption | undefined;
-        let retryable: boolean | undefined;
+        let retryable = frame.retryable;
         if (actionHint === NIMI_OUTCOME_UNCERTAIN_ACTION_HINT) {
           interruption = {
             cause: reasonCode === 'AI_EXECUTION_INTERRUPTED' ? 'runtime-restart' : 'unspecified',
@@ -304,12 +304,17 @@ export class RuntimeDataChannelTransport implements CoreTransport {
         if (pending.input) this.#cancel(pending, error); else this.#finish(pending, error);
         return;
       }
-      if (frame.grpcCode || frame.errorInfo || frame.message || frame.diagnostic) throw protocolError('Unexpected response error fields.');
+      if (frame.grpcCode || frame.errorInfo || frame.message || frame.diagnostic || frame.retryable !== undefined) throw protocolError('Unexpected response error fields.');
       if (frame.kind === Kind.CLIENT_STREAM_CREDIT) {
         if (!pending.input || !frame.chunkEnd || frame.payload.byteLength || !frame.inputCredits || pending.input.credits + frame.inputCredits > INPUT_WINDOW) throw protocolError('Invalid upload input credit.');
         pending.input.credits += frame.inputCredits; pending.input.wake?.(); return;
       }
       if (frame.inputCredits) throw protocolError('Unexpected upload credit.');
+      if (frame.kind === Kind.STREAM_READY) {
+        if (!pending.stream || !frame.chunkEnd || frame.payload.byteLength || pending.size) throw protocolError('Invalid stream opening.');
+        pending.request.responseMetadataObserver?.({});
+        return;
+      }
       if (frame.kind === Kind.RESPONSE && pending.input && !pending.input.ended) throw protocolError('Upload response preceded input EOF.');
       if (frame.kind === Kind.STREAM_END) {
         if (!pending.stream || !frame.chunkEnd || frame.payload.byteLength || pending.size) throw protocolError('Incomplete direct stream.');

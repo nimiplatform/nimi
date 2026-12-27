@@ -10,8 +10,17 @@ import { createNimiLocalAppAIConfigRuntimeClient, createNimiAppAIConfigOwner } f
 import { LocalAppScenarioJobEvent } from '../core-generated/runtime-protobuf/runtime/v1/ai.js';
 import { ErrorInfo, ExecutionDiagnostic, ReasonCode, RejectionLayer } from '../core-generated/runtime-protobuf/runtime/v1/common.js';
 import { createRemoteRuntimeAppClients } from './remote-app.js';
+import { connectRemoteRuntime } from './remote.js';
+import type { RuntimeClientSession } from '../realm/runtime-client.js';
 import { WriteLocalAppAssetRequest, WriteLocalAppAssetResponse, WriteLocalAppStorageJsonRequest, WriteLocalAppStorageJsonResponse, ReadLocalAppAssetResponse } from '../core-generated/runtime-protobuf/runtime/v1/app.js';
-import { ListLocalAppAgentReferencesResponse } from '../core-generated/runtime-protobuf/runtime/v1/agent_service.js';
+import { GetPersonalAgentReadinessResponse, ListLocalAppAgentReferencesResponse, LocalAppConversationEvent } from '../core-generated/runtime-protobuf/runtime/v1/agent_service.js';
+import { GetSessionRequest, GetSessionResponse, ListSessionsRequest, ListSessionsResponse, SessionOverviewDelta, WatchSessionOverviewRequest } from '../core-generated/runtime-protobuf/runtime/v1/agent_session.js';
+import { UploadWorkAttachmentRequest, UploadWorkAttachmentResponse, ReadWorkAttachmentRequest, ReadWorkAttachmentResponse,
+  LookupSessionSubmissionRequest, LookupSessionSubmissionResponse, SplitOrRedirectInputRequest, SplitOrRedirectInputResponse,
+} from '../core-generated/runtime-protobuf/runtime/v1/agent_session.js';
+import { AgentLifecycleStatus, ListLocalAppAgentReferencesRequest, SetPersonalAgentPinRequest, SetPersonalAgentPinResponse } from '../core-generated/runtime-protobuf/runtime/v1/agent_service.js';
+import { BrainSessionEventEnvelope, RouteAndSubmitInputRequest, RouteAndSubmitInputResponse, RouteAndSubmitOutcome, StopBrainSessionTurnRequest, StopBrainSessionTurnResponse, SubscribeBrainSessionEventsRequest } from '../core-generated/runtime-protobuf/runtime/v1/agent_session.js';
+import { AppFeatureAvailability } from '../core-generated/runtime-protobuf/runtime/v1/auth.js';
 import { GetLocalAppEmbodimentSnapshotResponse, LocalAppEmbodimentEvent, LocalAppEmbodimentEventKind, SubscribeLocalAppEmbodimentEventsRequest } from '../core-generated/runtime-protobuf/runtime/v1/agent_embodiment.js';
 import type { NimiLocalAppAgentHandle } from '../core/app/local-app-agent-selector.js';
 import * as Work from '../core-generated/runtime-protobuf/runtime/v1/agent_work.js';
@@ -378,6 +387,255 @@ test('owner rejection preserves its reason and cancels an unopened body instead 
   await rejected; await until(() => returned);
   assert.equal(pulled, false); assert.equal(channel.sent.filter(frame => frame.kind === Kind.CLIENT_STREAM_OPEN).length, 1);
   assert.equal(channel.sent.filter(frame => frame.kind === Kind.CANCEL).length, 1); transport.close();
+});
+
+async function connectObserver(channel: Channel, supportsMetadata: boolean) {
+  const sdp = 'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n';
+  const session = {
+    active: true, signal: new AbortController().signal,
+    read: async () => ({ appId: 'unit', source: { role: 'app', sourceRevision: 1 }, primary: { bindingId: 'pc' }, stunUrls: [] }),
+    createConnection: async (offer: string) => {
+      assert.equal(offer, 'v=0\r\na=nimi-runtime-stream-metadata:1\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n');
+      return { status: 'pending', bindingId: 'pc', connectionId: 'attempt', expiresAt: new Date(Date.now() + 60_000).toISOString() };
+    },
+    readConnection: async () => ({
+      status: 'answered', answerSdp: supportsMetadata ? sdp.replace('m=application', 'a=nimi-runtime-stream-metadata:1\r\nm=application') : sdp,
+    }),
+  } as unknown as RuntimeClientSession;
+  const connection = await connectRemoteRuntime(session, { peerFactory: () => ({
+    localDescription: { type: 'offer', sdp }, iceGatheringState: 'complete', connectionState: 'connected',
+    createDataChannel: () => channel, createOffer: async () => ({ type: 'offer', sdp }),
+    setLocalDescription: async () => {}, setRemoteDescription: async () => channel.receive({ kind: Kind.APP_FEATURES, chunkEnd: true }),
+    onGatheringChange: () => () => {}, onConnectionChange: () => () => {}, close() {},
+  }) });
+  assert.equal(connection.role, 'app');
+  return connection;
+}
+
+test('an idle v1 conversation without negotiated headers still returns a cancelable subscription', { timeout: 3000 }, async () => {
+  const channel = new Channel();
+  const app = await connectObserver(channel, false);
+  const subscription = await app.conversation.subscribe({
+    agentHandle: ('agent_ref_' + 'a'.repeat(43)) as NimiLocalAppAgentHandle, conversationAnchorId: 'anchor-1',
+  });
+  const next = subscription[Symbol.asyncIterator]().next();
+  const requestId = await sent(channel);
+  channel.receive({ kind: Kind.STREAM_END, requestId, chunkEnd: true });
+  assert.equal((await next).done, true);
+  await subscription.cancel();
+  assert.equal(app.closed, false);
+  app.close();
+});
+
+test('remote conversation waits for registration, retains the first event and reports owner overflow', async () => {
+  const channel = new Channel();
+  const app = await connectObserver(channel, true);
+  const { conversation } = app;
+  const scope = { agentHandle: ('agent_ref_' + 'a'.repeat(43)) as NimiLocalAppAgentHandle, conversationAnchorId: 'anchor-1' };
+  let registered = false;
+  const opening = conversation.subscribe(scope).then(subscription => { registered = true; return subscription; });
+  const requestId = await sent(channel);
+  assert.equal(registered, false);
+  channel.receive({ kind: Kind.STREAM_READY, requestId, chunkEnd: true });
+  const subscription = await opening;
+  channel.receive({ kind: Kind.STREAM_DATA, requestId, chunkEnd: true,
+    payload: LocalAppConversationEvent.toBinary(LocalAppConversationEvent.create({
+      conversationAnchorId: 'anchor-1', sequence: '5', event: { oneofKind: 'textDelta', textDelta: { turnId: 'turn-1', delta: 'hello' } },
+    })) });
+  const iterator = subscription[Symbol.asyncIterator]();
+  assert.equal((await iterator.next()).value.delta, 'hello');
+  channel.receive({ kind: Kind.ERROR, requestId, chunkEnd: true, grpcCode: 8, retryable: true,
+    errorInfo: ErrorInfo.create({ reasonCode: ReasonCode.LOCAL_APP_OWNER_UNAVAILABLE }) });
+  await assert.rejects(iterator.next(), { retryable: true, reasonCode: 'LOCAL_APP_OWNER_UNAVAILABLE' });
+  channel.sent.length = 0;
+  const denied = assert.rejects(conversation.subscribe(scope), { reasonCode: 'APP_SCOPE_FORBIDDEN' });
+  channel.receive({ kind: Kind.ERROR, requestId: await sent(channel), chunkEnd: true, grpcCode: 7,
+    errorInfo: ErrorInfo.create({ reasonCode: ReasonCode.APP_SCOPE_FORBIDDEN }) });
+  await denied;
+  app.close();
+});
+
+test('personal inventory, pin and question use current handles and a precise committed turn', async () => {
+  const channel = new Channel();
+  const transport = new RuntimeDataChannelTransport(channel, () => true);
+  const client = createRemoteRuntimeAppClients(new RuntimeTypedClient(new CoreClient({ transport })), 'unit', { personalWorkspace: true }).personal!;
+  const inventory = client.inventory();
+  const readId = await sent(channel);
+  assert.equal(ListLocalAppAgentReferencesRequest.fromBinary(channel.sent.shift()!.payload).personalOnly, true);
+  const agentHandle = ('agent_ref_' + 'a'.repeat(43)) as NimiLocalAppAgentHandle;
+  const agentBinding = 'agent_binding_' + 'b'.repeat(43);
+  channel.receive({ kind: Kind.RESPONSE, requestId: readId, chunkEnd: true,
+    payload: ListLocalAppAgentReferencesResponse.toBinary(ListLocalAppAgentReferencesResponse.create({
+      pinnedAgentBinding: '', references: [
+        { agentHandle, agentBinding, displayName: 'Ada', lifecycleStatus: AgentLifecycleStatus.ACTIVE },
+        { agentBinding: 'paused', displayName: 'Paused', lifecycleStatus: AgentLifecycleStatus.SUSPENDED },
+      ],
+    })) });
+  const listing = await inventory;
+  assert.equal(listing.pinnedAgentBinding, '');
+  assert.equal(listing.partners[1].agentHandle, null);
+  assert.equal(listing.partners[1].lifecycleStatus, 'suspended');
+  const pin = client.pin(listing.partners[0].agentHandle);
+  const pinId = await sent(channel);
+  assert.equal(SetPersonalAgentPinRequest.fromBinary(channel.sent.shift()!.payload).agentHandle, agentHandle);
+  channel.receive({ kind: Kind.RESPONSE, requestId: pinId, chunkEnd: true,
+    payload: SetPersonalAgentPinResponse.toBinary({ pinnedAgentBinding: agentBinding }) });
+  assert.equal(await pin, agentBinding);
+
+  const pending = client.ask({ agentHandle, requestId: 'q', text: 'Open the project' });
+  const requestId = await sent(channel);
+  const question = RouteAndSubmitInputRequest.fromBinary(channel.sent.shift()!.payload);
+  assert.equal(question.personalOnly, true);
+  assert.equal(question.explicitWorkSessionRef, '__general_inbox__');
+  assert.equal(question.agentHandle, agentHandle);
+  const workSessionRef = 'work-1', turnRef = 'event-5';
+  channel.receive({ kind: Kind.RESPONSE, requestId, chunkEnd: true,
+    payload: RouteAndSubmitInputResponse.toBinary(RouteAndSubmitInputResponse.create({
+      outcome: RouteAndSubmitOutcome.ACCEPTED, sessionKind: 'general_inbox', resolvedWorkSessionRef: workSessionRef,
+      turnRef, workSessionRecord: { workSessionRef, agentBinding, headSeq: '5' },
+    })) });
+  const submission = await pending;
+  assert.equal(submission.lastSeq, '5');
+  const replay = client.ask({ agentHandle, requestId: 'q', text: 'Open the project' });
+  const replayId = await sent(channel);
+  channel.sent.shift();
+  channel.receive({ kind: Kind.RESPONSE, requestId: replayId, chunkEnd: true,
+    payload: RouteAndSubmitInputResponse.toBinary(RouteAndSubmitInputResponse.create({
+      outcome: RouteAndSubmitOutcome.ACCEPTED, deduplicated: true, resolvedWorkSessionRef: workSessionRef,
+      turnRef, workSessionRecord: { workSessionRef, agentBinding, headSeq: '9' },
+    })) });
+  assert.deepEqual(await replay, { workSessionRef, turnRef, afterSeq: '0', lastSeq: null });
+  const snapshot = client.inbox(agentHandle);
+  const snapshotId = await sent(channel);
+  const lookup = GetSessionRequest.fromBinary(channel.sent.shift()!.payload);
+  assert.equal(lookup.inboxAgentHandle, agentHandle);
+  assert.equal(lookup.personalOnly, true);
+  assert.equal(lookup.includeRecentEvents, true);
+  channel.receive({ kind: Kind.RESPONSE, requestId: snapshotId, chunkEnd: true,
+    payload: GetSessionResponse.toBinary(GetSessionResponse.create({
+      workSessionRecord: { workSessionRef, agentBinding, headSeq: '5' },
+      recentEvents: [{ workSessionRef, seq: '5', eventType: 'user_message', payloadJson: JSON.stringify({ turnRef, text: question.text }) }],
+    })) });
+  assert.deepEqual(await snapshot, { workSessionRef, afterSeq: '5', events: [{ type: 'user_message', turnRef, seq: '5', text: question.text }] });
+  const stream = client.watchInbox(submission);
+  const reading = stream.next();
+  const watchId = await sent(channel);
+  const watch = SubscribeBrainSessionEventsRequest.fromBinary(channel.sent.shift()!.payload);
+  assert.equal(watch.personalOnly, true);
+  assert.equal(watch.afterSeq, '4');
+  channel.receive({ kind: Kind.STREAM_READY, requestId: watchId, chunkEnd: true });
+  channel.receive({ kind: Kind.STREAM_DATA, requestId: watchId, chunkEnd: true,
+    payload: BrainSessionEventEnvelope.toBinary(BrainSessionEventEnvelope.create({
+      workSessionRef, eventType: 'text_delta', payloadJson: JSON.stringify({ turnRef, delta: 'Hello' }),
+    })) });
+  assert.deepEqual((await reading).value, { seq: '0', turnRef, type: 'text_delta', delta: 'Hello' });
+  const stop = client.stopAnswer(submission);
+  const stopId = await sent(channel);
+  const stopped = StopBrainSessionTurnRequest.fromBinary(channel.sent.shift()!.payload);
+  assert.equal(stopped.expectedTurnRef, turnRef);
+  assert.equal(stopped.workSessionRef, workSessionRef);
+  assert.equal(stopped.personalOnly, true);
+  channel.receive({ kind: Kind.RESPONSE, requestId: stopId, chunkEnd: true,
+    payload: StopBrainSessionTurnResponse.toBinary({ workSessionRef, stopped: true }) });
+  assert.equal(await stop, true);
+  await stream.return();
+  transport.close();
+});
+
+test('the negotiated personal workspace uses scoped reads and projects no Host fields', async () => {
+  const channel = new Channel();
+  let personal = false;
+  const transport = new RuntimeDataChannelTransport(channel, () => true, features => { personal = !!features.personalWorkspace; });
+  const runtime = new RuntimeTypedClient(new CoreClient({ transport }));
+  assert.equal(createRemoteRuntimeAppClients(runtime, 'unit').personal, undefined);
+  channel.receive({ kind: Kind.APP_FEATURES, chunkEnd: true,
+    payload: AppFeatureAvailability.toBinary(AppFeatureAvailability.create({ localAgents: true, personalWorkspace: true })) });
+  const client = createRemoteRuntimeAppClients(runtime, 'unit', { personalWorkspace: personal }).personal!;
+  const page = client.list({ searchQuery: 'trip', workOnly: true });
+  const listId = await sent(channel);
+  const request = ListSessionsRequest.fromBinary(channel.sent[0].payload);
+  assert.equal(request.personalOnly, true);
+  assert.equal(request.searchQuery, 'trip');
+  assert.deepEqual(request.sessionKinds, ['pc_work']);
+  const row = { workSessionRef: 'ws-trip', sessionKind: 'pc_work', title: 'trip', workspaceRoot: 'private',
+    publisherScopeKey: 'subject:hidden', latestReceiptJson: 'private', handoffReceiver: { appId: 'worker', launchSelector: Uint8Array.of(1) } };
+  channel.receive({ kind: Kind.RESPONSE, requestId: listId, chunkEnd: true,
+    payload: ListSessionsResponse.toBinary(ListSessionsResponse.create({ items: [row], totalVisibleCount: 1 })) });
+  const listing = await page;
+  assert.equal(listing.items[0].workSessionRef, 'ws-trip');
+  assert.equal(listing.items[0].handoffReceiver?.appId, 'worker');
+  assert.doesNotMatch(JSON.stringify(listing), /workspaceRoot|latestReceiptJson|launchSelector|publisherScopeKey/);
+  channel.sent.length = 0;
+  const stream = client.watch();
+  const next = stream.next();
+  const watchId = await sent(channel);
+  assert.equal(WatchSessionOverviewRequest.fromBinary(channel.sent[0].payload).personalOnly, true);
+  channel.receive({ kind: Kind.STREAM_DATA, requestId: watchId, chunkEnd: true,
+    payload: SessionOverviewDelta.toBinary(SessionOverviewDelta.create({ fullBaseline: true, overviewSeq: '1', upsertedSessions: [row],
+      carrierOnline: true, attentionItems: [{ attentionId: 'a', workSessionRef: 'ws-trip', attentionKind: 'approval', summaryJson: 'private' }] })) });
+  assert.deepEqual((await next).value, { fullBaseline: true, overviewSeq: '1', upsertedSessions: listing.items, removedWorkSessionRefs: [],
+    carrierOnline: true, attentionItems: [{ attentionId: 'a', workSessionRef: 'ws-trip', attentionKind: 'approval', expiresAt: '', updatedAt: '' }] });
+  await stream.return();
+  channel.sent.length = 0;
+  const status = client.readiness();
+  const statusId = await sent(channel);
+  assert.equal(channel.sent[0].method, '/nimi.runtime.v1.RuntimeAgentService/GetPersonalAgentReadiness');
+  channel.receive({ kind: Kind.RESPONSE, requestId: statusId, chunkEnd: true,
+    payload: GetPersonalAgentReadinessResponse.toBinary({ capabilities: [{ capabilityContract: 'text.generate', route: 1, state: 1 }] }) });
+  assert.deepEqual(await status, [{ capabilityContract: 'text.generate', route: 'local', state: 'ready' }]);
+  transport.close();
+});
+
+test('personal files, work, split and receipt lookup use the AgentSession wire without a Body lease', async () => {
+  const channel = new Channel();
+  const transport = new RuntimeDataChannelTransport(channel, () => true);
+  const client = createRemoteRuntimeAppClients(new RuntimeTypedClient(new CoreClient({ transport })), 'unit', { personalWorkspace: true }).personal!;
+  const respond = async (method: string, payload: Uint8Array) => {
+    const requestId = await sent(channel);
+    const call = channel.sent.shift()!;
+    assert.equal(call.method, '/nimi.runtime.v1.AgentSessionService/' + method);
+    channel.receive({ kind: Kind.RESPONSE, requestId, chunkEnd: true, payload });
+    return call.payload;
+  };
+  const file = { displayName: 'brief.txt', mimeType: 'text/plain', content: Uint8Array.of(65) };
+  const attachment = { displayName: file.displayName, mimeType: file.mimeType, artifactId: 'file', sizeBytes: '1' };
+  const upload = client.uploadAttachment(file);
+  const sentFile = UploadWorkAttachmentRequest.fromBinary(await respond('UploadWorkAttachment', UploadWorkAttachmentResponse.toBinary({ attachment })));
+  assert.deepEqual(sentFile, file);
+  const common = { agentHandle: 'current' as NimiLocalAppAgentHandle, requestId: 'queue', confirmedHandoffReceiverRef: 'receiver',
+    workArtifactIds: [(await upload).artifactId] };
+  const result = RouteAndSubmitInputResponse.create({ resolvedWorkSessionRef: 'task', outboxId: 'instruction',
+    outcome: RouteAndSubmitOutcome.DEFERRED_BODY_OFFLINE, sessionKind: 'pc_work' });
+  const delivery = client.submitWork({ ...common, text: 'Review' });
+  const submitted = RouteAndSubmitInputRequest.fromBinary(await respond('RouteAndSubmitInput', RouteAndSubmitInputResponse.toBinary(result)));
+  assert.equal(submitted.personalOnly, true);
+  assert.equal(submitted.confirmedHandoffReceiverRef, 'receiver');
+  assert.deepEqual(submitted.workArtifactIds, ['file']);
+  assert.deepEqual(submitted.attachmentPaths, []);
+  assert.equal(submitted.workspaceRoot, '');
+  assert.equal(submitted.entrySurface, 'pc_work');
+  const receipt = await delivery;
+  assert.deepEqual(receipt, { kind: 'submitted', workSessionRef: 'task', outboxId: 'instruction' });
+  const lookup = client.lookup(common.requestId);
+  const query = LookupSessionSubmissionRequest.fromBinary(await respond('LookupSessionSubmission', LookupSessionSubmissionResponse.toBinary({ submission: result })));
+  assert.deepEqual(query, { requestId: 'queue' });
+  assert.deepEqual(await lookup, receipt);
+  const detail = client.get('task');
+  await respond('GetSession', GetSessionResponse.toBinary(GetSessionResponse.create({ workSessionRecord: { workSessionRef: 'task', receiverOnline: false },
+    instructions: [{ outboxId: 'instruction', status: 'completed', resultText: 'Checked', attachments: [attachment] }] })));
+  assert.equal((await detail)?.instructions[0].resultText, 'Checked');
+  const reading = client.readAttachment('task', 'file');
+  const read = ReadWorkAttachmentRequest.fromBinary(await respond('ReadWorkAttachment', ReadWorkAttachmentResponse.toBinary({ attachment, content: file.content })));
+  assert.deepEqual(read, { workSessionRef: 'task', artifactId: 'file', deviceId: '', capabilityNamespace: '', leaseEpoch: '0' });
+  assert.deepEqual(await reading, file.content);
+  const split = client.submitWork({ ...common, requestId: 'split', workArtifactIds: [], split: { workSessionRef: 'task', outboxId: 'instruction' } });
+  const splitRequest = SplitOrRedirectInputRequest.fromBinary(await respond('SplitOrRedirectInput', SplitOrRedirectInputResponse.toBinary({
+    targetWorkSessionRef: 'task2', outboxId: 'instruction2',
+  })));
+  assert.equal(splitRequest.personalOnly, true);
+  assert.equal(splitRequest.sourceOutboxId, 'instruction');
+  assert.deepEqual(await split, { kind: 'submitted', workSessionRef: 'task2', outboxId: 'instruction2' });
+  transport.close();
 });
 
 test('remote App storage and Agent clients reuse real protobuf projection and omit caller identity', async () => {

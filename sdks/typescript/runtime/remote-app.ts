@@ -17,21 +17,24 @@ import { createNimiLocalAppConversationRuntimeClient } from '../core/app/local-a
 import { createNimiLocalAppEmbodimentRuntimeClient } from '../core/app/local-app-runtime-platform-embodiment.js';
 import { createNimiLocalAppAgentConfigureClient, createNimiLocalAppAgentConfigureRuntimeShell } from '../core/app/local-app-runtime-platform-configure.js';
 import { createRemoteAppRealmClients } from './remote-realm.js';
+import { createPersonalWorkspaceClient } from '../core/app/personal-workspace.js';
 import { createNimiIntegrationConsumerRuntimeClient } from '../core/app/local-app-runtime-platform-integration.js';
 
 // @nimi-authority: rule.nimi.sdks.client-core.remote-runtime-carrier
 // These are the same operation clients used by native Apps. The direct carrier
 // supplies the verified peer; no Native Host, process or session proof is made up.
-export function createRemoteRuntimeAppClients(runtime: RuntimeTypedClient, appId: string) {
+export function createRemoteRuntimeAppClients(runtime: RuntimeTypedClient, appId: string,
+  { personalWorkspace, streamMetadata }: { personalWorkspace?: boolean; streamMetadata?: boolean } = {}) {
   const ai = createNimiLocalAppAIConsumptionRuntimeClient(runtime);
   const { snapshot, subscribe } = createNimiLocalAppEmbodimentRuntimeClient(runtime);
   return Object.freeze({
     ai: Object.freeze({ ...ai, realtime: createNimiAiRealtimeRuntimeClient(runtime), visualSessions: createNimiVisualSessionClient(createNimiVisualSessionRuntimeShell(runtime)) }),
     aiConfig: createNimiLocalAppAIConfigRuntimeClient({ appId, runtime }),
     storage: createRemoteRuntimeStorage(runtime),
+    ...(personalWorkspace ? { personal: createPersonalWorkspaceClient(runtime) } : {}),
     agentWork: createNimiLocalAppAgentWorkRuntimeClient(runtime),
     agents: Object.freeze({ ...createNimiLocalAppAgentReferencesRuntimeClient(runtime), ...createNimiLocalAppAgentIntroductionRuntimeClient(runtime), ...createNimiAppCharacterDiscoveryRuntimeClient(runtime) }),
-    conversation: createNimiLocalAppConversationRuntimeClient(runtime),
+    conversation: createNimiLocalAppConversationRuntimeClient(runtime, { waitForRegistration: streamMetadata }),
     embodiment: Object.freeze({ snapshot, subscribe }),
     activity: createRemoteActivity(runtime),
     integration: createNimiIntegrationConsumerRuntimeClient(runtime),

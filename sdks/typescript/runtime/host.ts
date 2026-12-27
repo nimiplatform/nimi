@@ -13,6 +13,7 @@ export {
   SeedAppAIConfigFromAccountDefaultRequest,
 } from '../core-generated/runtime-protobuf/runtime/v1/capability_configuration';
 export { InvokeRealmUnaryRequest } from '../core-generated/runtime-protobuf/runtime/v1/account';
+export { ListLocalAppAgentReferencesRequest } from '../core-generated/runtime-protobuf/runtime/v1/agent_service';
 export {
   RemoteTunnelFrame,
   RemoteTunnelFrameKind,

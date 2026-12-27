@@ -124,6 +124,7 @@ export type RuntimeGrpcBridgeUnaryResponse = {
 export type RuntimeGrpcBridgeStreamRequest = RuntimeGrpcBridgeUnaryRequest;
 
 export type RuntimeGrpcBridgeStreamHandlers = {
+  readonly onReady?: () => void;
   readonly onData: (bytes: Uint8Array) => void;
   readonly onError: (error: unknown) => void;
   readonly onEnd: () => void;

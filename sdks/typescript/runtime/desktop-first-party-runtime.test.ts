@@ -40,6 +40,24 @@ test('Desktop protected Host runtime does not expose an App Product Plane client
   assert.equal(calls.length, 0);
 });
 
+test('Desktop personal reads stay separate from the account management view', async () => {
+  const transport: CoreTransport = {
+    async unary<Response>(request: CoreUnaryRequest): Promise<Response> {
+      if (request.methodId.endsWith('/GetSelectedPcWorkHandoffReceiver')) {
+        return { selected: { appId: 'worker', displayName: 'Work', activitySourceRef: 'r', launchSelector: [1] } } as Response;
+      }
+      assert.deepEqual(request.body, { workSessionRef: 'ws', includeRecentEvents: false, maxEvents: 0, personalOnly: true });
+      return { workSessionRecord: { workSessionRef: 'ws', title: 'trip', deviceId: 'private' }, instructions: [], attentionItems: [] } as Response;
+    },
+    async *serverStream<Response>(): AsyncIterable<Response> { throw new Error('unexpected stream'); },
+  };
+  const { personal } = createNimiDesktopFirstPartyRuntimeClients({ appId: 'nimi.desktop', transport }).accountProduct;
+  assert.deepEqual(await personal.selectedReceiver(), { appId: 'worker', displayName: 'Work', activitySourceRef: 'r' });
+  const detail = await personal.get('ws');
+  assert.equal(detail?.title, 'trip');
+  assert.ok(detail && !('deviceId' in detail));
+});
+
 test('Desktop termination sends the selected local ref with only the host app in context', async () => {
   const calls: CoreUnaryRequest[] = [];
   const transport: CoreTransport = {

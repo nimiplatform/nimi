@@ -54,12 +54,15 @@ export type NimiLocalAppConversationRuntime = {
   readonly transcribeLocalAppConversationVoice: (request: TranscribeLocalAppConversationVoiceRequest, options?: { readonly signal?: AbortSignal }) => Promise<TranscribeLocalAppConversationVoiceResponse>;
   readonly renderLocalAppConversationVoice: (request: RenderLocalAppConversationVoiceRequest) => Promise<RenderLocalAppConversationVoiceResponse>;
   readonly interruptLocalAppConversationTurn: (request: InterruptLocalAppConversationTurnRequest) => Promise<InterruptLocalAppConversationTurnResponse>;
-  readonly subscribeLocalAppConversationEvents: (request: SubscribeLocalAppConversationEventsRequest, options?: { readonly signal?: AbortSignal }) => AsyncIterable<LocalAppConversationEvent>;
+  readonly subscribeLocalAppConversationEvents: (request: SubscribeLocalAppConversationEventsRequest, options?: {
+    readonly signal?: AbortSignal; readonly responseMetadataObserver?: () => void;
+  }) => AsyncIterable<LocalAppConversationEvent>;
   readonly getLocalAppConversationSnapshot: (request: GetLocalAppConversationSnapshotRequest) => Promise<GetLocalAppConversationSnapshotResponse>;
 };
 
 export function createNimiLocalAppConversationRuntimeClient(
   runtime: NimiLocalAppConversationRuntime,
+  { waitForRegistration = false }: { waitForRegistration?: boolean } = {},
 ): NimiLocalAppConversationClient {
   const shell: NimiLocalAppConversationShell = {
     readMessage: async input => {
@@ -121,13 +124,26 @@ export function createNimiLocalAppConversationRuntimeClient(
     },
     subscribe: async ({ agentHandle, conversationAnchorId }) => {
       const controller = new AbortController();
-      const source = runtime.subscribeLocalAppConversationEvents(
+      // An unnegotiated v1 stream can stay idle without sending headers.
+      // On a carrier that confirms registration, start the lazy iterator
+      // before the snapshot and retain the first event while it loads.
+      let registered!: () => void;
+      const ready = new Promise<void>(resolve => { registered = resolve; });
+      const iterator = runtime.subscribeLocalAppConversationEvents(
         { agentHandle, conversationAnchorId },
-        { signal: controller.signal },
-      );
+        { signal: controller.signal, responseMetadataObserver: registered },
+      )[Symbol.asyncIterator]();
+      const first = waitForRegistration ? iterator.next() : undefined;
+      if (first) await Promise.race([ready, first.then(item => {
+        if (item.done) throw new Error('Conversation subscription closed before registration');
+      })]);
       return {
         events: (async function* () {
-          for await (const event of source) yield projectRuntimeEvent(event);
+          try {
+            for (let item = await (first ?? iterator.next()); !item.done; item = await iterator.next()) yield projectRuntimeEvent(item.value);
+          } finally {
+            controller.abort();
+          }
         })(),
         cancel: async () => controller.abort(),
       };

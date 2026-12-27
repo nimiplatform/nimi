@@ -516,6 +516,7 @@ export type { NimiLocalAppConversationState, NimiLocalAppConversationFollowUpCan
 export type { NimiLocalAppAgentLifePhase, NimiLocalAppAgentLifeFrame, NimiLocalAppAgentLifeActivity, NimiLocalAppAgentLife } from './local-app-runtime-platform-life.js';
 export { createNimiVisualSessionRuntimeShell, type NimiVisualSessionShell, type NimiVisualSessionClient, type NimiVisualSessionOpened } from './visual-session.js';
 export { getLocalIntegrationProvider, type NimiAppIntegrationProvider, type NimiAppRuntimeClient } from './portable-client.js';
+export type { NimiPersonalWorkspaceClient } from './personal-workspace.js';
 export { validateHabitatSpecV1 } from './local-app-runtime-platform-life-space.js';
 export type {
   HabitatDaypart,

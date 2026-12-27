@@ -416,6 +416,7 @@ export type NimiAppFeatureAvailability = Readonly<{
   modelSettings: boolean;
   localAgents: boolean;
   agentManagement: boolean;
+  personalWorkspace?: boolean;
 }>;
 
 export type NimiAppLocalSessionProjection = {

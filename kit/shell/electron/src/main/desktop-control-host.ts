@@ -383,6 +383,8 @@ class ElectronProtectedProductStream implements NimiElectronDesktopControlStream
     catch (error) { this.failClosed(error); if (!this.cancelled) handlers.onError(error); return; }
     if (this.cancelled) { await this.closeNative(); return; }
     try {
+      // The native open completes only after gRPC response headers arrive.
+      handlers.onReady?.();
       while (!this.cancelled) {
         const next = await this.nativeNext(this.streamId);
         if (this.cancelled) return;

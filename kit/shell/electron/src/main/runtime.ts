@@ -6,6 +6,7 @@ import {
   ListAppAIConfigOptionsRequest,
   SeedAppAIConfigFromAccountDefaultRequest,
   InvokeRealmUnaryRequest,
+  ListLocalAppAgentReferencesRequest,
 } from '@nimiplatform/sdk/runtime/host';
 import {
   isElectronDesktopAccountProductMethod,
@@ -527,12 +528,17 @@ function isElectronFormalAppOnlyRuntimeMethod(request: ElectronRuntimeBridgeUnar
   // "LocalApp" in an import method's name does not make it an App operation.
   if (methodId.startsWith('/nimi.runtime.v1.RuntimeAppPackageService/')
     && isElectronDesktopMachineProductMethod(methodId, 'unary')) return false;
-  const methodName = methodId.slice(methodId.lastIndexOf('/') + 1);
-  if (FORMAL_APP_RUNTIME_METHODS.has(methodId)
-    || methodName.includes('LocalApp')
-    || methodId.startsWith('/nimi.runtime.v1.RuntimeAiRealtimeService/')
-    || methodId.startsWith('/nimi.runtime.v1.RuntimeRealmRealtimeService/')) return true;
   try {
+    // Only the personal view belongs to Home's protected account profile.
+    // Ordinary references still come through the scoped formal App Host.
+    if (methodId === '/nimi.runtime.v1.RuntimeAgentService/ListLocalAppAgentReferences') {
+      return !ListLocalAppAgentReferencesRequest.fromBinary(fromBase64(request.requestBytesBase64)).personalOnly;
+    }
+    const methodName = methodId.slice(methodId.lastIndexOf('/') + 1);
+    if (FORMAL_APP_RUNTIME_METHODS.has(methodId)
+      || methodName.includes('LocalApp')
+      || methodId.startsWith('/nimi.runtime.v1.RuntimeAiRealtimeService/')
+      || methodId.startsWith('/nimi.runtime.v1.RuntimeRealmRealtimeService/')) return true;
     if (methodId === '/nimi.runtime.v1.RuntimeAccountService/InvokeRealmUnary') {
       const decoded = InvokeRealmUnaryRequest.fromBinary(fromBase64(request.requestBytesBase64));
       return FORMAL_APP_REALM_METHODS.has(decoded.methodId);

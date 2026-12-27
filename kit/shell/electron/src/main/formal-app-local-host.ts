@@ -64,7 +64,7 @@ import { isRuntimeFailureReason } from './errors.js';
 
 type RuntimeCallOptions = Readonly<{ signal?: AbortSignal; timeoutMs?: number }>;
 type FormalOperationTracker = <T>(operation: () => Promise<T>) => Promise<T>;
-type FormalStreamTracker = (stream: NimiElectronDesktopControlStream) => void;
+type FormalStreamTracker = (stream: NimiElectronDesktopControlStream) => AbortSignal;
 type PullStream = Readonly<{
   iterator: AsyncIterator<unknown>;
   cancel: () => Promise<void>;
@@ -144,13 +144,14 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
       // readiness probe cannot discard it and rebind over the old Open.
       () => undefined,
     );
+    return captureScope();
   };
   const runtime = createNimiHostRuntimeTypedClient(profileTransport(input.control, maintainFormalSession, trackOperation, trackStream));
   const agents = createNimiLocalAppAgentReferencesRuntimeClient(runtime);
   const discovery = createNimiAppCharacterDiscoveryRuntimeClient(runtime);
   const personaMedia = createNimiAppPersonaMediaRuntimeClient(runtime);
   const introduction = createNimiLocalAppAgentIntroductionRuntimeClient(runtime);
-  const conversation = createNimiLocalAppConversationRuntimeClient(runtime);
+  const conversation = createNimiLocalAppConversationRuntimeClient(runtime, { waitForRegistration: true });
   const agentWork = createNimiLocalAppAgentWorkRuntimeClient(runtime);
   const integration = createNimiLocalAppIntegrationRuntimeShell(runtime);
   const embodiment = createNimiLocalAppEmbodimentRuntimeClient(runtime);
@@ -229,6 +230,10 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
     return { closed: Boolean(stream) };
   };
   let scope = new AbortController();
+  function captureScope() {
+    if (scope.signal.aborted && !disposed && !invalidationInFlight) scope = new AbortController();
+    return scope.signal;
+  }
   const invalidateFormalSessionResources = (): Promise<void> => {
     scope.abort();
     invalidationInFlight ??= (async () => {
@@ -1436,10 +1441,7 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
     },
     resolveAppActivityOpenLaunch,
     createResourceScope,
-    captureScope: () => {
-      if (scope.signal.aborted && !disposed && !invalidationInFlight) scope = new AbortController();
-      return scope.signal;
-    },
+    captureScope,
     invalidateResources,
     dispose: () => logFormalDisposalFailure(disposeOwner(), `Desktop formal App owner disposal`),
     // @nimi-authority: rule.nimi.platform.product-lifecycle.p-supd-006
@@ -2115,15 +2117,18 @@ function profileTransport(
         requestBytes: codec.encodeRequest(request.body),
         timeoutMs: request.timeoutMs,
       });
-      trackStream(stream);
+      // An opening subscription has no renderer handle yet. Owner shutdown
+      // must also cancel that read and wait for its native Close to settle.
+      const ownerSignal = trackStream(stream);
+      const signal = request.signal ? AbortSignal.any([ownerSignal, request.signal]) : ownerSignal;
       // Native Open/Close settlement belongs to the stream even if nobody
       // pulls the lazy iterator, or its local caller has already been aborted.
       const cancel = () => stream.cancel();
-      const release = () => request.signal?.removeEventListener('abort', cancel);
-      request.signal?.addEventListener('abort', cancel, { once: true });
+      const release = () => signal.removeEventListener('abort', cancel);
+      signal.addEventListener('abort', cancel, { once: true });
       void stream.closed.then(release, release);
-      if (request.signal?.aborted) cancel();
-      return decodeServerStream(stream, codec.decodeResponse, request.signal) as never;
+      if (signal.aborted) cancel();
+      return decodeServerStream(stream, codec.decodeResponse, signal, () => request.responseMetadataObserver?.({})) as never;
     },
   };
 }
@@ -2132,6 +2137,7 @@ async function* decodeServerStream(
   stream: RuntimeGrpcBridgeStream,
   decode: (bytes: Uint8Array) => unknown,
   signal?: AbortSignal,
+  onReady?: () => void,
 ): AsyncIterable<unknown> {
   const queue: Array<{ value?: Uint8Array; error?: unknown; done?: true }> = [];
   let wake: (() => void) | undefined;
@@ -2153,6 +2159,7 @@ async function* decodeServerStream(
       abort();
     } else {
       stream.start({
+        onReady,
         onData: (value) => push({ value }),
         onError: (error) => push({ error }),
         onEnd: () => push({ done: true }),

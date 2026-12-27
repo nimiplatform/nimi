@@ -67,6 +67,7 @@ export interface RuntimePeerConnection {
   close(): void;
 }
 const DEFAULT_DISCONNECT_GRACE_MS = 15_000;
+const STREAM_METADATA_ATTRIBUTE = 'a=nimi-runtime-stream-metadata:1';
 const OFFER_GATHER_TIMEOUT_MS = 15_000;
 const OFFER_GATHER_CANDIDATE_GRACE_MS = 2_500;
 const ANSWER_FAST_POLL_INTERVAL_MS = 300;
@@ -217,7 +218,11 @@ export async function connectRemoteRuntime(session: RuntimeClientSession, option
     }
     const sdp = peer.localDescription?.sdp;
     if (!sdp || hasRelayCandidate(sdp)) throw unavailable();
-    const proposed = await session.createConnection(sdp, current.primary.bindingId);
+    // The original v1 decoders reject unknown fields. Signal support before
+    // opening the channel, without changing ICE candidates or call metadata.
+    const extended = sdp.replace(/^m=/m, STREAM_METADATA_ATTRIBUTE + '\r\nm=');
+    const offerSdp = extended.length <= 32768 ? extended : sdp;
+    const proposed = await session.createConnection(offerSdp, current.primary.bindingId);
     const initialAwaitingApproval = (proposed.status as string) === 'awaiting_pc_approval';
     options.onState?.(initialAwaitingApproval ? 'awaiting-pc-approval' : 'waiting-for-pc');
     const answer = await waitForConnectionAnswer(session, proposed, controller.signal, options.onState, initialAwaitingApproval);
@@ -225,6 +230,7 @@ export async function connectRemoteRuntime(session: RuntimeClientSession, option
       message: answer.rejectionReason === 'SOURCE_NOT_ALLOWED' ? 'This source is not allowed. Check its access in PC Home.' : 'A direct connection could not be established.',
       reasonCode: answer.rejectionReason || 'DIRECT_CONNECTION_UNAVAILABLE', source: 'runtime' });
     if (!answer.answerSdp || hasRelayCandidate(answer.answerSdp)) throw unavailable();
+    const streamMetadata = offerSdp !== sdp && answer.answerSdp.split(/\r?\nm=/, 1)[0]!.split(/\r?\n/).includes(STREAM_METADATA_ATTRIBUTE);
     options.onState?.('connecting');
     // Subscribe before applying the answer so even a loopback peer's first
     // ordered frame belongs to this connection. Owner sessions do not send it.
@@ -266,7 +272,7 @@ export async function connectRemoteRuntime(session: RuntimeClientSession, option
       get closed() { return closed; },
       role: 'app' as const,
       features: features!,
-      ...appClients!(runtime, current.appId),
+      ...appClients!(runtime, current.appId, { personalWorkspace: features!.personalWorkspace, streamMetadata }),
       getRemoteAppTunnelStatus: (callOptions?: RuntimeTypedCallOptions) => getRemoteAppTunnelStatus(runtime, callOptions),
       requestRemoteAppWake: (callOptions?: RuntimeTypedCallOptions) => requestRemoteAppWake(runtime, callOptions),
       ...(tunnelClient ? { tunnel: tunnelClient } : {}),

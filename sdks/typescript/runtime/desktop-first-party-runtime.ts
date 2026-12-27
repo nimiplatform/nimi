@@ -23,6 +23,7 @@ import type {
   DesktopMachineProductRuntimeMethods,
 } from './first-party-protected-runtime-profiles.generated';
 import type { NimiRuntimeAgentAuthClient } from './runtime-agent-protected';
+import { createPersonalWorkspaceClient, type NimiPersonalWorkspaceClient } from '../core/app/personal-workspace.js';
 import { withNimiRuntimeIdempotencyMetadata } from './scenario-jobs';
 import {
   createNimiMachineLoadoutClient,
@@ -120,6 +121,7 @@ export type NimiDesktopMachineProductRuntimeClient = {
 };
 
 export type NimiDesktopAccountProductRuntimeClient = {
+  readonly personal: NimiPersonalWorkspaceClient;
   readonly primaryRuntime: Pick<DesktopAccountProductRuntimeMethods, 'getPrimaryRuntimeState' | 'preparePrimaryRuntime'>;
   readonly remoteAccess: Pick<DesktopAccountProductRuntimeMethods,
     | 'getRemoteAccessState'
@@ -569,6 +571,7 @@ export function createNimiDesktopFirstPartyRuntimeClients(
       }),
     }),
     accountProduct: Object.freeze({
+      personal: createPersonalWorkspaceClient(protectedGenerated),
       primaryRuntime: Object.freeze({
         getPrimaryRuntimeState: protectedGenerated.getPrimaryRuntimeState.bind(protectedGenerated),
         preparePrimaryRuntime: protectedGenerated.preparePrimaryRuntime.bind(protectedGenerated),

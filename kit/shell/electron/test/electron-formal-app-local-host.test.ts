@@ -1305,9 +1305,30 @@ describe('Electron formal App local host', () => {
     }
   });
 
+  it('shutdown releases a conversation that is still waiting for registration', async () => {
+    let confirm!: () => void;
+    const closed = new Promise<void>(resolve => { confirm = resolve; });
+    const start = vi.fn();
+    const cancel = vi.fn(() => confirm());
+    const owner = createNimiElectronFormalAppLocalHostOwner({
+      appId: 'nimi.desktop',
+      control: {
+        accountProductServerStream: () => ({ start, cancel, closed }),
+      } as unknown as NimiElectronDesktopControlHost,
+    });
+    const opening = owner.host.conversationSubscribe({
+      agentHandle: 'agent_ref_' + 'a'.repeat(43), conversationAnchorId: 'pending',
+    });
+    const rejected = expect(opening).rejects.toThrow();
+    await vi.waitFor(() => expect(start).toHaveBeenCalledOnce());
+    await owner.shutdown('process-exit');
+    await rejected;
+    expect(cancel).toHaveBeenCalled();
+  });
+
   it('cancels a pending formal pull before draining and does not require native onEnd', async () => {
     const cancelStream = vi.fn();
-    const startStream = vi.fn();
+    const startStream = vi.fn(({ onReady }: { onReady(): void }) => onReady());
     const unary = vi.fn(async (input: { methodId: string }) => {
       if (input.methodId.endsWith('/RenewLocalAppSession')) {
         throw new NimiElectronDesktopControlHostError('LOCAL_APP_SESSION_REVOKED', false);
@@ -1694,7 +1715,7 @@ describe('Electron formal App local host', () => {
       control: {
         ...runtime.host,
         accountProductServerStream: vi.fn(() => ({
-          start() {},
+          start({ onReady }: { onReady(): void }) { onReady(); },
           cancel: cancelStream,
           closed: Promise.resolve(),
         })),

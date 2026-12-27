@@ -1349,7 +1349,7 @@ function runtimeTimestamp(value: { readonly seconds: string; readonly nanos: num
   return value ? { seconds: value.seconds, nanos: value.nanos } : null;
 }
 
-function runtimeEffectiveState(value: AIConfigEffectiveState): 'ready' | 'missing' | 'blocked' | 'unavailable' {
+export function runtimeEffectiveState(value: AIConfigEffectiveState): 'ready' | 'missing' | 'blocked' | 'unavailable' {
   switch (value) {
     case AIConfigEffectiveState.AI_CONFIG_EFFECTIVE_STATE_READY: return 'ready';
     case AIConfigEffectiveState.AI_CONFIG_EFFECTIVE_STATE_MISSING: return 'missing';
@@ -1929,14 +1929,14 @@ function projectRuntimeMemoryMutation(response: {
   };
 }
 
-function projectRuntimeManagerLifecycle(value: AgentLifecycleStatus): NimiLocalAppAgentLifecycleStatus {
+export function projectRuntimeAgentLifecycle(value: AgentLifecycleStatus | undefined): NimiLocalAppAgentLifecycleStatus {
   switch (value) {
     case AgentLifecycleStatus.INITIALIZING: return 'initializing';
     case AgentLifecycleStatus.ACTIVE: return 'active';
     case AgentLifecycleStatus.SUSPENDED: return 'suspended';
     case AgentLifecycleStatus.TERMINATING: return 'terminating';
     case AgentLifecycleStatus.TERMINATED: return 'terminated';
-    default: return localAppProjectionError('Agent Center manager lifecycle');
+    default: return localAppProjectionError('Agent lifecycle');
   }
 }
 
@@ -2153,7 +2153,7 @@ function projectRuntimeManagerSnapshot(
 ) {
   return {
     life: projectRuntimeLife(snapshot.life),
-    lifecycleStatus: projectRuntimeManagerLifecycle(snapshot.lifecycleStatus),
+    lifecycleStatus: projectRuntimeAgentLifecycle(snapshot.lifecycleStatus),
     executionState: projectRuntimeManagerExecution(snapshot.executionState),
     statusText: snapshot.statusText,
     currentEmotion: snapshot.currentEmotion,

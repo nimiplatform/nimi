@@ -15,6 +15,7 @@ import { dispatchElectronLocalAppCommand } from '../src/main/local-app-commands.
 import { NIMI_STANDARD_SHELL_COMMANDS } from '@nimiplatform/kit/shell/capabilities';
 import { LocalAppSessionState, ReasonCode as RuntimeReasonCode } from '@nimiplatform/sdk/runtime/generated';
 import { OpenLocalAppSessionResponse } from '../../../../sdks/typescript/core-generated/runtime-protobuf/runtime/v1/auth.js';
+import { ListLocalAppAgentReferencesRequest } from '@nimiplatform/sdk/runtime/host';
 import { toSerializedElectronShellError } from '../src/main/errors.js';
 import { toShellBridgeNimiError } from '../../renderer/src/bridge/nimi-error.js';
 import { invoke } from '../../renderer/src/bridge/invoke.js';
@@ -233,6 +234,28 @@ describe('Electron verified Desktop control host', () => {
     }) }));
     await expect(host.accountProductUnary({ methodId: ACCOUNT_METHOD, requestBytes: new Uint8Array() }))
       .rejects.toMatchObject({ reasonCode, reasonMetadata: {} });
+  });
+
+  it('opens an idle conversation at native registration, before the first event', async () => {
+    let register!: (value: { status: 'ok'; value: { streamId: string } }) => void;
+    const nativeOpen = vi.fn(() => new Promise<{ status: 'ok'; value: { streamId: string } }>(resolve => { register = resolve; }));
+    const close = vi.fn(async () => ({ status: 'ok' as const, value: { closed: true } }));
+    const control = createNimiElectronDesktopControlHostForBinding(binding({
+      desktopAccountProductStreamOpen: nativeOpen,
+      desktopFirstPartyProductStreamNext: () => new Promise<never>(() => {}),
+      desktopFirstPartyProductStreamClose: close,
+    }));
+    const host = createNimiElectronFormalAppLocalHost({ appId: 'nimi.desktop', control });
+    let ready = false;
+    const pending = host.conversationSubscribe({
+      agentHandle: 'agent_ref_' + 'a'.repeat(43), conversationAnchorId: 'idle',
+    }).then(result => { ready = true; return result; });
+    await vi.waitFor(() => expect(nativeOpen).toHaveBeenCalledOnce());
+    expect(ready).toBe(false);
+    register({ status: 'ok', value: { streamId: 'idle-stream' } });
+    const opened = await pending;
+    await host.conversationStreamClose({ streamId: opened.streamId });
+    expect(close).toHaveBeenCalledWith({ streamId: 'idle-stream' });
   });
 
   it('waits for pending native account Open and acknowledged Close before resolving the private stream barrier', async () => {
@@ -589,6 +612,12 @@ describe('Electron verified Desktop control host', () => {
       ...base,
       payload: { methodId: ACCOUNT_METHOD, requestBytesBase64: '' },
     })).resolves.toEqual({ responseBytesBase64: Buffer.from([5]).toString('base64') });
+    const methodId = '/nimi.runtime.v1.RuntimeAgentService/ListLocalAppAgentReferences';
+    const requestBytesBase64 = Buffer.from(ListLocalAppAgentReferencesRequest.toBinary({ personalOnly: true })).toString('base64');
+    await expect(invokeElectronRuntimeUnary({ ...base, payload: { methodId, requestBytesBase64 } }))
+      .resolves.toEqual({ responseBytesBase64: Buffer.from([5]).toString('base64') });
+    await expect(invokeElectronRuntimeUnary({ ...base, payload: { methodId, requestBytesBase64: '' } }))
+      .rejects.toMatchObject({ reasonCode: 'electron-desktop-runtime-method-not-admitted' });
     expect(publicUnaryCalls).toBe(0);
   });
 
