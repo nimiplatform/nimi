@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"net/http"
 
+	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/jsonstrict"
 	"github.com/nimiplatform/nimi/runtime/internal/realmmedia"
 )
 
 type RealmCharacterDiscoveryItem struct {
+	PublicMedia                                  *runtimev1.LocalAppCharacterPublicMedia
 	SourceRef                                    RealmSourceMaterializationSourceRefV3
 	DisplayName, Summary, WorldName, Disposition string
 	Traits, Topics                               []string
@@ -84,6 +86,19 @@ func (s *Service) GetRealmCharacterSource(ctx context.Context, accountID string,
 	if err != nil {
 		return RealmCharacterDiscoveryItem{}, err
 	}
+	var publicMedia *runtimev1.LocalAppCharacterPublicMedia
+	if ref.Kind == "personaCharacter" {
+		publicMedia = personaDiscoveryMedia(card.Media)
+	}
+	connectable := card.Relation.State == "connectable"
+	if connectable && ref.Kind == "personaCharacter" {
+		// A catalog hint is not live issuance eligibility. Recheck the exact,
+		// viewer-readable source. Reuse of an existing partner is unaffected.
+		connectable, err = s.checkPublicPersonaSource(ctx, accountID, ref)
+		if err != nil {
+			return RealmCharacterDiscoveryItem{}, err
+		}
+	}
 	return RealmCharacterDiscoveryItem{
 		SourceRef:   ref,
 		DisplayName: card.DisplayName,
@@ -93,7 +108,8 @@ func (s *Service) GetRealmCharacterSource(ctx context.Context, accountID string,
 		Disposition: card.Disposition,
 		Traits:      traits,
 		Topics:      topics,
-		Connectable: card.Relation.State == "connectable",
+		PublicMedia: publicMedia,
+		Connectable: connectable,
 	}, nil
 }
 

@@ -45,15 +45,18 @@ type realmCharacterPublicExternalMedia struct {
 }
 
 type realmCharacterPublicSourceMedia struct {
-	External realmCharacterPublicExternalMedia      `json:"external"`
-	Assets   *realmCharacterPublicSourceMediaAssets `json:"assets"`
+	UnavailableResourceRefs []string                               `json:"unavailableResourceRefs"`
+	External                realmCharacterPublicExternalMedia      `json:"external"`
+	Assets                  *realmCharacterPublicSourceMediaAssets `json:"assets"`
 }
 
 type realmCharacterPublicSourceMediaAssets struct {
-	VoiceSample    *realmCharacterPublicAsset `json:"voiceSample"`
-	Avatar         *realmCharacterPublicAsset `json:"avatar"`
-	Portrait       *realmCharacterPublicAsset `json:"portrait"`
-	ReferenceImage *realmCharacterPublicAsset `json:"referenceImage"`
+	ProfileCover    *realmCharacterPublicAsset   `json:"profileCover"`
+	ReferenceImages []*realmCharacterPublicAsset `json:"referenceImages"`
+	VoiceSample     *realmCharacterPublicAsset   `json:"voiceSample"`
+	Avatar          *realmCharacterPublicAsset   `json:"avatar"`
+	Portrait        *realmCharacterPublicAsset   `json:"portrait"`
+	ReferenceImage  *realmCharacterPublicAsset   `json:"referenceImage"`
 }
 
 type realmCharacterPublicAsset struct {

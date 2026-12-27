@@ -2722,3 +2722,73 @@ it('enforces rerank result count for multimodal imageArtifactIds at the renderer
     source: 'renderer',
   });
 });
+
+it('carries an exact Persona check, private upload, permission and viewer detail across the protected Electron bridge', async () => {
+  const version = { personaCharacterId: 'persona-1', baseContentHash: 'a'.repeat(64), baseContentRevision: 3 };
+  const target = { ...version, resourceId: 'voice-1', role: 'voiceSample' as const };
+  const sha256 = 'sha256:' + 'f'.repeat(64);
+  const receipt = { resourceId: target.resourceId, role: target.role, publicationGeneration: 5, sha256, mediaType: 'audio/wav', sizeBytes: 144,
+    ready: true, deliveryAccess: 'SIGNED', deliveryState: 'READY', uploadState: 'COMMITTED', expiresAt: '2026-08-21T00:00:00Z',
+    failureCode: '', revocationNotBefore: '', putConfirmed: false };
+  const source = { kind: 'personaCharacter' as const, worldId: 'world-1', id: version.personaCharacterId, ownerAccountId: 'author', sourceHash: 'b'.repeat(64) };
+  const readiness = { personaCharacterId: version.personaCharacterId, worldId: source.worldId, sourceHash: source.sourceHash,
+    contentRevision: 3, contentHash: version.baseContentHash, validityStatus: 'valid', coverageStatus: 'ready',
+    publicMediaIssues: [{ path: 'assets.resourceRefs.0', refId: target.resourceId, code: 'resource_not_public' }],
+    discoveryBlockers: ['source_not_public'], packetBlockers: [] };
+  const publicMedia = { profileCoverUrl: 'https://assets.example.test/cover.webp', portraitUrl: null, referenceImageUrls: [],
+    voicePreviewUrl: 'https://assets.example.test/audio-preview.mp3', hasUnavailableMedia: false };
+  const calls: unknown[] = [];
+  const fixture = new Proxy({}, {
+    get: (_target, method) => {
+      if (method === 'localAppObserveSessionEnd') return () => ({ wait: () => new Promise<never>(() => {}), close() {} });
+      return async (input: unknown) => {
+        if (method === 'localAppSessionStatus') return { status: 'ok', value: {
+          state: 'ready', reasonCode: 'action-executed', retryable: false,
+          features: { modelSettings: true, localAgents: false, agentManagement: false },
+          currentUser: { state: 'ready', value: { handle: 'tester', displayName: 'Tester', avatarUrl: null }, reasonCode: 'action-executed', retryable: false },
+        } };
+        calls.push([method, input]);
+        switch (method) {
+          case 'localAppPersonaReadiness': return { status: 'ok', value: readiness };
+          case 'localAppPersonaMediaStore': return { status: 'ok', value: { ...receipt, publicationGeneration: null, ready: false, deliveryState: 'PROCESSING', uploadState: 'PREPARED' } };
+          case 'localAppPersonaMediaInspect': return { status: 'ok', value: receipt };
+          case 'localAppPersonaMediaAccess': return { status: 'ok', value: { ...receipt, publicationGeneration: 6, deliveryAccess: 'PUBLIC' } };
+          case 'localAppCharacterSourceList': return { status: 'ok', value: { nextCursor: '', items: [{
+            sourceRef: source, publicMedia, displayName: 'Persona', summary: 'A sample.', worldName: 'World', avatarUrl: null,
+            disposition: '', traits: [], topics: [], connectable: true, existingPartner: null,
+          }] } };
+          default: throw new Error('Unexpected operation.');
+        }
+      };
+    },
+  });
+  const localAppHost = createNimiElectronLocalAppHostForBinding(fixture as Parameters<typeof createNimiElectronLocalAppHostForBinding>[0]);
+  const ipcMain = new FakeIpcMain();
+  registerNimiElectronRuntimeBridge({
+    appId: 'nimi.thirdparty.fixture', runtimeEndpoint: 'local-app-protected-carrier-only',
+    allowedOrigins: ['http://localhost:1430'], ipcMain, createGrpcClient: () => { throw new Error('No ordinary gRPC'); },
+    standardShellHost: { capabilitySetRef: NIMI_LOCAL_APP_STANDARD_SHELL_CAPABILITY_SET_ID, localAppHost },
+  });
+  (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
+    invoke: (command: string, payload: unknown) => invokeBridge(ipcMain, createInvokeEvent().event, { command, payload }),
+    listen: () => () => {},
+  };
+  const client = createNimiClient({ localApp: { standardShell: createNimiLocalAppStandardShellSurface() } });
+  const media = client.realm.personaMedia!;
+  const transfer = { ...version, role: target.role, relativePath: 'art/voice.wav', mediaType: 'audio/wav', sizeBytes: 144,
+    action: 'prepare' as const, requestId: 'request-1', sha256 };
+  const permission = { ...target, expectedPublicationGeneration: receipt.publicationGeneration, expectedAccess: 'SIGNED' as const, deliveryAccess: 'PUBLIC' as const, confirmed: true as const, sha256 };
+  expect(await client.realm.personaCharacter.getReadiness!(source.id)).toEqual(readiness);
+  expect((await media.storeMedia(transfer)).uploadState).toBe('PREPARED');
+  expect(await media.inspectMedia(target)).toEqual(receipt);
+  await expect(media.setAccess({ ...permission, confirmed: false } as never)).rejects.toBeDefined();
+  const { expectedPublicationGeneration: _missing, ...withoutGeneration } = permission;
+  await expect(media.setAccess(withoutGeneration as never)).rejects.toBeDefined();
+  await expect(media.setAccess({ ...permission, expectedPublicationGeneration: 0 })).rejects.toBeDefined();
+  expect((await media.setAccess(permission)).deliveryAccess).toBe('PUBLIC');
+  const viewer = await client.agents.listCharacters({ sourceRef: source });
+  expect(viewer.items[0]?.publicMedia).toEqual(publicMedia);
+  expect(calls).toEqual([['localAppPersonaReadiness', { personaCharacterId: source.id }],
+    ['localAppPersonaMediaStore', transfer], ['localAppPersonaMediaInspect', target],
+    ['localAppPersonaMediaAccess', permission], ['localAppCharacterSourceList', { sourceRef: source }]]);
+});

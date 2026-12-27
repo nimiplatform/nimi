@@ -312,6 +312,15 @@ message LocalAppCharacterSource {
   repeated string topics = 8;
   bool connectable = 9;
   LocalAppAgentReference existing_partner = 10;
+  // Available only for an exact public Persona detail verified by Realm.
+  LocalAppCharacterPublicMedia public_media = 11;
+}
+message LocalAppCharacterPublicMedia {
+  optional string profile_cover_url = 1;
+  optional string portrait_url = 2;
+  repeated string reference_image_urls = 3;
+  optional string voice_preview_url = 4;
+  bool has_unavailable_media = 5;
 }
 message ListLocalAppCharacterSourcesRequest {
   string query = 1;

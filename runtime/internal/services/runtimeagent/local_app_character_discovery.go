@@ -72,7 +72,13 @@ func (s *Service) ListLocalAppCharacterSources(ctx context.Context, req *runtime
 		if err != nil && status.Code(err) != codes.FailedPrecondition {
 			return nil, err
 		}
-		result.Items = append(result.Items, &runtimev1.LocalAppCharacterSource{SourceRef: ref, DisplayName: item.DisplayName, Summary: item.Summary, WorldName: item.WorldName, AvatarUrl: item.AvatarURL, Disposition: item.Disposition, Traits: item.Traits, Topics: item.Topics, Connectable: item.Connectable && err == nil, ExistingPartner: partner})
+		var media *runtimev1.LocalAppCharacterPublicMedia
+		if exactRef != nil && exactRef.Kind == "personaCharacter" && item.SourceRef.Kind == exactRef.Kind &&
+			item.SourceRef.ID == exactRef.ID && item.SourceRef.OwnerAccountID == exactRef.OwnerAccountID &&
+			item.SourceRef.WorldID == exactRef.WorldID && item.SourceRef.SourceHash == exactRef.SourceHash {
+			media = item.PublicMedia
+		}
+		result.Items = append(result.Items, &runtimev1.LocalAppCharacterSource{PublicMedia: media, SourceRef: ref, DisplayName: item.DisplayName, Summary: item.Summary, WorldName: item.WorldName, AvatarUrl: item.AvatarURL, Disposition: item.Disposition, Traits: item.Traits, Topics: item.Topics, Connectable: item.Connectable && err == nil, ExistingPartner: partner})
 	}
 	return result, nil
 }

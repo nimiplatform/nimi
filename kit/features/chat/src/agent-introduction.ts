@@ -83,6 +83,12 @@ const STYLE_LABELS: Record<string, readonly [string, string]> = {
   ]
 };
 
+// Realm can fill role and question topics with canonical style tags.
+// Keep them displayable as traits, never as a title or a subject of study.
+function isStyleTag(value?: string | null) {
+  return !!value && Object.hasOwn(STYLE_LABELS, value.trim());
+}
+
 export function agentIntroductionDisplayText(value: string, locale: string): string {
   const label = STYLE_LABELS[value.toUpperCase()]?.[locale.startsWith('zh') ? 0 : 1] ?? value;
   return locale.startsWith('zh') ? simplifyChineseDisplayText(label) : label;
@@ -95,7 +101,10 @@ export function agentIntroductionSubtitle(value: NimiLocalAppAgentIntroduction |
   const eraKey = era?.toLowerCase().replace(/[-_\s]?dynasty$/u, '');
   const location = era && locale.startsWith('zh') ? DYNASTIES[eraKey ?? ''] ?? era : era;
   const displayable = (text: string | null | undefined): text is string => Boolean(text) && !MACHINE_IDENTIFIER.test(text as string);
-  return [...new Set([[location, value.worldName].find(displayable), value.role].filter(displayable).map(text => agentIntroductionDisplayText(text, locale)))].join(' · ') || null;
+  const role = isStyleTag(value.role) ? null : value.role;
+  const settings = location && ([...location].length > 48 || /[（(]/u.test(location))
+    ? [value.worldName, location] : [location, value.worldName];
+  return [...new Set([settings.find(displayable), role].filter(displayable).map(text => agentIntroductionDisplayText(text, locale)))].join(' · ') || null;
 }
 
 // @nimi-authority: rule.nimi.platform.app-ecosystem.agent-introduction
@@ -103,6 +112,7 @@ export function agentIntroductionQuestions(value: NimiLocalAppAgentIntroduction 
   const zh = locale.startsWith('zh');
   const result: string[] = [];
   for (const topic of value?.questionTopics ?? []) {
+    if ((topic.kind === 'role' || topic.kind === 'topic') && isStyleTag(topic.text)) continue;
     const text = agentIntroductionDisplayText(topic.text, locale).replace(/[。.!！?？]+$/u, '').trim();
     if (!text || [...text].length > (zh ? 28 : 64) || MACHINE_IDENTIFIER.test(text)
       || /^[A-Za-z][A-Za-z0-9]*[:：]/u.test(text) || /[()（）]/u.test(text)
@@ -120,6 +130,12 @@ export function agentIntroductionQuestions(value: NimiLocalAppAgentIntroduction 
           : zh ? `你会如何解释${text}？` : `How would you explain ${text}?`;
     if (!result.includes(question)) result.push(question);
     if (result.length === 2) break;
+  }
+  if (result.length === 0 && value?.greeting?.trim() && value.questionTopics.some(
+    topic => (topic.kind === 'role' || topic.kind === 'topic') && isStyleTag(topic.text),
+  )) {
+    return zh ? ['能多讲讲你刚才说的事吗？', '你平时在这里怎么过一天？']
+      : ['Could you tell me more about that?', 'What’s a typical day like for you here?'];
   }
   return result.length ? result : zh ? ['介绍一下你自己', '陪我随便聊聊', '给我讲个有趣的故事'] : ['Introduce yourself', 'Chat with me for a while', 'Tell me an interesting story'];
 }

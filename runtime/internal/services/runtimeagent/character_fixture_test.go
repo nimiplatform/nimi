@@ -50,11 +50,30 @@ func testPersonaCharacterRef(key string) sourceMaterializationCharacterSourceRef
 
 func verifiedPersonaCharacterFixture(t *testing.T, key string) verifiedSourceMaterializationV3 {
 	t.Helper()
+	return verifiedPersonaCharacterEdition(t, key, 0, nil)
+}
+
+func verifiedPersonaCharacterEdition(t *testing.T, key string, advance uint64, packetBytes *json.RawMessage) verifiedSourceMaterializationV3 {
+	t.Helper()
 	verified := verifiedRealmSourceMaterializationVectorV3(t, "persona-character")
 	packet := &verified.Packet
 	payload := &packet.SemanticPayload
 	oldID := packet.SourceRef.Kind + ":" + packet.SourceRef.ID
 	ref := testPersonaCharacterRef(key)
+	if advance > 0 {
+		src := &payload.CanonicalSource
+		src.ContentRevision += advance
+		src.LorebookDeclaration.Speaking = []string{"Speak in short, direct sentences."}
+		var err error
+		ref.SourceHash, err = hashSourceMaterializationRealmDomainV3(sourceMaterializationPersonaCharacterHashDomainV3, map[string]any{
+			"sourceKind": ref.Kind, "schemaVersion": src.SchemaVersion, "id": ref.ID, "contentRevision": src.ContentRevision,
+			"ownerAccountId": src.OwnerAccountID, "visibility": src.Visibility, "worldId": src.WorldID,
+			"lorebookDeclaration": src.LorebookDeclaration, "profileHash": src.ProfileHash,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	newID := ref.Kind + ":" + ref.ID
 	packet.SourceRef, payload.SourceRef, payload.MaterializationContext.SourceRef = ref, ref, ref
 	payload.CanonicalSource.ID, payload.CanonicalSource.SourceHash = ref.ID, ref.SourceHash
@@ -71,6 +90,7 @@ func verifiedPersonaCharacterFixture(t *testing.T, key string) verifiedSourceMat
 	for i := range payload.MaterializationCoverage.Components {
 		if payload.MaterializationCoverage.Components[i].ComponentID == oldID {
 			payload.MaterializationCoverage.Components[i].ComponentID = newID
+			payload.MaterializationCoverage.Components[i].Revision = payload.CanonicalSource.ContentRevision
 		}
 	}
 	sort.Slice(payload.MaterializationCoverage.Components, func(i, j int) bool {
@@ -104,6 +124,7 @@ func verifiedPersonaCharacterFixture(t *testing.T, key string) verifiedSourceMat
 			component := &segment.OrderedComponents[j]
 			if component.ComponentID == oldID {
 				component.ComponentID = newID
+				component.Revision = payload.CanonicalSource.ContentRevision
 			}
 			value := values[component.ComponentID]
 			raw, err := canonicalizeSourceMaterializationJCS(value)
@@ -121,6 +142,7 @@ func verifiedPersonaCharacterFixture(t *testing.T, key string) verifiedSourceMat
 			component.CanonicalBytesHash, component.CanonicalByteLength = sha256HexBytes(raw), uint64(len(raw))
 			component.CanonicalBytes = []string{base64.RawURLEncoding.EncodeToString(raw)}
 			manifest := &segment.SegmentManifest.Components[j]
+			manifest.Revision = component.Revision
 			manifest.ComponentID, manifest.ContentHash = component.ComponentID, component.ContentHash
 			manifest.CanonicalBytesHash, manifest.CanonicalByteLength = component.CanonicalBytesHash, component.CanonicalByteLength
 			segment.SegmentManifest.Chunks = append(segment.SegmentManifest.Chunks, sourceMaterializationChunkDescriptorV3{
@@ -146,6 +168,9 @@ func verifiedPersonaCharacterFixture(t *testing.T, key string) verifiedSourceMat
 	result, err := verifySourceMaterializationPacketV3(bytes.NewReader(raw), bytes.NewReader(jwks), expectation)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if packetBytes != nil {
+		*packetBytes = raw
 	}
 	return result
 }

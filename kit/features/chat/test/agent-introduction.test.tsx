@@ -42,6 +42,17 @@ describe('shared Agent introduction', () => {
   expect(agentIntroductionQuestions({...intro, questionTopics:[{kind:'work',text:'著述线索'},{kind:'topic',text:'association：数据库线索'},{kind:'topic',text:'scene-grounded-greeting'}]},'zh')).toEqual(['介绍一下你自己','陪我随便聊聊','给我讲个有趣的故事']);
   expect(agentIntroductionQuestions({...intro, questionTopics:[{kind:'topic',text:'poetry'}]},'en')).toEqual(['How would you explain poetry?']);
  });
+ it('uses a readable setting and never frames style labels as authored titles or questions', () => {
+  const card: NimiLocalAppAgentIntroduction = {
+    ...intro, worldName: '木桥镇', era: '春天（雨刚停）', role: 'MYSTERIOUS',
+    questionTopics: [{ kind: 'role', text: 'MYSTERIOUS' }, { kind: 'topic', text: 'GENTLE' }],
+  };
+  expect(agentIntroductionSubtitle(card, 'zh')).toBe('木桥镇');
+  expect(agentIntroductionQuestions(card, 'zh')).toEqual(['能多讲讲你刚才说的事吗？', '你平时在这里怎么过一天？']);
+  expect(agentIntroductionQuestions(card, 'en').join(' ')).not.toMatch(/Gentle|Mysterious/);
+  expect(agentIntroductionQuestions({ ...card, questionTopics: [...card.questionTopics, {kind:'work',text:'大桥'}] }, 'zh')).toEqual(['你的《大桥》为什么重要？']);
+  expect(agentIntroductionQuestions({ ...card, questionTopics: [{kind:'work',text:'GENTLE'}] }, 'en')).toHaveLength(1);
+ });
  it('keeps a missing detail image as a small avatar instead of enlarging the thumbnail', () => {
   const avatarUrl = 'https://cdn.example.test/avatar.png';
   const render = (introduction: NimiLocalAppAgentIntroduction) => renderToStaticMarkup(<AgentIntroduction introduction={introduction} displayName="Partner" avatarUrl={avatarUrl} locale="en" questionsEnabled={false} />);

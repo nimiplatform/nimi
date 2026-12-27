@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createNimiAppCharacterDiscoveryRuntimeClient } from './local-app-character-discovery.js';
+import { createNimiAppCharacterDiscoveryClient, createNimiAppCharacterDiscoveryRuntimeClient } from './local-app-character-discovery.js';
 import { toRuntimeCharacterSourceRefV3 } from '../../runtime/runtime-materialization-input.js';
 import { parseNimiDesktopOpenIntent } from './desktop-open.js';
 
@@ -47,4 +47,40 @@ test('Home world handoff accepts only an exact public world reference', () => {
   assert.deepEqual(parseNimiDesktopOpenIntent({ kind: 'open-world', worldId: 'world_123' }), { kind: 'open-world', worldId: 'world_123' });
   assert.throws(() => parseNimiDesktopOpenIntent({ kind: 'open-world', worldId: 'https://private' }));
   assert.throws(() => parseNimiDesktopOpenIntent({ kind: 'open-world', worldId: 'world_123', accountId: 'foreign' }));
+});
+
+test('public media belongs to one verified Persona detail and carries only display renditions', async () => {
+  const sourceRef = { kind: 'personaCharacter' as const, id: 'person', worldId: 'world', ownerAccountId: 'owner', sourceHash: 'a'.repeat(64) };
+  const display = { profileCoverUrl: 'https://assets.example.test/cover.webp', portraitUrl: null,
+    referenceImageUrls: ['https://assets.example.test/reference.webp'], voicePreviewUrl: 'https://assets.example.test/audio-preview.mp3', hasUnavailableMedia: false };
+  let media: unknown = display;
+  const client = createNimiAppCharacterDiscoveryClient({
+    async listCharacters() {
+      return { items: [{ sourceRef, publicMedia: media, displayName: 'Person', summary: '', worldName: 'World',
+        disposition: '', traits: [], topics: [], connectable: true, existingPartner: null, avatarUrl: null }], nextCursor: '' };
+    },
+    async connectCharacter() { throw Error('Read only'); },
+  });
+  const result = await client.listCharacters({ sourceRef });
+  assert.deepEqual(result.items[0]?.publicMedia, display);
+  assert.equal(Object.isFrozen(result.items[0]?.publicMedia?.referenceImageUrls), true);
+  const selection = { sourceRef: { ...sourceRef, sourceHash: 'b'.repeat(64) } };
+  const inFlight = client.listCharacters(selection);
+  selection.sourceRef.sourceHash = sourceRef.sourceHash;
+  await assert.rejects(inFlight);
+  const catalog: { sourceRef?: typeof sourceRef } = {};
+  const listing = client.listCharacters(catalog);
+  catalog.sourceRef = sourceRef;
+  await assert.rejects(listing);
+  await assert.rejects(client.listCharacters({ query: '' }));
+  await assert.rejects(client.listCharacters({ sourceRef: { ...sourceRef, sourceHash: 'b'.repeat(64) } }));
+  for (const input of [null, undefined, { ...display, originalUrl: 'https://assets.example.test/original.bin' },
+    { ...display, voicePreviewUrl: 'https://assets.example.test/v1/original.bin' },
+    { ...display, voicePreviewUrl: 'https://assets.example.test/audio-preview.mp3?grant=x' },
+    { ...display, portraitUrl: 'https://assets.example.test/portrait.webp?grant=x' },
+    { ...display, profileCoverUrl: 'http://assets.example.test/cover.webp' },
+    { ...display, referenceImageUrls: [null] }, { ...display, referenceImageUrls: Array(13).fill(display.profileCoverUrl) }]) {
+    media = input;
+    await assert.rejects(client.listCharacters({ sourceRef }));
+  }
 });

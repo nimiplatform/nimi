@@ -27,13 +27,24 @@ pub(super) async fn list(channel: Channel, input: Value) -> Result<Value, LocalA
     let query = input.query.unwrap_or_default(); let cursor = input.cursor.unwrap_or_default();
     let page_size = input.page_size.unwrap_or(if source_ref.is_some() { 0 } else { 20 });
     if query.len() > 256 || cursor.len() > 4096 || (source_ref.is_none() && !(1..=50).contains(&page_size)) { return Err(invalid_payload()); }
+    let exact_persona = matches!(source_ref.as_ref().and_then(|r|r.source.as_ref()),Some(character_source_ref_v3::Source::PersonaCharacter(_)));
     let page = crate::grpc_limits::runtime_agent_client(channel).list_local_app_character_sources(ListLocalAppCharacterSourcesRequest { query, cursor, page_size, source_ref }).await.map_err(local_app_error_from_status)?.into_inner();
-    let items = page.items.into_iter().map(|item| Ok(json!({
+    let items = page.items.into_iter().map(|item| { let mut card = json!({
         "sourceRef": project_source(item.source_ref.ok_or_else(untrusted)?)?, "displayName": item.display_name,
         "summary": item.summary, "worldName": item.world_name, "avatarUrl": item.avatar_url,
         "disposition": item.disposition, "traits": item.traits, "topics": item.topics, "connectable": item.connectable,
         "existingPartner": item.existing_partner.map(project_partner)
-    }))).collect::<Result<Vec<Value>, LocalAppOperationError>>()?;
+    });
+    if let Some(media) = item.public_media {
+        if !exact_persona || media.reference_image_urls.len() > 12 { return Err(untrusted()); }
+        card["publicMedia"] = json!({
+            "profileCoverUrl": media.profile_cover_url, "portraitUrl": media.portrait_url,
+            "referenceImageUrls": media.reference_image_urls, "voicePreviewUrl": media.voice_preview_url,
+            "hasUnavailableMedia": media.has_unavailable_media,
+        });
+    }
+    Ok(card)
+    }).collect::<Result<Vec<Value>, LocalAppOperationError>>()?;
     Ok(json!({"items": items, "nextCursor": page.next_cursor}))
 }
 

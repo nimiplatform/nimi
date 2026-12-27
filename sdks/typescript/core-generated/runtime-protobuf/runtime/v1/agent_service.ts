@@ -1087,6 +1087,37 @@ export interface LocalAppCharacterSource {
      * @generated from protobuf field: nimi.runtime.v1.LocalAppAgentReference existing_partner = 10
      */
     existingPartner?: LocalAppAgentReference;
+    /**
+     * Available only for an exact public Persona detail verified by Realm.
+     *
+     * @generated from protobuf field: nimi.runtime.v1.LocalAppCharacterPublicMedia public_media = 11
+     */
+    publicMedia?: LocalAppCharacterPublicMedia;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.LocalAppCharacterPublicMedia
+ */
+export interface LocalAppCharacterPublicMedia {
+    /**
+     * @generated from protobuf field: optional string profile_cover_url = 1
+     */
+    profileCoverUrl?: string;
+    /**
+     * @generated from protobuf field: optional string portrait_url = 2
+     */
+    portraitUrl?: string;
+    /**
+     * @generated from protobuf field: repeated string reference_image_urls = 3
+     */
+    referenceImageUrls: string[];
+    /**
+     * @generated from protobuf field: optional string voice_preview_url = 4
+     */
+    voicePreviewUrl?: string;
+    /**
+     * @generated from protobuf field: bool has_unavailable_media = 5
+     */
+    hasUnavailableMedia: boolean;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.ListLocalAppCharacterSourcesRequest
@@ -6993,7 +7024,8 @@ class LocalAppCharacterSource$Type extends MessageType<LocalAppCharacterSource> 
             { no: 7, name: "traits", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
             { no: 8, name: "topics", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
             { no: 9, name: "connectable", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 10, name: "existing_partner", kind: "message", T: () => LocalAppAgentReference }
+            { no: 10, name: "existing_partner", kind: "message", T: () => LocalAppAgentReference },
+            { no: 11, name: "public_media", kind: "message", T: () => LocalAppCharacterPublicMedia }
         ]);
     }
     create(value?: PartialMessage<LocalAppCharacterSource>): LocalAppCharacterSource {
@@ -7044,6 +7076,9 @@ class LocalAppCharacterSource$Type extends MessageType<LocalAppCharacterSource> 
                 case /* nimi.runtime.v1.LocalAppAgentReference existing_partner */ 10:
                     message.existingPartner = LocalAppAgentReference.internalBinaryRead(reader, reader.uint32(), options, message.existingPartner);
                     break;
+                case /* nimi.runtime.v1.LocalAppCharacterPublicMedia public_media */ 11:
+                    message.publicMedia = LocalAppCharacterPublicMedia.internalBinaryRead(reader, reader.uint32(), options, message.publicMedia);
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -7086,6 +7121,9 @@ class LocalAppCharacterSource$Type extends MessageType<LocalAppCharacterSource> 
         /* nimi.runtime.v1.LocalAppAgentReference existing_partner = 10; */
         if (message.existingPartner)
             LocalAppAgentReference.internalBinaryWrite(message.existingPartner, writer.tag(10, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.LocalAppCharacterPublicMedia public_media = 11; */
+        if (message.publicMedia)
+            LocalAppCharacterPublicMedia.internalBinaryWrite(message.publicMedia, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -7096,6 +7134,82 @@ class LocalAppCharacterSource$Type extends MessageType<LocalAppCharacterSource> 
  * @generated MessageType for protobuf message nimi.runtime.v1.LocalAppCharacterSource
  */
 export const LocalAppCharacterSource = new LocalAppCharacterSource$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class LocalAppCharacterPublicMedia$Type extends MessageType<LocalAppCharacterPublicMedia> {
+    constructor() {
+        super("nimi.runtime.v1.LocalAppCharacterPublicMedia", [
+            { no: 1, name: "profile_cover_url", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "portrait_url", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "reference_image_urls", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "voice_preview_url", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "has_unavailable_media", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+        ]);
+    }
+    create(value?: PartialMessage<LocalAppCharacterPublicMedia>): LocalAppCharacterPublicMedia {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.referenceImageUrls = [];
+        message.hasUnavailableMedia = false;
+        if (value !== undefined)
+            reflectionMergePartial<LocalAppCharacterPublicMedia>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: LocalAppCharacterPublicMedia): LocalAppCharacterPublicMedia {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* optional string profile_cover_url */ 1:
+                    message.profileCoverUrl = reader.string();
+                    break;
+                case /* optional string portrait_url */ 2:
+                    message.portraitUrl = reader.string();
+                    break;
+                case /* repeated string reference_image_urls */ 3:
+                    message.referenceImageUrls.push(reader.string());
+                    break;
+                case /* optional string voice_preview_url */ 4:
+                    message.voicePreviewUrl = reader.string();
+                    break;
+                case /* bool has_unavailable_media */ 5:
+                    message.hasUnavailableMedia = reader.bool();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: LocalAppCharacterPublicMedia, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* optional string profile_cover_url = 1; */
+        if (message.profileCoverUrl !== undefined)
+            writer.tag(1, WireType.LengthDelimited).string(message.profileCoverUrl);
+        /* optional string portrait_url = 2; */
+        if (message.portraitUrl !== undefined)
+            writer.tag(2, WireType.LengthDelimited).string(message.portraitUrl);
+        /* repeated string reference_image_urls = 3; */
+        for (let i = 0; i < message.referenceImageUrls.length; i++)
+            writer.tag(3, WireType.LengthDelimited).string(message.referenceImageUrls[i]);
+        /* optional string voice_preview_url = 4; */
+        if (message.voicePreviewUrl !== undefined)
+            writer.tag(4, WireType.LengthDelimited).string(message.voicePreviewUrl);
+        /* bool has_unavailable_media = 5; */
+        if (message.hasUnavailableMedia !== false)
+            writer.tag(5, WireType.Varint).bool(message.hasUnavailableMedia);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.LocalAppCharacterPublicMedia
+ */
+export const LocalAppCharacterPublicMedia = new LocalAppCharacterPublicMedia$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class ListLocalAppCharacterSourcesRequest$Type extends MessageType<ListLocalAppCharacterSourcesRequest> {
     constructor() {

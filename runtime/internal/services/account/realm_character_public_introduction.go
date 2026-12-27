@@ -31,8 +31,13 @@ func (s *Service) ResolveRealmCharacterPublicIntroduction(ctx context.Context, a
 	result := &RealmCharacterPublicIntroduction{WorldName: source.WorldName, Role: source.Role, Topics: source.Tags}
 	if source.Media != nil {
 		result.ReferenceImageURL = source.Media.External.ReferenceImageURL
-		result.VoiceSampleURL = source.Media.External.VoiceSampleURL
-		result.VoicePreviewURL = source.Media.External.VoiceSampleURL
+		// Public Persona playback is preview-only, even when an older
+		// projection also contains a reference URL or an external file.
+		persona := sourceRef.Kind == "personaCharacter"
+		if !persona {
+			result.VoiceSampleURL = source.Media.External.VoiceSampleURL
+			result.VoicePreviewURL = source.Media.External.VoiceSampleURL
+		}
 		if assets := source.Media.Assets; assets != nil {
 			// Some characters publish their only portrait in the avatar slot.
 			// Large introduction surfaces need its detail rendition, not the
@@ -46,7 +51,7 @@ func (s *Service) ResolveRealmCharacterPublicIntroduction(ctx context.Context, a
 					return nil, err
 				}
 			}
-			if result.VoiceSampleURL == nil {
+			if !persona && result.VoiceSampleURL == nil {
 				result.VoiceSampleURL, err = realmCharacterPublicAssetURL(assets.VoiceSample, "original")
 				if err != nil {
 					return nil, err
@@ -60,6 +65,9 @@ func (s *Service) ResolveRealmCharacterPublicIntroduction(ctx context.Context, a
 				delivery, decodeErr := realmmedia.Decode(assets.VoiceSample.Delivery)
 				if decodeErr != nil {
 					return nil, decodeErr
+				}
+				if persona && (delivery == nil || !publicPersonaRendition(result.VoicePreviewURL, delivery.OriginalUrl)) {
+					result.VoicePreviewURL = nil
 				}
 				if result.VoiceSampleURL != nil {
 					result.VoiceSampleMimeType = assets.VoiceSample.MimeType

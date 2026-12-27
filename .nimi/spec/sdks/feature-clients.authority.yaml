@@ -982,7 +982,7 @@ units:
     kind: rule
     title: Shared SDK Agent introduction
     modality: must
-    statement: The formal App agents namespace exposes getIntroduction with exactly agentHandle input and the closed safe introduction result through the same protected typed Runtime operation for Home and every App. SDK validates bounded text, typed topics, duration and safe media, keeps voiceSampleUrl as the original reference audio and voicePreviewUrl as playback, and carries the optional verified original-content hash and MIME type without forwarding Realm source or account identity or unknown fields; Kit supplies reusable localization, question composition and presentation without making a second source truth.
+    statement: The formal App agents namespace exposes getIntroduction with exactly agentHandle input and the closed safe introduction result through the same protected typed Runtime operation for Home and every App. SDK validates bounded text, typed topics, duration and safe media, uses voicePreviewUrl for playback and admits voiceSampleUrl only as independently authorized original reference audio. Public Persona introductions carry no original. The SDK carries the optional verified original-content hash and MIME type without forwarding Realm source or account identity or unknown fields; Kit supplies reusable localization, question composition and presentation without making a second source truth.
     condition: Whenever this surface consumes or renders a LocalAgent introduction.
     failure: Reject divergent private data paths, fabricated source facts or execution authority in display code.
     relations:
@@ -1004,7 +1004,7 @@ units:
     kind: rule
     title: Character discovery uses the same typed App carrier
     modality: must
-    statement: Native and admitted remote App clients expose agents.listCharacters and agents.connectCharacter as the same bounded Runtime-owned character-source operations. SDK and Kit preserve exact typed public source display, cursor and request identity, current-session opaque partner reference and created result, without account-product factories, raw Realm access, private credentials, fake native proof or business replay. Native Host adapters only carry these operations; unavailable sources and scope loss remain explicit failures.
+    statement: Native and admitted remote App clients expose agents.listCharacters and agents.connectCharacter as the same bounded Runtime-owned character-source operations. SDK and Kit preserve exact typed public source display, cursor and request identity, current-session opaque partner reference and created result, without account-product factories, raw Realm access, private credentials, fake native proof or business replay. Only a matching exact Persona lookup may carry optional publicMedia with bounded public presentation images, playback-only preview and availability; reject grants, reference audio, unknown fields, excessive images or media attached to a catalog or different source. Never infer use rights or refresh an existing partner from those fields. Native Host adapters only carry these operations; unavailable sources and scope loss remain explicit failures.
     condition: Whenever a formal App consumes Character discovery or partner acquisition.
     failure: Reject invalid input or projection and unavailable admission instead of using a private or first-party fallback.
     relations:
