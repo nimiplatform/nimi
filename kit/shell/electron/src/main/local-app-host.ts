@@ -108,6 +108,10 @@ const LOCAL_APP_BINDING_METHODS = [
   'localAppAgentIntroductionGet',
   'localAppCharacterSourceList',
   'localAppCharacterSourceConnect',
+  'localAppPersonaMediaStore',
+  'localAppPersonaMediaInspect',
+  'localAppPersonaMediaAccess',
+  'localAppPersonaReadiness',
   'localAppAgentReferenceList',
   'localAppStorageReadJson',
   'localAppStorageWriteJson',
@@ -534,6 +538,10 @@ export type NimiElectronProtectedLocalBinding = {
   readonly localAppRealmChatList: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppCharacterSourceList: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppCharacterSourceConnect: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
+  readonly localAppPersonaMediaStore: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
+  readonly localAppPersonaMediaInspect: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
+  readonly localAppPersonaMediaAccess: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
+  readonly localAppPersonaReadiness: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppAgentIntroductionGet: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppAgentReferenceList: () => Promise<NativeLocalAppOutcome>;
   readonly localAppStorageReadJson: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
@@ -714,6 +722,10 @@ export type NimiElectronLocalAppHost = {
   readonly realmChatList: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly characterSourceList: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly characterSourceConnect: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
+  readonly personaMediaStore: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
+  readonly personaMediaInspect: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
+  readonly personaMediaAccess: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
+  readonly personaReadiness: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly agentIntroductionGet: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly agentReferenceList: () => Promise<readonly NimiElectronLocalAppRecord[]>;
   readonly storageReadJson: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
@@ -1494,6 +1506,10 @@ class ElectronLocalAppHost implements NimiElectronLocalAppHost {
   characterSourceList(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return invokeRecord(() => this.binding.localAppCharacterSourceList(input)); }
 
   characterSourceConnect(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return invokeRecord(() => this.binding.localAppCharacterSourceConnect(input)); }
+  personaMediaStore(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return invokeRecord(() => this.binding.localAppPersonaMediaStore(input)); }
+  personaMediaInspect(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return invokeRecord(() => this.binding.localAppPersonaMediaInspect(input)); }
+  personaMediaAccess(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return invokeRecord(() => this.binding.localAppPersonaMediaAccess(input)); }
+  personaReadiness(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return invokeRecord(() => this.binding.localAppPersonaReadiness(input)); }
 
   agentIntroductionGet(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
     if (!hasExactKeys(input, ['agentHandle'])) throw untrustedRuntimeError();
@@ -2626,8 +2642,11 @@ function validatePersonaCharacter(value: unknown): NimiElectronLocalAppRecord {
 function validatePersonaCharacterWriteInput(value: unknown, replace: boolean): void {
   if (!isPlainRecord(value)) throw untrustedRuntimeError();
   const keys = replace
-    ? ['personaCharacterId', 'baseContentHash', 'worldId', 'visibility', 'origin', 'lorebookDeclaration', 'profile']
+    ? ['personaCharacterId', 'baseContentHash', 'baseContentRevision', 'worldId', 'visibility', 'origin', 'lorebookDeclaration', 'profile']
     : ['worldId', 'visibility', 'origin', 'lorebookDeclaration', 'profile'];
+  if (replace && (!Number.isSafeInteger(value.baseContentRevision) || Number(value.baseContentRevision) < 0)) {
+    throw untrustedRuntimeError();
+  }
   if (!hasExactKeys(value, keys)) throw untrustedRuntimeError();
   exactText(value.worldId);
   if (!isPersonaWritableVisibility(value.visibility) || !isPlainRecord(value.origin) ||

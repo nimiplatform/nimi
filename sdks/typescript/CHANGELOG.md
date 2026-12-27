@@ -2,6 +2,19 @@
 
 # SDK migration notes
 
+## Unreleased — Persona authoring
+
+When calling `realm.personaCharacter.replace`, pass `baseContentHash` and
+`baseContentRevision` from the same `getOwned` result. On conflict, read
+the latest version and review the changes before submitting again. Omit
+both fields on create.
+
+Check for `realm.personaMedia` and `realm.personaCharacter.getReadiness`
+before offering these desktop actions. New uploads start with signed access.
+For either access change, confirm the current permission and the positive
+`publicationGeneration` from a ready receipt. Inspect pending delivery
+before offering another change.
+
 ## 0.27.1
 
 TypeScript projects using NodeNext or Bundler resolution can now check the public declarations with `skipLibCheck: false` without installing the optional Node gRPC transport. Install `@grpc/grpc-js` when using that transport at runtime.

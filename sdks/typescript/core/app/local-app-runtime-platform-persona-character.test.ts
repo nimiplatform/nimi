@@ -110,7 +110,7 @@ test('PersonaCharacter owner client projects and freezes the exact safe DTO', as
   assert.equal('ownerAccountId' in (listed.items[0] as unknown as Record<string, unknown>), false);
 
   const replaced = await client.replace({
-    ...createInput(), personaCharacterId: 'persona-1', baseContentHash: hash('a'),
+    ...createInput(), personaCharacterId: 'persona-1', baseContentHash: listed.items[0]!.contentHash, baseContentRevision: listed.items[0]!.contentRevision,
   });
   assert.equal(replaced.contentRevision, 2);
   assert.equal(replaced.contentHash, hash('e'));
@@ -152,7 +152,7 @@ test('PersonaCharacter preserves canonical identity descriptions and disposition
   const detail = await client.getOwned('persona-1');
   assert.deepEqual(detail.profile.psychology, psychology);
   const profile = client.toProfileInput(detail.profile);
-  await client.replace({ ...createInput(), personaCharacterId: 'persona-1', baseContentHash: hash('a'), profile });
+  await client.replace({ ...createInput(), personaCharacterId: 'persona-1', baseContentHash: detail.contentHash, baseContentRevision: detail.contentRevision, profile });
   assert.deepEqual(submitted, profile);
   assert.deepEqual(profile.identity, identity);
   assert.deepEqual(profile.psychology, psychology);
@@ -326,6 +326,7 @@ test('PersonaCharacter profile roundtrip helper removes output-only canonical fi
   await client.replace({
     personaCharacterId: detail.id,
     baseContentHash: detail.contentHash,
+    baseContentRevision: detail.contentRevision,
     worldId: detail.worldId,
     visibility: 'private',
     origin: detail.origin,
@@ -337,6 +338,7 @@ test('PersonaCharacter profile roundtrip helper removes output-only canonical fi
     () => client.replace({
       personaCharacterId: detail.id,
       baseContentHash: detail.contentHash,
+      baseContentRevision: detail.contentRevision,
       worldId: detail.worldId,
       visibility: 'private',
       origin: detail.origin,
@@ -378,7 +380,7 @@ test('PersonaCharacter owner client exposes only the canonical sanitized failure
     replace: async () => { throw Object.assign(new Error('private upstream detail'), { reasonCode: 'content-conflict' }); },
   }));
   await assert.rejects(
-    () => conflict.replace({ ...createInput(), personaCharacterId: 'persona-1', baseContentHash: hash('a') }),
+    () => conflict.replace({ ...createInput(), personaCharacterId: 'persona-1', baseContentHash: hash('a'), baseContentRevision: 1 }),
     (error: unknown) => (error as { reasonCode?: string }).reasonCode === 'content-conflict'
       && !String((error as Error).message).includes('private upstream detail'),
   );
@@ -390,4 +392,37 @@ test('PersonaCharacter owner client exposes only the canonical sanitized failure
     () => owner.getOwned('persona-1'),
     (error: unknown) => (error as { reasonCode?: string }).reasonCode === 'owner-authority-missing',
   );
+});
+
+test('an owner save preserves existing meeting scenes and the same-read revision', async () => {
+  const existing = persona();
+  const meetingScenes = [{ sceneId: 'first', title: 'Arrival', scenario: 'At the door', greeting: 'Come in.' }];
+  const source = { ...existing, profile: { ...existing.profile, interactionProfile: { ...existing.profile.interactionProfile, meetingScenes } } };
+  let count = 0;
+  const client = createNimiLocalAppPersonaCharacterClient(shell({
+    getOwned: async () => source,
+    replace: async input => {
+      count++;
+      assert.equal(input.baseContentRevision, source.contentRevision);
+      assert.deepEqual(input.profile.interactionProfile.meetingScenes, meetingScenes);
+      return source;
+    },
+  }));
+  const detail = await client.getOwned(source.id);
+  const input = { ...createInput(), personaCharacterId: source.id, baseContentHash: detail.contentHash,
+    baseContentRevision: detail.contentRevision, profile: client.toProfileInput(detail.profile) };
+  await client.replace(input);
+  const { baseContentRevision, ...missingRevision } = input;
+  // @ts-expect-error a hash alone cannot guard a replacement
+  await assert.rejects(client.replace(missingRevision), { reasonCode: 'invalid-input' });
+  const { baseContentHash, ...missingHash } = input;
+  // @ts-expect-error the content hash is a separate required precondition
+  await assert.rejects(client.replace(missingHash), { reasonCode: 'invalid-input' });
+  for (const extra of [{ baseContentRevision }, { baseContentHash }]) {
+    await assert.rejects(client.create({ ...createInput(), ...extra }), { reasonCode: 'invalid-input' });
+  }
+  for (const value of [-1, 1.5, NaN, Number.MAX_SAFE_INTEGER + 1]) {
+    await assert.rejects(client.replace({ ...input, baseContentRevision: value }), {reasonCode:'invalid-input'});
+  }
+  assert.equal(count, 1);
 });

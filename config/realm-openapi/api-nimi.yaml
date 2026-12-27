@@ -3053,6 +3053,12 @@ components:
             - FAILED
             - UNAVAILABLE
           type: string
+        upload:
+          allOf:
+            - $ref: '#/components/schemas/MediaUploadProgressDto'
+          description: >-
+            Managed upload intent. Only an unexpired PREPARED intent accepts a
+            new staging upload.
       required:
         - state
         - failureCode
@@ -3110,6 +3116,40 @@ components:
         - width
         - height
         - mimeType
+      type: object
+    MediaUploadProgressDto:
+      properties:
+        expectedHash:
+          type: string
+        expectedMime:
+          type: string
+        expectedSize:
+          type: number
+        expiresAt:
+          description: >-
+            Deadline for submitting a PREPARED upload. Does not describe
+            processing or delivery expiry.
+          format: date-time
+          type: string
+        requestId:
+          type: string
+        state:
+          enum:
+            - PREPARED
+            - QUEUED
+            - FREEZING
+            - PROCESSING
+            - COMMITTED
+            - FAILED
+            - CANCELED
+          type: string
+      required:
+        - requestId
+        - state
+        - expiresAt
+        - expectedHash
+        - expectedSize
+        - expectedMime
       type: object
     MediaVideoDto:
       properties:
@@ -3827,6 +3867,66 @@ components:
         - materializationCoverageHash
         - materializationContextHash
       type: object
+    PersonaCharacterReadinessDto:
+      additionalProperties: false
+      properties:
+        contentHash:
+          pattern: ^[a-f0-9]{64}$
+          type: string
+        contentRevision:
+          type: number
+        discoveryBlockers:
+          description: Empty when eligible for public catalog listing.
+          items:
+            enum:
+              - source_not_public
+              - world_not_public
+              - source_withdrawn
+            type: string
+          type: array
+        materializationReadiness:
+          allOf:
+            - $ref: '#/components/schemas/ReadinessResultDto'
+          description: Stored profile coverage only.
+        packetBlockers:
+          description: >-
+            Source prerequisites for this account only. An empty list does not
+            authorize issuance or check a Runtime challenge, packet limits or
+            signing keys.
+          items:
+            enum:
+              - source_withdrawn
+              - world_access_denied
+              - source_invalid
+              - profile_incomplete
+              - source_not_ready
+              - character_declaration_missing
+              - world_declaration_missing
+              - media_unavailable
+              - dependency_invalid
+            type: string
+          type: array
+        publicMediaIssues:
+          description: >-
+            Current blockers for public media binding. No publication is
+            performed.
+          items:
+            $ref: '#/components/schemas/PersonaMediaIssueDto'
+          type: array
+        sourceRef:
+          $ref: '#/components/schemas/PersonaCharacterSourceRefV3Dto'
+        validity:
+          $ref: '#/components/schemas/ValidityResultDto'
+      required:
+        - sourceRef
+        - contentRevision
+        - contentHash
+        - validity
+        - materializationReadiness
+        - publicMediaIssues
+        - discoveryBlockers
+        - packetBlockers
+      type: object
     PersonaCharacterSourceRefV3Dto:
       additionalProperties: false
       properties:
@@ -3849,6 +3949,29 @@ components:
         - worldId
         - ownerAccountId
         - sourceHash
+      type: object
+    PersonaMediaIssueDto:
+      additionalProperties: false
+      properties:
+        code:
+          enum:
+            - resource_unavailable
+            - resource_not_ready
+            - resource_type_mismatch
+            - resource_purpose_invalid
+            - resource_environment_mismatch
+            - resource_not_public
+            - resource_not_published
+            - resource_rendition_unavailable
+          type: string
+        path:
+          type: string
+        refId:
+          type: string
+      required:
+        - path
+        - refId
+        - code
       type: object
     PrepareAiInputStagingDto:
       properties:
@@ -4363,6 +4486,10 @@ components:
         baseContentHash:
           pattern: ^[a-f0-9]{64}$
           type: string
+        baseContentRevision:
+          description: Required contentRevision from the same read as baseContentHash.
+          minimum: 0
+          type: integer
         id:
           type: string
         lorebookDeclaration:
@@ -4386,6 +4513,7 @@ components:
         - origin
         - lorebookDeclaration
         - profile
+        - baseContentRevision
         - baseContentHash
       type: object
     ReplaceWorldCharacterCoreDto:
@@ -4544,6 +4672,24 @@ components:
         - reason
         - status
         - createdAt
+      type: object
+    ResourceConflictDto:
+      additionalProperties: false
+      properties:
+        code:
+          enum:
+            - RESOURCE_ACCESS_VERSION_CONFLICT
+          type: string
+        error:
+          type: string
+        message:
+          type: string
+        statusCode:
+          enum:
+            - 409
+          type: number
+      required:
+        - message
       type: object
     ResourceControllerKind:
       enum:
@@ -5761,7 +5907,8 @@ components:
       required:
         - newPassword
       type: object
-    UpdateResourceDto:
+    UpdateResourceAccessDto:
+      additionalProperties: false
       properties:
         controllerId:
           type: string
@@ -5774,6 +5921,62 @@ components:
           enum:
             - PUBLIC
             - SIGNED
+          type: string
+        expectedPublicationGeneration:
+          description: >-
+            Use delivery.publicationGeneration from the READY resource the user
+            confirmed.
+          maximum: 2147483647
+          minimum: 1
+          type: integer
+        instrumental:
+          type: boolean
+        label:
+          type: string
+        lyricsSource:
+          type: string
+        metadata:
+          additionalProperties: true
+          type: object
+        sourceArtifactId:
+          type: string
+        sourceJobId:
+          type: string
+        sourceRef:
+          type: string
+        style:
+          type: string
+        tags:
+          items:
+            type: string
+          type: array
+        title:
+          type: string
+        traceId:
+          type: string
+        worldId:
+          type: string
+      required:
+        - deliveryAccess
+        - expectedPublicationGeneration
+      type: object
+    UpdateResourceConflictDto:
+      oneOf:
+        - $ref: '#/components/schemas/AuthErrorDto'
+        - $ref: '#/components/schemas/ResourceConflictDto'
+    UpdateResourceDto:
+      oneOf:
+        - $ref: '#/components/schemas/UpdateResourceMetadataDto'
+        - $ref: '#/components/schemas/UpdateResourceAccessDto'
+    UpdateResourceMetadataDto:
+      additionalProperties: false
+      properties:
+        controllerId:
+          type: string
+        controllerKind:
+          enum:
+            - ACCOUNT
+            - WORLD
           type: string
         instrumental:
           type: boolean
@@ -8350,6 +8553,9 @@ components:
           nullable: true
           type: string
         state:
+          description: >-
+            Catalog hint based on source validity, declared readiness and
+            display media. Does not authorize Packet V3 issuance.
           enum:
             - connectable
             - connected
@@ -11646,12 +11852,14 @@ paths:
               schema:
                 $ref: '#/components/schemas/PersonaCharacterCoreDto'
           description: ''
+        '400':
+          description: >-
+            Invalid source fields or media. Media errors include issues with
+            path, refId and code.
         '409':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
+          description: >-
+            persona_id_conflict. Read the existing source before deciding
+            whether to retry.
       security:
         - bearer: []
       summary: Create a user-owned PersonaCharacterCore with explicit worldId
@@ -11737,15 +11945,46 @@ paths:
               schema:
                 $ref: '#/components/schemas/PersonaCharacterCoreDto'
           description: ''
+        '400':
+          description: >-
+            Invalid source fields or media. Media errors include issues with
+            path, refId and code.
+        '403':
+          description: Source or selected World not writable by this account.
         '409':
+          description: persona_version_conflict. Re-read before merging and resubmitting.
+      security:
+        - bearer: []
+      summary: >-
+        Replace a PersonaCharacterCore using both baseContentRevision and
+        baseContentHash
+      tags:
+        - Realm Core
+  /api/realm/core/persona-characters/by-id/{personaCharacterId}/readiness:
+    get:
+      operationId: WorldCoreController_getPersonaCharacterReadiness
+      parameters:
+        - in: path
+          name: personaCharacterId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
+                $ref: '#/components/schemas/PersonaCharacterReadinessDto'
+          description: ''
+        '403':
+          description: Persona source is not readable by this account
+        '404':
+          description: Persona source not found or withdrawn
       security:
         - bearer: []
-      summary: Replace a PersonaCharacterCore with baseContentHash protection
+      summary: >-
+        Check current Persona media, catalog and caller-specific Packet V3
+        prerequisites without issuance
       tags:
         - Realm Core
   /api/realm/core/source-materialization-packets:
@@ -12741,6 +12980,9 @@ paths:
       tags:
         - Resources
     patch:
+      description: >-
+        Send deliveryAccess and expectedPublicationGeneration together. Omit
+        both for metadata-only edits.
       operationId: updateResource
       parameters:
         - in: path
@@ -12769,15 +13011,21 @@ paths:
               schema:
                 $ref: '#/components/schemas/ResourceDetailDto'
           description: ''
+        '400':
+          description: Invalid or unpaired access and generation fields.
+        '403':
+          description: Current account cannot manage this resource.
         '409':
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
+                $ref: '#/components/schemas/UpdateResourceConflictDto'
+          description: >-
+            RESOURCE_ACCESS_VERSION_CONFLICT on stale or pending publication.
+            Read again and obtain fresh confirmation.
       security:
         - bearer: []
-      summary: Update resource metadata and delivery policy
+      summary: Update resource metadata or conditionally change delivery access
       tags:
         - Resources
   /api/resources/{resourceId}/cancel-upload:

@@ -2,6 +2,15 @@
 
 # Changelog
 
+## Unreleased — Persona authoring
+
+Rebuild Electron hosts, preloads and renderers with the matching SDK and
+native binding. Custom implementations of `NimiElectronLocalAppHost` must
+provide `personaMediaStore`, `personaMediaInspect`, `personaMediaAccess` and
+`personaReadiness`. Forward them through the protected host under `realm.data`.
+For Persona replacements, send both `baseContentHash` and `baseContentRevision`
+from the same owner read. Omit both fields on creation.
+
 ## 0.27.1
 
 Closing an Avatar presentation now stops pending captures. The macOS native carrier also updates Runtime startup, restart and uninstall handling. Kit pins its platform packages to the same patch release.

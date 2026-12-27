@@ -18,6 +18,7 @@ mod realm_world_core;
 mod realtime;
 mod reference;
 mod character_discovery;
+mod persona_media;
 mod scenario;
 #[cfg(all(test, target_os = "macos"))]
 mod session_rebind_tests;
@@ -936,6 +937,19 @@ impl NimiLocalAppSession for PlatformLocalAppSession {
     fn character_source_list(&self, input: serde_json::Value) -> Pin<Box<dyn Future<Output = Result<serde_json::Value, LocalAppOperationError>> + Send + '_>> {
         Box::pin(async move { let _operation = self.operation_gate.read().await; character_discovery::list(self.checked_channel()?, input).await })
     }
+    fn persona_media_store(&self, input: serde_json::Value) -> Pin<Box<dyn Future<Output = Result<serde_json::Value, LocalAppOperationError>> + Send + '_>> {
+        Box::pin(async move { let _operation = self.operation_gate.read().await; persona_media::store(self.checked_channel()?, input).await })
+    }
+    fn persona_media_inspect(&self, input: serde_json::Value) -> Pin<Box<dyn Future<Output = Result<serde_json::Value, LocalAppOperationError>> + Send + '_>> {
+        Box::pin(async move { let _operation = self.operation_gate.read().await; persona_media::inspect(self.checked_channel()?, input).await })
+    }
+    fn persona_media_access(&self, input: serde_json::Value) -> Pin<Box<dyn Future<Output = Result<serde_json::Value, LocalAppOperationError>> + Send + '_>> {
+        Box::pin(async move { let _operation = self.operation_gate.read().await; persona_media::access(self.checked_channel()?, input).await })
+    }
+    fn persona_readiness(&self, input: serde_json::Value) -> Pin<Box<dyn Future<Output = Result<serde_json::Value, LocalAppOperationError>> + Send + '_>> {
+        Box::pin(async move { let _operation = self.operation_gate.read().await; persona_media::readiness(self.checked_channel()?, input).await })
+    }
+
     fn character_source_connect(&self, input: serde_json::Value) -> Pin<Box<dyn Future<Output = Result<serde_json::Value, LocalAppOperationError>> + Send + '_>> {
         Box::pin(async move { let _operation = self.operation_gate.read().await; character_discovery::connect(self.checked_channel()?, input).await })
     }

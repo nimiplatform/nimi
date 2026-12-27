@@ -916,6 +916,14 @@ func appOperationCapability(admission localappop.Admission) (string, bool) {
 		capability = localappop.AppOperationIDPersonaCreate
 	case localappop.OperationRealmPersonaCharacterReplace:
 		capability = localappop.AppOperationIDPersonaReplace
+	case localappop.OperationPersonaMediaStore:
+		capability = localappop.AppOperationIDPersonaMediaStore
+	case localappop.OperationPersonaMediaInspect:
+		capability = localappop.AppOperationIDPersonaMediaInspect
+	case localappop.OperationPersonaMediaAccess:
+		capability = localappop.AppOperationIDPersonaMediaAccess
+	case localappop.OperationPersonaReadiness:
+		capability = localappop.AppOperationIDPersonaReadiness
 	case localappop.OperationRealmPersonaCharacterDelete:
 		capability = localappop.AppOperationIDPersonaDelete
 	case localappop.OperationRealmChatList:

@@ -326,7 +326,7 @@ func validLocalAppPersonaCharacterInputJSON(replace bool) string {
 	if !replace {
 		return body
 	}
-	return strings.TrimSuffix(body, "}") + `,"baseContentHash":"` + strings.Repeat("a", 64) + `"}`
+	return strings.TrimSuffix(body, "}") + `,"baseContentRevision":1,"baseContentHash":"` + strings.Repeat("a", 64) + `"}`
 }
 
 func validLocalAppPersonaCharacterJSON(id, owner string, revision int) string {

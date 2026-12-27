@@ -571,8 +571,8 @@ export type { RemoteRuntimeAppConnection, RemoteRuntimeConnectOptions } from '@n
 export type { NimiLocalAppAssetsClient } from '@nimiplatform/sdk/app';
 export type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
 
-export { createNimiAppCharacterDiscoveryRuntimeClient, validateNimiAppCharacterQuery, validateNimiAppCharacterConnect } from '@nimiplatform/sdk/app';
-export type { NimiAppCharacterDiscoveryShell } from '@nimiplatform/sdk/app';
+export { createNimiAppPersonaMediaRuntimeClient, validatePersonaMedia, validatePersonaMediaTarget, validatePersonaReadiness, validatePersonaAccess, createNimiAppCharacterDiscoveryRuntimeClient, validateNimiAppCharacterQuery, validateNimiAppCharacterConnect } from '@nimiplatform/sdk/app';
+export type { NimiAppCharacterDiscoveryShell, NimiAppPersonaMediaShell } from '@nimiplatform/sdk/app';
 
 export { validateAIConfigRecord } from '@nimiplatform/sdk/ai';
 export {

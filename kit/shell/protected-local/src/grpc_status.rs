@@ -438,6 +438,7 @@ fn local_app_reason_from_runtime_reason(value: &str) -> Option<LocalAppReasonCod
         | "LOCAL_APP_LAUNCH_LEASE_REPLAY" => LocalAppReasonCode::RuntimeUnauthenticated,
         "LOCAL_APP_PROCESS_MISMATCH" => LocalAppReasonCode::ProcessReplaced,
         "LOCAL_APP_ACCOUNT_CHANGED" => LocalAppReasonCode::AccountChanged,
+        "REALM_CONFLICT" => LocalAppReasonCode::ContentConflict,
         "LOCAL_APP_SESSION_REVOKED" => LocalAppReasonCode::Revoked,
         "LOCAL_APP_OPERATION_UNAVAILABLE" => LocalAppReasonCode::OperationUnavailable,
         "LOCAL_APP_SNAPSHOT_UNAVAILABLE" => LocalAppReasonCode::SnapshotUnavailable,
@@ -1208,6 +1209,7 @@ mod tests {
         for (reason, expected) in [
             ("LOCAL_APP_SESSION_REVOKED", LocalAppReasonCode::Revoked),
             ("LOCAL_APP_ACCOUNT_CHANGED", LocalAppReasonCode::AccountChanged),
+            ("REALM_CONFLICT", LocalAppReasonCode::ContentConflict),
             ("LOCAL_APP_PROCESS_MISMATCH", LocalAppReasonCode::ProcessReplaced),
             ("PROTECTED_LOCAL_BOOT_EPOCH_MISMATCH", LocalAppReasonCode::RuntimeRestarted),
         ] {

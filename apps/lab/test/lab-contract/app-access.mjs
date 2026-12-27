@@ -366,7 +366,8 @@ test('PersonaCharacter owner probes cover list, create, replace, conflict, and p
     },
     async replace(input) {
       if (!current || input.personaCharacterId !== current.id) throw rejected('not-found');
-      if (input.baseContentHash !== current.contentHash) throw rejected('content-conflict');
+      assert.ok(Number.isSafeInteger(input.baseContentRevision));
+      if (input.baseContentHash !== current.contentHash || input.baseContentRevision !== current.contentRevision) throw rejected('content-conflict');
       current = { ...current, contentHash: 'c'.repeat(64), contentRevision: 2,
         lorebookDeclaration: input.lorebookDeclaration,
         profile: {

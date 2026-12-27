@@ -218,9 +218,27 @@ export function writeTypescriptTypedClients(runtime, publicRuntime, realm) {
     });
   }`;
   }).join('\n\n');
+  // A union of closed request objects needs explicit negative keys. A plain
+  // TS union also accepts mixed object literals when one arm is all optional.
+  const modelSchemas = new Map(realm.model_schemas.map(model => [model.name, model.schema]));
+  const closedRequestUnions = new Map();
+  for (const operation of realm.operations) {
+    const root = operation.request_schema.ref_name;
+    const schema = modelSchemas.get(root);
+    if (schema?.kind !== 'union') continue;
+    const objects = schema.variants.map(variant => modelSchemas.get(variant.ref_name));
+    if (!objects.every(object => object?.kind === 'object' && object.closed)) continue;
+    const names = new Set(objects.flatMap(object => object.properties.map(field => field.name)));
+    const arms = schema.variants.map((variant, index) => {
+      const missing = [...names].filter(name => !objects[index].properties.some(field => field.name === name));
+      const forbid = missing.map(name => 'readonly ' + tsPropertyName(name) + '?: never').join('; ');
+      return forbid ? '(' + tsOpenApiType(variant) + ' & { ' + forbid + ' })' : tsOpenApiType(variant);
+    });
+    closedRequestUnions.set(root, arms.join(' | '));
+  }
   const realmModels = (realm.model_schemas || []).map((model) => {
     if (model.schema.kind !== 'object') {
-      return `export type ${model.name} = ${tsOpenApiType(model.schema)};`;
+      return `export type ${model.name} = ${closedRequestUnions.get(model.name) ?? tsOpenApiType(model.schema)};`;
     }
     const fields = model.schema.properties.map((property) => `  readonly ${tsPropertyName(property.name)}${property.required ? '' : '?'}: ${tsOpenApiType(property.schema)};`).join('\n');
     return `export interface ${model.name} {\n${fields}\n}`;
@@ -273,12 +291,19 @@ export type ${base}Response = ${tsOpenApiType(openApiSuccessSchema(operation))}$
   const realmMethods = realm.operations.map((operation) => {
     const base = realmOperationTypeBase(operation.operation_id);
     const emptyStatuses = operation.empty_success_statuses;
+    const requestModel = operation.request_schema.ref_name;
+    const checkEnvelope = closedRequestUnions.has(requestModel) || requestModel === 'ReplacePersonaCharacterCoreDto';
+    const createOnly = ['CreateMediaDirectUploadDto', 'CreateTextResourceDto'].includes(requestModel)
+      ? ['expectedPublicationGeneration'] : requestModel === 'CreatePersonaCharacterCoreDto' ? ['baseContentHash', 'baseContentRevision'] : [];
+    const precondition = checkEnvelope
+      ? 'assertRealmWriteEnvelope(' + quote(requestModel) + ', request.body);\n    '
+      : createOnly.length ? 'rejectWriteConditions(request.body, ' + JSON.stringify(createOnly) + ');\n    ' : '';
     const observer = emptyStatuses ? `metadata => {
         responseStatus = metadata.status;
         options.responseMetadataObserver?.(metadata);
       }` : 'options.responseMetadataObserver';
     return `  async ${lowerCamelCase(operation.operation_id)}(request: ${base}Request, options: RealmTypedCallOptions = {}): Promise<${base}Response> {
-    ${emptyStatuses ? 'let responseStatus: string | undefined;\n    ' : ''}const response = await this.core.unary<unknown, ${base}Request>({
+    ${precondition}${emptyStatuses ? 'let responseStatus: string | undefined;\n    ' : ''}const response = await this.core.unary<unknown, ${base}Request>({
       methodId: ${quote(operation.operation_id)},
       body: request,
       metadata: options.metadata,
@@ -355,6 +380,10 @@ type RealmSchemaDescriptor = {
   readonly kind?: string;
   readonly type?: string;
   readonly nullable?: boolean;
+  readonly closed?: boolean;
+  readonly minimum?: number | null;
+  readonly maximum?: number | null;
+  readonly pattern?: string | null;
   readonly ref_name?: string;
   readonly values?: readonly unknown[];
   readonly items?: RealmSchemaDescriptor;
@@ -369,6 +398,43 @@ type RealmSchemaDescriptor = {
 
 const REALM_MODEL_SCHEMAS = ${realmModelSchemaDescriptors} as unknown as Readonly<Record<string, RealmSchemaDescriptor>>;
 const REALM_RESPONSE_SCHEMAS = ${realmResponseSchemaDescriptors} as unknown as Readonly<Record<string, RealmSchemaDescriptor>>;
+
+function invalidRealmWrite(): never {
+  throw Object.assign(new Error('Realm write does not satisfy the required request conditions.'), {
+    code: 'SDK_INVALID_INPUT', reasonCode: 'SDK_INVALID_INPUT', source: 'sdk', retryable: false,
+  });
+}
+
+function rejectWriteConditions(body: unknown, forbidden: readonly string[]): void {
+  if (!isRealmRecord(body) || forbidden.some(name => Object.hasOwn(body, name))) invalidRealmWrite();
+}
+
+// Check only the write envelope from OpenAPI. Realm retains ownership of
+// nested product data, normalization and comparisons against current state.
+function assertRealmWriteEnvelope(model: string, value: unknown): void {
+  if (!isRealmRecord(value)) invalidRealmWrite();
+  const root = REALM_MODEL_SCHEMAS[model];
+  const arms = root?.kind === 'union' ? root.variants ?? [] : [root];
+  const matches = arms.filter(arm => {
+    const schema = arm?.ref_name ? REALM_MODEL_SCHEMAS[arm.ref_name] : arm;
+    if (!schema?.closed || !schema.properties) return false;
+    const fields = schema.properties;
+    if (Object.keys(value).some(key => !fields.some(field => field.name === key))) return false;
+    return fields.every(field => {
+      if (!Object.hasOwn(value, field.name)) return !field.required;
+      const v = value[field.name];
+      const type = field.schema;
+      if (type.kind === 'ref') return isRealmRecord(v);
+      if (type.kind === 'scalar' && type.type === 'integer') {
+        return typeof v === 'number' && Number.isSafeInteger(v)
+          && (type.minimum == null || v >= type.minimum) && (type.maximum == null || v <= type.maximum);
+      }
+      if (type.pattern && (typeof v !== 'string' || !new RegExp(type.pattern, 'u').test(v))) return false;
+      return realmVariantMatches(type, v, field.name, model);
+    });
+  });
+  if (matches.length !== 1) invalidRealmWrite();
+}
 
 function decodeRealmResponse(operationId: string, value: unknown): unknown {
   const schema = REALM_RESPONSE_SCHEMAS[operationId];

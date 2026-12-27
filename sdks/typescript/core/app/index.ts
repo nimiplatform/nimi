@@ -557,3 +557,6 @@ export {
 } from './local-app-agent-session.js';
 
 export { parseNimiAppRerankSpec, parseNimiAppRerankOutput, type NimiAppRerankSpec, type NimiAppRerankOutput } from './local-app-rerank.js';
+
+export { createNimiAppPersonaMediaClient, createNimiAppPersonaMediaRuntimeClient, validatePersonaMedia, validatePersonaMediaTarget, validatePersonaReadiness, validatePersonaAccess } from './local-app-persona-media.js';
+export type { NimiAppPersonaMediaShell, NimiAppPersonaMediaClient, NimiPersonaMediaInput, NimiPersonaMediaReceipt, NimiPersonaMediaAccess, NimiPersonaMediaAccessInput, NimiPersonaMediaTarget, NimiPersonaMediaRole, NimiPersonaReadiness } from './local-app-persona-media.js';

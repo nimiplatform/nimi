@@ -247,6 +247,7 @@ export async function runPersonaOwnerCreateReplaceConflictProbe(client: AppAcces
     const replaced = await client.realm.personaCharacter.replace({
       personaCharacterId: detail.id,
       baseContentHash: detail.contentHash,
+      baseContentRevision: detail.contentRevision,
       worldId: detail.worldId,
       visibility: detail.visibility,
       origin: detail.origin,
@@ -274,6 +275,7 @@ export async function runPersonaOwnerCreateReplaceConflictProbe(client: AppAcces
       () => client.realm.personaCharacter.replace({
         personaCharacterId: replaced.id,
         baseContentHash: detail.contentHash,
+        baseContentRevision: detail.contentRevision,
         worldId: replaced.worldId,
         visibility: writableVisibility,
         origin: replaced.origin,
@@ -286,7 +288,7 @@ export async function runPersonaOwnerCreateReplaceConflictProbe(client: AppAcces
       `handle ${marker.handle} · id ${truncateOpaque(replaced.id)}`,
       `revision ${detail.contentRevision} → ${replaced.contentRevision}`,
       `hash ${truncateOpaque(detail.contentHash)} → ${truncateOpaque(replaced.contentHash)}`,
-      'stale baseContentHash rejected as content-conflict',
+      'stale hash and revision rejected as content-conflict',
       'test Persona retained for persistence checks; this probe does not delete it',
     ]);
   } catch (error) {

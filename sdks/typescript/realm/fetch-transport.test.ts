@@ -287,3 +287,92 @@ test('Realm fetch transport fails closed on non-JSON and empty successful respon
     {},
   );
 });
+
+test('resource metadata, access and creation have distinct request conditions before transmission', async () => {
+  const calls: unknown[] = [];
+  const realm = new Realm({transport: createRealmFetchTransport({ baseUrl: 'https://realm.test',
+    fetch: async (_, init) => {
+      calls.push(JSON.parse(String(init?.body)));
+      return Response.json({code:'RESOURCE_ACCESS_VERSION_CONFLICT', message:'Conflict'}, {status:409});
+    },
+  })});
+  const path = { resourceId: 'image' };
+  const update = realm.resources.updateResource;
+  const reject = (p: Promise<unknown>) => assert.rejects(p, { reasonCode: 'SDK_INVALID_INPUT' });
+  // @ts-expect-error metadata cannot conceal an unconditional access change
+  await reject(update({path, body:{label:'Old edit',deliveryAccess:'PUBLIC'}}));
+  // @ts-expect-error generation alone is not metadata
+  await reject(update({path, body:{label:'Old edit',expectedPublicationGeneration:3}}));
+  for (const body of [
+    {deliveryAccess:'SIGNED'}, {expectedPublicationGeneration:1}, {deliveryAccess:'PRIVATE',expectedPublicationGeneration:1},
+    {label:'x',extra:true}, {label:'x',deliveryAccess:'PUBLIC',expectedPublicationGeneration:3,extra:true},
+    ...[0, -1, 1.5, 2147483648, NaN, null, undefined,'1'].map(expectedPublicationGeneration => ({deliveryAccess:'SIGNED',expectedPublicationGeneration})),
+  ]) await reject(update({path,body:body as never}));
+  for (const method of [realm.resources.createImageDirectUpload, realm.resources.createAudioDirectUpload, realm.resources.createTextResource]) {
+    await reject(method({ path: {}, body: { expectedPublicationGeneration: 3 } as never }));
+  }
+  assert.equal(calls.length,0);
+  const admitted = [
+    {label:'Revised label'}, {deliveryAccess:'PUBLIC',expectedPublicationGeneration:3},
+    {deliveryAccess:'SIGNED',expectedPublicationGeneration:2147483647,label:'Same decision'},
+  ] as const;
+  for (const body of admitted) await assert.rejects(update({path,body}), {reasonCode:'RESOURCE_ACCESS_VERSION_CONFLICT', retryable:false});
+  assert.deepEqual(calls,admitted);
+});
+
+test('the generated Realm client keeps account conflicts distinct and a same-hash version is mandatory', async () => {
+  const calls: unknown[] = [];
+  const realm = new Realm({transport: createRealmFetchTransport({baseUrl:'https://realm.test',
+    fetch: async (_, init) => {
+      calls.push(JSON.parse(String(init?.body)));
+      return Response.json(init?.method === 'PUT' ? {code:'persona_version_conflict',message:'version changed'}
+        : {reasonCode:'AUTH_ACCOUNT_CONTEXT_CHANGED',message:'account changed'}, { status:409 });
+    },
+  })});
+  await assert.rejects(realm.generated.updateResource({path:{resourceId:'image'},body:{deliveryAccess:'SIGNED',expectedPublicationGeneration:1}}),
+    {reasonCode:'AUTH_ACCOUNT_CONTEXT_CHANGED', retryable:false});
+  const replace = (body: unknown) => realm.worldCore.worldCoreControllerReplacePersonaCharacter({ path: {personaCharacterId:'p'}, body:body as never });
+  const persona = { worldId:'w', visibility:'private', profile:{},origin:{kind:'manual'},lorebookDeclaration:{} };
+  const baseContentHash = 'a'.repeat(64);
+  for (const patch of [{baseContentHash},{baseContentRevision:0}]) {
+    await assert.rejects(replace({...persona,...patch}),{reasonCode:'SDK_INVALID_INPUT'});
+    await assert.rejects(realm.worldCore.worldCoreControllerCreatePersonaCharacter({ path:{}, body:{...persona,...patch} as never }), {reasonCode:'SDK_INVALID_INPUT'});
+  }
+  for (const patch of [{baseContentHash:'A'.repeat(64)}, {baseContentHash:'f'.repeat(63)}, {baseContentRevision:1.5},{baseContentRevision:-1}]) {
+    await assert.rejects(replace({...persona,baseContentHash,baseContentRevision:1,...patch}), {reasonCode:'SDK_INVALID_INPUT'});
+  }
+  for (const baseContentRevision of [0, 1]) await assert.rejects(replace({...persona,baseContentHash,baseContentRevision}),
+    {reasonCode:'persona_version_conflict', retryable:false});
+  assert.deepEqual(calls.slice(1),[0,1].map(baseContentRevision=>({...persona,baseContentHash,baseContentRevision})));
+});
+
+test('the public SDK keeps a 200 PUBLISHING response separate from the next READY generation', async () => {
+  const path = { resourceId: 'voice-1' };
+  const resource = {
+    id: path.resourceId, resourceType: 'AUDIO', provider: 'S3_OBJECT', controllerKind:'ACCOUNT', controllerId:'author',
+    uploaderAccountId:'author', status:'READY', externalUrl:null, provenance:'UPLOADED', tags:[],
+    createdAt:'2026-12-01T00:00:00Z', updatedAt:'2026-12-01T00:00:00Z', mimeType:'audio/wav', hashSha256:'a'.repeat(64),
+  };
+  const ready = (publicationGeneration: number, deliveryAccess: string) => ({
+    ...resource, deliveryAccess, deliveryStatus:{state:'READY', failureCode:null, revocationNotBefore:null},
+    delivery:{publicationGeneration,contentVersion:resource.hashSha256,policyVersion:'v1',resourceId:path.resourceId,
+      expiresAt:null,previewUrl:'https://cdn.example.test/audio-preview.mp3',images:[],originalUrl:null,video:null},
+  });
+  const pending = {...resource, deliveryAccess:'PUBLIC', delivery:null, deliveryStatus:{state:'PUBLISHING', failureCode:null, revocationNotBefore:null}};
+  const replies = [ready(3,'SIGNED'),pending,ready(4,'PUBLIC')];
+  const writes: unknown[] = [];
+  const realm = new Realm({transport:createRealmFetchTransport({baseUrl:'https://realm.test',fetch:async (_,init) => {
+    if (init?.method==='PATCH') writes.push(JSON.parse(String(init.body)));
+    return Response.json(replies.shift());
+  }})});
+  const reviewed = await realm.resources.getResource({path});
+  assert.equal(reviewed.delivery?.contentVersion,reviewed.hashSha256);
+  const changed = await realm.resources.updateResource({path,body:{
+    deliveryAccess:'PUBLIC',expectedPublicationGeneration:reviewed.delivery!.publicationGeneration,
+  }});
+  assert.equal(changed.delivery,null);
+  assert.equal(changed.deliveryStatus.state,'PUBLISHING');
+  assert.equal((await realm.resources.getResource({path})).delivery?.publicationGeneration,4);
+  assert.deepEqual(writes,[{deliveryAccess:'PUBLIC',expectedPublicationGeneration:3}]);
+  assert.equal(replies.length,0);
+});

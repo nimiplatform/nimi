@@ -1479,6 +1479,22 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "GetInstalledAppRunAccessResponse"
   },
   {
+    "methodId": "/nimi.runtime.v1.RuntimeAppService/GetLocalAppPersonaReadiness",
+    "service": "RuntimeAppService",
+    "method": "GetLocalAppPersonaReadiness",
+    "kind": "unary",
+    "requestType": "GetLocalAppPersonaReadinessRequest",
+    "responseType": "GetLocalAppPersonaReadinessResponse"
+  },
+  {
+    "methodId": "/nimi.runtime.v1.RuntimeAppService/InspectLocalAppPersonaMedia",
+    "service": "RuntimeAppService",
+    "method": "InspectLocalAppPersonaMedia",
+    "kind": "unary",
+    "requestType": "InspectLocalAppPersonaMediaRequest",
+    "responseType": "InspectLocalAppPersonaMediaResponse"
+  },
+  {
     "methodId": "/nimi.runtime.v1.RuntimeAppService/ListLocalAppAssets",
     "service": "RuntimeAppService",
     "method": "ListLocalAppAssets",
@@ -1567,12 +1583,28 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "SendAppMessageResponse"
   },
   {
+    "methodId": "/nimi.runtime.v1.RuntimeAppService/SetLocalAppPersonaMediaAccess",
+    "service": "RuntimeAppService",
+    "method": "SetLocalAppPersonaMediaAccess",
+    "kind": "unary",
+    "requestType": "SetLocalAppPersonaMediaAccessRequest",
+    "responseType": "SetLocalAppPersonaMediaAccessResponse"
+  },
+  {
     "methodId": "/nimi.runtime.v1.RuntimeAppService/StatLocalAppAsset",
     "service": "RuntimeAppService",
     "method": "StatLocalAppAsset",
     "kind": "unary",
     "requestType": "StatLocalAppAssetRequest",
     "responseType": "StatLocalAppAssetResponse"
+  },
+  {
+    "methodId": "/nimi.runtime.v1.RuntimeAppService/StoreLocalAppPersonaMedia",
+    "service": "RuntimeAppService",
+    "method": "StoreLocalAppPersonaMedia",
+    "kind": "unary",
+    "requestType": "StoreLocalAppPersonaMediaRequest",
+    "responseType": "StoreLocalAppPersonaMediaResponse"
   },
   {
     "methodId": "/nimi.runtime.v1.RuntimeAppService/SubscribeAppMessages",

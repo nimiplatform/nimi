@@ -27,6 +27,13 @@ const requiredFields = [
 ];
 
 const invokeRealmUnaryMethodID = '/nimi.runtime.v1.RuntimeAccountService/InvokeRealmUnary';
+// Internal Account requests for the bounded Persona workflow have no
+// direct InvokeRealmUnary caller, including the desktop shell.
+const internalPersonaOperations = new Map([
+  ['WorldCoreController_getPersonaCharacterReadiness', 'GetLocalAppPersonaReadiness'],
+  ['listResources', 'StoreLocalAppPersonaMedia'],
+  ['updateResource', 'SetLocalAppPersonaMediaAccess'],
+]);
 const desktopCallerMode = 'ACCOUNT_CALLER_MODE_DESKTOP_SHELL';
 const localAppCallerMode = 'ACCOUNT_CALLER_MODE_LOCAL_APP';
 const desktopSourceReadinessAuthorizationProfile = 'protected_desktop_source_readiness';
@@ -112,7 +119,13 @@ function readOpenAPIOperations(document, admittedOperationIDs) {
         if (!name || !['path', 'query'].includes(location)) {
           fail(`${operationID} has unsupported or incomplete parameter metadata`);
         }
-        const schemaKind = String(parameter?.schema?.type ?? '').trim();
+        const schema = parameter?.schema;
+        const inner = schema?.allOf?.length === 1 ? schema.allOf[0] : undefined;
+        const match = /^#\/components\/schemas\/([A-Za-z0-9_]+)$/u.exec(inner?.$ref ?? '');
+        const ref = match && document.components?.schemas?.[match[1]];
+        const enumType = ref?.type === 'string' && Array.isArray(ref.enum) && ref.enum.length > 0
+          && ref.enum.every(value => typeof value === 'string') ? 'string' : '';
+        const schemaKind = String(schema?.type ?? enumType).trim();
         if (!['string', 'number', 'integer', 'boolean'].includes(schemaKind)) {
           fail(`${operationID} parameter ${name} has unsupported schema type ${schemaKind || '<missing>'}`);
         }
@@ -148,7 +161,8 @@ function renderPolicy(operations) {
     }
     const localAppWorldCoreOperation = localAppWorldCoreOperationIDs.has(operation.operation_id);
     const localAppPersonaCharacterOwnerOperation = localAppPersonaCharacterOwnerOperationIDs.has(operation.operation_id);
-    const admittedAuthorizationProfiles = localAppPersonaCharacterOwnerOperation
+    const internal = internalPersonaOperations.get(operation.operation_id);
+    const admittedAuthorizationProfiles = internal ? new Set(['runtime_persona_owner_only']) : localAppPersonaCharacterOwnerOperation
       ? new Set([localAppPersonaCharacterOwnerAuthorizationProfile])
       : localAppWorldCoreOperation
         ? new Set([localAppWorldCoreAuthorizationProfile])
@@ -156,14 +170,15 @@ function renderPolicy(operations) {
     if (!admittedAuthorizationProfiles.has(operation.authorization_profile)) {
       fail(`${operation.operation_id} has unsupported authorization_profile ${operation.authorization_profile}`);
     }
-    if (operation.protected_transport_ref !== invokeRealmUnaryMethodID) {
-      fail(`${operation.operation_id} must use the protected InvokeRealmUnary transport`);
+    const transport = internal ? '/nimi.runtime.v1.RuntimeAppService/' + internal : invokeRealmUnaryMethodID;
+    if (operation.protected_transport_ref !== transport) {
+      fail(`${operation.operation_id} must use its exact protected transport`);
     }
     if (!Number.isInteger(operation.response_max_bytes) || operation.response_max_bytes <= 0) {
       fail(`${operation.operation_id} response_max_bytes must be a positive integer`);
     }
     const callerModes = operation.allowed_runtime_caller_modes;
-    const expectedCallerModes = localAppPersonaCharacterOwnerOperation
+    const expectedCallerModes = internal ? [] : localAppPersonaCharacterOwnerOperation
       ? expectedPersonaCharacterCallerModes(operation.operation_id)
       : localAppWorldCoreOperation
         ? (desktopWorldCoreOperationIDs.has(operation.operation_id) ? [desktopCallerMode, localAppCallerMode] : [localAppCallerMode])

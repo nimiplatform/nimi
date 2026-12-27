@@ -263,10 +263,14 @@ async function readRealmFetchResponse<Result>(
         ? { message: text }
         : {};
     const errorRecord = asRecord(payload);
+    const writeConflict = response.status === 409 && (
+      (descriptor.operationId === 'updateResource' && errorRecord.code === 'RESOURCE_ACCESS_VERSION_CONFLICT')
+      || (descriptor.operationId === 'WorldCoreController_replacePersonaCharacter' && errorRecord.code === 'persona_version_conflict')
+    ) ? String(errorRecord.code) : '';
     const retryAfterMs = response.status === 429 ? readRetryAfter(response.headers.get('retry-after')) : undefined;
     throw createNimiError({
       message: readErrorMessage(errorRecord) || `Realm operation ${descriptor.operationId} failed with HTTP ${response.status}.`,
-      reasonCode: readErrorReasonCode(errorRecord) || ReasonCode.SDK_REALM_HTTP_REQUEST_FAILED,
+      reasonCode: readErrorReasonCode(errorRecord) || writeConflict || ReasonCode.SDK_REALM_HTTP_REQUEST_FAILED,
       actionHint: readErrorActionHint(errorRecord) || 'inspect_realm_http_response',
       traceId: readErrorTraceId(errorRecord),
       source: 'realm',

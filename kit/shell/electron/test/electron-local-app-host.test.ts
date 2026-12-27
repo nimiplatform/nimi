@@ -1178,7 +1178,7 @@ describe('Electron protected local-app host', () => {
       .resolves.toEqual(personaProjection());
     await expect(host.realmPersonaCharacterCreate({ worldId: 'world-1', visibility: 'private', origin: { kind: 'manual' }, lorebookDeclaration: personaLorebookDeclaration(), profile: personaProfileInput() }))
       .resolves.toEqual(personaProjection());
-    await expect(host.realmPersonaCharacterReplace({ personaCharacterId: 'persona-1', body: { baseContentHash: 'a'.repeat(64), worldId: 'world-1', visibility: 'private', origin: { kind: 'manual' }, lorebookDeclaration: personaLorebookDeclaration(), profile: personaProfileInput() } }))
+    await expect(host.realmPersonaCharacterReplace({ personaCharacterId: 'persona-1', body: { baseContentHash: 'a'.repeat(64), baseContentRevision: 1, worldId: 'world-1', visibility: 'private', origin: { kind: 'manual' }, lorebookDeclaration: personaLorebookDeclaration(), profile: personaProfileInput() } }))
       .resolves.toEqual(personaProjection());
     await expect(host.realmPersonaCharacterDelete({ personaCharacterId: 'persona-1' }))
       .resolves.toEqual({ personaCharacterId: 'persona-1', deleted: true });
@@ -2249,6 +2249,10 @@ function binding(calls: Array<{ method: string; input?: unknown }>) {
     localAppAgentIntroductionGet: record('localAppAgentIntroductionGet', {worldName:null,era:null,role:null,greeting:null,referenceImageUrl:null,voiceSampleUrl:null,voicePreviewUrl:null,voiceSampleContentHash:null,voiceSampleMimeType:null,voiceSampleDurationSeconds:null,questionTopics:[]}),
     localAppCharacterSourceList: record('localAppCharacterSourceList', { items: [], nextCursor: '' }),
     localAppCharacterSourceConnect: record('localAppCharacterSourceConnect', {}),
+    localAppPersonaMediaStore: record('localAppPersonaMediaStore', {}),
+    localAppPersonaMediaInspect: record('localAppPersonaMediaInspect', {}),
+    localAppPersonaMediaAccess: record('localAppPersonaMediaAccess', {}),
+    localAppPersonaReadiness: record('localAppPersonaReadiness', {}),
     localAppAgentReferenceList: record('localAppAgentReferenceList', [{
       agentHandle: 'agent_ref_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
       activityAgentRef: 'agr_test', agentBinding: 'agent_binding_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', displayName: 'Agent One',

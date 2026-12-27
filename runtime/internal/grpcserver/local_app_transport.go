@@ -21,6 +21,10 @@ import (
 )
 
 const (
+	protectedPersonaMediaStoreMethod                = "/nimi.runtime.v1.RuntimeAppService/StoreLocalAppPersonaMedia"
+	protectedPersonaMediaInspectMethod              = "/nimi.runtime.v1.RuntimeAppService/InspectLocalAppPersonaMedia"
+	protectedPersonaMediaAccessMethod               = "/nimi.runtime.v1.RuntimeAppService/SetLocalAppPersonaMediaAccess"
+	protectedPersonaReadinessMethod                 = "/nimi.runtime.v1.RuntimeAppService/GetLocalAppPersonaReadiness"
 	protectedAgentWorkReferenceListMethod           = "/nimi.runtime.v1.RuntimeAgentService/ListLocalAppAgentWorkReferences"
 	protectedAgentWorkStartMethod                   = "/nimi.runtime.v1.RuntimeAgentService/StartLocalAppAgentWork"
 	protectedAgentWorkGetMethod                     = "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentWork"
@@ -229,6 +233,10 @@ var protectedLocalAppUnaryMethodPolicies = map[string]protectedLocalAppMethodPol
 	protectedRemoveLocalAppAssetMethod:            localAppSessionMethodPolicy(),
 	protectedMoveLocalAppAssetMethod:              localAppSessionMethodPolicy(),
 	protectedRevealLocalAppAssetMethod:            localAppSessionMethodPolicy(),
+	protectedPersonaMediaStoreMethod:              localAppSessionMethodPolicy(),
+	protectedPersonaMediaInspectMethod:            localAppSessionMethodPolicy(),
+	protectedPersonaMediaAccessMethod:             localAppSessionMethodPolicy(),
+	protectedPersonaReadinessMethod:               localAppSessionMethodPolicy(),
 	protectedAdoptLocalAppArtifactMethod:          localAppSessionMethodPolicy(),
 	protectedAgentIntroductionGetMethod:           localAppSessionMethodPolicy(),
 	protectedAgentReferenceListMethod:             localAppSessionMethodPolicy(),
@@ -742,6 +750,14 @@ func protectedLocalAppUnaryIngress(method string, request any) localappop.Ingres
 		return localappop.IngressStorageAssetRemove
 	case protectedMoveLocalAppAssetMethod:
 		return localappop.IngressStorageAssetMove
+	case protectedPersonaMediaStoreMethod:
+		return localappop.IngressPersonaMediaStore
+	case protectedPersonaMediaInspectMethod:
+		return localappop.IngressPersonaMediaInspect
+	case protectedPersonaMediaAccessMethod:
+		return localappop.IngressPersonaMediaAccess
+	case protectedPersonaReadinessMethod:
+		return localappop.IngressPersonaReadiness
 	case protectedAdoptLocalAppArtifactMethod:
 		return localappop.IngressArtifactAdoptToStorage
 	case protectedGetAppAIConfigMethod:
@@ -943,6 +959,10 @@ func protectedLocalAppOwnerEnabled(method string, request any, ingress localappo
 		return true
 	case protectedReadLocalAppStorageJSONMethod, protectedWriteLocalAppStorageJSONMethod, protectedRemoveLocalAppStorageJSONMethod,
 		protectedStatLocalAppAssetMethod, protectedListLocalAppAssetsMethod, protectedRemoveLocalAppAssetMethod, protectedMoveLocalAppAssetMethod, protectedRevealLocalAppAssetMethod,
+		protectedPersonaMediaStoreMethod,
+		protectedPersonaMediaInspectMethod,
+		protectedPersonaMediaAccessMethod,
+		protectedPersonaReadinessMethod,
 		protectedAdoptLocalAppArtifactMethod,
 		protectedGetAppAIConfigMethod, protectedOverwriteAppAIConfigMethod,
 		protectedListAppAIConfigOptionsMethod, protectedSeedAppAIConfigMethod, protectedDeleteAppAIConfigSlotMethod,

@@ -16,6 +16,7 @@ export type NimiAppRuntimeClient = Pick<NimiLocalAppClient,
   readonly realm: {
     readonly worldCore: NimiLocalAppClient['realm']['worldCore'];
     readonly personaCharacter: NimiLocalAppClient['realm']['personaCharacter'];
+    readonly personaMedia?: NimiLocalAppClient['realm']['personaMedia'];
   };
 };
 

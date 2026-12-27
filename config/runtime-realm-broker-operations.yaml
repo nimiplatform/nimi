@@ -12,6 +12,9 @@ surfaces:
   - createAudioDirectUpload
   - finalizeResource
   - getResource
+  - updateResource
+  - listResources
+  - WorldCoreController_getPersonaCharacterReadiness
   - cancelResourceUpload
   - deleteResource
   - WorldCoreController_createPersonaCharacter
@@ -108,6 +111,7 @@ operation_schema:
     - source_rule
   authorization_profile_values:
     - protected_desktop_source_readiness
+    - runtime_persona_owner_only
     - protected_desktop_product
     - protected_desktop_sensitive
     - protected_local_app_world_core
@@ -702,6 +706,39 @@ operations:
     path_template: /api/resources/{resourceId}/finalize
     request_schema_ref: realm-openapi://operation/finalizeResource/request
     response_schema_ref: realm-openapi://operation/finalizeResource/response
+
+  - <<: *desktop_product
+    operation_id: WorldCoreController_getPersonaCharacterReadiness
+    authorization_profile: runtime_persona_owner_only
+    allowed_runtime_caller_modes: []
+    protected_transport_ref: /nimi.runtime.v1.RuntimeAppService/GetLocalAppPersonaReadiness
+    authority_ref: .nimi/spec/runtime/protected-session.authority.yaml#rule.nimi.runtime.protected-session.persona-media
+    http_method: GET
+    path_template: /api/realm/core/persona-characters/by-id/{personaCharacterId}/readiness
+    request_schema_ref: realm-openapi://operation/WorldCoreController_getPersonaCharacterReadiness/request
+    response_schema_ref: realm-openapi://operation/WorldCoreController_getPersonaCharacterReadiness/response
+
+  - <<: *desktop_product
+    operation_id: listResources
+    authorization_profile: runtime_persona_owner_only
+    allowed_runtime_caller_modes: []
+    protected_transport_ref: /nimi.runtime.v1.RuntimeAppService/StoreLocalAppPersonaMedia
+    authority_ref: .nimi/spec/runtime/protected-session.authority.yaml#rule.nimi.runtime.protected-session.persona-media
+    http_method: GET
+    path_template: /api/resources
+    request_schema_ref: realm-openapi://operation/listResources/request
+    response_schema_ref: realm-openapi://operation/listResources/response
+
+  - <<: *desktop_product
+    operation_id: updateResource
+    authorization_profile: runtime_persona_owner_only
+    allowed_runtime_caller_modes: []
+    protected_transport_ref: /nimi.runtime.v1.RuntimeAppService/SetLocalAppPersonaMediaAccess
+    authority_ref: .nimi/spec/runtime/protected-session.authority.yaml#rule.nimi.runtime.protected-session.persona-media
+    http_method: PATCH
+    path_template: /api/resources/{resourceId}
+    request_schema_ref: realm-openapi://operation/updateResource/request
+    response_schema_ref: realm-openapi://operation/updateResource/response
 
   - <<: *desktop_product
     operation_id: getResource

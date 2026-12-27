@@ -835,6 +835,10 @@ service RuntimeAppService {
   rpc RemoveLocalAppAsset(RemoveLocalAppAssetRequest) returns (RemoveLocalAppAssetResponse);
   rpc MoveLocalAppAsset(MoveLocalAppAssetRequest) returns (MoveLocalAppAssetResponse);
   rpc RevealLocalAppAsset(RevealLocalAppAssetRequest) returns (RevealLocalAppAssetResponse);
+  rpc StoreLocalAppPersonaMedia(StoreLocalAppPersonaMediaRequest) returns (StoreLocalAppPersonaMediaResponse);
+  rpc InspectLocalAppPersonaMedia(InspectLocalAppPersonaMediaRequest) returns (InspectLocalAppPersonaMediaResponse);
+  rpc SetLocalAppPersonaMediaAccess(SetLocalAppPersonaMediaAccessRequest) returns (SetLocalAppPersonaMediaAccessResponse);
+  rpc GetLocalAppPersonaReadiness(GetLocalAppPersonaReadinessRequest) returns (GetLocalAppPersonaReadinessResponse);
   rpc AdoptLocalAppArtifact(AdoptLocalAppArtifactRequest) returns (AdoptLocalAppArtifactResponse);
   rpc PrepareLocalAppLaunch(PrepareLocalAppLaunchRequest) returns (PrepareLocalAppLaunchResponse);
   rpc PrepareInstalledAppLaunch(PrepareInstalledAppLaunchRequest) returns (PrepareInstalledAppLaunchResponse);
@@ -843,4 +847,88 @@ service RuntimeAppService {
   rpc GetInstalledAppRunAccess(GetInstalledAppRunAccessRequest) returns (GetInstalledAppRunAccessResponse);
   rpc CompleteAppPackageUninstall(CompleteAppPackageUninstallRequest) returns (CompleteAppPackageUninstallResponse);
   rpc RebindLocalAppProcess(RebindLocalAppProcessRequest) returns (RebindLocalAppProcessResponse);
+}
+
+// A reviewed file in the calling App's own managed storage. Runtime alone
+// owns upload transport. Prepare, upload, finalize, status and cancel are distinct operations.
+message StoreLocalAppPersonaMediaRequest {
+  string persona_character_id = 1;
+  string base_content_hash = 2;
+  string role = 3;
+  string relative_path = 4;
+  string media_type = 5;
+  uint32 size_bytes = 6;
+  string sha256 = 7;
+  string request_id = 8;
+  string resource_id = 9;
+  uint32 base_content_revision = 10;
+  string action = 11;
+}
+message InspectLocalAppPersonaMediaRequest {
+  string persona_character_id = 1;
+  string base_content_hash = 2;
+  uint32 base_content_revision = 3;
+  string role = 4;
+  string resource_id = 5;
+}
+message SetLocalAppPersonaMediaAccessRequest {
+  string persona_character_id = 1;
+  string base_content_hash = 2;
+  uint32 base_content_revision = 3;
+  string role = 4;
+  string resource_id = 5;
+  string sha256 = 6;
+  string expected_access = 7;
+  string delivery_access = 8;
+  bool confirmed = 9;
+  // Required for both directions. This is the generation the author reviewed.
+  int32 expected_publication_generation = 10;
+}
+message StoreLocalAppPersonaMediaResponse {
+  LocalAppPersonaMediaReceipt receipt = 1;
+}
+message InspectLocalAppPersonaMediaResponse {
+  LocalAppPersonaMediaReceipt receipt = 1;
+}
+message SetLocalAppPersonaMediaAccessResponse {
+  LocalAppPersonaMediaReceipt receipt = 1;
+}
+message LocalAppPersonaMediaReceipt {
+  string resource_id = 1;
+  bool ready = 2;
+  string sha256 = 3;
+  string role = 4;
+  string delivery_access = 5;
+  string delivery_state = 6;
+  string upload_state = 7;
+  string failure_code = 8;
+  string expires_at = 9;
+  string revocation_not_before = 10;
+  string media_type = 11;
+  uint32 size_bytes = 12;
+  bool put_confirmed = 13;
+  // Only a verified READY delivery can confer a generation for a later review.
+  optional int32 publication_generation = 14;
+}
+message GetLocalAppPersonaReadinessRequest {
+  string persona_character_id = 1;
+}
+message LocalAppPersonaMediaIssue {
+  string path = 1;
+  string ref_id = 2;
+  string code = 3;
+}
+// Owner identity is checked by Runtime. The App joins this to one exact
+// owner detail, including the stored validity and coverage diagnostics.
+message GetLocalAppPersonaReadinessResponse {
+  string persona_character_id = 1;
+  string world_id = 2;
+  string source_hash = 3;
+  string content_hash = 4;
+  uint32 content_revision = 5;
+  string validity_status = 6;
+  string coverage_status = 7;
+  repeated LocalAppPersonaMediaIssue public_media_issues = 8;
+  repeated string discovery_blockers = 9;
+  repeated string packet_blockers = 10;
 }

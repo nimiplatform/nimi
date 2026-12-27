@@ -35,6 +35,10 @@ const (
 	AppOperationIDStorageAssetReveal             = "runtime.app-storage.asset.reveal"
 	AppOperationIDArtifactAdopt                  = "runtime.ai.artifact.adopt-to-app-storage"
 	AppOperationIDPersonaListOwned               = "realm.persona-character.list-owned"
+	AppOperationIDPersonaMediaStore              = "realm.persona-media.store"
+	AppOperationIDPersonaMediaInspect            = "realm.persona-media.inspect"
+	AppOperationIDPersonaMediaAccess             = "realm.persona-media.access"
+	AppOperationIDPersonaReadiness               = "realm.persona-character.readiness"
 	AppOperationIDPersonaGetOwned                = "realm.persona-character.get-owned"
 	AppOperationIDPersonaCreate                  = "realm.persona-character.create"
 	AppOperationIDPersonaReplace                 = "realm.persona-character.replace"
@@ -279,6 +283,10 @@ const (
 	IngressVisualSessionEventsRead
 	IngressArtifactUploadStream
 	IngressAgentSessionHandoffReceiverGet
+	IngressPersonaMediaStore
+	IngressPersonaMediaInspect
+	IngressPersonaMediaAccess
+	IngressPersonaReadiness
 )
 
 const (
@@ -455,6 +463,10 @@ const (
 	OperationVisualSessionEventsRead
 	OperationArtifactUploadStream
 	OperationAgentSessionHandoffReceiverGet
+	OperationPersonaMediaStore
+	OperationPersonaMediaInspect
+	OperationPersonaMediaAccess
+	OperationPersonaReadiness
 )
 
 const (
@@ -592,6 +604,10 @@ var canonicalAppOperationContract = [...]contractRow{
 	{IngressRealmPersonaCharacterGetOwned, OperationRealmPersonaCharacterGetOwned, AppOperationIDPersonaGetOwned, AuthorityClassAppAccess, "realm.data"},
 	{IngressRealmPersonaCharacterCreate, OperationRealmPersonaCharacterCreate, AppOperationIDPersonaCreate, AuthorityClassAppAccess, "realm.data"},
 	{IngressRealmPersonaCharacterReplace, OperationRealmPersonaCharacterReplace, AppOperationIDPersonaReplace, AuthorityClassAppAccess, "realm.data"},
+	{IngressPersonaMediaStore, OperationPersonaMediaStore, AppOperationIDPersonaMediaStore, AuthorityClassAppAccess, "realm.data"},
+	{IngressPersonaMediaInspect, OperationPersonaMediaInspect, AppOperationIDPersonaMediaInspect, AuthorityClassAppAccess, "realm.data"},
+	{IngressPersonaMediaAccess, OperationPersonaMediaAccess, AppOperationIDPersonaMediaAccess, AuthorityClassAppAccess, "realm.data"},
+	{IngressPersonaReadiness, OperationPersonaReadiness, AppOperationIDPersonaReadiness, AuthorityClassAppAccess, "realm.data"},
 	{IngressRealmPersonaCharacterDelete, OperationRealmPersonaCharacterDelete, AppOperationIDPersonaDelete, AuthorityClassAppAccess, "realm.data"},
 	{IngressRealmChatList, OperationRealmChatList, AppOperationIDRealmChatList, AuthorityClassAppAccess, "realm.data"},
 	{IngressRealmRealtimeChannelOpen, OperationRealmRealtimeChannelOpen, AppOperationIDRealmRealtimeChannelOpen, AuthorityClassAppAccess, "realm.data"},

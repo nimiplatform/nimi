@@ -10,6 +10,7 @@ import type {
   NimiAIConfigSeedResult,
   NimiAIConfigSnapshot,
   NimiAppCharacterDiscoveryShell,
+  NimiAppPersonaMediaShell,
   NimiHostLocale,
   NimiLocalAppAgentWorkShell,
   NimiLocalAppArtifactUploadShellInput,
@@ -236,6 +237,7 @@ export type NimiLocalAppStandardShellSurface = {
     readonly assets: NimiLocalAppAssetShell;
   };
   readonly realm: {
+    readonly personaMedia: NimiAppPersonaMediaShell;
     readonly chat: {
       readonly list: (input?: { readonly cursor?: string; readonly limit?: number }) => Promise<JsonObject>;
     };
@@ -256,6 +258,7 @@ export type NimiLocalAppStandardShellSurface = {
       readonly getRelationship: (relationshipId: string) => Promise<JsonObject>;
     };
     readonly personaCharacter: {
+      readonly getReadiness: (input: { personaCharacterId: string }) => Promise<JsonObject>;
       readonly listOwned: (input?: NimiLocalAppPersonaCharacterListOwnedInput) => Promise<readonly JsonObject[]>;
       readonly getOwned: (personaCharacterId: string) => Promise<JsonObject>;
       readonly create: (input: JsonObject) => Promise<JsonObject>;
@@ -412,6 +415,20 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
       assets: createNimiLocalAppAssetShell(),
     },
     realm: {
+      personaMedia: {
+        inspectMedia: input => {
+          const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.personaMediaInspect'];
+          return invokeChecked(command, input, value => parseOpaquePersonaProjection(value, command));
+        },
+        setAccess: input => {
+          const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.personaMediaAccess'];
+          return invokeChecked(command, input, value => parseOpaquePersonaProjection(value, command));
+        },
+        storeMedia: (input) => {
+          const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.personaMediaStore'];
+          return invokeChecked(command, input, value => parseOpaquePersonaProjection(value, command));
+        },
+      },
       chat: {
         list: listNimiLocalAppRealmChats,
       },
@@ -432,6 +449,10 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
         getRelationship: getNimiLocalAppWorldRelationship,
       },
       personaCharacter: {
+        getReadiness: input => {
+          const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.personaReadiness'];
+          return invokeChecked(command, input, value => parseOpaquePersonaProjection(value, command));
+        },
         listOwned: listNimiLocalAppOwnedPersonaCharacters,
         getOwned: getNimiLocalAppOwnedPersonaCharacter,
         create: createNimiLocalAppPersonaCharacter,

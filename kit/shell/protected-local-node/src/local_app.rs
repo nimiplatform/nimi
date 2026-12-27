@@ -1556,6 +1556,23 @@ pub async fn local_app_agent_introduction_get(input: NativeAgentHandleInput) -> 
     .await
 }
 
+#[napi(js_name = "localAppPersonaMediaStore")]
+pub async fn local_app_persona_media_store(input: JsonValue) -> NativeJsonOutcome {
+    invoke_agent(|session| async move { session.persona_media_store(input).await }).await
+}
+#[napi(js_name = "localAppPersonaMediaInspect")]
+pub async fn local_app_persona_media_inspect(input: JsonValue) -> NativeJsonOutcome {
+    invoke_agent(|session| async move { session.persona_media_inspect(input).await }).await
+}
+#[napi(js_name = "localAppPersonaMediaAccess")]
+pub async fn local_app_persona_media_access(input: JsonValue) -> NativeJsonOutcome {
+    invoke_agent(|session| async move { session.persona_media_access(input).await }).await
+}
+#[napi(js_name = "localAppPersonaReadiness")]
+pub async fn local_app_persona_readiness(input: JsonValue) -> NativeJsonOutcome {
+    invoke_agent(|session| async move { session.persona_readiness(input).await }).await
+}
+
 #[napi(js_name = "localAppCharacterSourceList")]
 pub async fn local_app_character_source_list(input: JsonValue) -> NativeJsonOutcome {
     invoke_agent(|session| async move { session.character_source_list(input).await }).await

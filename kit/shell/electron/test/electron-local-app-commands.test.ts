@@ -1204,7 +1204,19 @@ describe('Electron local-app standard-shell operations', () => {
     const create = {
       worldId: 'world-1', visibility: 'private', origin: { kind: 'manual' }, lorebookDeclaration, profile: {},
     };
-    const replace = { personaCharacterId: 'persona-1', baseContentHash: 'a'.repeat(64), ...create };
+    const replace = { personaCharacterId: 'persona-1', baseContentHash: 'a'.repeat(64), baseContentRevision: 0, ...create };
+    const { baseContentRevision, ...hashOnly } = replace;
+    const { baseContentHash, ...revisionOnly } = replace;
+    for (const bad of [hashOnly, revisionOnly, { ...replace, baseContentRevision: -1 }]) {
+      await expect(invokeBridge(ipcMain, createInvokeEvent().event, {
+        command: NIMI_STANDARD_SHELL_COMMANDS['local-app.realmPersonaCharacterReplace'], payload: { payload: bad },
+      })).rejects.toMatchObject({ code: 'invalid-payload' });
+    }
+    for (const field of [{ baseContentHash }, { baseContentRevision }]) {
+      await expect(invokeBridge(ipcMain, createInvokeEvent().event, {
+        command: NIMI_STANDARD_SHELL_COMMANDS['local-app.realmPersonaCharacterCreate'], payload: { payload: { ...create, ...field } },
+      })).rejects.toMatchObject({ code: 'invalid-payload' });
+    }
     await invokeBridge(ipcMain, createInvokeEvent().event, {
       command: NIMI_STANDARD_SHELL_COMMANDS['local-app.realmPersonaCharacterListOwned'],
       payload: { payload: { worldId: 'world-1', visibility: 'private', afterId: 'persona-0', take: 50 } },
@@ -1232,7 +1244,7 @@ describe('Electron local-app standard-shell operations', () => {
       ['realmPersonaCharacterReplace', {
         personaCharacterId: 'persona-1',
         body: {
-          baseContentHash: 'a'.repeat(64), worldId: 'world-1', visibility: 'private',
+          baseContentHash: 'a'.repeat(64), baseContentRevision: 0, worldId: 'world-1', visibility: 'private',
           origin: { kind: 'manual' }, lorebookDeclaration, profile: {},
         },
       }],

@@ -1173,6 +1173,13 @@ test('local-app client hard-cuts the access workflow namespace', () => {
   assert.deepEqual(Object.keys(client.aiConfig).sort(), ['deleteSlot', 'get', 'listOptions', 'overwrite', 'seedFromAccountDefault']);
   assert.deepEqual(Object.keys(client.ai.artifacts).sort(), ['read', 'upload', 'uploadStream']);
   assert.deepEqual(Object.keys(client.realm.chat), ['list']);
+  assert.equal(client.realm.personaMedia, undefined);
+  const host = standardShell([]);
+  const realm = { ...host.realm, personaMedia: { storeMedia: async () => ({}), inspectMedia: async () => ({}), setAccess: async () => ({}) } };
+  const withMedia = createNimiLocalAppClient({ standardShell: { ...host, realm } });
+  assert.deepEqual(Object.keys(withMedia.realm.personaMedia!).sort(), ['inspectMedia', 'setAccess', 'storeMedia']);
+  const extra = { ...realm, personaMedia: { ...realm.personaMedia, replace: async () => ({}) } };
+  assert.throws(() => createNimiLocalAppClient({ standardShell: { ...host, realm: extra } }));
   assert.deepEqual(Object.keys(client.realm.realtime).sort(), ['ack', 'closeChannel', 'closeSubscription', 'open', 'subscribe']);
   assert.deepEqual(Object.keys(client.embodiment).sort(), ['receive','request','snapshot', 'subscribe']);
   assert.deepEqual(Object.keys(client.agentConfigure).sort(), ['autonomy', 'conversationContext', 'manager', 'memory', 'presentation', 'sharedAIConfig']);

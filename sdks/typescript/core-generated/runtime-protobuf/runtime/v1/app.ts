@@ -2032,6 +2032,294 @@ export interface ReorderAppPackageJobResponse {
     reasonCode: ReasonCode;
 }
 /**
+ * A reviewed file in the calling App's own managed storage. Runtime alone
+ * owns upload transport. Prepare, upload, finalize, status and cancel are distinct operations.
+ *
+ * @generated from protobuf message nimi.runtime.v1.StoreLocalAppPersonaMediaRequest
+ */
+export interface StoreLocalAppPersonaMediaRequest {
+    /**
+     * @generated from protobuf field: string persona_character_id = 1
+     */
+    personaCharacterId: string;
+    /**
+     * @generated from protobuf field: string base_content_hash = 2
+     */
+    baseContentHash: string;
+    /**
+     * @generated from protobuf field: string role = 3
+     */
+    role: string;
+    /**
+     * @generated from protobuf field: string relative_path = 4
+     */
+    relativePath: string;
+    /**
+     * @generated from protobuf field: string media_type = 5
+     */
+    mediaType: string;
+    /**
+     * @generated from protobuf field: uint32 size_bytes = 6
+     */
+    sizeBytes: number;
+    /**
+     * @generated from protobuf field: string sha256 = 7
+     */
+    sha256: string;
+    /**
+     * @generated from protobuf field: string request_id = 8
+     */
+    requestId: string;
+    /**
+     * @generated from protobuf field: string resource_id = 9
+     */
+    resourceId: string;
+    /**
+     * @generated from protobuf field: uint32 base_content_revision = 10
+     */
+    baseContentRevision: number;
+    /**
+     * @generated from protobuf field: string action = 11
+     */
+    action: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.InspectLocalAppPersonaMediaRequest
+ */
+export interface InspectLocalAppPersonaMediaRequest {
+    /**
+     * @generated from protobuf field: string persona_character_id = 1
+     */
+    personaCharacterId: string;
+    /**
+     * @generated from protobuf field: string base_content_hash = 2
+     */
+    baseContentHash: string;
+    /**
+     * @generated from protobuf field: uint32 base_content_revision = 3
+     */
+    baseContentRevision: number;
+    /**
+     * @generated from protobuf field: string role = 4
+     */
+    role: string;
+    /**
+     * @generated from protobuf field: string resource_id = 5
+     */
+    resourceId: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.SetLocalAppPersonaMediaAccessRequest
+ */
+export interface SetLocalAppPersonaMediaAccessRequest {
+    /**
+     * @generated from protobuf field: string persona_character_id = 1
+     */
+    personaCharacterId: string;
+    /**
+     * @generated from protobuf field: string base_content_hash = 2
+     */
+    baseContentHash: string;
+    /**
+     * @generated from protobuf field: uint32 base_content_revision = 3
+     */
+    baseContentRevision: number;
+    /**
+     * @generated from protobuf field: string role = 4
+     */
+    role: string;
+    /**
+     * @generated from protobuf field: string resource_id = 5
+     */
+    resourceId: string;
+    /**
+     * @generated from protobuf field: string sha256 = 6
+     */
+    sha256: string;
+    /**
+     * @generated from protobuf field: string expected_access = 7
+     */
+    expectedAccess: string;
+    /**
+     * @generated from protobuf field: string delivery_access = 8
+     */
+    deliveryAccess: string;
+    /**
+     * @generated from protobuf field: bool confirmed = 9
+     */
+    confirmed: boolean;
+    /**
+     * Required for both directions. This is the generation the author reviewed.
+     *
+     * @generated from protobuf field: int32 expected_publication_generation = 10
+     */
+    expectedPublicationGeneration: number;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.StoreLocalAppPersonaMediaResponse
+ */
+export interface StoreLocalAppPersonaMediaResponse {
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.LocalAppPersonaMediaReceipt receipt = 1
+     */
+    receipt?: LocalAppPersonaMediaReceipt;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.InspectLocalAppPersonaMediaResponse
+ */
+export interface InspectLocalAppPersonaMediaResponse {
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.LocalAppPersonaMediaReceipt receipt = 1
+     */
+    receipt?: LocalAppPersonaMediaReceipt;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.SetLocalAppPersonaMediaAccessResponse
+ */
+export interface SetLocalAppPersonaMediaAccessResponse {
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.LocalAppPersonaMediaReceipt receipt = 1
+     */
+    receipt?: LocalAppPersonaMediaReceipt;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.LocalAppPersonaMediaReceipt
+ */
+export interface LocalAppPersonaMediaReceipt {
+    /**
+     * @generated from protobuf field: string resource_id = 1
+     */
+    resourceId: string;
+    /**
+     * @generated from protobuf field: bool ready = 2
+     */
+    ready: boolean;
+    /**
+     * @generated from protobuf field: string sha256 = 3
+     */
+    sha256: string;
+    /**
+     * @generated from protobuf field: string role = 4
+     */
+    role: string;
+    /**
+     * @generated from protobuf field: string delivery_access = 5
+     */
+    deliveryAccess: string;
+    /**
+     * @generated from protobuf field: string delivery_state = 6
+     */
+    deliveryState: string;
+    /**
+     * @generated from protobuf field: string upload_state = 7
+     */
+    uploadState: string;
+    /**
+     * @generated from protobuf field: string failure_code = 8
+     */
+    failureCode: string;
+    /**
+     * @generated from protobuf field: string expires_at = 9
+     */
+    expiresAt: string;
+    /**
+     * @generated from protobuf field: string revocation_not_before = 10
+     */
+    revocationNotBefore: string;
+    /**
+     * @generated from protobuf field: string media_type = 11
+     */
+    mediaType: string;
+    /**
+     * @generated from protobuf field: uint32 size_bytes = 12
+     */
+    sizeBytes: number;
+    /**
+     * @generated from protobuf field: bool put_confirmed = 13
+     */
+    putConfirmed: boolean;
+    /**
+     * Only a verified READY delivery can confer a generation for a later review.
+     *
+     * @generated from protobuf field: optional int32 publication_generation = 14
+     */
+    publicationGeneration?: number;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.GetLocalAppPersonaReadinessRequest
+ */
+export interface GetLocalAppPersonaReadinessRequest {
+    /**
+     * @generated from protobuf field: string persona_character_id = 1
+     */
+    personaCharacterId: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.LocalAppPersonaMediaIssue
+ */
+export interface LocalAppPersonaMediaIssue {
+    /**
+     * @generated from protobuf field: string path = 1
+     */
+    path: string;
+    /**
+     * @generated from protobuf field: string ref_id = 2
+     */
+    refId: string;
+    /**
+     * @generated from protobuf field: string code = 3
+     */
+    code: string;
+}
+/**
+ * Owner identity is checked by Runtime. The App joins this to one exact
+ * owner detail, including the stored validity and coverage diagnostics.
+ *
+ * @generated from protobuf message nimi.runtime.v1.GetLocalAppPersonaReadinessResponse
+ */
+export interface GetLocalAppPersonaReadinessResponse {
+    /**
+     * @generated from protobuf field: string persona_character_id = 1
+     */
+    personaCharacterId: string;
+    /**
+     * @generated from protobuf field: string world_id = 2
+     */
+    worldId: string;
+    /**
+     * @generated from protobuf field: string source_hash = 3
+     */
+    sourceHash: string;
+    /**
+     * @generated from protobuf field: string content_hash = 4
+     */
+    contentHash: string;
+    /**
+     * @generated from protobuf field: uint32 content_revision = 5
+     */
+    contentRevision: number;
+    /**
+     * @generated from protobuf field: string validity_status = 6
+     */
+    validityStatus: string;
+    /**
+     * @generated from protobuf field: string coverage_status = 7
+     */
+    coverageStatus: string;
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.LocalAppPersonaMediaIssue public_media_issues = 8
+     */
+    publicMediaIssues: LocalAppPersonaMediaIssue[];
+    /**
+     * @generated from protobuf field: repeated string discovery_blockers = 9
+     */
+    discoveryBlockers: string[];
+    /**
+     * @generated from protobuf field: repeated string packet_blockers = 10
+     */
+    packetBlockers: string[];
+}
+/**
  * @generated from protobuf enum nimi.runtime.v1.AppMessageEventType
  */
 export enum AppMessageEventType {
@@ -8765,3 +9053,845 @@ class ReorderAppPackageJobResponse$Type extends MessageType<ReorderAppPackageJob
  * @generated MessageType for protobuf message nimi.runtime.v1.ReorderAppPackageJobResponse
  */
 export const ReorderAppPackageJobResponse = new ReorderAppPackageJobResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class StoreLocalAppPersonaMediaRequest$Type extends MessageType<StoreLocalAppPersonaMediaRequest> {
+    constructor() {
+        super("nimi.runtime.v1.StoreLocalAppPersonaMediaRequest", [
+            { no: 1, name: "persona_character_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "base_content_hash", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "role", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "relative_path", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "media_type", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 6, name: "size_bytes", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 7, name: "sha256", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 8, name: "request_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 9, name: "resource_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 10, name: "base_content_revision", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 11, name: "action", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<StoreLocalAppPersonaMediaRequest>): StoreLocalAppPersonaMediaRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.personaCharacterId = "";
+        message.baseContentHash = "";
+        message.role = "";
+        message.relativePath = "";
+        message.mediaType = "";
+        message.sizeBytes = 0;
+        message.sha256 = "";
+        message.requestId = "";
+        message.resourceId = "";
+        message.baseContentRevision = 0;
+        message.action = "";
+        if (value !== undefined)
+            reflectionMergePartial<StoreLocalAppPersonaMediaRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: StoreLocalAppPersonaMediaRequest): StoreLocalAppPersonaMediaRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string persona_character_id */ 1:
+                    message.personaCharacterId = reader.string();
+                    break;
+                case /* string base_content_hash */ 2:
+                    message.baseContentHash = reader.string();
+                    break;
+                case /* string role */ 3:
+                    message.role = reader.string();
+                    break;
+                case /* string relative_path */ 4:
+                    message.relativePath = reader.string();
+                    break;
+                case /* string media_type */ 5:
+                    message.mediaType = reader.string();
+                    break;
+                case /* uint32 size_bytes */ 6:
+                    message.sizeBytes = reader.uint32();
+                    break;
+                case /* string sha256 */ 7:
+                    message.sha256 = reader.string();
+                    break;
+                case /* string request_id */ 8:
+                    message.requestId = reader.string();
+                    break;
+                case /* string resource_id */ 9:
+                    message.resourceId = reader.string();
+                    break;
+                case /* uint32 base_content_revision */ 10:
+                    message.baseContentRevision = reader.uint32();
+                    break;
+                case /* string action */ 11:
+                    message.action = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: StoreLocalAppPersonaMediaRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string persona_character_id = 1; */
+        if (message.personaCharacterId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.personaCharacterId);
+        /* string base_content_hash = 2; */
+        if (message.baseContentHash !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.baseContentHash);
+        /* string role = 3; */
+        if (message.role !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.role);
+        /* string relative_path = 4; */
+        if (message.relativePath !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.relativePath);
+        /* string media_type = 5; */
+        if (message.mediaType !== "")
+            writer.tag(5, WireType.LengthDelimited).string(message.mediaType);
+        /* uint32 size_bytes = 6; */
+        if (message.sizeBytes !== 0)
+            writer.tag(6, WireType.Varint).uint32(message.sizeBytes);
+        /* string sha256 = 7; */
+        if (message.sha256 !== "")
+            writer.tag(7, WireType.LengthDelimited).string(message.sha256);
+        /* string request_id = 8; */
+        if (message.requestId !== "")
+            writer.tag(8, WireType.LengthDelimited).string(message.requestId);
+        /* string resource_id = 9; */
+        if (message.resourceId !== "")
+            writer.tag(9, WireType.LengthDelimited).string(message.resourceId);
+        /* uint32 base_content_revision = 10; */
+        if (message.baseContentRevision !== 0)
+            writer.tag(10, WireType.Varint).uint32(message.baseContentRevision);
+        /* string action = 11; */
+        if (message.action !== "")
+            writer.tag(11, WireType.LengthDelimited).string(message.action);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.StoreLocalAppPersonaMediaRequest
+ */
+export const StoreLocalAppPersonaMediaRequest = new StoreLocalAppPersonaMediaRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class InspectLocalAppPersonaMediaRequest$Type extends MessageType<InspectLocalAppPersonaMediaRequest> {
+    constructor() {
+        super("nimi.runtime.v1.InspectLocalAppPersonaMediaRequest", [
+            { no: 1, name: "persona_character_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "base_content_hash", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "base_content_revision", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 4, name: "role", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "resource_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<InspectLocalAppPersonaMediaRequest>): InspectLocalAppPersonaMediaRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.personaCharacterId = "";
+        message.baseContentHash = "";
+        message.baseContentRevision = 0;
+        message.role = "";
+        message.resourceId = "";
+        if (value !== undefined)
+            reflectionMergePartial<InspectLocalAppPersonaMediaRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: InspectLocalAppPersonaMediaRequest): InspectLocalAppPersonaMediaRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string persona_character_id */ 1:
+                    message.personaCharacterId = reader.string();
+                    break;
+                case /* string base_content_hash */ 2:
+                    message.baseContentHash = reader.string();
+                    break;
+                case /* uint32 base_content_revision */ 3:
+                    message.baseContentRevision = reader.uint32();
+                    break;
+                case /* string role */ 4:
+                    message.role = reader.string();
+                    break;
+                case /* string resource_id */ 5:
+                    message.resourceId = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: InspectLocalAppPersonaMediaRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string persona_character_id = 1; */
+        if (message.personaCharacterId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.personaCharacterId);
+        /* string base_content_hash = 2; */
+        if (message.baseContentHash !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.baseContentHash);
+        /* uint32 base_content_revision = 3; */
+        if (message.baseContentRevision !== 0)
+            writer.tag(3, WireType.Varint).uint32(message.baseContentRevision);
+        /* string role = 4; */
+        if (message.role !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.role);
+        /* string resource_id = 5; */
+        if (message.resourceId !== "")
+            writer.tag(5, WireType.LengthDelimited).string(message.resourceId);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.InspectLocalAppPersonaMediaRequest
+ */
+export const InspectLocalAppPersonaMediaRequest = new InspectLocalAppPersonaMediaRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class SetLocalAppPersonaMediaAccessRequest$Type extends MessageType<SetLocalAppPersonaMediaAccessRequest> {
+    constructor() {
+        super("nimi.runtime.v1.SetLocalAppPersonaMediaAccessRequest", [
+            { no: 1, name: "persona_character_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "base_content_hash", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "base_content_revision", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 4, name: "role", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "resource_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 6, name: "sha256", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 7, name: "expected_access", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 8, name: "delivery_access", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 9, name: "confirmed", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 10, name: "expected_publication_generation", kind: "scalar", T: 5 /*ScalarType.INT32*/ }
+        ]);
+    }
+    create(value?: PartialMessage<SetLocalAppPersonaMediaAccessRequest>): SetLocalAppPersonaMediaAccessRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.personaCharacterId = "";
+        message.baseContentHash = "";
+        message.baseContentRevision = 0;
+        message.role = "";
+        message.resourceId = "";
+        message.sha256 = "";
+        message.expectedAccess = "";
+        message.deliveryAccess = "";
+        message.confirmed = false;
+        message.expectedPublicationGeneration = 0;
+        if (value !== undefined)
+            reflectionMergePartial<SetLocalAppPersonaMediaAccessRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: SetLocalAppPersonaMediaAccessRequest): SetLocalAppPersonaMediaAccessRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string persona_character_id */ 1:
+                    message.personaCharacterId = reader.string();
+                    break;
+                case /* string base_content_hash */ 2:
+                    message.baseContentHash = reader.string();
+                    break;
+                case /* uint32 base_content_revision */ 3:
+                    message.baseContentRevision = reader.uint32();
+                    break;
+                case /* string role */ 4:
+                    message.role = reader.string();
+                    break;
+                case /* string resource_id */ 5:
+                    message.resourceId = reader.string();
+                    break;
+                case /* string sha256 */ 6:
+                    message.sha256 = reader.string();
+                    break;
+                case /* string expected_access */ 7:
+                    message.expectedAccess = reader.string();
+                    break;
+                case /* string delivery_access */ 8:
+                    message.deliveryAccess = reader.string();
+                    break;
+                case /* bool confirmed */ 9:
+                    message.confirmed = reader.bool();
+                    break;
+                case /* int32 expected_publication_generation */ 10:
+                    message.expectedPublicationGeneration = reader.int32();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: SetLocalAppPersonaMediaAccessRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string persona_character_id = 1; */
+        if (message.personaCharacterId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.personaCharacterId);
+        /* string base_content_hash = 2; */
+        if (message.baseContentHash !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.baseContentHash);
+        /* uint32 base_content_revision = 3; */
+        if (message.baseContentRevision !== 0)
+            writer.tag(3, WireType.Varint).uint32(message.baseContentRevision);
+        /* string role = 4; */
+        if (message.role !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.role);
+        /* string resource_id = 5; */
+        if (message.resourceId !== "")
+            writer.tag(5, WireType.LengthDelimited).string(message.resourceId);
+        /* string sha256 = 6; */
+        if (message.sha256 !== "")
+            writer.tag(6, WireType.LengthDelimited).string(message.sha256);
+        /* string expected_access = 7; */
+        if (message.expectedAccess !== "")
+            writer.tag(7, WireType.LengthDelimited).string(message.expectedAccess);
+        /* string delivery_access = 8; */
+        if (message.deliveryAccess !== "")
+            writer.tag(8, WireType.LengthDelimited).string(message.deliveryAccess);
+        /* bool confirmed = 9; */
+        if (message.confirmed !== false)
+            writer.tag(9, WireType.Varint).bool(message.confirmed);
+        /* int32 expected_publication_generation = 10; */
+        if (message.expectedPublicationGeneration !== 0)
+            writer.tag(10, WireType.Varint).int32(message.expectedPublicationGeneration);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.SetLocalAppPersonaMediaAccessRequest
+ */
+export const SetLocalAppPersonaMediaAccessRequest = new SetLocalAppPersonaMediaAccessRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class StoreLocalAppPersonaMediaResponse$Type extends MessageType<StoreLocalAppPersonaMediaResponse> {
+    constructor() {
+        super("nimi.runtime.v1.StoreLocalAppPersonaMediaResponse", [
+            { no: 1, name: "receipt", kind: "message", T: () => LocalAppPersonaMediaReceipt }
+        ]);
+    }
+    create(value?: PartialMessage<StoreLocalAppPersonaMediaResponse>): StoreLocalAppPersonaMediaResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<StoreLocalAppPersonaMediaResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: StoreLocalAppPersonaMediaResponse): StoreLocalAppPersonaMediaResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.LocalAppPersonaMediaReceipt receipt */ 1:
+                    message.receipt = LocalAppPersonaMediaReceipt.internalBinaryRead(reader, reader.uint32(), options, message.receipt);
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: StoreLocalAppPersonaMediaResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.LocalAppPersonaMediaReceipt receipt = 1; */
+        if (message.receipt)
+            LocalAppPersonaMediaReceipt.internalBinaryWrite(message.receipt, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.StoreLocalAppPersonaMediaResponse
+ */
+export const StoreLocalAppPersonaMediaResponse = new StoreLocalAppPersonaMediaResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class InspectLocalAppPersonaMediaResponse$Type extends MessageType<InspectLocalAppPersonaMediaResponse> {
+    constructor() {
+        super("nimi.runtime.v1.InspectLocalAppPersonaMediaResponse", [
+            { no: 1, name: "receipt", kind: "message", T: () => LocalAppPersonaMediaReceipt }
+        ]);
+    }
+    create(value?: PartialMessage<InspectLocalAppPersonaMediaResponse>): InspectLocalAppPersonaMediaResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<InspectLocalAppPersonaMediaResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: InspectLocalAppPersonaMediaResponse): InspectLocalAppPersonaMediaResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.LocalAppPersonaMediaReceipt receipt */ 1:
+                    message.receipt = LocalAppPersonaMediaReceipt.internalBinaryRead(reader, reader.uint32(), options, message.receipt);
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: InspectLocalAppPersonaMediaResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.LocalAppPersonaMediaReceipt receipt = 1; */
+        if (message.receipt)
+            LocalAppPersonaMediaReceipt.internalBinaryWrite(message.receipt, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.InspectLocalAppPersonaMediaResponse
+ */
+export const InspectLocalAppPersonaMediaResponse = new InspectLocalAppPersonaMediaResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class SetLocalAppPersonaMediaAccessResponse$Type extends MessageType<SetLocalAppPersonaMediaAccessResponse> {
+    constructor() {
+        super("nimi.runtime.v1.SetLocalAppPersonaMediaAccessResponse", [
+            { no: 1, name: "receipt", kind: "message", T: () => LocalAppPersonaMediaReceipt }
+        ]);
+    }
+    create(value?: PartialMessage<SetLocalAppPersonaMediaAccessResponse>): SetLocalAppPersonaMediaAccessResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<SetLocalAppPersonaMediaAccessResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: SetLocalAppPersonaMediaAccessResponse): SetLocalAppPersonaMediaAccessResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.LocalAppPersonaMediaReceipt receipt */ 1:
+                    message.receipt = LocalAppPersonaMediaReceipt.internalBinaryRead(reader, reader.uint32(), options, message.receipt);
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: SetLocalAppPersonaMediaAccessResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.LocalAppPersonaMediaReceipt receipt = 1; */
+        if (message.receipt)
+            LocalAppPersonaMediaReceipt.internalBinaryWrite(message.receipt, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.SetLocalAppPersonaMediaAccessResponse
+ */
+export const SetLocalAppPersonaMediaAccessResponse = new SetLocalAppPersonaMediaAccessResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class LocalAppPersonaMediaReceipt$Type extends MessageType<LocalAppPersonaMediaReceipt> {
+    constructor() {
+        super("nimi.runtime.v1.LocalAppPersonaMediaReceipt", [
+            { no: 1, name: "resource_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "ready", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 3, name: "sha256", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "role", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "delivery_access", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 6, name: "delivery_state", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 7, name: "upload_state", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 8, name: "failure_code", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 9, name: "expires_at", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 10, name: "revocation_not_before", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 11, name: "media_type", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 12, name: "size_bytes", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 13, name: "put_confirmed", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 14, name: "publication_generation", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ }
+        ]);
+    }
+    create(value?: PartialMessage<LocalAppPersonaMediaReceipt>): LocalAppPersonaMediaReceipt {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.resourceId = "";
+        message.ready = false;
+        message.sha256 = "";
+        message.role = "";
+        message.deliveryAccess = "";
+        message.deliveryState = "";
+        message.uploadState = "";
+        message.failureCode = "";
+        message.expiresAt = "";
+        message.revocationNotBefore = "";
+        message.mediaType = "";
+        message.sizeBytes = 0;
+        message.putConfirmed = false;
+        if (value !== undefined)
+            reflectionMergePartial<LocalAppPersonaMediaReceipt>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: LocalAppPersonaMediaReceipt): LocalAppPersonaMediaReceipt {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string resource_id */ 1:
+                    message.resourceId = reader.string();
+                    break;
+                case /* bool ready */ 2:
+                    message.ready = reader.bool();
+                    break;
+                case /* string sha256 */ 3:
+                    message.sha256 = reader.string();
+                    break;
+                case /* string role */ 4:
+                    message.role = reader.string();
+                    break;
+                case /* string delivery_access */ 5:
+                    message.deliveryAccess = reader.string();
+                    break;
+                case /* string delivery_state */ 6:
+                    message.deliveryState = reader.string();
+                    break;
+                case /* string upload_state */ 7:
+                    message.uploadState = reader.string();
+                    break;
+                case /* string failure_code */ 8:
+                    message.failureCode = reader.string();
+                    break;
+                case /* string expires_at */ 9:
+                    message.expiresAt = reader.string();
+                    break;
+                case /* string revocation_not_before */ 10:
+                    message.revocationNotBefore = reader.string();
+                    break;
+                case /* string media_type */ 11:
+                    message.mediaType = reader.string();
+                    break;
+                case /* uint32 size_bytes */ 12:
+                    message.sizeBytes = reader.uint32();
+                    break;
+                case /* bool put_confirmed */ 13:
+                    message.putConfirmed = reader.bool();
+                    break;
+                case /* optional int32 publication_generation */ 14:
+                    message.publicationGeneration = reader.int32();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: LocalAppPersonaMediaReceipt, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string resource_id = 1; */
+        if (message.resourceId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.resourceId);
+        /* bool ready = 2; */
+        if (message.ready !== false)
+            writer.tag(2, WireType.Varint).bool(message.ready);
+        /* string sha256 = 3; */
+        if (message.sha256 !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.sha256);
+        /* string role = 4; */
+        if (message.role !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.role);
+        /* string delivery_access = 5; */
+        if (message.deliveryAccess !== "")
+            writer.tag(5, WireType.LengthDelimited).string(message.deliveryAccess);
+        /* string delivery_state = 6; */
+        if (message.deliveryState !== "")
+            writer.tag(6, WireType.LengthDelimited).string(message.deliveryState);
+        /* string upload_state = 7; */
+        if (message.uploadState !== "")
+            writer.tag(7, WireType.LengthDelimited).string(message.uploadState);
+        /* string failure_code = 8; */
+        if (message.failureCode !== "")
+            writer.tag(8, WireType.LengthDelimited).string(message.failureCode);
+        /* string expires_at = 9; */
+        if (message.expiresAt !== "")
+            writer.tag(9, WireType.LengthDelimited).string(message.expiresAt);
+        /* string revocation_not_before = 10; */
+        if (message.revocationNotBefore !== "")
+            writer.tag(10, WireType.LengthDelimited).string(message.revocationNotBefore);
+        /* string media_type = 11; */
+        if (message.mediaType !== "")
+            writer.tag(11, WireType.LengthDelimited).string(message.mediaType);
+        /* uint32 size_bytes = 12; */
+        if (message.sizeBytes !== 0)
+            writer.tag(12, WireType.Varint).uint32(message.sizeBytes);
+        /* bool put_confirmed = 13; */
+        if (message.putConfirmed !== false)
+            writer.tag(13, WireType.Varint).bool(message.putConfirmed);
+        /* optional int32 publication_generation = 14; */
+        if (message.publicationGeneration !== undefined)
+            writer.tag(14, WireType.Varint).int32(message.publicationGeneration);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.LocalAppPersonaMediaReceipt
+ */
+export const LocalAppPersonaMediaReceipt = new LocalAppPersonaMediaReceipt$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class GetLocalAppPersonaReadinessRequest$Type extends MessageType<GetLocalAppPersonaReadinessRequest> {
+    constructor() {
+        super("nimi.runtime.v1.GetLocalAppPersonaReadinessRequest", [
+            { no: 1, name: "persona_character_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<GetLocalAppPersonaReadinessRequest>): GetLocalAppPersonaReadinessRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.personaCharacterId = "";
+        if (value !== undefined)
+            reflectionMergePartial<GetLocalAppPersonaReadinessRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: GetLocalAppPersonaReadinessRequest): GetLocalAppPersonaReadinessRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string persona_character_id */ 1:
+                    message.personaCharacterId = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: GetLocalAppPersonaReadinessRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string persona_character_id = 1; */
+        if (message.personaCharacterId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.personaCharacterId);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.GetLocalAppPersonaReadinessRequest
+ */
+export const GetLocalAppPersonaReadinessRequest = new GetLocalAppPersonaReadinessRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class LocalAppPersonaMediaIssue$Type extends MessageType<LocalAppPersonaMediaIssue> {
+    constructor() {
+        super("nimi.runtime.v1.LocalAppPersonaMediaIssue", [
+            { no: 1, name: "path", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "ref_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "code", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<LocalAppPersonaMediaIssue>): LocalAppPersonaMediaIssue {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.path = "";
+        message.refId = "";
+        message.code = "";
+        if (value !== undefined)
+            reflectionMergePartial<LocalAppPersonaMediaIssue>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: LocalAppPersonaMediaIssue): LocalAppPersonaMediaIssue {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string path */ 1:
+                    message.path = reader.string();
+                    break;
+                case /* string ref_id */ 2:
+                    message.refId = reader.string();
+                    break;
+                case /* string code */ 3:
+                    message.code = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: LocalAppPersonaMediaIssue, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string path = 1; */
+        if (message.path !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.path);
+        /* string ref_id = 2; */
+        if (message.refId !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.refId);
+        /* string code = 3; */
+        if (message.code !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.code);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.LocalAppPersonaMediaIssue
+ */
+export const LocalAppPersonaMediaIssue = new LocalAppPersonaMediaIssue$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class GetLocalAppPersonaReadinessResponse$Type extends MessageType<GetLocalAppPersonaReadinessResponse> {
+    constructor() {
+        super("nimi.runtime.v1.GetLocalAppPersonaReadinessResponse", [
+            { no: 1, name: "persona_character_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "world_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "source_hash", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "content_hash", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "content_revision", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 6, name: "validity_status", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 7, name: "coverage_status", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 8, name: "public_media_issues", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LocalAppPersonaMediaIssue },
+            { no: 9, name: "discovery_blockers", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 10, name: "packet_blockers", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<GetLocalAppPersonaReadinessResponse>): GetLocalAppPersonaReadinessResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.personaCharacterId = "";
+        message.worldId = "";
+        message.sourceHash = "";
+        message.contentHash = "";
+        message.contentRevision = 0;
+        message.validityStatus = "";
+        message.coverageStatus = "";
+        message.publicMediaIssues = [];
+        message.discoveryBlockers = [];
+        message.packetBlockers = [];
+        if (value !== undefined)
+            reflectionMergePartial<GetLocalAppPersonaReadinessResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: GetLocalAppPersonaReadinessResponse): GetLocalAppPersonaReadinessResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string persona_character_id */ 1:
+                    message.personaCharacterId = reader.string();
+                    break;
+                case /* string world_id */ 2:
+                    message.worldId = reader.string();
+                    break;
+                case /* string source_hash */ 3:
+                    message.sourceHash = reader.string();
+                    break;
+                case /* string content_hash */ 4:
+                    message.contentHash = reader.string();
+                    break;
+                case /* uint32 content_revision */ 5:
+                    message.contentRevision = reader.uint32();
+                    break;
+                case /* string validity_status */ 6:
+                    message.validityStatus = reader.string();
+                    break;
+                case /* string coverage_status */ 7:
+                    message.coverageStatus = reader.string();
+                    break;
+                case /* repeated nimi.runtime.v1.LocalAppPersonaMediaIssue public_media_issues */ 8:
+                    message.publicMediaIssues.push(LocalAppPersonaMediaIssue.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                case /* repeated string discovery_blockers */ 9:
+                    message.discoveryBlockers.push(reader.string());
+                    break;
+                case /* repeated string packet_blockers */ 10:
+                    message.packetBlockers.push(reader.string());
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: GetLocalAppPersonaReadinessResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string persona_character_id = 1; */
+        if (message.personaCharacterId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.personaCharacterId);
+        /* string world_id = 2; */
+        if (message.worldId !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.worldId);
+        /* string source_hash = 3; */
+        if (message.sourceHash !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.sourceHash);
+        /* string content_hash = 4; */
+        if (message.contentHash !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.contentHash);
+        /* uint32 content_revision = 5; */
+        if (message.contentRevision !== 0)
+            writer.tag(5, WireType.Varint).uint32(message.contentRevision);
+        /* string validity_status = 6; */
+        if (message.validityStatus !== "")
+            writer.tag(6, WireType.LengthDelimited).string(message.validityStatus);
+        /* string coverage_status = 7; */
+        if (message.coverageStatus !== "")
+            writer.tag(7, WireType.LengthDelimited).string(message.coverageStatus);
+        /* repeated nimi.runtime.v1.LocalAppPersonaMediaIssue public_media_issues = 8; */
+        for (let i = 0; i < message.publicMediaIssues.length; i++)
+            LocalAppPersonaMediaIssue.internalBinaryWrite(message.publicMediaIssues[i], writer.tag(8, WireType.LengthDelimited).fork(), options).join();
+        /* repeated string discovery_blockers = 9; */
+        for (let i = 0; i < message.discoveryBlockers.length; i++)
+            writer.tag(9, WireType.LengthDelimited).string(message.discoveryBlockers[i]);
+        /* repeated string packet_blockers = 10; */
+        for (let i = 0; i < message.packetBlockers.length; i++)
+            writer.tag(10, WireType.LengthDelimited).string(message.packetBlockers[i]);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.GetLocalAppPersonaReadinessResponse
+ */
+export const GetLocalAppPersonaReadinessResponse = new GetLocalAppPersonaReadinessResponse$Type();

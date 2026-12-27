@@ -596,6 +596,18 @@ services:
       - name: RevealLocalAppAsset
         type: unary
         protected_transport_ref: /nimi.runtime.v1.RuntimeAppService/RevealLocalAppAsset
+      - name: StoreLocalAppPersonaMedia
+        type: unary
+        protected_transport_ref: /nimi.runtime.v1.RuntimeAppService/StoreLocalAppPersonaMedia
+      - name: InspectLocalAppPersonaMedia
+        type: unary
+        protected_transport_ref: /nimi.runtime.v1.RuntimeAppService/InspectLocalAppPersonaMedia
+      - name: SetLocalAppPersonaMediaAccess
+        type: unary
+        protected_transport_ref: /nimi.runtime.v1.RuntimeAppService/SetLocalAppPersonaMediaAccess
+      - name: GetLocalAppPersonaReadiness
+        type: unary
+        protected_transport_ref: /nimi.runtime.v1.RuntimeAppService/GetLocalAppPersonaReadiness
       - name: AdoptLocalAppArtifact
         type: unary
         protected_transport_ref: /nimi.runtime.v1.RuntimeAppService/AdoptLocalAppArtifact

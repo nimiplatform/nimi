@@ -109,19 +109,20 @@ func validateLocalAppPersonaCharacterInput(raw json.RawMessage, replace bool) er
 		return errors.New("owner PersonaCharacter body is invalid")
 	}
 	validation := &worldCoreDTOValidation{}
-	required := []string{"worldId", "visibility", "origin", "lorebookDeclaration", "profile"}
-	allowed := append([]string(nil), required...)
+	fields := []string{"worldId", "visibility", "origin", "lorebookDeclaration", "profile"}
 	if replace {
-		allowed = append(allowed, "baseContentHash")
-		required = append(required, "baseContentHash")
+		fields = append(fields, "baseContentHash", "baseContentRevision")
 	}
-	object, ok := validation.object(decoded, 0, allowed, required)
+	object, ok := validation.object(decoded, 0, fields, fields)
 	if !ok || !localAppPersonaText(object["worldId"], true, 512) ||
 		!localAppPersonaWritableVisibility(object["visibility"]) ||
 		!localAppPersonaOpaqueObject(validation, object["origin"], 1) ||
 		!validation.characterLorebookDeclaration(object["lorebookDeclaration"], 1) ||
 		!localAppPersonaProfile(validation, object["profile"], 1, false) {
 		return errors.New("owner PersonaCharacter body violates the proxy contract")
+	}
+	if replace && !nonnegativeInteger(object["baseContentRevision"]) {
+		return errors.New("owner PersonaCharacter baseContentRevision is invalid")
 	}
 	if replace && !localAppPersonaHash(object["baseContentHash"]) {
 		return errors.New("owner PersonaCharacter baseContentHash is invalid")

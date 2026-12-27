@@ -207,6 +207,7 @@ fn validate_write_envelope(value: &JsonValue, replace: bool) -> Result<(), Local
     let keys = if replace {
         &[
             "baseContentHash",
+            "baseContentRevision",
             "worldId",
             "visibility",
             "origin",
@@ -223,6 +224,14 @@ fn validate_write_envelope(value: &JsonValue, replace: bool) -> Result<(), Local
         ][..]
     };
     if object.len() != keys.len() || keys.iter().any(|key| !object.contains_key(*key)) {
+        return Err(invalid_payload());
+    }
+    if replace
+        && !object
+            .get("baseContentRevision")
+            .and_then(JsonValue::as_u64)
+            .is_some_and(|v| v <= 9_007_199_254_740_991)
+    {
         return Err(invalid_payload());
     }
     validate_identifier(
@@ -328,6 +337,24 @@ mod tests {
             }
         });
         assert!(validate_write_envelope(&body, false).is_ok());
+    }
+
+    #[test]
+    fn replace_needs_hash_and_revision_including_revision_zero() {
+        let mut body = json!({"worldId":"w", "visibility":"private", "origin":{}, "lorebookDeclaration":{}, "profile":{}});
+        assert!(validate_write_envelope(&body, false).is_ok());
+        body["baseContentHash"] = json!("a".repeat(64));
+        assert!(validate_write_envelope(&body, true).is_err());
+        for invalid in [json!(-1), json!(1.5), json!("2"), JsonValue::Null] {
+            body["baseContentRevision"] = invalid;
+            assert!(validate_write_envelope(&body, true).is_err());
+        }
+        body["baseContentRevision"] = json!(0);
+        assert!(validate_write_envelope(&body, true).is_ok());
+        assert!(validate_write_envelope(&body, false).is_err());
+        body.as_object_mut().unwrap().remove("baseContentHash");
+        assert!(validate_write_envelope(&body, true).is_err());
+        assert!(validate_write_envelope(&body, false).is_err());
     }
 
     #[test]

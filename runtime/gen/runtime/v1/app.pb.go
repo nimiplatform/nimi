@@ -6841,6 +6841,828 @@ func (x *ReorderAppPackageJobResponse) GetReasonCode() ReasonCode {
 	return ReasonCode_REASON_CODE_UNSPECIFIED
 }
 
+// A reviewed file in the calling App's own managed storage. Runtime alone
+// owns upload transport. Prepare, upload, finalize, status and cancel are distinct operations.
+type StoreLocalAppPersonaMediaRequest struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	PersonaCharacterId  string                 `protobuf:"bytes,1,opt,name=persona_character_id,json=personaCharacterId,proto3" json:"persona_character_id,omitempty"`
+	BaseContentHash     string                 `protobuf:"bytes,2,opt,name=base_content_hash,json=baseContentHash,proto3" json:"base_content_hash,omitempty"`
+	Role                string                 `protobuf:"bytes,3,opt,name=role,proto3" json:"role,omitempty"`
+	RelativePath        string                 `protobuf:"bytes,4,opt,name=relative_path,json=relativePath,proto3" json:"relative_path,omitempty"`
+	MediaType           string                 `protobuf:"bytes,5,opt,name=media_type,json=mediaType,proto3" json:"media_type,omitempty"`
+	SizeBytes           uint32                 `protobuf:"varint,6,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	Sha256              string                 `protobuf:"bytes,7,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	RequestId           string                 `protobuf:"bytes,8,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	ResourceId          string                 `protobuf:"bytes,9,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	BaseContentRevision uint32                 `protobuf:"varint,10,opt,name=base_content_revision,json=baseContentRevision,proto3" json:"base_content_revision,omitempty"`
+	Action              string                 `protobuf:"bytes,11,opt,name=action,proto3" json:"action,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *StoreLocalAppPersonaMediaRequest) Reset() {
+	*x = StoreLocalAppPersonaMediaRequest{}
+	mi := &file_runtime_v1_app_proto_msgTypes[97]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StoreLocalAppPersonaMediaRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StoreLocalAppPersonaMediaRequest) ProtoMessage() {}
+
+func (x *StoreLocalAppPersonaMediaRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_app_proto_msgTypes[97]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StoreLocalAppPersonaMediaRequest.ProtoReflect.Descriptor instead.
+func (*StoreLocalAppPersonaMediaRequest) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{97}
+}
+
+func (x *StoreLocalAppPersonaMediaRequest) GetPersonaCharacterId() string {
+	if x != nil {
+		return x.PersonaCharacterId
+	}
+	return ""
+}
+
+func (x *StoreLocalAppPersonaMediaRequest) GetBaseContentHash() string {
+	if x != nil {
+		return x.BaseContentHash
+	}
+	return ""
+}
+
+func (x *StoreLocalAppPersonaMediaRequest) GetRole() string {
+	if x != nil {
+		return x.Role
+	}
+	return ""
+}
+
+func (x *StoreLocalAppPersonaMediaRequest) GetRelativePath() string {
+	if x != nil {
+		return x.RelativePath
+	}
+	return ""
+}
+
+func (x *StoreLocalAppPersonaMediaRequest) GetMediaType() string {
+	if x != nil {
+		return x.MediaType
+	}
+	return ""
+}
+
+func (x *StoreLocalAppPersonaMediaRequest) GetSizeBytes() uint32 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
+func (x *StoreLocalAppPersonaMediaRequest) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+func (x *StoreLocalAppPersonaMediaRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *StoreLocalAppPersonaMediaRequest) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
+}
+
+func (x *StoreLocalAppPersonaMediaRequest) GetBaseContentRevision() uint32 {
+	if x != nil {
+		return x.BaseContentRevision
+	}
+	return 0
+}
+
+func (x *StoreLocalAppPersonaMediaRequest) GetAction() string {
+	if x != nil {
+		return x.Action
+	}
+	return ""
+}
+
+type InspectLocalAppPersonaMediaRequest struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	PersonaCharacterId  string                 `protobuf:"bytes,1,opt,name=persona_character_id,json=personaCharacterId,proto3" json:"persona_character_id,omitempty"`
+	BaseContentHash     string                 `protobuf:"bytes,2,opt,name=base_content_hash,json=baseContentHash,proto3" json:"base_content_hash,omitempty"`
+	BaseContentRevision uint32                 `protobuf:"varint,3,opt,name=base_content_revision,json=baseContentRevision,proto3" json:"base_content_revision,omitempty"`
+	Role                string                 `protobuf:"bytes,4,opt,name=role,proto3" json:"role,omitempty"`
+	ResourceId          string                 `protobuf:"bytes,5,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *InspectLocalAppPersonaMediaRequest) Reset() {
+	*x = InspectLocalAppPersonaMediaRequest{}
+	mi := &file_runtime_v1_app_proto_msgTypes[98]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InspectLocalAppPersonaMediaRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InspectLocalAppPersonaMediaRequest) ProtoMessage() {}
+
+func (x *InspectLocalAppPersonaMediaRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_app_proto_msgTypes[98]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InspectLocalAppPersonaMediaRequest.ProtoReflect.Descriptor instead.
+func (*InspectLocalAppPersonaMediaRequest) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{98}
+}
+
+func (x *InspectLocalAppPersonaMediaRequest) GetPersonaCharacterId() string {
+	if x != nil {
+		return x.PersonaCharacterId
+	}
+	return ""
+}
+
+func (x *InspectLocalAppPersonaMediaRequest) GetBaseContentHash() string {
+	if x != nil {
+		return x.BaseContentHash
+	}
+	return ""
+}
+
+func (x *InspectLocalAppPersonaMediaRequest) GetBaseContentRevision() uint32 {
+	if x != nil {
+		return x.BaseContentRevision
+	}
+	return 0
+}
+
+func (x *InspectLocalAppPersonaMediaRequest) GetRole() string {
+	if x != nil {
+		return x.Role
+	}
+	return ""
+}
+
+func (x *InspectLocalAppPersonaMediaRequest) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
+}
+
+type SetLocalAppPersonaMediaAccessRequest struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	PersonaCharacterId  string                 `protobuf:"bytes,1,opt,name=persona_character_id,json=personaCharacterId,proto3" json:"persona_character_id,omitempty"`
+	BaseContentHash     string                 `protobuf:"bytes,2,opt,name=base_content_hash,json=baseContentHash,proto3" json:"base_content_hash,omitempty"`
+	BaseContentRevision uint32                 `protobuf:"varint,3,opt,name=base_content_revision,json=baseContentRevision,proto3" json:"base_content_revision,omitempty"`
+	Role                string                 `protobuf:"bytes,4,opt,name=role,proto3" json:"role,omitempty"`
+	ResourceId          string                 `protobuf:"bytes,5,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	Sha256              string                 `protobuf:"bytes,6,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	ExpectedAccess      string                 `protobuf:"bytes,7,opt,name=expected_access,json=expectedAccess,proto3" json:"expected_access,omitempty"`
+	DeliveryAccess      string                 `protobuf:"bytes,8,opt,name=delivery_access,json=deliveryAccess,proto3" json:"delivery_access,omitempty"`
+	Confirmed           bool                   `protobuf:"varint,9,opt,name=confirmed,proto3" json:"confirmed,omitempty"`
+	// Required for both directions. This is the generation the author reviewed.
+	ExpectedPublicationGeneration int32 `protobuf:"varint,10,opt,name=expected_publication_generation,json=expectedPublicationGeneration,proto3" json:"expected_publication_generation,omitempty"`
+	unknownFields                 protoimpl.UnknownFields
+	sizeCache                     protoimpl.SizeCache
+}
+
+func (x *SetLocalAppPersonaMediaAccessRequest) Reset() {
+	*x = SetLocalAppPersonaMediaAccessRequest{}
+	mi := &file_runtime_v1_app_proto_msgTypes[99]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetLocalAppPersonaMediaAccessRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetLocalAppPersonaMediaAccessRequest) ProtoMessage() {}
+
+func (x *SetLocalAppPersonaMediaAccessRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_app_proto_msgTypes[99]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetLocalAppPersonaMediaAccessRequest.ProtoReflect.Descriptor instead.
+func (*SetLocalAppPersonaMediaAccessRequest) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{99}
+}
+
+func (x *SetLocalAppPersonaMediaAccessRequest) GetPersonaCharacterId() string {
+	if x != nil {
+		return x.PersonaCharacterId
+	}
+	return ""
+}
+
+func (x *SetLocalAppPersonaMediaAccessRequest) GetBaseContentHash() string {
+	if x != nil {
+		return x.BaseContentHash
+	}
+	return ""
+}
+
+func (x *SetLocalAppPersonaMediaAccessRequest) GetBaseContentRevision() uint32 {
+	if x != nil {
+		return x.BaseContentRevision
+	}
+	return 0
+}
+
+func (x *SetLocalAppPersonaMediaAccessRequest) GetRole() string {
+	if x != nil {
+		return x.Role
+	}
+	return ""
+}
+
+func (x *SetLocalAppPersonaMediaAccessRequest) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
+}
+
+func (x *SetLocalAppPersonaMediaAccessRequest) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+func (x *SetLocalAppPersonaMediaAccessRequest) GetExpectedAccess() string {
+	if x != nil {
+		return x.ExpectedAccess
+	}
+	return ""
+}
+
+func (x *SetLocalAppPersonaMediaAccessRequest) GetDeliveryAccess() string {
+	if x != nil {
+		return x.DeliveryAccess
+	}
+	return ""
+}
+
+func (x *SetLocalAppPersonaMediaAccessRequest) GetConfirmed() bool {
+	if x != nil {
+		return x.Confirmed
+	}
+	return false
+}
+
+func (x *SetLocalAppPersonaMediaAccessRequest) GetExpectedPublicationGeneration() int32 {
+	if x != nil {
+		return x.ExpectedPublicationGeneration
+	}
+	return 0
+}
+
+type StoreLocalAppPersonaMediaResponse struct {
+	state         protoimpl.MessageState       `protogen:"open.v1"`
+	Receipt       *LocalAppPersonaMediaReceipt `protobuf:"bytes,1,opt,name=receipt,proto3" json:"receipt,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StoreLocalAppPersonaMediaResponse) Reset() {
+	*x = StoreLocalAppPersonaMediaResponse{}
+	mi := &file_runtime_v1_app_proto_msgTypes[100]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StoreLocalAppPersonaMediaResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StoreLocalAppPersonaMediaResponse) ProtoMessage() {}
+
+func (x *StoreLocalAppPersonaMediaResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_app_proto_msgTypes[100]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StoreLocalAppPersonaMediaResponse.ProtoReflect.Descriptor instead.
+func (*StoreLocalAppPersonaMediaResponse) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{100}
+}
+
+func (x *StoreLocalAppPersonaMediaResponse) GetReceipt() *LocalAppPersonaMediaReceipt {
+	if x != nil {
+		return x.Receipt
+	}
+	return nil
+}
+
+type InspectLocalAppPersonaMediaResponse struct {
+	state         protoimpl.MessageState       `protogen:"open.v1"`
+	Receipt       *LocalAppPersonaMediaReceipt `protobuf:"bytes,1,opt,name=receipt,proto3" json:"receipt,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InspectLocalAppPersonaMediaResponse) Reset() {
+	*x = InspectLocalAppPersonaMediaResponse{}
+	mi := &file_runtime_v1_app_proto_msgTypes[101]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InspectLocalAppPersonaMediaResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InspectLocalAppPersonaMediaResponse) ProtoMessage() {}
+
+func (x *InspectLocalAppPersonaMediaResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_app_proto_msgTypes[101]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InspectLocalAppPersonaMediaResponse.ProtoReflect.Descriptor instead.
+func (*InspectLocalAppPersonaMediaResponse) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{101}
+}
+
+func (x *InspectLocalAppPersonaMediaResponse) GetReceipt() *LocalAppPersonaMediaReceipt {
+	if x != nil {
+		return x.Receipt
+	}
+	return nil
+}
+
+type SetLocalAppPersonaMediaAccessResponse struct {
+	state         protoimpl.MessageState       `protogen:"open.v1"`
+	Receipt       *LocalAppPersonaMediaReceipt `protobuf:"bytes,1,opt,name=receipt,proto3" json:"receipt,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetLocalAppPersonaMediaAccessResponse) Reset() {
+	*x = SetLocalAppPersonaMediaAccessResponse{}
+	mi := &file_runtime_v1_app_proto_msgTypes[102]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetLocalAppPersonaMediaAccessResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetLocalAppPersonaMediaAccessResponse) ProtoMessage() {}
+
+func (x *SetLocalAppPersonaMediaAccessResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_app_proto_msgTypes[102]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetLocalAppPersonaMediaAccessResponse.ProtoReflect.Descriptor instead.
+func (*SetLocalAppPersonaMediaAccessResponse) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{102}
+}
+
+func (x *SetLocalAppPersonaMediaAccessResponse) GetReceipt() *LocalAppPersonaMediaReceipt {
+	if x != nil {
+		return x.Receipt
+	}
+	return nil
+}
+
+type LocalAppPersonaMediaReceipt struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	ResourceId          string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	Ready               bool                   `protobuf:"varint,2,opt,name=ready,proto3" json:"ready,omitempty"`
+	Sha256              string                 `protobuf:"bytes,3,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	Role                string                 `protobuf:"bytes,4,opt,name=role,proto3" json:"role,omitempty"`
+	DeliveryAccess      string                 `protobuf:"bytes,5,opt,name=delivery_access,json=deliveryAccess,proto3" json:"delivery_access,omitempty"`
+	DeliveryState       string                 `protobuf:"bytes,6,opt,name=delivery_state,json=deliveryState,proto3" json:"delivery_state,omitempty"`
+	UploadState         string                 `protobuf:"bytes,7,opt,name=upload_state,json=uploadState,proto3" json:"upload_state,omitempty"`
+	FailureCode         string                 `protobuf:"bytes,8,opt,name=failure_code,json=failureCode,proto3" json:"failure_code,omitempty"`
+	ExpiresAt           string                 `protobuf:"bytes,9,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	RevocationNotBefore string                 `protobuf:"bytes,10,opt,name=revocation_not_before,json=revocationNotBefore,proto3" json:"revocation_not_before,omitempty"`
+	MediaType           string                 `protobuf:"bytes,11,opt,name=media_type,json=mediaType,proto3" json:"media_type,omitempty"`
+	SizeBytes           uint32                 `protobuf:"varint,12,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	PutConfirmed        bool                   `protobuf:"varint,13,opt,name=put_confirmed,json=putConfirmed,proto3" json:"put_confirmed,omitempty"`
+	// Only a verified READY delivery can confer a generation for a later review.
+	PublicationGeneration *int32 `protobuf:"varint,14,opt,name=publication_generation,json=publicationGeneration,proto3,oneof" json:"publication_generation,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *LocalAppPersonaMediaReceipt) Reset() {
+	*x = LocalAppPersonaMediaReceipt{}
+	mi := &file_runtime_v1_app_proto_msgTypes[103]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LocalAppPersonaMediaReceipt) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LocalAppPersonaMediaReceipt) ProtoMessage() {}
+
+func (x *LocalAppPersonaMediaReceipt) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_app_proto_msgTypes[103]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LocalAppPersonaMediaReceipt.ProtoReflect.Descriptor instead.
+func (*LocalAppPersonaMediaReceipt) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{103}
+}
+
+func (x *LocalAppPersonaMediaReceipt) GetResourceId() string {
+	if x != nil {
+		return x.ResourceId
+	}
+	return ""
+}
+
+func (x *LocalAppPersonaMediaReceipt) GetReady() bool {
+	if x != nil {
+		return x.Ready
+	}
+	return false
+}
+
+func (x *LocalAppPersonaMediaReceipt) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+func (x *LocalAppPersonaMediaReceipt) GetRole() string {
+	if x != nil {
+		return x.Role
+	}
+	return ""
+}
+
+func (x *LocalAppPersonaMediaReceipt) GetDeliveryAccess() string {
+	if x != nil {
+		return x.DeliveryAccess
+	}
+	return ""
+}
+
+func (x *LocalAppPersonaMediaReceipt) GetDeliveryState() string {
+	if x != nil {
+		return x.DeliveryState
+	}
+	return ""
+}
+
+func (x *LocalAppPersonaMediaReceipt) GetUploadState() string {
+	if x != nil {
+		return x.UploadState
+	}
+	return ""
+}
+
+func (x *LocalAppPersonaMediaReceipt) GetFailureCode() string {
+	if x != nil {
+		return x.FailureCode
+	}
+	return ""
+}
+
+func (x *LocalAppPersonaMediaReceipt) GetExpiresAt() string {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return ""
+}
+
+func (x *LocalAppPersonaMediaReceipt) GetRevocationNotBefore() string {
+	if x != nil {
+		return x.RevocationNotBefore
+	}
+	return ""
+}
+
+func (x *LocalAppPersonaMediaReceipt) GetMediaType() string {
+	if x != nil {
+		return x.MediaType
+	}
+	return ""
+}
+
+func (x *LocalAppPersonaMediaReceipt) GetSizeBytes() uint32 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
+func (x *LocalAppPersonaMediaReceipt) GetPutConfirmed() bool {
+	if x != nil {
+		return x.PutConfirmed
+	}
+	return false
+}
+
+func (x *LocalAppPersonaMediaReceipt) GetPublicationGeneration() int32 {
+	if x != nil && x.PublicationGeneration != nil {
+		return *x.PublicationGeneration
+	}
+	return 0
+}
+
+type GetLocalAppPersonaReadinessRequest struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	PersonaCharacterId string                 `protobuf:"bytes,1,opt,name=persona_character_id,json=personaCharacterId,proto3" json:"persona_character_id,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *GetLocalAppPersonaReadinessRequest) Reset() {
+	*x = GetLocalAppPersonaReadinessRequest{}
+	mi := &file_runtime_v1_app_proto_msgTypes[104]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetLocalAppPersonaReadinessRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetLocalAppPersonaReadinessRequest) ProtoMessage() {}
+
+func (x *GetLocalAppPersonaReadinessRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_app_proto_msgTypes[104]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetLocalAppPersonaReadinessRequest.ProtoReflect.Descriptor instead.
+func (*GetLocalAppPersonaReadinessRequest) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{104}
+}
+
+func (x *GetLocalAppPersonaReadinessRequest) GetPersonaCharacterId() string {
+	if x != nil {
+		return x.PersonaCharacterId
+	}
+	return ""
+}
+
+type LocalAppPersonaMediaIssue struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Path          string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	RefId         string                 `protobuf:"bytes,2,opt,name=ref_id,json=refId,proto3" json:"ref_id,omitempty"`
+	Code          string                 `protobuf:"bytes,3,opt,name=code,proto3" json:"code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LocalAppPersonaMediaIssue) Reset() {
+	*x = LocalAppPersonaMediaIssue{}
+	mi := &file_runtime_v1_app_proto_msgTypes[105]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LocalAppPersonaMediaIssue) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LocalAppPersonaMediaIssue) ProtoMessage() {}
+
+func (x *LocalAppPersonaMediaIssue) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_app_proto_msgTypes[105]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LocalAppPersonaMediaIssue.ProtoReflect.Descriptor instead.
+func (*LocalAppPersonaMediaIssue) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{105}
+}
+
+func (x *LocalAppPersonaMediaIssue) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *LocalAppPersonaMediaIssue) GetRefId() string {
+	if x != nil {
+		return x.RefId
+	}
+	return ""
+}
+
+func (x *LocalAppPersonaMediaIssue) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+// Owner identity is checked by Runtime. The App joins this to one exact
+// owner detail, including the stored validity and coverage diagnostics.
+type GetLocalAppPersonaReadinessResponse struct {
+	state              protoimpl.MessageState       `protogen:"open.v1"`
+	PersonaCharacterId string                       `protobuf:"bytes,1,opt,name=persona_character_id,json=personaCharacterId,proto3" json:"persona_character_id,omitempty"`
+	WorldId            string                       `protobuf:"bytes,2,opt,name=world_id,json=worldId,proto3" json:"world_id,omitempty"`
+	SourceHash         string                       `protobuf:"bytes,3,opt,name=source_hash,json=sourceHash,proto3" json:"source_hash,omitempty"`
+	ContentHash        string                       `protobuf:"bytes,4,opt,name=content_hash,json=contentHash,proto3" json:"content_hash,omitempty"`
+	ContentRevision    uint32                       `protobuf:"varint,5,opt,name=content_revision,json=contentRevision,proto3" json:"content_revision,omitempty"`
+	ValidityStatus     string                       `protobuf:"bytes,6,opt,name=validity_status,json=validityStatus,proto3" json:"validity_status,omitempty"`
+	CoverageStatus     string                       `protobuf:"bytes,7,opt,name=coverage_status,json=coverageStatus,proto3" json:"coverage_status,omitempty"`
+	PublicMediaIssues  []*LocalAppPersonaMediaIssue `protobuf:"bytes,8,rep,name=public_media_issues,json=publicMediaIssues,proto3" json:"public_media_issues,omitempty"`
+	DiscoveryBlockers  []string                     `protobuf:"bytes,9,rep,name=discovery_blockers,json=discoveryBlockers,proto3" json:"discovery_blockers,omitempty"`
+	PacketBlockers     []string                     `protobuf:"bytes,10,rep,name=packet_blockers,json=packetBlockers,proto3" json:"packet_blockers,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *GetLocalAppPersonaReadinessResponse) Reset() {
+	*x = GetLocalAppPersonaReadinessResponse{}
+	mi := &file_runtime_v1_app_proto_msgTypes[106]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetLocalAppPersonaReadinessResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetLocalAppPersonaReadinessResponse) ProtoMessage() {}
+
+func (x *GetLocalAppPersonaReadinessResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_app_proto_msgTypes[106]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetLocalAppPersonaReadinessResponse.ProtoReflect.Descriptor instead.
+func (*GetLocalAppPersonaReadinessResponse) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{106}
+}
+
+func (x *GetLocalAppPersonaReadinessResponse) GetPersonaCharacterId() string {
+	if x != nil {
+		return x.PersonaCharacterId
+	}
+	return ""
+}
+
+func (x *GetLocalAppPersonaReadinessResponse) GetWorldId() string {
+	if x != nil {
+		return x.WorldId
+	}
+	return ""
+}
+
+func (x *GetLocalAppPersonaReadinessResponse) GetSourceHash() string {
+	if x != nil {
+		return x.SourceHash
+	}
+	return ""
+}
+
+func (x *GetLocalAppPersonaReadinessResponse) GetContentHash() string {
+	if x != nil {
+		return x.ContentHash
+	}
+	return ""
+}
+
+func (x *GetLocalAppPersonaReadinessResponse) GetContentRevision() uint32 {
+	if x != nil {
+		return x.ContentRevision
+	}
+	return 0
+}
+
+func (x *GetLocalAppPersonaReadinessResponse) GetValidityStatus() string {
+	if x != nil {
+		return x.ValidityStatus
+	}
+	return ""
+}
+
+func (x *GetLocalAppPersonaReadinessResponse) GetCoverageStatus() string {
+	if x != nil {
+		return x.CoverageStatus
+	}
+	return ""
+}
+
+func (x *GetLocalAppPersonaReadinessResponse) GetPublicMediaIssues() []*LocalAppPersonaMediaIssue {
+	if x != nil {
+		return x.PublicMediaIssues
+	}
+	return nil
+}
+
+func (x *GetLocalAppPersonaReadinessResponse) GetDiscoveryBlockers() []string {
+	if x != nil {
+		return x.DiscoveryBlockers
+	}
+	return nil
+}
+
+func (x *GetLocalAppPersonaReadinessResponse) GetPacketBlockers() []string {
+	if x != nil {
+		return x.PacketBlockers
+	}
+	return nil
+}
+
 var File_runtime_v1_app_proto protoreflect.FileDescriptor
 
 const file_runtime_v1_app_proto_rawDesc = "" +
@@ -7399,7 +8221,90 @@ const file_runtime_v1_app_proto_rawDesc = "" +
 	"\x1cReorderAppPackageJobResponse\x120\n" +
 	"\x03job\x18\x01 \x01(\v2\x1e.nimi.runtime.v1.AppPackageJobR\x03job\x12<\n" +
 	"\vreason_code\x18\x02 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
-	"reasonCode*\x98\x01\n" +
+	"reasonCode\"\x9b\x03\n" +
+	" StoreLocalAppPersonaMediaRequest\x120\n" +
+	"\x14persona_character_id\x18\x01 \x01(\tR\x12personaCharacterId\x12*\n" +
+	"\x11base_content_hash\x18\x02 \x01(\tR\x0fbaseContentHash\x12\x12\n" +
+	"\x04role\x18\x03 \x01(\tR\x04role\x12#\n" +
+	"\rrelative_path\x18\x04 \x01(\tR\frelativePath\x12\x1d\n" +
+	"\n" +
+	"media_type\x18\x05 \x01(\tR\tmediaType\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\x06 \x01(\rR\tsizeBytes\x12\x16\n" +
+	"\x06sha256\x18\a \x01(\tR\x06sha256\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\b \x01(\tR\trequestId\x12\x1f\n" +
+	"\vresource_id\x18\t \x01(\tR\n" +
+	"resourceId\x122\n" +
+	"\x15base_content_revision\x18\n" +
+	" \x01(\rR\x13baseContentRevision\x12\x16\n" +
+	"\x06action\x18\v \x01(\tR\x06action\"\xeb\x01\n" +
+	"\"InspectLocalAppPersonaMediaRequest\x120\n" +
+	"\x14persona_character_id\x18\x01 \x01(\tR\x12personaCharacterId\x12*\n" +
+	"\x11base_content_hash\x18\x02 \x01(\tR\x0fbaseContentHash\x122\n" +
+	"\x15base_content_revision\x18\x03 \x01(\rR\x13baseContentRevision\x12\x12\n" +
+	"\x04role\x18\x04 \x01(\tR\x04role\x12\x1f\n" +
+	"\vresource_id\x18\x05 \x01(\tR\n" +
+	"resourceId\"\xbd\x03\n" +
+	"$SetLocalAppPersonaMediaAccessRequest\x120\n" +
+	"\x14persona_character_id\x18\x01 \x01(\tR\x12personaCharacterId\x12*\n" +
+	"\x11base_content_hash\x18\x02 \x01(\tR\x0fbaseContentHash\x122\n" +
+	"\x15base_content_revision\x18\x03 \x01(\rR\x13baseContentRevision\x12\x12\n" +
+	"\x04role\x18\x04 \x01(\tR\x04role\x12\x1f\n" +
+	"\vresource_id\x18\x05 \x01(\tR\n" +
+	"resourceId\x12\x16\n" +
+	"\x06sha256\x18\x06 \x01(\tR\x06sha256\x12'\n" +
+	"\x0fexpected_access\x18\a \x01(\tR\x0eexpectedAccess\x12'\n" +
+	"\x0fdelivery_access\x18\b \x01(\tR\x0edeliveryAccess\x12\x1c\n" +
+	"\tconfirmed\x18\t \x01(\bR\tconfirmed\x12F\n" +
+	"\x1fexpected_publication_generation\x18\n" +
+	" \x01(\x05R\x1dexpectedPublicationGeneration\"k\n" +
+	"!StoreLocalAppPersonaMediaResponse\x12F\n" +
+	"\areceipt\x18\x01 \x01(\v2,.nimi.runtime.v1.LocalAppPersonaMediaReceiptR\areceipt\"m\n" +
+	"#InspectLocalAppPersonaMediaResponse\x12F\n" +
+	"\areceipt\x18\x01 \x01(\v2,.nimi.runtime.v1.LocalAppPersonaMediaReceiptR\areceipt\"o\n" +
+	"%SetLocalAppPersonaMediaAccessResponse\x12F\n" +
+	"\areceipt\x18\x01 \x01(\v2,.nimi.runtime.v1.LocalAppPersonaMediaReceiptR\areceipt\"\xa3\x04\n" +
+	"\x1bLocalAppPersonaMediaReceipt\x12\x1f\n" +
+	"\vresource_id\x18\x01 \x01(\tR\n" +
+	"resourceId\x12\x14\n" +
+	"\x05ready\x18\x02 \x01(\bR\x05ready\x12\x16\n" +
+	"\x06sha256\x18\x03 \x01(\tR\x06sha256\x12\x12\n" +
+	"\x04role\x18\x04 \x01(\tR\x04role\x12'\n" +
+	"\x0fdelivery_access\x18\x05 \x01(\tR\x0edeliveryAccess\x12%\n" +
+	"\x0edelivery_state\x18\x06 \x01(\tR\rdeliveryState\x12!\n" +
+	"\fupload_state\x18\a \x01(\tR\vuploadState\x12!\n" +
+	"\ffailure_code\x18\b \x01(\tR\vfailureCode\x12\x1d\n" +
+	"\n" +
+	"expires_at\x18\t \x01(\tR\texpiresAt\x122\n" +
+	"\x15revocation_not_before\x18\n" +
+	" \x01(\tR\x13revocationNotBefore\x12\x1d\n" +
+	"\n" +
+	"media_type\x18\v \x01(\tR\tmediaType\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\f \x01(\rR\tsizeBytes\x12#\n" +
+	"\rput_confirmed\x18\r \x01(\bR\fputConfirmed\x12:\n" +
+	"\x16publication_generation\x18\x0e \x01(\x05H\x00R\x15publicationGeneration\x88\x01\x01B\x19\n" +
+	"\x17_publication_generation\"V\n" +
+	"\"GetLocalAppPersonaReadinessRequest\x120\n" +
+	"\x14persona_character_id\x18\x01 \x01(\tR\x12personaCharacterId\"Z\n" +
+	"\x19LocalAppPersonaMediaIssue\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x15\n" +
+	"\x06ref_id\x18\x02 \x01(\tR\x05refId\x12\x12\n" +
+	"\x04code\x18\x03 \x01(\tR\x04code\"\xe7\x03\n" +
+	"#GetLocalAppPersonaReadinessResponse\x120\n" +
+	"\x14persona_character_id\x18\x01 \x01(\tR\x12personaCharacterId\x12\x19\n" +
+	"\bworld_id\x18\x02 \x01(\tR\aworldId\x12\x1f\n" +
+	"\vsource_hash\x18\x03 \x01(\tR\n" +
+	"sourceHash\x12!\n" +
+	"\fcontent_hash\x18\x04 \x01(\tR\vcontentHash\x12)\n" +
+	"\x10content_revision\x18\x05 \x01(\rR\x0fcontentRevision\x12'\n" +
+	"\x0fvalidity_status\x18\x06 \x01(\tR\x0evalidityStatus\x12'\n" +
+	"\x0fcoverage_status\x18\a \x01(\tR\x0ecoverageStatus\x12Z\n" +
+	"\x13public_media_issues\x18\b \x03(\v2*.nimi.runtime.v1.LocalAppPersonaMediaIssueR\x11publicMediaIssues\x12-\n" +
+	"\x12discovery_blockers\x18\t \x03(\tR\x11discoveryBlockers\x12'\n" +
+	"\x0fpacket_blockers\x18\n" +
+	" \x03(\tR\x0epacketBlockers*\x98\x01\n" +
 	"\x13AppMessageEventType\x12&\n" +
 	"\"APP_MESSAGE_EVENT_TYPE_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aAPP_MESSAGE_EVENT_RECEIVED\x10\x01\x12\x1b\n" +
@@ -7465,7 +8370,7 @@ const file_runtime_v1_app_proto_rawDesc = "" +
 	"\x13CancelAppPackageJob\x12+.nimi.runtime.v1.CancelAppPackageJobRequest\x1a,.nimi.runtime.v1.CancelAppPackageJobResponse\x12m\n" +
 	"\x12PauseAppPackageJob\x12*.nimi.runtime.v1.PauseAppPackageJobRequest\x1a+.nimi.runtime.v1.PauseAppPackageJobResponse\x12p\n" +
 	"\x13ResumeAppPackageJob\x12+.nimi.runtime.v1.ResumeAppPackageJobRequest\x1a,.nimi.runtime.v1.ResumeAppPackageJobResponse\x12s\n" +
-	"\x14ReorderAppPackageJob\x12,.nimi.runtime.v1.ReorderAppPackageJobRequest\x1a-.nimi.runtime.v1.ReorderAppPackageJobResponse2\xa8\x13\n" +
+	"\x14ReorderAppPackageJob\x12,.nimi.runtime.v1.ReorderAppPackageJobRequest\x1a-.nimi.runtime.v1.ReorderAppPackageJobResponse2\xd4\x17\n" +
 	"\x11RuntimeAppService\x12a\n" +
 	"\x0eSendAppMessage\x12&.nimi.runtime.v1.SendAppMessageRequest\x1a'.nimi.runtime.v1.SendAppMessageResponse\x12h\n" +
 	"\x14SubscribeAppMessages\x12,.nimi.runtime.v1.SubscribeAppMessagesRequest\x1a .nimi.runtime.v1.AppMessageEvent0\x01\x12^\n" +
@@ -7479,7 +8384,11 @@ const file_runtime_v1_app_proto_rawDesc = "" +
 	"\x11ReadLocalAppAsset\x12).nimi.runtime.v1.ReadLocalAppAssetRequest\x1a*.nimi.runtime.v1.ReadLocalAppAssetResponse0\x01\x12p\n" +
 	"\x13RemoveLocalAppAsset\x12+.nimi.runtime.v1.RemoveLocalAppAssetRequest\x1a,.nimi.runtime.v1.RemoveLocalAppAssetResponse\x12j\n" +
 	"\x11MoveLocalAppAsset\x12).nimi.runtime.v1.MoveLocalAppAssetRequest\x1a*.nimi.runtime.v1.MoveLocalAppAssetResponse\x12p\n" +
-	"\x13RevealLocalAppAsset\x12+.nimi.runtime.v1.RevealLocalAppAssetRequest\x1a,.nimi.runtime.v1.RevealLocalAppAssetResponse\x12v\n" +
+	"\x13RevealLocalAppAsset\x12+.nimi.runtime.v1.RevealLocalAppAssetRequest\x1a,.nimi.runtime.v1.RevealLocalAppAssetResponse\x12\x82\x01\n" +
+	"\x19StoreLocalAppPersonaMedia\x121.nimi.runtime.v1.StoreLocalAppPersonaMediaRequest\x1a2.nimi.runtime.v1.StoreLocalAppPersonaMediaResponse\x12\x88\x01\n" +
+	"\x1bInspectLocalAppPersonaMedia\x123.nimi.runtime.v1.InspectLocalAppPersonaMediaRequest\x1a4.nimi.runtime.v1.InspectLocalAppPersonaMediaResponse\x12\x8e\x01\n" +
+	"\x1dSetLocalAppPersonaMediaAccess\x125.nimi.runtime.v1.SetLocalAppPersonaMediaAccessRequest\x1a6.nimi.runtime.v1.SetLocalAppPersonaMediaAccessResponse\x12\x88\x01\n" +
+	"\x1bGetLocalAppPersonaReadiness\x123.nimi.runtime.v1.GetLocalAppPersonaReadinessRequest\x1a4.nimi.runtime.v1.GetLocalAppPersonaReadinessResponse\x12v\n" +
 	"\x15AdoptLocalAppArtifact\x12-.nimi.runtime.v1.AdoptLocalAppArtifactRequest\x1a..nimi.runtime.v1.AdoptLocalAppArtifactResponse\x12v\n" +
 	"\x15PrepareLocalAppLaunch\x12-.nimi.runtime.v1.PrepareLocalAppLaunchRequest\x1a..nimi.runtime.v1.PrepareLocalAppLaunchResponse\x12\x82\x01\n" +
 	"\x19PrepareInstalledAppLaunch\x121.nimi.runtime.v1.PrepareInstalledAppLaunchRequest\x1a2.nimi.runtime.v1.PrepareInstalledAppLaunchResponse\x12p\n" +
@@ -7502,7 +8411,7 @@ func file_runtime_v1_app_proto_rawDescGZIP() []byte {
 }
 
 var file_runtime_v1_app_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
-var file_runtime_v1_app_proto_msgTypes = make([]protoimpl.MessageInfo, 98)
+var file_runtime_v1_app_proto_msgTypes = make([]protoimpl.MessageInfo, 108)
 var file_runtime_v1_app_proto_goTypes = []any{
 	(AppMessageEventType)(0),                      // 0: nimi.runtime.v1.AppMessageEventType
 	(AppStorageState)(0),                          // 1: nimi.runtime.v1.AppStorageState
@@ -7608,203 +8517,225 @@ var file_runtime_v1_app_proto_goTypes = []any{
 	(*ResumeAppPackageJobResponse)(nil),           // 101: nimi.runtime.v1.ResumeAppPackageJobResponse
 	(*ReorderAppPackageJobRequest)(nil),           // 102: nimi.runtime.v1.ReorderAppPackageJobRequest
 	(*ReorderAppPackageJobResponse)(nil),          // 103: nimi.runtime.v1.ReorderAppPackageJobResponse
-	nil,                                           // 104: nimi.runtime.v1.AppPackageLocalization.LocalesEntry
-	(*structpb.Struct)(nil),                       // 105: google.protobuf.Struct
-	(ReasonCode)(0),                               // 106: nimi.runtime.v1.ReasonCode
-	(*timestamppb.Timestamp)(nil),                 // 107: google.protobuf.Timestamp
+	(*StoreLocalAppPersonaMediaRequest)(nil),      // 104: nimi.runtime.v1.StoreLocalAppPersonaMediaRequest
+	(*InspectLocalAppPersonaMediaRequest)(nil),    // 105: nimi.runtime.v1.InspectLocalAppPersonaMediaRequest
+	(*SetLocalAppPersonaMediaAccessRequest)(nil),  // 106: nimi.runtime.v1.SetLocalAppPersonaMediaAccessRequest
+	(*StoreLocalAppPersonaMediaResponse)(nil),     // 107: nimi.runtime.v1.StoreLocalAppPersonaMediaResponse
+	(*InspectLocalAppPersonaMediaResponse)(nil),   // 108: nimi.runtime.v1.InspectLocalAppPersonaMediaResponse
+	(*SetLocalAppPersonaMediaAccessResponse)(nil), // 109: nimi.runtime.v1.SetLocalAppPersonaMediaAccessResponse
+	(*LocalAppPersonaMediaReceipt)(nil),           // 110: nimi.runtime.v1.LocalAppPersonaMediaReceipt
+	(*GetLocalAppPersonaReadinessRequest)(nil),    // 111: nimi.runtime.v1.GetLocalAppPersonaReadinessRequest
+	(*LocalAppPersonaMediaIssue)(nil),             // 112: nimi.runtime.v1.LocalAppPersonaMediaIssue
+	(*GetLocalAppPersonaReadinessResponse)(nil),   // 113: nimi.runtime.v1.GetLocalAppPersonaReadinessResponse
+	nil,                           // 114: nimi.runtime.v1.AppPackageLocalization.LocalesEntry
+	(*structpb.Struct)(nil),       // 115: google.protobuf.Struct
+	(ReasonCode)(0),               // 116: nimi.runtime.v1.ReasonCode
+	(*timestamppb.Timestamp)(nil), // 117: google.protobuf.Timestamp
 }
 var file_runtime_v1_app_proto_depIdxs = []int32{
-	105, // 0: nimi.runtime.v1.SendAppMessageRequest.payload:type_name -> google.protobuf.Struct
-	106, // 1: nimi.runtime.v1.SendAppMessageResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	115, // 0: nimi.runtime.v1.SendAppMessageRequest.payload:type_name -> google.protobuf.Struct
+	116, // 1: nimi.runtime.v1.SendAppMessageResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	0,   // 2: nimi.runtime.v1.AppMessageEvent.event_type:type_name -> nimi.runtime.v1.AppMessageEventType
-	105, // 3: nimi.runtime.v1.AppMessageEvent.payload:type_name -> google.protobuf.Struct
-	106, // 4: nimi.runtime.v1.AppMessageEvent.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	107, // 5: nimi.runtime.v1.AppMessageEvent.timestamp:type_name -> google.protobuf.Timestamp
+	115, // 3: nimi.runtime.v1.AppMessageEvent.payload:type_name -> google.protobuf.Struct
+	116, // 4: nimi.runtime.v1.AppMessageEvent.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	117, // 5: nimi.runtime.v1.AppMessageEvent.timestamp:type_name -> google.protobuf.Timestamp
 	1,   // 6: nimi.runtime.v1.AppStorageProjection.state:type_name -> nimi.runtime.v1.AppStorageState
-	106, // 7: nimi.runtime.v1.AppStorageProjection.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 7: nimi.runtime.v1.AppStorageProjection.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	11,  // 8: nimi.runtime.v1.GetAppStorageResponse.projection:type_name -> nimi.runtime.v1.AppStorageProjection
-	106, // 9: nimi.runtime.v1.ReadLocalAppStorageJsonResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	106, // 10: nimi.runtime.v1.WriteLocalAppStorageJsonResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	106, // 11: nimi.runtime.v1.RemoveLocalAppStorageJsonResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	107, // 12: nimi.runtime.v1.LocalAppAssetRecord.created_at:type_name -> google.protobuf.Timestamp
-	107, // 13: nimi.runtime.v1.LocalAppAssetRecord.updated_at:type_name -> google.protobuf.Timestamp
+	116, // 9: nimi.runtime.v1.ReadLocalAppStorageJsonResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 10: nimi.runtime.v1.WriteLocalAppStorageJsonResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 11: nimi.runtime.v1.RemoveLocalAppStorageJsonResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	117, // 12: nimi.runtime.v1.LocalAppAssetRecord.created_at:type_name -> google.protobuf.Timestamp
+	117, // 13: nimi.runtime.v1.LocalAppAssetRecord.updated_at:type_name -> google.protobuf.Timestamp
 	20,  // 14: nimi.runtime.v1.StatLocalAppAssetResponse.asset:type_name -> nimi.runtime.v1.LocalAppAssetRecord
-	106, // 15: nimi.runtime.v1.StatLocalAppAssetResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 15: nimi.runtime.v1.StatLocalAppAssetResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	20,  // 16: nimi.runtime.v1.ListLocalAppAssetsResponse.assets:type_name -> nimi.runtime.v1.LocalAppAssetRecord
-	106, // 17: nimi.runtime.v1.ListLocalAppAssetsResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 17: nimi.runtime.v1.ListLocalAppAssetsResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	25,  // 18: nimi.runtime.v1.WriteLocalAppAssetRequest.metadata:type_name -> nimi.runtime.v1.WriteLocalAppAssetMetadata
 	26,  // 19: nimi.runtime.v1.WriteLocalAppAssetRequest.replace_metadata:type_name -> nimi.runtime.v1.ReplaceLocalAppAssetMetadata
 	20,  // 20: nimi.runtime.v1.WriteLocalAppAssetResponse.asset:type_name -> nimi.runtime.v1.LocalAppAssetRecord
-	106, // 21: nimi.runtime.v1.WriteLocalAppAssetResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 21: nimi.runtime.v1.WriteLocalAppAssetResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	20,  // 22: nimi.runtime.v1.ReadLocalAppAssetMetadata.asset:type_name -> nimi.runtime.v1.LocalAppAssetRecord
 	30,  // 23: nimi.runtime.v1.ReadLocalAppAssetMetadata.range:type_name -> nimi.runtime.v1.LocalAppAssetRange
 	31,  // 24: nimi.runtime.v1.ReadLocalAppAssetResponse.metadata:type_name -> nimi.runtime.v1.ReadLocalAppAssetMetadata
-	106, // 25: nimi.runtime.v1.RemoveLocalAppAssetResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 25: nimi.runtime.v1.RemoveLocalAppAssetResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	20,  // 26: nimi.runtime.v1.MoveLocalAppAssetResponse.asset:type_name -> nimi.runtime.v1.LocalAppAssetRecord
-	106, // 27: nimi.runtime.v1.MoveLocalAppAssetResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 27: nimi.runtime.v1.MoveLocalAppAssetResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	20,  // 28: nimi.runtime.v1.RevealLocalAppAssetResponse.asset:type_name -> nimi.runtime.v1.LocalAppAssetRecord
-	106, // 29: nimi.runtime.v1.RevealLocalAppAssetResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 29: nimi.runtime.v1.RevealLocalAppAssetResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	20,  // 30: nimi.runtime.v1.AdoptLocalAppArtifactResponse.asset:type_name -> nimi.runtime.v1.LocalAppAssetRecord
-	106, // 31: nimi.runtime.v1.AdoptLocalAppArtifactResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	107, // 32: nimi.runtime.v1.PrepareLocalAppLaunchResponse.bind_deadline:type_name -> google.protobuf.Timestamp
-	106, // 33: nimi.runtime.v1.PrepareLocalAppLaunchResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 31: nimi.runtime.v1.AdoptLocalAppArtifactResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	117, // 32: nimi.runtime.v1.PrepareLocalAppLaunchResponse.bind_deadline:type_name -> google.protobuf.Timestamp
+	116, // 33: nimi.runtime.v1.PrepareLocalAppLaunchResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	42,  // 34: nimi.runtime.v1.PrepareLocalAppLaunchResponse.host_storage:type_name -> nimi.runtime.v1.HostStorageProjection
-	107, // 35: nimi.runtime.v1.PrepareInstalledAppLaunchResponse.bind_deadline:type_name -> google.protobuf.Timestamp
-	106, // 36: nimi.runtime.v1.PrepareInstalledAppLaunchResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	117, // 35: nimi.runtime.v1.PrepareInstalledAppLaunchResponse.bind_deadline:type_name -> google.protobuf.Timestamp
+	116, // 36: nimi.runtime.v1.PrepareInstalledAppLaunchResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	42,  // 37: nimi.runtime.v1.PrepareInstalledAppLaunchResponse.host_storage:type_name -> nimi.runtime.v1.HostStorageProjection
 	60,  // 38: nimi.runtime.v1.StartAppPackageUninstallResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
-	106, // 39: nimi.runtime.v1.StartAppPackageUninstallResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 39: nimi.runtime.v1.StartAppPackageUninstallResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	60,  // 40: nimi.runtime.v1.CompleteAppPackageUninstallResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
-	106, // 41: nimi.runtime.v1.CompleteAppPackageUninstallResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	106, // 42: nimi.runtime.v1.EndInstalledAppRunResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	106, // 43: nimi.runtime.v1.GetInstalledAppRunAccessResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	107, // 44: nimi.runtime.v1.BindLocalAppProcessResponse.bind_deadline:type_name -> google.protobuf.Timestamp
-	106, // 45: nimi.runtime.v1.BindLocalAppProcessResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	107, // 46: nimi.runtime.v1.RebindLocalAppProcessResponse.bind_deadline:type_name -> google.protobuf.Timestamp
-	106, // 47: nimi.runtime.v1.RebindLocalAppProcessResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	106, // 48: nimi.runtime.v1.InstalledAppPolicyDenial.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 41: nimi.runtime.v1.CompleteAppPackageUninstallResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 42: nimi.runtime.v1.EndInstalledAppRunResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 43: nimi.runtime.v1.GetInstalledAppRunAccessResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	117, // 44: nimi.runtime.v1.BindLocalAppProcessResponse.bind_deadline:type_name -> google.protobuf.Timestamp
+	116, // 45: nimi.runtime.v1.BindLocalAppProcessResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	117, // 46: nimi.runtime.v1.RebindLocalAppProcessResponse.bind_deadline:type_name -> google.protobuf.Timestamp
+	116, // 47: nimi.runtime.v1.RebindLocalAppProcessResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 48: nimi.runtime.v1.InstalledAppPolicyDenial.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	2,   // 49: nimi.runtime.v1.CommittedAppRelease.source_class:type_name -> nimi.runtime.v1.AppPackageSourceClass
-	107, // 50: nimi.runtime.v1.CommittedAppRelease.committed_at:type_name -> google.protobuf.Timestamp
+	117, // 50: nimi.runtime.v1.CommittedAppRelease.committed_at:type_name -> google.protobuf.Timestamp
 	64,  // 51: nimi.runtime.v1.CommittedAppRelease.product_upstream:type_name -> nimi.runtime.v1.AppProductUpstream
 	58,  // 52: nimi.runtime.v1.CommittedAppRelease.policy_denial:type_name -> nimi.runtime.v1.InstalledAppPolicyDenial
 	2,   // 53: nimi.runtime.v1.AppPackageJob.source_class:type_name -> nimi.runtime.v1.AppPackageSourceClass
 	3,   // 54: nimi.runtime.v1.AppPackageJob.kind:type_name -> nimi.runtime.v1.AppPackageJobKind
 	4,   // 55: nimi.runtime.v1.AppPackageJob.phase:type_name -> nimi.runtime.v1.AppPackageJobPhase
 	5,   // 56: nimi.runtime.v1.AppPackageJob.progress_basis:type_name -> nimi.runtime.v1.AppPackageProgressBasis
-	107, // 57: nimi.runtime.v1.AppPackageJob.started_at:type_name -> google.protobuf.Timestamp
-	107, // 58: nimi.runtime.v1.AppPackageJob.completed_at:type_name -> google.protobuf.Timestamp
+	117, // 57: nimi.runtime.v1.AppPackageJob.started_at:type_name -> google.protobuf.Timestamp
+	117, // 58: nimi.runtime.v1.AppPackageJob.completed_at:type_name -> google.protobuf.Timestamp
 	6,   // 59: nimi.runtime.v1.AppPackageJob.terminal_result:type_name -> nimi.runtime.v1.AppPackageTerminalResult
-	107, // 60: nimi.runtime.v1.AppPackageJob.progress_observed_at:type_name -> google.protobuf.Timestamp
-	107, // 61: nimi.runtime.v1.AppPackageJob.updated_at:type_name -> google.protobuf.Timestamp
+	117, // 60: nimi.runtime.v1.AppPackageJob.progress_observed_at:type_name -> google.protobuf.Timestamp
+	117, // 61: nimi.runtime.v1.AppPackageJob.updated_at:type_name -> google.protobuf.Timestamp
 	62,  // 62: nimi.runtime.v1.AppSafetyDeclaration.ai_outputs:type_name -> nimi.runtime.v1.AppSafetyOutputDeclaration
 	61,  // 63: nimi.runtime.v1.ApprovedAppCatalogTarget.os_storage_disclosures:type_name -> nimi.runtime.v1.ApprovedAppCatalogStorageDisclosure
 	63,  // 64: nimi.runtime.v1.ApprovedAppCatalogTarget.safety_declaration:type_name -> nimi.runtime.v1.AppSafetyDeclaration
 	64,  // 65: nimi.runtime.v1.ApprovedAppCatalogTarget.product_upstream:type_name -> nimi.runtime.v1.AppProductUpstream
 	65,  // 66: nimi.runtime.v1.ListApprovedAppCatalogTargetsResponse.targets:type_name -> nimi.runtime.v1.ApprovedAppCatalogTarget
-	106, // 67: nimi.runtime.v1.ListApprovedAppCatalogTargetsResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	107, // 68: nimi.runtime.v1.ListApprovedAppCatalogTargetsResponse.updated_at:type_name -> google.protobuf.Timestamp
+	116, // 67: nimi.runtime.v1.ListApprovedAppCatalogTargetsResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	117, // 68: nimi.runtime.v1.ListApprovedAppCatalogTargetsResponse.updated_at:type_name -> google.protobuf.Timestamp
 	65,  // 69: nimi.runtime.v1.ResolveApprovedAppTargetResponse.target:type_name -> nimi.runtime.v1.ApprovedAppCatalogTarget
-	106, // 70: nimi.runtime.v1.ResolveApprovedAppTargetResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 70: nimi.runtime.v1.ResolveApprovedAppTargetResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	59,  // 71: nimi.runtime.v1.ListCommittedAppReleasesResponse.releases:type_name -> nimi.runtime.v1.CommittedAppRelease
-	106, // 72: nimi.runtime.v1.ListCommittedAppReleasesResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 72: nimi.runtime.v1.ListCommittedAppReleasesResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	60,  // 73: nimi.runtime.v1.ListAppPackageJobsResponse.jobs:type_name -> nimi.runtime.v1.AppPackageJob
-	106, // 74: nimi.runtime.v1.ListAppPackageJobsResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 74: nimi.runtime.v1.ListAppPackageJobsResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	60,  // 75: nimi.runtime.v1.GetAppPackageJobResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
-	106, // 76: nimi.runtime.v1.GetAppPackageJobResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 76: nimi.runtime.v1.GetAppPackageJobResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	60,  // 77: nimi.runtime.v1.StartAppPackageInstallResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
-	106, // 78: nimi.runtime.v1.StartAppPackageInstallResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 78: nimi.runtime.v1.StartAppPackageInstallResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	60,  // 79: nimi.runtime.v1.StartAppPackageRepairResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
-	106, // 80: nimi.runtime.v1.StartAppPackageRepairResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 80: nimi.runtime.v1.StartAppPackageRepairResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	60,  // 81: nimi.runtime.v1.StartAppPackageUpdateResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
-	106, // 82: nimi.runtime.v1.StartAppPackageUpdateResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	107, // 83: nimi.runtime.v1.LocalAppPackagePreview.expires_at:type_name -> google.protobuf.Timestamp
+	116, // 82: nimi.runtime.v1.StartAppPackageUpdateResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	117, // 83: nimi.runtime.v1.LocalAppPackagePreview.expires_at:type_name -> google.protobuf.Timestamp
 	85,  // 84: nimi.runtime.v1.LocalAppPackagePreview.info:type_name -> nimi.runtime.v1.AppPackageInfo
-	104, // 85: nimi.runtime.v1.AppPackageLocalization.locales:type_name -> nimi.runtime.v1.AppPackageLocalization.LocalesEntry
+	114, // 85: nimi.runtime.v1.AppPackageLocalization.locales:type_name -> nimi.runtime.v1.AppPackageLocalization.LocalesEntry
 	61,  // 86: nimi.runtime.v1.AppPackageInfo.os_storage_disclosure:type_name -> nimi.runtime.v1.ApprovedAppCatalogStorageDisclosure
 	63,  // 87: nimi.runtime.v1.AppPackageInfo.safety_declaration:type_name -> nimi.runtime.v1.AppSafetyDeclaration
 	84,  // 88: nimi.runtime.v1.AppPackageInfo.localization:type_name -> nimi.runtime.v1.AppPackageLocalization
 	85,  // 89: nimi.runtime.v1.GetAppPackageInfoResponse.info:type_name -> nimi.runtime.v1.AppPackageInfo
-	106, // 90: nimi.runtime.v1.GetAppPackageInfoResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 90: nimi.runtime.v1.GetAppPackageInfoResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	82,  // 91: nimi.runtime.v1.PrepareLocalAppPackageResponse.preview:type_name -> nimi.runtime.v1.LocalAppPackagePreview
-	106, // 92: nimi.runtime.v1.PrepareLocalAppPackageResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	106, // 93: nimi.runtime.v1.DiscardLocalAppPackageResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 92: nimi.runtime.v1.PrepareLocalAppPackageResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 93: nimi.runtime.v1.DiscardLocalAppPackageResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	60,  // 94: nimi.runtime.v1.StartLocalAppPackageInstallResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
-	106, // 95: nimi.runtime.v1.StartLocalAppPackageInstallResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 95: nimi.runtime.v1.StartLocalAppPackageInstallResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	60,  // 96: nimi.runtime.v1.StartLocalAppPackageUpdateResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
-	106, // 97: nimi.runtime.v1.StartLocalAppPackageUpdateResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 97: nimi.runtime.v1.StartLocalAppPackageUpdateResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	4,   // 98: nimi.runtime.v1.CancelAppPackageJobRequest.expected_phase:type_name -> nimi.runtime.v1.AppPackageJobPhase
 	60,  // 99: nimi.runtime.v1.CancelAppPackageJobResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
-	106, // 100: nimi.runtime.v1.CancelAppPackageJobResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 100: nimi.runtime.v1.CancelAppPackageJobResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	60,  // 101: nimi.runtime.v1.PauseAppPackageJobResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
-	106, // 102: nimi.runtime.v1.PauseAppPackageJobResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 102: nimi.runtime.v1.PauseAppPackageJobResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	60,  // 103: nimi.runtime.v1.ResumeAppPackageJobResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
-	106, // 104: nimi.runtime.v1.ResumeAppPackageJobResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 104: nimi.runtime.v1.ResumeAppPackageJobResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	60,  // 105: nimi.runtime.v1.ReorderAppPackageJobResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
-	106, // 106: nimi.runtime.v1.ReorderAppPackageJobResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	83,  // 107: nimi.runtime.v1.AppPackageLocalization.LocalesEntry.value:type_name -> nimi.runtime.v1.AppPackageLocaleText
-	86,  // 108: nimi.runtime.v1.RuntimeAppPackageService.GetAppPackageInfo:input_type -> nimi.runtime.v1.GetAppPackageInfoRequest
-	88,  // 109: nimi.runtime.v1.RuntimeAppPackageService.PrepareLocalAppPackage:input_type -> nimi.runtime.v1.PrepareLocalAppPackageRequest
-	90,  // 110: nimi.runtime.v1.RuntimeAppPackageService.DiscardLocalAppPackage:input_type -> nimi.runtime.v1.DiscardLocalAppPackageRequest
-	92,  // 111: nimi.runtime.v1.RuntimeAppPackageService.StartLocalAppPackageInstall:input_type -> nimi.runtime.v1.StartLocalAppPackageInstallRequest
-	94,  // 112: nimi.runtime.v1.RuntimeAppPackageService.StartLocalAppPackageUpdate:input_type -> nimi.runtime.v1.StartLocalAppPackageUpdateRequest
-	66,  // 113: nimi.runtime.v1.RuntimeAppPackageService.ListApprovedAppCatalogTargets:input_type -> nimi.runtime.v1.ListApprovedAppCatalogTargetsRequest
-	68,  // 114: nimi.runtime.v1.RuntimeAppPackageService.ResolveApprovedAppTarget:input_type -> nimi.runtime.v1.ResolveApprovedAppTargetRequest
-	70,  // 115: nimi.runtime.v1.RuntimeAppPackageService.ListCommittedAppReleases:input_type -> nimi.runtime.v1.ListCommittedAppReleasesRequest
-	72,  // 116: nimi.runtime.v1.RuntimeAppPackageService.ListAppPackageJobs:input_type -> nimi.runtime.v1.ListAppPackageJobsRequest
-	74,  // 117: nimi.runtime.v1.RuntimeAppPackageService.GetAppPackageJob:input_type -> nimi.runtime.v1.GetAppPackageJobRequest
-	76,  // 118: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageInstall:input_type -> nimi.runtime.v1.StartAppPackageInstallRequest
-	78,  // 119: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageRepair:input_type -> nimi.runtime.v1.StartAppPackageRepairRequest
-	80,  // 120: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageUpdate:input_type -> nimi.runtime.v1.StartAppPackageUpdateRequest
-	48,  // 121: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageUninstall:input_type -> nimi.runtime.v1.StartAppPackageUninstallRequest
-	96,  // 122: nimi.runtime.v1.RuntimeAppPackageService.CancelAppPackageJob:input_type -> nimi.runtime.v1.CancelAppPackageJobRequest
-	98,  // 123: nimi.runtime.v1.RuntimeAppPackageService.PauseAppPackageJob:input_type -> nimi.runtime.v1.PauseAppPackageJobRequest
-	100, // 124: nimi.runtime.v1.RuntimeAppPackageService.ResumeAppPackageJob:input_type -> nimi.runtime.v1.ResumeAppPackageJobRequest
-	102, // 125: nimi.runtime.v1.RuntimeAppPackageService.ReorderAppPackageJob:input_type -> nimi.runtime.v1.ReorderAppPackageJobRequest
-	7,   // 126: nimi.runtime.v1.RuntimeAppService.SendAppMessage:input_type -> nimi.runtime.v1.SendAppMessageRequest
-	9,   // 127: nimi.runtime.v1.RuntimeAppService.SubscribeAppMessages:input_type -> nimi.runtime.v1.SubscribeAppMessagesRequest
-	12,  // 128: nimi.runtime.v1.RuntimeAppService.GetAppStorage:input_type -> nimi.runtime.v1.GetAppStorageRequest
-	14,  // 129: nimi.runtime.v1.RuntimeAppService.ReadLocalAppStorageJson:input_type -> nimi.runtime.v1.ReadLocalAppStorageJsonRequest
-	16,  // 130: nimi.runtime.v1.RuntimeAppService.WriteLocalAppStorageJson:input_type -> nimi.runtime.v1.WriteLocalAppStorageJsonRequest
-	18,  // 131: nimi.runtime.v1.RuntimeAppService.RemoveLocalAppStorageJson:input_type -> nimi.runtime.v1.RemoveLocalAppStorageJsonRequest
-	21,  // 132: nimi.runtime.v1.RuntimeAppService.StatLocalAppAsset:input_type -> nimi.runtime.v1.StatLocalAppAssetRequest
-	23,  // 133: nimi.runtime.v1.RuntimeAppService.ListLocalAppAssets:input_type -> nimi.runtime.v1.ListLocalAppAssetsRequest
-	27,  // 134: nimi.runtime.v1.RuntimeAppService.WriteLocalAppAsset:input_type -> nimi.runtime.v1.WriteLocalAppAssetRequest
-	29,  // 135: nimi.runtime.v1.RuntimeAppService.ReadLocalAppAsset:input_type -> nimi.runtime.v1.ReadLocalAppAssetRequest
-	33,  // 136: nimi.runtime.v1.RuntimeAppService.RemoveLocalAppAsset:input_type -> nimi.runtime.v1.RemoveLocalAppAssetRequest
-	35,  // 137: nimi.runtime.v1.RuntimeAppService.MoveLocalAppAsset:input_type -> nimi.runtime.v1.MoveLocalAppAssetRequest
-	37,  // 138: nimi.runtime.v1.RuntimeAppService.RevealLocalAppAsset:input_type -> nimi.runtime.v1.RevealLocalAppAssetRequest
-	39,  // 139: nimi.runtime.v1.RuntimeAppService.AdoptLocalAppArtifact:input_type -> nimi.runtime.v1.AdoptLocalAppArtifactRequest
-	41,  // 140: nimi.runtime.v1.RuntimeAppService.PrepareLocalAppLaunch:input_type -> nimi.runtime.v1.PrepareLocalAppLaunchRequest
-	45,  // 141: nimi.runtime.v1.RuntimeAppService.PrepareInstalledAppLaunch:input_type -> nimi.runtime.v1.PrepareInstalledAppLaunchRequest
-	44,  // 142: nimi.runtime.v1.RuntimeAppService.BindLocalAppProcess:input_type -> nimi.runtime.v1.BindLocalAppProcessRequest
-	47,  // 143: nimi.runtime.v1.RuntimeAppService.EndInstalledAppRun:input_type -> nimi.runtime.v1.EndInstalledAppRunRequest
-	53,  // 144: nimi.runtime.v1.RuntimeAppService.GetInstalledAppRunAccess:input_type -> nimi.runtime.v1.GetInstalledAppRunAccessRequest
-	50,  // 145: nimi.runtime.v1.RuntimeAppService.CompleteAppPackageUninstall:input_type -> nimi.runtime.v1.CompleteAppPackageUninstallRequest
-	56,  // 146: nimi.runtime.v1.RuntimeAppService.RebindLocalAppProcess:input_type -> nimi.runtime.v1.RebindLocalAppProcessRequest
-	87,  // 147: nimi.runtime.v1.RuntimeAppPackageService.GetAppPackageInfo:output_type -> nimi.runtime.v1.GetAppPackageInfoResponse
-	89,  // 148: nimi.runtime.v1.RuntimeAppPackageService.PrepareLocalAppPackage:output_type -> nimi.runtime.v1.PrepareLocalAppPackageResponse
-	91,  // 149: nimi.runtime.v1.RuntimeAppPackageService.DiscardLocalAppPackage:output_type -> nimi.runtime.v1.DiscardLocalAppPackageResponse
-	93,  // 150: nimi.runtime.v1.RuntimeAppPackageService.StartLocalAppPackageInstall:output_type -> nimi.runtime.v1.StartLocalAppPackageInstallResponse
-	95,  // 151: nimi.runtime.v1.RuntimeAppPackageService.StartLocalAppPackageUpdate:output_type -> nimi.runtime.v1.StartLocalAppPackageUpdateResponse
-	67,  // 152: nimi.runtime.v1.RuntimeAppPackageService.ListApprovedAppCatalogTargets:output_type -> nimi.runtime.v1.ListApprovedAppCatalogTargetsResponse
-	69,  // 153: nimi.runtime.v1.RuntimeAppPackageService.ResolveApprovedAppTarget:output_type -> nimi.runtime.v1.ResolveApprovedAppTargetResponse
-	71,  // 154: nimi.runtime.v1.RuntimeAppPackageService.ListCommittedAppReleases:output_type -> nimi.runtime.v1.ListCommittedAppReleasesResponse
-	73,  // 155: nimi.runtime.v1.RuntimeAppPackageService.ListAppPackageJobs:output_type -> nimi.runtime.v1.ListAppPackageJobsResponse
-	75,  // 156: nimi.runtime.v1.RuntimeAppPackageService.GetAppPackageJob:output_type -> nimi.runtime.v1.GetAppPackageJobResponse
-	77,  // 157: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageInstall:output_type -> nimi.runtime.v1.StartAppPackageInstallResponse
-	79,  // 158: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageRepair:output_type -> nimi.runtime.v1.StartAppPackageRepairResponse
-	81,  // 159: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageUpdate:output_type -> nimi.runtime.v1.StartAppPackageUpdateResponse
-	49,  // 160: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageUninstall:output_type -> nimi.runtime.v1.StartAppPackageUninstallResponse
-	97,  // 161: nimi.runtime.v1.RuntimeAppPackageService.CancelAppPackageJob:output_type -> nimi.runtime.v1.CancelAppPackageJobResponse
-	99,  // 162: nimi.runtime.v1.RuntimeAppPackageService.PauseAppPackageJob:output_type -> nimi.runtime.v1.PauseAppPackageJobResponse
-	101, // 163: nimi.runtime.v1.RuntimeAppPackageService.ResumeAppPackageJob:output_type -> nimi.runtime.v1.ResumeAppPackageJobResponse
-	103, // 164: nimi.runtime.v1.RuntimeAppPackageService.ReorderAppPackageJob:output_type -> nimi.runtime.v1.ReorderAppPackageJobResponse
-	8,   // 165: nimi.runtime.v1.RuntimeAppService.SendAppMessage:output_type -> nimi.runtime.v1.SendAppMessageResponse
-	10,  // 166: nimi.runtime.v1.RuntimeAppService.SubscribeAppMessages:output_type -> nimi.runtime.v1.AppMessageEvent
-	13,  // 167: nimi.runtime.v1.RuntimeAppService.GetAppStorage:output_type -> nimi.runtime.v1.GetAppStorageResponse
-	15,  // 168: nimi.runtime.v1.RuntimeAppService.ReadLocalAppStorageJson:output_type -> nimi.runtime.v1.ReadLocalAppStorageJsonResponse
-	17,  // 169: nimi.runtime.v1.RuntimeAppService.WriteLocalAppStorageJson:output_type -> nimi.runtime.v1.WriteLocalAppStorageJsonResponse
-	19,  // 170: nimi.runtime.v1.RuntimeAppService.RemoveLocalAppStorageJson:output_type -> nimi.runtime.v1.RemoveLocalAppStorageJsonResponse
-	22,  // 171: nimi.runtime.v1.RuntimeAppService.StatLocalAppAsset:output_type -> nimi.runtime.v1.StatLocalAppAssetResponse
-	24,  // 172: nimi.runtime.v1.RuntimeAppService.ListLocalAppAssets:output_type -> nimi.runtime.v1.ListLocalAppAssetsResponse
-	28,  // 173: nimi.runtime.v1.RuntimeAppService.WriteLocalAppAsset:output_type -> nimi.runtime.v1.WriteLocalAppAssetResponse
-	32,  // 174: nimi.runtime.v1.RuntimeAppService.ReadLocalAppAsset:output_type -> nimi.runtime.v1.ReadLocalAppAssetResponse
-	34,  // 175: nimi.runtime.v1.RuntimeAppService.RemoveLocalAppAsset:output_type -> nimi.runtime.v1.RemoveLocalAppAssetResponse
-	36,  // 176: nimi.runtime.v1.RuntimeAppService.MoveLocalAppAsset:output_type -> nimi.runtime.v1.MoveLocalAppAssetResponse
-	38,  // 177: nimi.runtime.v1.RuntimeAppService.RevealLocalAppAsset:output_type -> nimi.runtime.v1.RevealLocalAppAssetResponse
-	40,  // 178: nimi.runtime.v1.RuntimeAppService.AdoptLocalAppArtifact:output_type -> nimi.runtime.v1.AdoptLocalAppArtifactResponse
-	43,  // 179: nimi.runtime.v1.RuntimeAppService.PrepareLocalAppLaunch:output_type -> nimi.runtime.v1.PrepareLocalAppLaunchResponse
-	46,  // 180: nimi.runtime.v1.RuntimeAppService.PrepareInstalledAppLaunch:output_type -> nimi.runtime.v1.PrepareInstalledAppLaunchResponse
-	55,  // 181: nimi.runtime.v1.RuntimeAppService.BindLocalAppProcess:output_type -> nimi.runtime.v1.BindLocalAppProcessResponse
-	52,  // 182: nimi.runtime.v1.RuntimeAppService.EndInstalledAppRun:output_type -> nimi.runtime.v1.EndInstalledAppRunResponse
-	54,  // 183: nimi.runtime.v1.RuntimeAppService.GetInstalledAppRunAccess:output_type -> nimi.runtime.v1.GetInstalledAppRunAccessResponse
-	51,  // 184: nimi.runtime.v1.RuntimeAppService.CompleteAppPackageUninstall:output_type -> nimi.runtime.v1.CompleteAppPackageUninstallResponse
-	57,  // 185: nimi.runtime.v1.RuntimeAppService.RebindLocalAppProcess:output_type -> nimi.runtime.v1.RebindLocalAppProcessResponse
-	147, // [147:186] is the sub-list for method output_type
-	108, // [108:147] is the sub-list for method input_type
-	108, // [108:108] is the sub-list for extension type_name
-	108, // [108:108] is the sub-list for extension extendee
-	0,   // [0:108] is the sub-list for field type_name
+	116, // 106: nimi.runtime.v1.ReorderAppPackageJobResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	110, // 107: nimi.runtime.v1.StoreLocalAppPersonaMediaResponse.receipt:type_name -> nimi.runtime.v1.LocalAppPersonaMediaReceipt
+	110, // 108: nimi.runtime.v1.InspectLocalAppPersonaMediaResponse.receipt:type_name -> nimi.runtime.v1.LocalAppPersonaMediaReceipt
+	110, // 109: nimi.runtime.v1.SetLocalAppPersonaMediaAccessResponse.receipt:type_name -> nimi.runtime.v1.LocalAppPersonaMediaReceipt
+	112, // 110: nimi.runtime.v1.GetLocalAppPersonaReadinessResponse.public_media_issues:type_name -> nimi.runtime.v1.LocalAppPersonaMediaIssue
+	83,  // 111: nimi.runtime.v1.AppPackageLocalization.LocalesEntry.value:type_name -> nimi.runtime.v1.AppPackageLocaleText
+	86,  // 112: nimi.runtime.v1.RuntimeAppPackageService.GetAppPackageInfo:input_type -> nimi.runtime.v1.GetAppPackageInfoRequest
+	88,  // 113: nimi.runtime.v1.RuntimeAppPackageService.PrepareLocalAppPackage:input_type -> nimi.runtime.v1.PrepareLocalAppPackageRequest
+	90,  // 114: nimi.runtime.v1.RuntimeAppPackageService.DiscardLocalAppPackage:input_type -> nimi.runtime.v1.DiscardLocalAppPackageRequest
+	92,  // 115: nimi.runtime.v1.RuntimeAppPackageService.StartLocalAppPackageInstall:input_type -> nimi.runtime.v1.StartLocalAppPackageInstallRequest
+	94,  // 116: nimi.runtime.v1.RuntimeAppPackageService.StartLocalAppPackageUpdate:input_type -> nimi.runtime.v1.StartLocalAppPackageUpdateRequest
+	66,  // 117: nimi.runtime.v1.RuntimeAppPackageService.ListApprovedAppCatalogTargets:input_type -> nimi.runtime.v1.ListApprovedAppCatalogTargetsRequest
+	68,  // 118: nimi.runtime.v1.RuntimeAppPackageService.ResolveApprovedAppTarget:input_type -> nimi.runtime.v1.ResolveApprovedAppTargetRequest
+	70,  // 119: nimi.runtime.v1.RuntimeAppPackageService.ListCommittedAppReleases:input_type -> nimi.runtime.v1.ListCommittedAppReleasesRequest
+	72,  // 120: nimi.runtime.v1.RuntimeAppPackageService.ListAppPackageJobs:input_type -> nimi.runtime.v1.ListAppPackageJobsRequest
+	74,  // 121: nimi.runtime.v1.RuntimeAppPackageService.GetAppPackageJob:input_type -> nimi.runtime.v1.GetAppPackageJobRequest
+	76,  // 122: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageInstall:input_type -> nimi.runtime.v1.StartAppPackageInstallRequest
+	78,  // 123: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageRepair:input_type -> nimi.runtime.v1.StartAppPackageRepairRequest
+	80,  // 124: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageUpdate:input_type -> nimi.runtime.v1.StartAppPackageUpdateRequest
+	48,  // 125: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageUninstall:input_type -> nimi.runtime.v1.StartAppPackageUninstallRequest
+	96,  // 126: nimi.runtime.v1.RuntimeAppPackageService.CancelAppPackageJob:input_type -> nimi.runtime.v1.CancelAppPackageJobRequest
+	98,  // 127: nimi.runtime.v1.RuntimeAppPackageService.PauseAppPackageJob:input_type -> nimi.runtime.v1.PauseAppPackageJobRequest
+	100, // 128: nimi.runtime.v1.RuntimeAppPackageService.ResumeAppPackageJob:input_type -> nimi.runtime.v1.ResumeAppPackageJobRequest
+	102, // 129: nimi.runtime.v1.RuntimeAppPackageService.ReorderAppPackageJob:input_type -> nimi.runtime.v1.ReorderAppPackageJobRequest
+	7,   // 130: nimi.runtime.v1.RuntimeAppService.SendAppMessage:input_type -> nimi.runtime.v1.SendAppMessageRequest
+	9,   // 131: nimi.runtime.v1.RuntimeAppService.SubscribeAppMessages:input_type -> nimi.runtime.v1.SubscribeAppMessagesRequest
+	12,  // 132: nimi.runtime.v1.RuntimeAppService.GetAppStorage:input_type -> nimi.runtime.v1.GetAppStorageRequest
+	14,  // 133: nimi.runtime.v1.RuntimeAppService.ReadLocalAppStorageJson:input_type -> nimi.runtime.v1.ReadLocalAppStorageJsonRequest
+	16,  // 134: nimi.runtime.v1.RuntimeAppService.WriteLocalAppStorageJson:input_type -> nimi.runtime.v1.WriteLocalAppStorageJsonRequest
+	18,  // 135: nimi.runtime.v1.RuntimeAppService.RemoveLocalAppStorageJson:input_type -> nimi.runtime.v1.RemoveLocalAppStorageJsonRequest
+	21,  // 136: nimi.runtime.v1.RuntimeAppService.StatLocalAppAsset:input_type -> nimi.runtime.v1.StatLocalAppAssetRequest
+	23,  // 137: nimi.runtime.v1.RuntimeAppService.ListLocalAppAssets:input_type -> nimi.runtime.v1.ListLocalAppAssetsRequest
+	27,  // 138: nimi.runtime.v1.RuntimeAppService.WriteLocalAppAsset:input_type -> nimi.runtime.v1.WriteLocalAppAssetRequest
+	29,  // 139: nimi.runtime.v1.RuntimeAppService.ReadLocalAppAsset:input_type -> nimi.runtime.v1.ReadLocalAppAssetRequest
+	33,  // 140: nimi.runtime.v1.RuntimeAppService.RemoveLocalAppAsset:input_type -> nimi.runtime.v1.RemoveLocalAppAssetRequest
+	35,  // 141: nimi.runtime.v1.RuntimeAppService.MoveLocalAppAsset:input_type -> nimi.runtime.v1.MoveLocalAppAssetRequest
+	37,  // 142: nimi.runtime.v1.RuntimeAppService.RevealLocalAppAsset:input_type -> nimi.runtime.v1.RevealLocalAppAssetRequest
+	104, // 143: nimi.runtime.v1.RuntimeAppService.StoreLocalAppPersonaMedia:input_type -> nimi.runtime.v1.StoreLocalAppPersonaMediaRequest
+	105, // 144: nimi.runtime.v1.RuntimeAppService.InspectLocalAppPersonaMedia:input_type -> nimi.runtime.v1.InspectLocalAppPersonaMediaRequest
+	106, // 145: nimi.runtime.v1.RuntimeAppService.SetLocalAppPersonaMediaAccess:input_type -> nimi.runtime.v1.SetLocalAppPersonaMediaAccessRequest
+	111, // 146: nimi.runtime.v1.RuntimeAppService.GetLocalAppPersonaReadiness:input_type -> nimi.runtime.v1.GetLocalAppPersonaReadinessRequest
+	39,  // 147: nimi.runtime.v1.RuntimeAppService.AdoptLocalAppArtifact:input_type -> nimi.runtime.v1.AdoptLocalAppArtifactRequest
+	41,  // 148: nimi.runtime.v1.RuntimeAppService.PrepareLocalAppLaunch:input_type -> nimi.runtime.v1.PrepareLocalAppLaunchRequest
+	45,  // 149: nimi.runtime.v1.RuntimeAppService.PrepareInstalledAppLaunch:input_type -> nimi.runtime.v1.PrepareInstalledAppLaunchRequest
+	44,  // 150: nimi.runtime.v1.RuntimeAppService.BindLocalAppProcess:input_type -> nimi.runtime.v1.BindLocalAppProcessRequest
+	47,  // 151: nimi.runtime.v1.RuntimeAppService.EndInstalledAppRun:input_type -> nimi.runtime.v1.EndInstalledAppRunRequest
+	53,  // 152: nimi.runtime.v1.RuntimeAppService.GetInstalledAppRunAccess:input_type -> nimi.runtime.v1.GetInstalledAppRunAccessRequest
+	50,  // 153: nimi.runtime.v1.RuntimeAppService.CompleteAppPackageUninstall:input_type -> nimi.runtime.v1.CompleteAppPackageUninstallRequest
+	56,  // 154: nimi.runtime.v1.RuntimeAppService.RebindLocalAppProcess:input_type -> nimi.runtime.v1.RebindLocalAppProcessRequest
+	87,  // 155: nimi.runtime.v1.RuntimeAppPackageService.GetAppPackageInfo:output_type -> nimi.runtime.v1.GetAppPackageInfoResponse
+	89,  // 156: nimi.runtime.v1.RuntimeAppPackageService.PrepareLocalAppPackage:output_type -> nimi.runtime.v1.PrepareLocalAppPackageResponse
+	91,  // 157: nimi.runtime.v1.RuntimeAppPackageService.DiscardLocalAppPackage:output_type -> nimi.runtime.v1.DiscardLocalAppPackageResponse
+	93,  // 158: nimi.runtime.v1.RuntimeAppPackageService.StartLocalAppPackageInstall:output_type -> nimi.runtime.v1.StartLocalAppPackageInstallResponse
+	95,  // 159: nimi.runtime.v1.RuntimeAppPackageService.StartLocalAppPackageUpdate:output_type -> nimi.runtime.v1.StartLocalAppPackageUpdateResponse
+	67,  // 160: nimi.runtime.v1.RuntimeAppPackageService.ListApprovedAppCatalogTargets:output_type -> nimi.runtime.v1.ListApprovedAppCatalogTargetsResponse
+	69,  // 161: nimi.runtime.v1.RuntimeAppPackageService.ResolveApprovedAppTarget:output_type -> nimi.runtime.v1.ResolveApprovedAppTargetResponse
+	71,  // 162: nimi.runtime.v1.RuntimeAppPackageService.ListCommittedAppReleases:output_type -> nimi.runtime.v1.ListCommittedAppReleasesResponse
+	73,  // 163: nimi.runtime.v1.RuntimeAppPackageService.ListAppPackageJobs:output_type -> nimi.runtime.v1.ListAppPackageJobsResponse
+	75,  // 164: nimi.runtime.v1.RuntimeAppPackageService.GetAppPackageJob:output_type -> nimi.runtime.v1.GetAppPackageJobResponse
+	77,  // 165: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageInstall:output_type -> nimi.runtime.v1.StartAppPackageInstallResponse
+	79,  // 166: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageRepair:output_type -> nimi.runtime.v1.StartAppPackageRepairResponse
+	81,  // 167: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageUpdate:output_type -> nimi.runtime.v1.StartAppPackageUpdateResponse
+	49,  // 168: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageUninstall:output_type -> nimi.runtime.v1.StartAppPackageUninstallResponse
+	97,  // 169: nimi.runtime.v1.RuntimeAppPackageService.CancelAppPackageJob:output_type -> nimi.runtime.v1.CancelAppPackageJobResponse
+	99,  // 170: nimi.runtime.v1.RuntimeAppPackageService.PauseAppPackageJob:output_type -> nimi.runtime.v1.PauseAppPackageJobResponse
+	101, // 171: nimi.runtime.v1.RuntimeAppPackageService.ResumeAppPackageJob:output_type -> nimi.runtime.v1.ResumeAppPackageJobResponse
+	103, // 172: nimi.runtime.v1.RuntimeAppPackageService.ReorderAppPackageJob:output_type -> nimi.runtime.v1.ReorderAppPackageJobResponse
+	8,   // 173: nimi.runtime.v1.RuntimeAppService.SendAppMessage:output_type -> nimi.runtime.v1.SendAppMessageResponse
+	10,  // 174: nimi.runtime.v1.RuntimeAppService.SubscribeAppMessages:output_type -> nimi.runtime.v1.AppMessageEvent
+	13,  // 175: nimi.runtime.v1.RuntimeAppService.GetAppStorage:output_type -> nimi.runtime.v1.GetAppStorageResponse
+	15,  // 176: nimi.runtime.v1.RuntimeAppService.ReadLocalAppStorageJson:output_type -> nimi.runtime.v1.ReadLocalAppStorageJsonResponse
+	17,  // 177: nimi.runtime.v1.RuntimeAppService.WriteLocalAppStorageJson:output_type -> nimi.runtime.v1.WriteLocalAppStorageJsonResponse
+	19,  // 178: nimi.runtime.v1.RuntimeAppService.RemoveLocalAppStorageJson:output_type -> nimi.runtime.v1.RemoveLocalAppStorageJsonResponse
+	22,  // 179: nimi.runtime.v1.RuntimeAppService.StatLocalAppAsset:output_type -> nimi.runtime.v1.StatLocalAppAssetResponse
+	24,  // 180: nimi.runtime.v1.RuntimeAppService.ListLocalAppAssets:output_type -> nimi.runtime.v1.ListLocalAppAssetsResponse
+	28,  // 181: nimi.runtime.v1.RuntimeAppService.WriteLocalAppAsset:output_type -> nimi.runtime.v1.WriteLocalAppAssetResponse
+	32,  // 182: nimi.runtime.v1.RuntimeAppService.ReadLocalAppAsset:output_type -> nimi.runtime.v1.ReadLocalAppAssetResponse
+	34,  // 183: nimi.runtime.v1.RuntimeAppService.RemoveLocalAppAsset:output_type -> nimi.runtime.v1.RemoveLocalAppAssetResponse
+	36,  // 184: nimi.runtime.v1.RuntimeAppService.MoveLocalAppAsset:output_type -> nimi.runtime.v1.MoveLocalAppAssetResponse
+	38,  // 185: nimi.runtime.v1.RuntimeAppService.RevealLocalAppAsset:output_type -> nimi.runtime.v1.RevealLocalAppAssetResponse
+	107, // 186: nimi.runtime.v1.RuntimeAppService.StoreLocalAppPersonaMedia:output_type -> nimi.runtime.v1.StoreLocalAppPersonaMediaResponse
+	108, // 187: nimi.runtime.v1.RuntimeAppService.InspectLocalAppPersonaMedia:output_type -> nimi.runtime.v1.InspectLocalAppPersonaMediaResponse
+	109, // 188: nimi.runtime.v1.RuntimeAppService.SetLocalAppPersonaMediaAccess:output_type -> nimi.runtime.v1.SetLocalAppPersonaMediaAccessResponse
+	113, // 189: nimi.runtime.v1.RuntimeAppService.GetLocalAppPersonaReadiness:output_type -> nimi.runtime.v1.GetLocalAppPersonaReadinessResponse
+	40,  // 190: nimi.runtime.v1.RuntimeAppService.AdoptLocalAppArtifact:output_type -> nimi.runtime.v1.AdoptLocalAppArtifactResponse
+	43,  // 191: nimi.runtime.v1.RuntimeAppService.PrepareLocalAppLaunch:output_type -> nimi.runtime.v1.PrepareLocalAppLaunchResponse
+	46,  // 192: nimi.runtime.v1.RuntimeAppService.PrepareInstalledAppLaunch:output_type -> nimi.runtime.v1.PrepareInstalledAppLaunchResponse
+	55,  // 193: nimi.runtime.v1.RuntimeAppService.BindLocalAppProcess:output_type -> nimi.runtime.v1.BindLocalAppProcessResponse
+	52,  // 194: nimi.runtime.v1.RuntimeAppService.EndInstalledAppRun:output_type -> nimi.runtime.v1.EndInstalledAppRunResponse
+	54,  // 195: nimi.runtime.v1.RuntimeAppService.GetInstalledAppRunAccess:output_type -> nimi.runtime.v1.GetInstalledAppRunAccessResponse
+	51,  // 196: nimi.runtime.v1.RuntimeAppService.CompleteAppPackageUninstall:output_type -> nimi.runtime.v1.CompleteAppPackageUninstallResponse
+	57,  // 197: nimi.runtime.v1.RuntimeAppService.RebindLocalAppProcess:output_type -> nimi.runtime.v1.RebindLocalAppProcessResponse
+	155, // [155:198] is the sub-list for method output_type
+	112, // [112:155] is the sub-list for method input_type
+	112, // [112:112] is the sub-list for extension type_name
+	112, // [112:112] is the sub-list for extension extendee
+	0,   // [0:112] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_app_proto_init() }
@@ -7826,13 +8757,14 @@ func file_runtime_v1_app_proto_init() {
 	file_runtime_v1_app_proto_msgTypes[53].OneofWrappers = []any{}
 	file_runtime_v1_app_proto_msgTypes[58].OneofWrappers = []any{}
 	file_runtime_v1_app_proto_msgTypes[75].OneofWrappers = []any{}
+	file_runtime_v1_app_proto_msgTypes[103].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_app_proto_rawDesc), len(file_runtime_v1_app_proto_rawDesc)),
 			NumEnums:      7,
-			NumMessages:   98,
+			NumMessages:   108,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

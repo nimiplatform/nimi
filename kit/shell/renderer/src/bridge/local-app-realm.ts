@@ -293,8 +293,11 @@ export function parseOpaquePersonaProjection(value: unknown, command: string): J
 function personaCharacterWriteInput(input: JsonObject, replace: boolean, command: string): JsonObject {
   const record = assertRecord(input, `${command}: input must be an object`);
   const keys = replace
-    ? ['personaCharacterId', 'baseContentHash', 'worldId', 'visibility', 'origin', 'lorebookDeclaration', 'profile']
+    ? ['personaCharacterId', 'baseContentHash', 'baseContentRevision', 'worldId', 'visibility', 'origin', 'lorebookDeclaration', 'profile']
     : ['worldId', 'visibility', 'origin', 'lorebookDeclaration', 'profile'];
+  if (replace && (!Number.isSafeInteger(record.baseContentRevision) || Number(record.baseContentRevision) < 0)) {
+    throw invalidInput(command, 'baseContentRevision is invalid');
+  }
   assertAllowedInputKeys(record, keys, keys, command);
   requiredText(record.worldId, 'worldId', command, MAX_IDENTIFIER_LENGTH);
   personaWritableVisibility(record.visibility, command);

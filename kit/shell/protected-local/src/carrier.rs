@@ -2239,6 +2239,10 @@ pub trait NimiLocalAppSession: Send + Sync {
 
     fn character_source_list(&self, input: JsonValue) -> Pin<Box<dyn Future<Output = Result<JsonValue, LocalAppOperationError>> + Send + '_>>;
     fn character_source_connect(&self, input: JsonValue) -> Pin<Box<dyn Future<Output = Result<JsonValue, LocalAppOperationError>> + Send + '_>>;
+    fn persona_media_store(&self, input: JsonValue) -> Pin<Box<dyn Future<Output = Result<JsonValue, LocalAppOperationError>> + Send + '_>>;
+    fn persona_media_inspect(&self, input: JsonValue) -> Pin<Box<dyn Future<Output = Result<JsonValue, LocalAppOperationError>> + Send + '_>>;
+    fn persona_media_access(&self, input: JsonValue) -> Pin<Box<dyn Future<Output = Result<JsonValue, LocalAppOperationError>> + Send + '_>>;
+    fn persona_readiness(&self, input: JsonValue) -> Pin<Box<dyn Future<Output = Result<JsonValue, LocalAppOperationError>> + Send + '_>>;
     fn agent_introduction_get(
         &self,
         request: LocalAppAgentHandleRequest,

@@ -1781,6 +1781,13 @@ describe('renderer local-app standard-shell surface', () => {
       .resolves.toMatchObject({ actionAvailability });
   });
 
+  it('keeps Persona media limited to the Realm receipt operation', () => {
+    const surface = createNimiLocalAppStandardShellSurface();
+    expect(Object.keys(surface.realm.personaMedia).sort()).toEqual(['inspectMedia','setAccess','storeMedia']);
+    expect(typeof surface.realm.personaCharacter.getReadiness).toBe('function');
+    expect(Object.keys(surface.agents).sort()).toEqual(['connectCharacter', 'getIntroduction', 'listCharacters', 'listReferences']);
+  });
+
   it('physically omits the retired access-workflow namespace', () => {
     const surface = createNimiLocalAppStandardShellSurface() as unknown as Record<string, unknown>;
     expect(Object.keys(surface).sort()).toEqual([
@@ -2014,7 +2021,7 @@ describe('renderer local-app standard-shell surface', () => {
     await expect(owner.listOwned({ worldId: 'world-1', visibility: 'private', afterId: 'persona-0', take: 50 })).resolves.toEqual([persona]);
     await expect(owner.getOwned('persona-1')).resolves.toEqual(persona);
     await expect(owner.create({ worldId: 'world-1', visibility: 'private', origin: { kind: 'manual' }, lorebookDeclaration, profile: profileInput })).resolves.toEqual(persona);
-    await expect(owner.replace({ personaCharacterId: 'persona-1', baseContentHash: 'a'.repeat(64), worldId: 'world-1', visibility: 'private', origin: { kind: 'manual' }, lorebookDeclaration, profile: profileInput })).resolves.toEqual(persona);
+    await expect(owner.replace({ personaCharacterId: 'persona-1', baseContentHash: 'a'.repeat(64), baseContentRevision: persona.contentRevision, worldId: 'world-1', visibility: 'private', origin: { kind: 'manual' }, lorebookDeclaration, profile: profileInput })).resolves.toEqual(persona);
     expect(() => owner.listOwned({ scope: 'owned' } as never)).toThrow();
     expect(() => owner.create({ worldId: 'world-1', visibility: 'private', origin: { kind: 'manual' }, lorebookDeclaration, profile: profileInput, ownerAccountId: 'acct-1' } as never)).toThrow();
     await expect(owner.create({ worldId: 'world-1', visibility: 'private', origin: { kind: 'forge' }, lorebookDeclaration, profile: { token: 'product-token' } } as never)).resolves.toEqual(persona);

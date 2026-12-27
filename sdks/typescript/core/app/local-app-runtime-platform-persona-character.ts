@@ -1,3 +1,4 @@
+import { projectPersonaReadiness, validatePersonaReadiness, type NimiPersonaReadiness } from './local-app-persona-media.js';
 import type { JsonValue } from '../../types';
 import {
   asRecord,
@@ -93,6 +94,9 @@ type NimiLocalAppPersonaCharacterProfileBase = {
     readonly greetingVariants?: readonly string[];
     readonly scenario?: string;
     readonly tone?: string;
+    readonly meetingScenes?: readonly {
+      readonly sceneId: string; readonly title: string; readonly scenario: string; readonly greeting: string;
+    }[];
     readonly dialogueExemplars?: readonly {
       readonly exemplarId: string;
       readonly character: string;
@@ -219,6 +223,7 @@ export type NimiLocalAppPersonaCharacterCreateInput = {
 export type NimiLocalAppPersonaCharacterReplaceInput = NimiLocalAppPersonaCharacterCreateInput & {
   readonly personaCharacterId: string;
   readonly baseContentHash: string;
+  readonly baseContentRevision: number;
 };
 
 export type NimiLocalAppPersonaCharacterDeleteResult = {
@@ -242,6 +247,7 @@ export type NimiLocalAppPersonaCharacterFailureReason =
   | 'response-too-large';
 
 export type NimiLocalAppPersonaCharacterShell = {
+  readonly getReadiness?: (input: { personaCharacterId: string }) => Promise<unknown>;
   readonly listOwned: (input: NimiLocalAppPersonaCharacterListOwnedInput) => Promise<unknown>;
   readonly getOwned: (personaCharacterId: string) => Promise<unknown>;
   readonly create: (input: NimiLocalAppPersonaCharacterCreateInput) => Promise<unknown>;
@@ -250,6 +256,7 @@ export type NimiLocalAppPersonaCharacterShell = {
 };
 
 export type NimiLocalAppPersonaCharacterClient = {
+  readonly getReadiness?: (personaCharacterId: string) => Promise<NimiPersonaReadiness>;
   readonly listOwned: (input?: NimiLocalAppPersonaCharacterListOwnedInput) => Promise<NimiLocalAppPersonaCharacterListOwnedPage>;
   readonly getOwned: (personaCharacterId: string) => Promise<NimiLocalAppPersonaCharacter>;
   readonly create: (input: NimiLocalAppPersonaCharacterCreateInput) => Promise<NimiLocalAppPersonaCharacter>;
@@ -262,7 +269,7 @@ export type NimiLocalAppPersonaCharacterClient = {
 export function createNimiLocalAppPersonaCharacterClient(
   shell: NimiLocalAppPersonaCharacterShell,
 ): NimiLocalAppPersonaCharacterClient {
-  assertExactMethodNamespace(shell, ['listOwned', 'getOwned', 'create', 'replace', 'delete'], 'realm.personaCharacter');
+  assertExactMethodNamespace(shell, ['listOwned', 'getOwned', 'create', 'replace', 'delete', ...(Object.hasOwn(shell, 'getReadiness') ? ['getReadiness'] : [])], 'realm.personaCharacter');
   return Object.freeze({
     listOwned: async (input: NimiLocalAppPersonaCharacterListOwnedInput = {}) => personaCall(async () => {
       assertExactKeys(input, ['worldId', 'visibility', 'afterId', 'take'], 'PersonaCharacter listOwned input');
@@ -280,6 +287,11 @@ export function createNimiLocalAppPersonaCharacterClient(
         ...(items.length === take && last ? { nextAfterId: last.id } : {}),
       });
     }),
+    ...(shell.getReadiness ? { getReadiness: async (personaCharacterId: string) => {
+      const selection = { personaCharacterId };
+      validatePersonaReadiness(selection);
+      return projectPersonaReadiness(await shell.getReadiness!(selection), personaCharacterId);
+    } } : {}),
     getOwned: async (personaCharacterId: string) => personaCall(async () => {
       return projectNimiLocalAppPersonaCharacter(await shell.getOwned(inputText(personaCharacterId, 'personaCharacterId')));
     }),
@@ -374,13 +386,14 @@ export function validateNimiLocalAppPersonaCharacterWriteInput(
 ): asserts value is NimiLocalAppPersonaCharacterCreateInput | NimiLocalAppPersonaCharacterReplaceInput {
   try {
     const object = closed(value, replace
-      ? ['personaCharacterId', 'baseContentHash', 'worldId', 'visibility', 'origin', 'lorebookDeclaration', 'profile']
+      ? ['personaCharacterId', 'baseContentHash', 'baseContentRevision', 'worldId', 'visibility', 'origin', 'lorebookDeclaration', 'profile']
       : ['worldId', 'visibility', 'origin', 'lorebookDeclaration', 'profile'], 'PersonaCharacter write input');
     const encoded = JSON.stringify(object);
     if (utf8(encoded) > MAX_REQUEST_BYTES) failure('request-too-large');
     if (replace) {
       inputText(object.personaCharacterId, 'personaCharacterId');
       if (!hash(object.baseContentHash)) inputInvalid('baseContentHash');
+      if (!Number.isSafeInteger(object.baseContentRevision) || Number(object.baseContentRevision) < 0) inputInvalid('baseContentRevision');
     }
     inputText(object.worldId, 'worldId');
     writableVisibility(object.visibility);
@@ -554,13 +567,21 @@ function validateProfileNarrative(value: unknown): void {
 
 function validateProfileInteraction(value: unknown): void {
   const object = closedAllowed(value,
-    ['interactionModes', 'cadence', 'greeting', 'greetingVariants', 'scenario', 'tone', 'dialogueExemplars'],
+    ['interactionModes', 'cadence', 'greeting', 'greetingVariants', 'scenario', 'tone', 'meetingScenes', 'dialogueExemplars'],
     ['interactionModes'], 'profile.interactionProfile');
   profileTextArray(object.interactionModes, 'profile.interactionProfile.interactionModes');
   for (const key of ['cadence', 'greeting', 'scenario', 'tone']) {
     optionalRealmOwnedText(object[key], `profile.interactionProfile.${key}`);
   }
   optionalProfileTextArray(object.greetingVariants, 'profile.interactionProfile.greetingVariants');
+  if (object.meetingScenes !== undefined) {
+    if (!Array.isArray(object.meetingScenes) || !object.meetingScenes.length) projectionInvalid('profile.interactionProfile.meetingScenes');
+    profileObjectArray(object.meetingScenes, 'profile.interactionProfile.meetingScenes', (item, path) => {
+      const fields = ['sceneId', 'title', 'scenario', 'greeting'];
+      const row = closed(item, fields, path);
+      for (const field of fields) realmOwnedText(row[field], path + '.' + field, true, false);
+    });
+  }
   if (object.dialogueExemplars !== undefined) profileObjectArray(object.dialogueExemplars, 'profile.interactionProfile.dialogueExemplars', (item, path) => {
     const row = closedAllowed(item, ['exemplarId', 'character', 'user'], ['exemplarId', 'character'], path);
     realmOwnedText(row.exemplarId, `${path}.exemplarId`, true, false);

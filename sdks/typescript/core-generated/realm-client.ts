@@ -637,6 +637,12 @@ export const REALM_OPERATIONS: readonly RealmOperationDescriptor[] = [
     "path": "/api/realm/core/persona-characters/by-id/{personaCharacterId}"
   },
   {
+    "operationId": "WorldCoreController_getPersonaCharacterReadiness",
+    "service": "Realm Core",
+    "method": "GET",
+    "path": "/api/realm/core/persona-characters/by-id/{personaCharacterId}/readiness"
+  },
+  {
     "operationId": "WorldCoreController_getRelationshipTargets",
     "service": "Realm Core",
     "method": "POST",

@@ -7,6 +7,10 @@ import {
   validateAppAIConfigSelection,
   validateNimiAppActivityShellListInput,
   validateNimiAppActivityShellPutInput,
+  validatePersonaMedia,
+  validatePersonaMediaTarget,
+  validatePersonaReadiness,
+  validatePersonaAccess,
   validateNimiAppCharacterConnect,
   validateNimiAppCharacterQuery,
   validateNimiLocalAppAIConfigCapabilities,
@@ -143,6 +147,10 @@ const COMMAND_METHODS = new Map<string, RendererLocalAppHostMethod>([
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.agentIntroductionGet'], 'agentIntroductionGet'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.characterSourceList'], 'characterSourceList'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.characterSourceConnect'], 'characterSourceConnect'],
+  [NIMI_STANDARD_SHELL_COMMANDS['local-app.personaMediaStore'], 'personaMediaStore'],
+  [NIMI_STANDARD_SHELL_COMMANDS['local-app.personaMediaInspect'], 'personaMediaInspect'],
+  [NIMI_STANDARD_SHELL_COMMANDS['local-app.personaMediaAccess'], 'personaMediaAccess'],
+  [NIMI_STANDARD_SHELL_COMMANDS['local-app.personaReadiness'], 'personaReadiness'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.agentReferenceList'], 'agentReferenceList'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.agentWorkReferenceList'], 'agentWorkReferenceList'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.agentWorkStart'], 'agentWorkStart'],
@@ -1163,6 +1171,14 @@ function validatePayload(
           : { conversationAnchorId: requiredText(payload.conversationAnchorId, 'conversationAnchorId', command, MAX_IDENTIFIER_LENGTH) }),
       };
     }
+    case 'personaMediaInspect':
+      validatePersonaMediaTarget(payload); return payload as NimiElectronLocalAppRecord;
+    case 'personaMediaAccess':
+      validatePersonaAccess(payload); return payload as NimiElectronLocalAppRecord;
+    case 'personaReadiness':
+      validatePersonaReadiness(payload); return payload as NimiElectronLocalAppRecord;
+    case 'personaMediaStore':
+      validatePersonaMedia(payload); return payload as NimiElectronLocalAppRecord;
     case 'characterSourceList':
       validateNimiAppCharacterQuery(payload); return payload as NimiElectronLocalAppRecord;
     case 'characterSourceConnect':
@@ -2494,8 +2510,11 @@ function validatePersonaCharacterWrite(
   command: string,
 ): void {
   const allowed = replace
-    ? ['personaCharacterId', 'baseContentHash', 'worldId', 'visibility', 'origin', 'lorebookDeclaration', 'profile']
+    ? ['personaCharacterId', 'baseContentHash', 'baseContentRevision', 'worldId', 'visibility', 'origin', 'lorebookDeclaration', 'profile']
     : ['worldId', 'visibility', 'origin', 'lorebookDeclaration', 'profile'];
+  if (replace && (!Number.isSafeInteger(payload.baseContentRevision) || Number(payload.baseContentRevision) < 0)) {
+    throw invalidPayload(command, 'baseContentRevision is invalid');
+  }
   assertAllowedKeys(payload, allowed, allowed, command);
   if (replace) {
     requiredText(payload.personaCharacterId, 'personaCharacterId', command, MAX_IDENTIFIER_LENGTH);

@@ -1,3 +1,4 @@
+import { createNimiAppPersonaMediaClient, type NimiAppPersonaMediaShell, type NimiAppPersonaMediaClient } from './local-app-persona-media.js';
 import {
   NimiHostLocaleParseError,
   parseNimiHostLocale,
@@ -485,6 +486,7 @@ export type NimiLocalAppStandardShell = {
       readonly create: (input: unknown) => Promise<unknown>;
     } & NimiLocalAppWorldCreatorShell;
     readonly personaCharacter: NimiLocalAppPersonaCharacterShell;
+    readonly personaMedia?: NimiAppPersonaMediaShell;
     readonly realtime: NimiRealmRealtimeShell;
   };
   readonly agents: NimiLocalAppAgentReferencesShell & NimiLocalAppAgentIntroductionShell & NimiAppCharacterDiscoveryShell;
@@ -546,6 +548,7 @@ export type NimiLocalAppClient = {
       ) => Promise<RealmModel<'WorldCoreDto'>>;
     } & NimiLocalAppWorldCreatorClient;
     readonly personaCharacter: NimiLocalAppPersonaCharacterClient;
+    readonly personaMedia?: NimiAppPersonaMediaClient;
     readonly realtime: NimiRealmRealtimeClient;
   };
   readonly agents: NimiLocalAppAgentReferencesClient & NimiLocalAppAgentIntroductionClient & NimiAppCharacterDiscoveryClient;
@@ -614,16 +617,17 @@ export function createNimiLocalAppClient(
   }
   assertExactMethodNamespace(storage.assets, ['stat', 'list', 'write', 'read', 'remove', 'move', 'reveal', 'adoptArtifact'], 'storage.assets');
   const realm = asRecord(standardShell.realm);
-  if (!realm || Object.keys(realm).sort().join('|') !== ['chat', 'personaCharacter', 'realtime', 'worldCore'].sort().join('|')) {
+  if (!realm || Object.keys(realm).sort().join('|') !== ['chat', 'personaCharacter', 'realtime', 'worldCore', ...(Object.hasOwn(realm, 'personaMedia') ? ['personaMedia'] : [])].sort().join('|')) {
     return localAppError(
       'Host-injected local-app standardShell realm namespace is invalid.',
       'SDK_LOCAL_APP_CARRIER_REQUIRED',
       'use_host_injected_standard_shell',
     );
   }
+  if (Object.hasOwn(realm, 'personaMedia')) assertExactMethodNamespace(realm.personaMedia, ['storeMedia', 'inspectMedia', 'setAccess'], 'realm.personaMedia');
   assertExactMethodNamespace(realm.worldCore, ['list', 'create', 'getCreationEligibility', 'get', 'replace', 'listCharacters', 'getCharacter', 'createCharacter', 'replaceCharacter', 'listEntities', 'getEntity', 'createEntity', 'listRelationships', 'getRelationship'], 'realm.worldCore');
   assertExactMethodNamespace(realm.chat, ['list'], 'realm.chat');
-  assertExactMethodNamespace(realm.personaCharacter, ['listOwned', 'getOwned', 'create', 'replace', 'delete'], 'realm.personaCharacter');
+  assertExactMethodNamespace(realm.personaCharacter, ['listOwned', 'getOwned', 'create', 'replace', 'delete', ...(Object.hasOwn(standardShell.realm.personaCharacter ?? {}, 'getReadiness') ? ['getReadiness'] : [])], 'realm.personaCharacter');
   assertExactMethodNamespace(realm.realtime, ['open', 'subscribe', 'ack', 'closeSubscription', 'closeChannel'], 'realm.realtime');
   assertExactMethodNamespace(standardShell.integration, ['listCatalog', 'listConnections', 'invoke', 'getCall', 'listCalls', 'cancelCall', 'registerProvider', 'unregisterProvider', 'pollProvider', 'completeProvider', 'getManagement', 'putConnection', 'removeConnection', 'setPermission', 'startConnectionSetup', 'getConnectionSetup', 'submitConnectionSetup', 'cancelConnectionSetup'], 'integration');
   assertExactMethodNamespace(standardShell.agentWork, ['listReferences', 'start', 'get', 'status', 'listToolCalls', 'submitToolResult', 'cancel', 'subscribe'], 'agentWork');
@@ -679,6 +683,7 @@ export function createNimiLocalAppClient(
       chat: createNimiRealmChatClient(standardShell.realm.chat),
       worldCore: createNimiLocalAppWorldCoreClient(standardShell.realm.worldCore),
       personaCharacter: createNimiLocalAppPersonaCharacterClient(standardShell.realm.personaCharacter),
+      ...(standardShell.realm.personaMedia ? { personaMedia: createNimiAppPersonaMediaClient(standardShell.realm.personaMedia) } : {}),
       realtime: createNimiRealmRealtimeClient(standardShell.realm.realtime),
     }),
     agents: Object.freeze({ ...createNimiLocalAppAgentReferencesClient(standardShell.agents), ...createNimiLocalAppAgentIntroductionClient(standardShell.agents), ...createNimiAppCharacterDiscoveryClient(standardShell.agents) }),
