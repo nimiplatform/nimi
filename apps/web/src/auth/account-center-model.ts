@@ -1,3 +1,4 @@
+import { appCatalogQuery, exploreCatalogQuery } from '../shared/catalog-query.js';
 import { readRuntimeConnectRequest, runtimeConnectSearch } from './runtime-connect-request.js';
 import { withLocaleQuery } from '../shared/locale.js';
 
@@ -115,21 +116,22 @@ export function admittedDestination(value: string | null): string {
         return '/account';
       }
       const prefix = exploreDetail[2] ? 'worlds' : `characters/${exploreDetail[3]}`;
-      return `/account/explore/${prefix}/${decoded.map(encodeURIComponent).join('/')}`;
+      const reader = exploreDetail[2] && new URLSearchParams(search).get('view') === 'reader' ? '?view=reader' : '';
+      return `/account/explore/${prefix}/${decoded.map(encodeURIComponent).join('/')}${reader}`;
     } catch {
       return '/account';
     }
   }
 
   const admitted = accountDestinations.find((item) => item === path) ?? '/account';
-  if (admitted === '/account/explore') {
-    const params = new URLSearchParams(search);
-    const clean = new URLSearchParams();
-    const tab = params.get('tab');
-    if (tab === 'characters' || tab === 'worlds') clean.set('tab', tab);
-    const q = params.get('q');
-    if (q) clean.set('q', q);
-    return clean.size ? `${admitted}?${clean.toString()}` : admitted;
+  if (admitted === '/account/explore' || admitted === '/account/apps') {
+    const clean = admitted === '/account/apps' ? appCatalogQuery(search) : exploreCatalogQuery(search);
+    if (admitted === '/account/explore' && new URLSearchParams(search).get('tab') === 'worlds') {
+      const worlds = new URLSearchParams({ tab: 'worlds' });
+      clean.forEach((value, key) => worlds.set(key, value));
+      return `${admitted}?${worlds}`;
+    }
+    return clean.size ? `${admitted}?${clean}` : admitted;
   }
   if (admitted === '/account/connect') {
     const request = readRuntimeConnectRequest(search);

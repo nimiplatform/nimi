@@ -13,13 +13,13 @@ test('DesktopUnifiedStageShell supports strictly Sidebar + Content and Content O
     const {
       DesktopRecessedWell,
       DesktopStageContent,
-      DesktopUnifiedStageCard,
       DesktopUnifiedStageLayout,
     } = await import('../src/shell/renderer/components/desktop-unified-stage-shell.js');
+    const { HomeStageCard } = await import('@nimiplatform/home-shell-ui');
     const { DesktopModuleSidebar } = await import('../src/shell/renderer/components/desktop-module-sidebar.js');
 
     const sidebarLayoutHtml = renderToStaticMarkup(
-      <DesktopUnifiedStageCard>
+      <HomeStageCard>
         <DesktopUnifiedStageLayout
           sidebar={<DesktopModuleSidebar label="Settings" dataTestId="stage-sidebar"><div>Nav</div></DesktopModuleSidebar>}
         >
@@ -27,9 +27,9 @@ test('DesktopUnifiedStageShell supports strictly Sidebar + Content and Content O
             <DesktopRecessedWell dataTestId="well-1">Group</DesktopRecessedWell>
           </DesktopStageContent>
         </DesktopUnifiedStageLayout>
-      </DesktopUnifiedStageCard>,
+      </HomeStageCard>,
     );
-    assert.match(sidebarLayoutHtml, /data-testid="desktop-unified-stage-card"/);
+    assert.match(sidebarLayoutHtml, /data-testid="home-stage-card"/);
     assert.match(sidebarLayoutHtml, /data-docked-left="true"/);
     assert.match(sidebarLayoutHtml, /rounded-tl-\[var\(--nimi-radius-md\)\]/);
     assert.match(sidebarLayoutHtml, /rounded-tr-none/);
@@ -39,7 +39,7 @@ test('DesktopUnifiedStageShell supports strictly Sidebar + Content and Content O
     assert.match(sidebarLayoutHtml, /\bborder-l\b/);
     assert.match(sidebarLayoutHtml, /\bborder-r-0\b/);
     assert.match(sidebarLayoutHtml, /\bborder-b-0\b/);
-    assert.doesNotMatch(sidebarLayoutHtml, /desktop-unified-stage-card[^"]*\brounded-\[var\(--nimi-radius-md\)\]/);
+    assert.doesNotMatch(sidebarLayoutHtml, /home-stage-card[^"]*\brounded-\[var\(--nimi-radius-md\)\]/);
     assert.match(sidebarLayoutHtml, /data-stage-layout="sidebar-content"/);
     assert.match(sidebarLayoutHtml, /data-testid="stage-sidebar"/);
     assert.match(sidebarLayoutHtml, /desktop-module-sidebar[^"]*\bh-full\b[^"]*\bmin-h-0\b/);
@@ -48,13 +48,13 @@ test('DesktopUnifiedStageShell supports strictly Sidebar + Content and Content O
     assert.match(sidebarLayoutHtml, /desktop-recessed-well/);
 
     const contentOnlyHtml = renderToStaticMarkup(
-      <DesktopUnifiedStageCard dockedLeft={false}>
+      <HomeStageCard dockedLeft={false}>
         <DesktopUnifiedStageLayout>
           <DesktopStageContent fillHeight contentClassName="items-center justify-center">
             <div>Home</div>
           </DesktopStageContent>
         </DesktopUnifiedStageLayout>
-      </DesktopUnifiedStageCard>,
+      </HomeStageCard>,
     );
     assert.match(contentOnlyHtml, /data-docked-left="false"/);
     assert.match(contentOnlyHtml, /\brounded-none\b/);
@@ -471,9 +471,9 @@ test('AppsUnifiedRail closes compact popover when re-selecting active app while 
 });
 
 test('desktop shell CSS protects Kit buttons in module sidebars, separates footer actions, and preserves concentric focus styling', async () => {
-  const [stylesCss, foundationCss] = await Promise.all([
+  const [stylesCss, overviewCss] = await Promise.all([
     readFile(new URL('../src/shell/renderer/styles.css', import.meta.url), 'utf8'),
-    readFile(new URL('../src/shell/renderer/foundation.css', import.meta.url), 'utf8'),
+    readFile(new URL('../../../packages/home-shell-ui/src/overview.css', import.meta.url), 'utf8'),
   ]);
 
   // Solid/Kit buttons (.nimi-action) inside module sidebars must never have hover/active/focus clobbered.
@@ -499,10 +499,10 @@ test('desktop shell CSS protects Kit buttons in module sidebars, separates foote
   );
 
   // Home composer focus shadow uses calm neutral elevation in Light and Dark (no accent ring).
-  const lightComposerFocus = foundationCss.match(
-    /\[data-nimi-scheme="light"\][^}]*--nimi-home-composer-shadow-focus:\s*([^;]+);/su,
+  const lightComposerFocus = overviewCss.match(
+    /^\s*\.home-task-panel\s*\{[^}]*--nimi-home-composer-shadow-focus:\s*([^;]+);/mu,
   );
-  const darkComposerFocus = foundationCss.match(
+  const darkComposerFocus = overviewCss.match(
     /\[data-nimi-scheme="dark"\][^}]*--nimi-home-composer-shadow-focus:\s*([^;]+);/su,
   );
   assert.ok(lightComposerFocus?.[1], 'light theme defines --nimi-home-composer-shadow-focus');

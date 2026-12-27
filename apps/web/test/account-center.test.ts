@@ -18,12 +18,8 @@ import {
 import { friendRequestFailure, loadAccountPeople } from '../src/auth/account-friends.js';
 import { createNimiError } from '@nimiplatform/sdk/types';
 import { accountReadProblem } from '../src/auth/account-center-copy.js';
-import {
-  AccountOverviewView,
-  hostedWebAppsFromProducts,
-  loadHostedWebApps,
-} from '../src/auth/account-overview.js';
-import { readProductSummary } from '../src/shared/storefront.js';
+import { storefrontCardSchema, storefrontText } from '@nimiplatform/storefront-ui/core';
+import { InstallNimiPanel } from '../src/auth/install-nimi-panel.js';
 import { AccountAvatar, AccountFrame } from '../src/auth/account-center-layout.js';
 import { AccountDownloadView } from '../src/auth/account-download.js';
 import { AccountRuntimeView } from '../src/auth/account-runtime.js';
@@ -342,7 +338,7 @@ test('hosted web app parser keeps only unblocked v2 storefront cards with verifi
     repository: 'https://github.com/nimiplatform/nimi',
     safety_summary: null,
   };
-  const parsed = hostedWebAppsFromProducts([
+  const products = [
     baseCard,
     { ...baseCard, slug: 'blocked-app', app_id: 'nimi.blocked', blocked: true, web: { url: 'https://blocked-app.nimi.xyz/', version: '1.0.0' } },
     { ...baseCard, slug: 'desktop-only', app_id: 'nimi.desktop', web: null },
@@ -355,384 +351,30 @@ test('hosted web app parser keeps only unblocked v2 storefront cards with verifi
       blocked: false,
       web: { url: 'https://legacy-v1.nimi.xyz/', version: '0.1.0' },
     },
-  ]);
-  assert.equal(parsed.length, 1);
-  assert.equal(parsed[0]?.slug, 'zhiyu');
-  assert.equal(parsed[0]?.displayName, '织羽');
-  assert.deepEqual(parsed[0]?.summary, { zh: '日常陪伴应用', en: 'Companion chat app' });
-  assert.equal(parsed[0]?.iconUrl, `https://media.nimi.ai/nimi.zhiyu/${hash}.png`);
-  assert.deepEqual(parsed[0]?.web, { url: 'https://zhiyu.nimi.xyz/', version: '0.4.0' });
-});
-
-test('the launchpad loads hosted-web apps via v2 list(carrier=hosted-web) + home(), localizes genres/tags, and tolerates home() failure', async (t) => {
-  const revision = 'a'.repeat(64);
-  const genre = { id: 'ai-games', slug: 'ai-games', label: { en: 'Games', zh: '游戏' }, description: { en: 'Play', zh: '游玩' }, icon_token: 'gamepad', display_order: 1 };
-  const tag = { id: 'adventure', label: { en: 'Adventure', zh: '冒险' }, group: 'experience' };
-  const hash = 'b'.repeat(64);
-  const card = {
-    app_id: 'studio.garden', slug: 'garden', publisher_id: 'studio', display_name: 'Garden', names: { en: 'Garden', zh: '花园' },
-    taglines: {}, summaries: { en: 'Visit a garden', zh: '游览花园' }, default_locale: 'en', origin: 'community', upstream: null,
-    distribution_modes: ['hosted-web'], bundled_target: null, pc_targets: [], pc_target_releases: {}, displayed_version: null,
-    web: { url: 'https://garden.nimi.xyz/', version: '1.1.0' }, capabilities: [], primary_genre: 'ai-games', secondary_genres: [],
-    tag_ids: ['adventure'], accent_color: '#1476d4', surface_tone: 'light', active_revision: 1, updated_at: null,
-    blocked: false,
-    media: {
-      icon: { alt: { en: 'Garden' }, default: { url: `https://media.nimi.ai/studio.garden/${hash}.png`, width: 512, height: 512, media_type: 'image/png' } },
-      capsule_wide: { alt: { en: 'Garden' }, default: { url: `https://media.nimi.ai/studio.garden/${hash}.webp`, width: 1280, height: 720, media_type: 'image/webp' } },
-    },
-    license: 'MIT', repository: 'https://github.com/studio/garden', safety_summary: null,
-  };
-  const cursor = 'R2F0ZV9BRDU6MTIz-AB_9';
-  const urls: string[] = [];
-  t.mock.method(globalThis, 'fetch', async (url: string) => {
-    urls.push(url);
-    if (url === '/.well-known/nimi-apps/home') {
-      return Response.json({ schema_version: 2, revision, taxonomy: { genres: [genre], tags: [tag] }, hero_spotlight: [], shelves: [] });
-    }
-    assert.equal(url, '/.well-known/nimi-apps?carrier=hosted-web&limit=6');
-    return Response.json({ schema_version: 2, revision, products: [card], next: cursor });
-  });
-  const [app, ...rest] = await loadHostedWebApps(new AbortController().signal);
-  assert.equal(rest.length, 0);
-  assert.equal(app?.names?.zh, '花园');
-  assert.equal(app?.genre?.label.en, 'Games');
-  assert.equal(app?.category, 'ai-games');
-  assert.deepEqual(app?.tags, { en: ['Adventure'], zh: ['冒险'] });
-  assert.equal(app?.web.url, 'https://garden.nimi.xyz/');
-  assert.deepEqual(
-    urls.sort(),
-    [
-      '/.well-known/nimi-apps/home',
-      '/.well-known/nimi-apps?carrier=hosted-web&limit=6',
-    ],
-  );
-
-  // Temporary /home failure leaves valid launch URLs usable without taxonomy labels.
-  t.mock.method(globalThis, 'fetch', async (url: string) => {
-    if (url === '/.well-known/nimi-apps/home') return new Response('unavailable', { status: 503 });
-    return Response.json({ schema_version: 2, revision, products: [card], next: null });
-  });
-  const fallbackApps = await loadHostedWebApps(new AbortController().signal);
-  assert.equal(fallbackApps.length, 1);
-  assert.equal(fallbackApps[0]?.web.url, 'https://garden.nimi.xyz/');
-  assert.equal(fallbackApps[0]?.genre, undefined);
-});
-
-test('unbound account overview guides new desktop users with honest Beta disclosures and next steps', () => {
-  const user = {
-    id: 'u-1',
-    displayName: 'Halliday',
-    handle: '@halliday',
-    isTwoFactorEnabled: false,
-  };
-
-  for (const locale of ['zh', 'en'] as const) {
-    const macHtml = renderToStaticMarkup(
-      createElement(
-        MemoryRouter,
-        {},
-        createElement(AccountOverviewView, {
-          user,
-          runtimeStatus: { kind: 'unbound' },
-          platform: 'macos',
-          locale,
-        }),
-      ),
-    );
-    assert.match(macHtml, /data-overview-mode="onboarding"/);
-    assert.ok(macosInstaller ? macHtml.includes(`href="${macosInstaller.url}"`) : !macHtml.includes('/releases/download/'));
-    assert.ok(macHtml.includes('href="/account/runtime"'));
-    assert.ok(macHtml.includes('href="/account/security"'));
-    assert.ok(macHtml.includes('href="/account/friends"'));
-    assert.ok(macHtml.includes(`href="/account/apps?lang=${locale}"`));
-    assert.ok(macHtml.includes(`href="/account/explore?lang=${locale}"`));
-    assert.ok(!macHtml.includes('ONBOARDING_FEATURED_APPS') && !macHtml.includes('ac-stage-play-btn'), 'Unbound overview stays single-screen without hardcoded landing showcase clones');
-    assert.ok(!macHtml.includes('两步验证 · 未开启') && !macHtml.includes('Two-step verification · Not enabled'), 'New unbound users are not nagged with an admin-style 2FA warning badge');
-
-    const winHtml = renderToStaticMarkup(
-      createElement(
-        MemoryRouter,
-        {},
-        createElement(AccountOverviewView, {
-          user,
-          runtimeStatus: { kind: 'unbound' },
-          platform: 'windows',
-          locale,
-        }),
-      ),
-    );
-    const warningIdx = winHtml.indexOf('SmartScreen');
-    if (windowsInstaller) {
-      const exeIdx = winHtml.indexOf(`href="${windowsInstaller.url}"`);
-      assert.ok(warningIdx > 0 && exeIdx > warningIdx, 'Windows Authenticode/SmartScreen notice must precede direct .exe CTA');
-    } else {
-      assert.ok(!winHtml.includes('/releases/download/'));
-    }
-
-    const enrichedHtml = renderToStaticMarkup(
-      createElement(
-        MemoryRouter,
-        {},
-        createElement(AccountOverviewView, {
-          user: { ...user, isTwoFactorEnabled: true },
-          runtimeStatus: { kind: 'unbound' },
-          pendingReceivedCount: 3,
-          platform: 'macos',
-          locale,
-        }),
-      ),
-    );
-    assert.ok(enrichedHtml.includes('href="/account/friends?view=received"'), 'Pending friend requests remain surfaced in onboarding footer');
-    assert.ok(enrichedHtml.includes('ac-quiet-footer-pill'), 'Enabled 2FA renders as a calm positive indicator');
-
-    const mobileHtml = renderToStaticMarkup(
-      createElement(
-        MemoryRouter,
-        {},
-        createElement(AccountOverviewView, {
-          user,
-          runtimeStatus: { kind: 'unbound' },
-          platform: 'mobile',
-          locale,
-        }),
-      ),
-    );
-    assert.ok(!mobileHtml.includes('/releases/download/'));
-    assert.match(mobileHtml, /复制电脑端下载链接|Copy desktop download link/u);
-  }
-});
-
-test('bound account overview keeps launches, app details, discovery and account links distinct', () => {
-  const user = {
-    id: 'u-1',
-    displayName: 'Halliday',
-    handle: '@halliday',
-    isTwoFactorEnabled: true,
-  };
-  const html = renderToStaticMarkup(
-    createElement(
-      MemoryRouter,
-      {},
-      createElement(AccountOverviewView, {
-        user,
-        runtimeStatus: {
-          kind: 'bound',
-          binding: {
-            bindingId: 'b-1',
-            displayName: 'Halliday MacBook Pro',
-            validAfter: '2026-11-24T04:00:00.000Z',
-          },
-        },
-        hostedWebApps: [
-          {
-            appId: 'nimi.zhiyu',
-            slug: 'zhiyu',
-            displayName: '织羽',
-            summary: { zh: '跨软件接续的伙伴应用', en: 'Companion app across screens' },
-            iconUrl: null,
-            web: { url: 'https://zhiyu.nimi.xyz/', version: '0.4.0' },
-          },
-        ],
-        pendingReceivedCount: 2,
-        platform: 'macos',
-        locale: 'zh',
-      }),
-    ),
-  );
-  assert.match(html, /data-overview-mode="bound"/);
-  assert.ok(!html.includes('Halliday MacBook Pro'), 'The top bar owns the PC status');
-  assert.ok(html.includes('href="/account/download?lang=zh"'));
-  assert.ok(html.includes('href="/account/profile?lang=zh"'));
-  assert.ok(html.includes('href="https://zhiyu.nimi.xyz/?nimi_launch=1&amp;lang=zh"'));
-  assert.ok(html.includes('href="/account/apps/zhiyu?lang=zh"'));
-  assert.ok(html.includes('href="/account/explore?lang=zh"'));
-  assert.ok(!html.includes('href="/account/friends?view=received"'), 'Pending requests are in the global account menu');
-  assert.ok(!html.includes('v0.4.0'), 'Launchpad app tiles omit semver clutter on the main face');
-});
-
-test('Home only links published matching app ideas, and routes both launch targets to details when paused', () => {
-  const app = {
-    appId: 'io.github.nimiplatform.chatbox',
-    slug: 'chatbox',
-    displayName: 'Chatbox',
-    summary: { zh: '文档对话', en: 'Chat over documents' },
-    iconUrl: null,
-    web: { url: 'https://chatbox.nimi.xyz/', version: '1.0.0', client_id: 'chatbox.web' },
-  };
-  function home(appId: string, paused: boolean) {
-    return renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(AccountOverviewView, {
-      user: { id: 'u-1' }, runtimeStatus: { kind: 'bound', binding: { bindingId: 'b-1', displayName: 'PC', validAfter: '' } },
-      platform: 'windows', locale: 'en', hostedWebApps: [{ ...app, appId }],
-      access: paused ? {
-        enabled: true, bindingId: 'b-1', connectionState: 3, connectedPeers: 1,
-        reasonCode: '', connections: [], wakePolicies: [],
-        sources: [{
-          clientId: app.web.client_id, appId, displayName: 'Chatbox', origin: 'https://chatbox.nimi.xyz',
-          sourceRevision: '1', officialManager: false, appAccess: [], capabilityContractRefs: [],
-          state: RemoteSourceAccessState.PAUSED, pendingRequestId: '', autoApproved: false,
-          remoteWakeAllowed: false, boundWakeLaunchSelector: new Uint8Array(),
-        }],
-      } : null,
-    })));
-  }
-  const live = home(app.appId, false);
-  assert.match(live, /Read a long document/);
-  assert.equal(live.match(/href="https:\/\/chatbox\.nimi\.xyz\/\?nimi_launch=1&amp;lang=en"/g)?.length, 2);
-  assert.doesNotMatch(home('another.publisher.chatbox', false), /Read a long document/);
-  const paused = home(app.appId, true);
-  assert.doesNotMatch(paused, /nimi_launch/);
-  assert.match(paused, /Paused/);
-  assert.equal(paused.match(/href="\/account\/apps\/chatbox\?lang=en"/g)?.length, 2);
-});
-
-test('hosted web app parser maps v2 taxonomy genres and tags while omitting unknown genres', () => {
-  const taxonomy = {
-    genres: [
-      {
-        id: 'research-learning',
-        slug: 'research-learning',
-        label: { en: 'Research & Learning', zh: '研究与学习' },
-        description: { en: 'Research', zh: '研究' },
-        icon_token: 'book',
-        display_order: 1,
-      },
-    ],
-    tags: [
-      { id: 'privacy-research', label: { en: 'Research', zh: '隐私研究' }, group: 'privacy' as const },
-    ],
-  };
-  const hash = 'c'.repeat(64);
-  const makeCard = (slug: string, primaryGenre: string, tagIds: string[]) => ({
-    app_id: `nimi.${slug}`,
-    slug,
-    publisher_id: 'nimi',
-    display_name: slug,
-    names: { en: slug, zh: slug },
-    taglines: {},
-    summaries: { zh: '工作区', en: 'Workspace' },
-    default_locale: 'en',
-    origin: 'nimi-official',
-    upstream: null,
-    distribution_modes: ['hosted-web'],
-    bundled_target: null,
-    pc_targets: [],
-    pc_target_releases: {},
-    displayed_version: null,
-    web: { url: `https://${slug}.nimi.xyz/`, version: '1.0.0' },
-    capabilities: [],
-    primary_genre: primaryGenre,
-    secondary_genres: [],
-    tag_ids: tagIds,
-    accent_color: '#1476d4',
-    surface_tone: 'light',
-    active_revision: 1,
-    updated_at: null,
-    blocked: false,
-    media: {
-      icon: { alt: { en: slug }, default: { url: `https://media.nimi.ai/nimi.${slug}/${hash}.png`, width: 512, height: 512, media_type: 'image/png' } },
-      capsule_wide: { alt: { en: slug }, default: { url: `https://media.nimi.ai/nimi.${slug}/${hash}.webp`, width: 1280, height: 720, media_type: 'image/webp' } },
-    },
-    license: 'MIT',
-    repository: `https://github.com/nimiplatform/${slug}`,
-    safety_summary: null,
-  });
-  const parsed = hostedWebAppsFromProducts(
-    [
-      makeCard('open-notebook', 'research-learning', ['privacy-research']),
-      makeCard('mystery', 'unlisted-genre', []),
-    ],
-    taxonomy,
-  );
-  assert.equal(parsed.length, 2);
-  assert.equal(parsed[0]?.category, 'research-learning');
-  assert.deepEqual(parsed[0]?.tags, { zh: ['隐私研究'], en: ['Research'] });
-  assert.equal(parsed[1]?.category, undefined);
-});
-
-test('bound overview preserves future activation notices and app descriptions without repeating the directory', () => {
-  const user = {
-    id: 'u-1',
-    displayName: 'Halliday',
-    handle: '@halliday',
-    isTwoFactorEnabled: false,
-  };
-  const apps = [
-    {
-      appId: 'nimi.open-notebook',
-      slug: 'open-notebook',
-      displayName: 'Open Notebook',
-      summary: { zh: '个人研究工作区', en: 'Private research workspace' },
-      iconUrl: null,
-      category: 'research-learning' as const,
-      tags: { zh: ['隐私研究'] },
-      web: { url: 'https://open-notebook.nimi.xyz/', version: '1.15.1' },
-    },
-    {
-      appId: 'nimi.openmontage',
-      slug: 'openmontage',
-      displayName: 'OpenMontage',
-      summary: { zh: '视频编排工坊', en: 'Video composition studio' },
-      iconUrl: null,
-      category: 'video-media' as const,
-      web: { url: 'https://openmontage.nimi.xyz/', version: '0.1.3' },
-    },
   ];
-
-  const pastHtml = renderToStaticMarkup(
-    createElement(
-      MemoryRouter,
-      {},
-      createElement(AccountOverviewView, {
-        user,
-        runtimeStatus: {
-          kind: 'bound',
-          binding: {
-            bindingId: 'b-1',
-            displayName: 'Harness Source Dev',
-            validAfter: '2026-11-19T05:09:18.000Z',
-          },
-        },
-        hostedWebApps: apps,
-        pendingReceivedCount: 0,
-        platform: 'macos',
-        locale: 'zh',
-        nowMs: Date.parse('2026-11-24T04:00:00.000Z'),
-      }),
-    ),
-  );
-  assert.ok(!pastHtml.includes('远程接入最早生效时间'), 'Past activation timestamps belong in /account/runtime');
-  assert.ok(!pastHtml.includes('ac-space-pending-link'), 'Pending requests pill stays hidden when count is 0');
-  assert.ok(!pastHtml.includes('ac-category-pills'), 'Overview stays a compact Quick Launch without duplicating the full Apps catalog filter bar');
-  assert.ok(pastHtml.includes('Open Notebook'));
-  assert.ok(pastHtml.includes('OpenMontage'));
-  assert.ok(pastHtml.includes('隐私研究'));
-
-  const futureHtml = renderToStaticMarkup(
-    createElement(
-      MemoryRouter,
-      {},
-      createElement(AccountOverviewView, {
-        user,
-        runtimeStatus: {
-          kind: 'bound',
-          binding: {
-            bindingId: 'b-1',
-            displayName: 'Harness Source Dev',
-            validAfter: '2026-11-24T04:01:00.000Z',
-          },
-        },
-        hostedWebApps: apps,
-        pendingReceivedCount: 0,
-        platform: 'macos',
-        locale: 'zh',
-        nowMs: Date.parse('2026-11-24T04:00:00.000Z'),
-      }),
-    ),
-  );
-  assert.ok(futureHtml.includes('远程接入最早生效时间'), 'Future activation window stays visible during the initial minute');
+  const admitted = products.map((candidate) => storefrontCardSchema.safeParse(candidate))
+    .flatMap((result) => result.success && result.data.web && !result.data.blocked ? [result.data.slug] : []);
+  assert.deepEqual(admitted, ['zhiyu']);
 });
 
-test('account frame keeps only in-portal tabs in topbar and renders a left sidebar only on settings routes', async () => {
+test('the binding page preserves platform-specific install caveats and download links', () => {
+  for (const locale of ['zh', 'en'] as const) {
+    for (const platform of ['windows', 'macos', 'mobile', 'linux'] as const) {
+      const html = renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(InstallNimiPanel, { platform, locale })));
+      assert.ok(html.includes('href="/account/download"'));
+      if (platform === 'windows' && windowsInstaller) {
+        const warning = html.indexOf('SmartScreen');
+        assert.ok(warning > 0 && warning < html.indexOf(`href="${windowsInstaller.url}"`));
+      } else if (platform === 'macos' && macosInstaller) {
+        assert.ok(html.includes(`href="${macosInstaller.url}"`));
+      } else {
+        assert.ok(!html.includes('/releases/download/'));
+      }
+    }
+  }
+});
+
+test('Home uses the same navigation on overview, settings and connections, except focused confirmation', async () => {
   await initializeWebAccountI18n();
   const user = { id: 'u-1', displayName: 'Halliday', handle: '@halliday', isTwoFactorEnabled: false };
 
@@ -744,27 +386,23 @@ test('account frame keeps only in-portal tabs in topbar and renders a left sideb
         user,
         working: false,
         pendingReceivedCount: 2,
-        hostStatus: { displayName: 'My PC', state: 'online' },
         onSignOut: () => {},
         children: createElement('div', {}, 'portal-body'),
       }),
     ),
   );
   assert.match(portalHtml, /data-account-layout="portal"/);
-  assert.ok(!portalHtml.includes('ac-settings-sidebar'), 'Home stays sidebar-free');
+  assert.ok(!portalHtml.includes('panel:settings-sidebar'), 'Home has no settings subnavigation');
   assert.ok(portalHtml.includes('home-stage-scroll-viewport'), 'HomeStageContent marks its ScrollArea viewport');
-  assert.ok(portalHtml.includes('data-stage-width="wide"'), 'Portal/Apps/Explore routes use wide 1400px canvas');
-  assert.ok(!portalHtml.includes('data-testid="home-shell-desktop-rail"'));
+  assert.ok(portalHtml.includes('data-stage-width="default"'), 'The overview uses the common centered column');
+  assert.ok(portalHtml.includes('data-testid="home-shell-desktop-rail"'));
   assert.ok(!portalHtml.includes('data-testid="home-shell-mobile-tabs"'));
   assert.match(portalHtml, /aria-current="page"[^>]*href="\/account\?lang=(?:zh|en)"/);
   for (const path of ['apps', 'explore', 'runtime']) {
     assert.ok(portalHtml.includes(`href="/account/${path}?lang=`));
   }
-  assert.ok(portalHtml.includes('role="search"'));
-  assert.ok(portalHtml.includes('name="q"'));
-  assert.equal(portalHtml.match(/home-shell-pc-status/g)?.length, 1);
-  assert.ok(portalHtml.includes('href="/account/friends?view=received"'));
-  assert.ok(portalHtml.includes('ac-friend-alert-pill'));
+  assert.ok(!portalHtml.includes('role="search"'), 'Search belongs to the task surface');
+  assert.ok(!portalHtml.includes('ac-friend-alert-pill'), 'The overview owns the attention action');
   assert.ok(portalHtml.includes('ac-topbar-lang'), 'Account topbar uses the shared LanguageToggle');
   assert.match(portalHtml, /aria-haspopup="menu"[^>]*aria-label="(?:语言|Language)"/);
 
@@ -799,8 +437,9 @@ test('account frame keeps only in-portal tabs in topbar and renders a left sideb
     ),
   );
   assert.match(settingsHtml, /data-account-layout="settings"/);
-  assert.ok(settingsHtml.includes('ac-settings-sidebar'), 'Settings subpages render the vertical left sidebar');
-  assert.ok(settingsHtml.includes('ac-back-portal'));
+  assert.ok(settingsHtml.includes('panel:settings-sidebar'), 'Settings use the shared workspace');
+  assert.ok(settingsHtml.includes('settings-search'));
+  assert.match(settingsHtml, /data-home-destination="home"[^>]*href="\/account\?lang=(?:en|zh)"/);
   assert.ok(!settingsHtml.includes('ac-friend-alert-pill'));
 
   const hostHtml = renderToStaticMarkup(
@@ -818,8 +457,14 @@ test('account frame keeps only in-portal tabs in topbar and renders a left sideb
   );
   assert.match(hostHtml, /data-account-layout="host"/);
   assert.ok(hostHtml.includes('data-testid="home-shell-desktop-rail"'));
-  assert.ok(hostHtml.includes('data-testid="home-shell-mobile-tabs"'));
-  assert.ok(!hostHtml.includes('ac-settings-sidebar'));
+  assert.ok(!hostHtml.includes('data-testid="home-shell-mobile-tabs"'));
+  assert.ok(hostHtml.includes('data-stage-width="default"'));
+  assert.match(hostHtml, /<a [^>]*aria-current="page"[^>]*href="\/account\/runtime\?lang=(?:zh|en)"/);
+  assert.ok(!hostHtml.includes('role="search"'));
+  for (const path of ['', '/apps', '/explore']) {
+    assert.ok(hostHtml.includes(`href="/account${path}?lang=`));
+  }
+  assert.ok(!hostHtml.includes('panel:settings-sidebar'));
 
   const downloadHtml = renderToStaticMarkup(
     createElement(
@@ -835,7 +480,7 @@ test('account frame keeps only in-portal tabs in topbar and renders a left sideb
     ),
   );
   assert.match(downloadHtml, /data-account-layout="download"/);
-  assert.ok(!downloadHtml.includes('ac-settings-sidebar'));
+  assert.ok(!downloadHtml.includes('panel:settings-sidebar'));
   assert.ok(downloadHtml.includes('id="preview-scope"'), '/account/download reuses the shared download hero');
   assert.ok(downloadHtml.includes('id="download-desktop"'), '/account/download reuses the shared platform card');
   assert.ok(downloadHtml.includes('id="download-onboarding-heading"'), '/account/download reuses the shared onboarding steps');
@@ -1146,7 +791,7 @@ test('AccountAvatar renders Scheme A deterministic mesh monogram without photo a
   const fallbackHtml = renderToStaticMarkup(
     createElement(AccountAvatar, {
       user: { id: 'acc-halliday', displayName: 'Halliday', handle: 'halliday' },
-      size: 'large',
+      size: 'normal',
     }),
   );
   assert.match(fallbackHtml, /data-nimi-avatar-mesh="(glacier|mint|apricot|sage|rose|amber|periwinkle|slate)"/);
@@ -1208,39 +853,9 @@ test('single-locale v2 summaries fall back via default_locale', () => {
     safety_summary: null,
   };
 
-  const summaryRow = readProductSummary(singleLocaleCard);
-  assert.ok(summaryRow);
-  assert.equal(summaryRow.summary.zh, '仅提供中文的案件推演简介');
-  assert.equal(summaryRow.summary.en, '仅提供中文的案件推演简介');
-
-  const apps = hostedWebAppsFromProducts([singleLocaleCard]);
-  assert.equal(apps.length, 1);
-  assert.equal(apps[0]?.defaultLocale, 'zh');
-  assert.equal(apps[0]?.summary.en, '仅提供中文的案件推演简介');
-
-  const html = renderToStaticMarkup(
-    createElement(
-      MemoryRouter,
-      {},
-      createElement(AccountOverviewView, {
-        user: { id: 'u-1', displayName: 'Halliday', handle: '@halliday', isTwoFactorEnabled: false },
-        runtimeStatus: {
-          kind: 'bound',
-          binding: {
-            bindingId: 'b-1',
-            displayName: 'Halliday PC',
-            validAfter: '2026-11-24T04:00:00.000Z',
-          },
-        },
-        hostedWebApps: apps,
-        pendingReceivedCount: 0,
-        platform: 'macos',
-        locale: 'en',
-      }),
-    ),
-  );
-  assert.ok(html.includes('异调局'));
-  assert.ok(html.includes('仅提供中文的案件推演简介'));
+  const card = storefrontCardSchema.parse(singleLocaleCard);
+  assert.equal(storefrontText(card.summaries, 'en', card.default_locale), '仅提供中文的案件推演简介');
+  assert.equal(storefrontText(card.names, 'en', card.default_locale), '异调局');
 });
 
 test('admittedDestination, postLoginAccountPath, and buildAppLaunchUrl handle deep Home Web links and launch hints safely', () => {
@@ -1773,4 +1388,18 @@ test('runtime manager surfaces awaiting-pc-approval state cleanly and uses 1-cli
   assert.doesNotMatch(sessionSrc, /sessionStorage/);
   assert.doesNotMatch(sessionSrc, /window\.location\.assign/);
   assert.doesNotMatch(sessionSrc, /matchesRuntimeClientCallback/);
+});
+
+test('sign-in restores the selected catalog and reader while dropping unrelated query parameters', () => {
+  for (const [path, params] of [
+    ['/account/apps', { q: 'Actual & C++', carrier: 'hosted-web' }],
+    ['/account/explore', { tab: 'characters', q: '叶小满', worldQ: '星河', worldId: 'z04', topicId: 'comedy' }],
+    ['/account/explore/worlds/z04', { view: 'reader' }],
+  ] as const) {
+    const login = accountLoginUrl(path, '?' + new URLSearchParams({ ...params, lang: 'zh', extra: 'drop' }));
+    const returnTo = accountReturnTo(new URL(login, 'https://nimi.test').search);
+    const destination = new URL(postLoginAccountPath(returnTo, 'zh'), 'https://nimi.test');
+    assert.equal(destination.pathname, path);
+    assert.deepEqual(Object.fromEntries(destination.searchParams), { ...params, lang: 'zh' });
+  }
 });

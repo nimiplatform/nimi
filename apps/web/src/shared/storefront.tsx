@@ -3,7 +3,6 @@ import type { ReactElement } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { StorefrontDirectory } from '@nimiplatform/storefront-ui';
 import {
-  storefrontCardSchema,
   publicationDeadline,
   storefrontDetailSchema,
   storefrontFiltersSchema,
@@ -18,28 +17,6 @@ import type { WebLocale } from './locale.js';
 import { observeProducts, startPublicationRead, withdrawProduct } from './publication.js';
 
 export const DIRECTORY_ENDPOINT = '/.well-known/nimi-apps';
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-export function readProductSummary(value: unknown) {
-  const parsed = storefrontCardSchema.safeParse(value);
-  if (!parsed.success) return null;
-  const p = parsed.data;
-  return {
-    storefront: p,
-    slug: p.slug,
-    display_name: p.display_name,
-    summary: {
-      en: storefrontText(p.summaries, 'en', p.default_locale),
-      zh: storefrontText(p.summaries, 'zh', p.default_locale),
-    },
-    blocked: p.blocked,
-    web: p.web,
-    icon_url: p.media.icon.default.url,
-  };
-}
 
 async function getStorefrontJson(path: string, signal: AbortSignal) {
   const sequence = startPublicationRead();

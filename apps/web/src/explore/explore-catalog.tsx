@@ -1,49 +1,25 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, Globe2, Search, UserRound } from 'lucide-react';
+import { exploreCatalogQuery, resolveExploreTab } from '../shared/catalog-query.js';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Globe2, UserRound } from 'lucide-react';
 import { MediaImage } from '@nimiplatform/kit/features/media';
-import { Button, EmptyState, InlineAlert, SearchField } from '@nimiplatform/kit/ui';
+import { Button, InlineAlert } from '@nimiplatform/kit/ui';
+import {
+  CharacterTopicsRail, CharacterWorldFilterPopover, ExploreCatalogHeader,
+  ExploreCharacterResults, ExploreRefreshNotice, ExplorePagination, ExploreProvider, ExploreSectionNav, ExploreWorldGallery,
+  characterDiscoveryQuery, selectExploreCharacters, selectWorldCatalogWorlds, selectWorldFavorites, useExploreSearch, type ExploreTarget, type ExploreWorldItem,
+} from '@nimiplatform/home-shell-ui/explore';
 import { asNimiError } from '@nimiplatform/sdk/types';
 import type { Realm } from '@nimiplatform/sdk/realm';
 import type { RealmModel } from '@nimiplatform/sdk/realm/generated';
 import { accountLoginUrl } from '../auth/account-center-model.js';
-import { AccountHeading } from '../auth/account-center-layout.js';
+import { useWebWorldFavorites } from './world-favorites.js';
+import type { useAccountCatalogCache } from '../shared/catalog-cache.js';
+import { isExploreUnavailable, rejectExploreAccess, useExploreSession } from './explore-session.js';
 import {
-  characterPath,
-  loadCatalog,
-  resolveExploreTab,
-  worldPath,
-  type CatalogEntry,
-  type CatalogPage,
-  type ExploreLocale,
-  type ExploreTab,
+  catalogLimit, characterPath, loadCatalog, openingWorldIds, worldPath,
+  type CatalogPage, type ExploreLocale, type ExploreRequest, type ExploreTab,
 } from './explore-data.js';
-
-export function catalogCard(entry: CatalogEntry) {
-  if (entry.type === 'world') {
-    const { world } = entry;
-    const { assets, external } = world.media;
-    const cover = assets.hero ?? assets.banner ?? assets.icon;
-    return {
-      to: worldPath(world.id),
-      title: world.name,
-      summary: world.summary,
-      eyebrow: [world.genre, world.era].filter(Boolean).join(' · '),
-      delivery: cover?.delivery,
-      url: cover?.externalUrl ?? external.heroUrl ?? external.bannerUrl ?? external.iconUrl,
-    };
-  }
-  const { character } = entry;
-  const hasPortrait = Boolean(character.portraitMedia || character.portraitUrl);
-  return {
-    to: characterPath(character.sourceRef),
-    title: character.displayName,
-    summary: character.summary,
-    eyebrow: character.worldName,
-    delivery: hasPortrait ? character.portraitMedia : character.avatarMedia,
-    url: hasPortrait ? character.portraitUrl : character.avatarUrl,
-  };
-}
 
 export function ExploreImage({
   delivery,
@@ -84,19 +60,22 @@ export function ExploreProblem({
   error,
   locale,
   retry,
+  stale,
 }: {
   error: unknown;
   locale: ExploreLocale;
   retry: () => void;
+  stale?: boolean;
 }) {
   const zh = locale === 'zh';
   const status = asNimiError(error).details?.status;
+  if (stale) return <ExploreRefreshNotice locale={locale} retry={retry} />;
   const text =
     status === 401
       ? zh
         ? '登录已过期，请重新登录查看。'
         : 'Your session expired. Sign in again to continue.'
-      : status === 403 || status === 404
+      : status === 403 || status === 404 || status === 410
         ? zh
           ? '当前账号无法查看此内容，或内容已下架。'
           : 'This content is unavailable or your account cannot view it.'
@@ -114,7 +93,7 @@ export function ExploreProblem({
       action={
         status === 401 ? (
           <Link
-            className="text-sm font-semibold text-[var(--nimi-action-primary-bg)] underline underline-offset-2"
+            className="text-sm font-semibold text-[var(--nimi-status-info-soft-text)] underline underline-offset-2"
             to={accountLoginUrl(window.location.pathname, window.location.search)}
           >
             {zh ? '重新登录' : 'Sign in again'}
@@ -131,305 +110,210 @@ export function ExploreProblem({
   );
 }
 
-export function exploreCatalogPath(tab: ExploreTab, term: string, locale: ExploreLocale): string {
-  const next = new URLSearchParams({ lang: locale, tab });
-  if (term.trim()) next.set('q', term.trim());
-  return `/account/explore?${next.toString()}`;
+type CatalogRequest = 'refresh' | 'append';
+type CatalogState = {
+  cache: ReturnType<typeof useAccountCatalogCache>;
+  key: string;
+  page?: CatalogPage;
+  request?: CatalogRequest;
+  problem?: { error: unknown; request: CatalogRequest };
+};
+
+function appendPage(page: CatalogPage, next: CatalogPage) {
+  return { ...next, items: [...page.items, ...next.items] };
 }
 
-export function ExploreCatalog({
-  realm,
-  search,
-  locale,
-  captureScroll,
-}: {
-  realm: Realm;
-  search: string;
-  locale: ExploreLocale;
-  captureScroll: () => void;
-}) {
-  const params = new URLSearchParams(search);
-  const q = params.get('q')?.trim() || '';
-  const tab = resolveExploreTab(search);
-  const zh = locale === 'zh';
-  const navigate = useNavigate();
-  const [draft, setDraft] = useState(q);
-  const [page, setPage] = useState<CatalogPage | null>(null);
-  const [error, setError] = useState<unknown>();
-  const [loading, setLoading] = useState(false);
-  const [retry, setRetry] = useState(0);
-  const continuation = useRef<AbortController | null>(null);
+// Keep controls mounted as the URL changes. Only a snapshot for this owner and
+// exact filter is eligible, including when the user navigates with Back.
+function useExploreCatalog(realm: Realm, { kind, q = '', topicId = '', worldId = '', favoriteIds }: ExploreRequest, enabled = true) {
+  const { cache, session, expired } = useExploreSession();
+  const tab = kind === 'characters' ? kind : 'worlds';
+  const key = enabled && !expired ? JSON.stringify([kind, q, topicId, worldId, favoriteIds]) : '';
+  const query = useMemo(() => ({ kind, q, topicId, worldId, favoriteIds }), [kind, q, topicId, worldId, favoriteIds]);
+  const limit = catalogLimit(query);
+
+  function initialState(): CatalogState {
+    const cached = enabled && !expired ? cache.readExplore(tab, key, limit) : undefined;
+    return { cache, key, page: cached?.value, request: enabled && !expired && !cached?.fresh ? 'refresh' : undefined };
+  }
+  const [state, setState] = useState(initialState);
+  if (state.cache !== cache || state.key !== key) setState(initialState());
+  const { page, request, problem } = state;
 
   useEffect(() => {
-    setDraft(q);
-  }, [q, tab]);
-
-  useEffect(() => {
+    if (!request) return;
     const controller = new AbortController();
-    setPage(null);
-    setError(undefined);
-    setLoading(true);
-    loadCatalog(realm, tab, q, null, controller.signal)
-      .then((result) => {
-        if (!controller.signal.aborted) setPage(result);
-      })
-      .catch((reason) => {
-        if (!controller.signal.aborted) setError(reason);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => {
-      controller.abort();
-      continuation.current?.abort();
-      continuation.current = null;
-    };
-  }, [realm, tab, q, retry]);
-
-  async function loadMore() {
-    if (!page?.nextCursor || continuation.current) return;
-    const stop = new AbortController();
-    continuation.current = stop;
-    setLoading(true);
-    setError(undefined);
-    try {
-      const next = await loadCatalog(realm, tab, q, page.nextCursor, stop.signal);
-      if (!stop.signal.aborted) {
-        setPage({ ...next, items: [...page.items, ...next.items] });
+    const signal = AbortSignal.any([controller.signal, session]);
+    async function load() {
+      if (request === 'append' && page?.nextCursor) {
+        return appendPage(page, await loadCatalog(realm, query, page.nextCursor, signal));
       }
-    } catch (reason) {
-      if (!stop.signal.aborted) setError(reason);
-    } finally {
-      if (continuation.current === stop) {
-        continuation.current = null;
-        setLoading(false);
+      // Rebuild the visible range atomically, even if the service returned a short page.
+      let result = await loadCatalog(realm, query, null, signal);
+      for (let index = 1; index < (page?.items.length ?? 1) && result.nextCursor && !signal.aborted; index++) {
+        result = appendPage(result, await loadCatalog(realm, query, result.nextCursor, signal));
       }
+      return result;
     }
+    void load().then(result => {
+      if (signal.aborted) return;
+      cache.writeExplore(tab, key, limit, result);
+      setState({ cache, key, page: result });
+    }).catch(error => {
+      if (signal.aborted) return;
+      if (isExploreUnavailable(error)) {
+        rejectExploreAccess(cache, error);
+        setState({ cache, key, problem: { error, request: 'refresh' } });
+      } else {
+        setState({ cache, key, page, problem: { error, request } });
+      }
+    });
+    return () => controller.abort();
+  }, [cache, session, realm, query, key, tab, limit, request, page]);
+
+  return {
+    page, request, problem: expired ? { error: session.reason, request: 'refresh' } : problem,
+    retry: () => setState({ cache, key, page, request: problem?.request }),
+    loadMore: () => setState({ cache, key, page, request: 'append' }),
+  };
+}
+
+export function useExploreTopics(realm: Realm, enabled = true) {
+  const taxonomy = useExploreCatalog(realm, { kind: 'topics' }, enabled);
+  const topics = taxonomy.page?.items.flatMap(entry => entry.type === 'topic' ? entry.items : []) ?? [];
+  return { taxonomy, topics };
+}
+
+function worldsIn(page?: CatalogPage) {
+  return page?.items.flatMap(entry => entry.type === 'world' ? entry.items : []) ?? [];
+}
+
+export function ExploreCatalog({ accountId, realm, search, locale }: { accountId: string; realm: Realm; search: string; locale: ExploreLocale }) {
+  const navigate = useNavigate();
+  const { cache } = useExploreSession();
+  const { key: entry } = useLocation();
+  const tab = resolveExploreTab(search);
+  const characters = tab === 'characters';
+  const params = exploreCatalogQuery(search);
+  const term = new URLSearchParams(search).get('q') ?? '';
+  const saved = useWebWorldFavorites(accountId);
+  const favorites = params.get('collection') === 'favorites';
+  const topicId = favorites ? '' : params.get('topicId') ?? '';
+  const worldId = params.get('worldId') ?? '';
+  const [typing, setTyping] = useState<string>();
+  const query = useExploreSearch(term);
+  const pending = typing === term && term.trim() !== '' && query !== term.trim();
+  const [worldTerm, setWorldTerm] = useState('');
+  const [pickedWorld, setPickedWorld] = useState<ExploreWorldItem>();
+  const worldQuery = useExploreSearch(worldTerm);
+  const browsing = !characters && !favorites && !term.trim() && !topicId;
+  const { page, request, problem, retry, loadMore } = useExploreCatalog(realm, favorites
+    ? { kind: 'favorites', favoriteIds: saved.ids }
+    : { kind: tab, q: term.trim(), topicId, worldId },
+    favorites ? !saved.error : !pending);
+  // A refused primary read invalidates other copies of the same catalog.
+  // Disable their observers as well so late responses cannot repopulate the cache.
+  const denied = Boolean(problem && isExploreUnavailable(problem.error));
+  const { taxonomy, topics } = useExploreTopics(realm, !denied);
+  const opening = useExploreCatalog(realm, { kind: 'opening' }, browsing && !denied);
+  const filter = useExploreCatalog(realm, { kind: 'worlds', q: worldQuery, topicId }, characters && !denied);
+  const worldOptions = worldsIn(filter.page);
+  const selectedWorld = worldOptions.find(item => item.id === worldId)
+    ?? (pickedWorld?.id === worldId ? pickedWorld : undefined);
+  const people = selectExploreCharacters(
+    page?.items.filter(batch => batch.type === 'character') ?? [],
+    characterDiscoveryQuery(term, worldId).diversify,
+  );
+  const worlds = favorites ? selectWorldFavorites(worldsIn(page), term)
+    : selectWorldCatalogWorlds(page?.items.filter(batch => batch.type === 'world') ?? [], term, topicId);
+  const zh = locale === 'zh';
+
+  function change(fields: Record<string, string>, replace = true) {
+    const next = new URLSearchParams({ lang: locale, tab });
+    params.forEach((value, key) => next.set(key, value));
+    for (const [key, value] of Object.entries(fields)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    navigate('/account/explore?' + next.toString(), { replace });
   }
 
-  const detailQuery = `?lang=${locale}`;
+  function selectTab(next: ExploreTab) {
+    if (next === tab) return;
+    setTyping(undefined);
+    setWorldTerm('');
+    change({
+      tab: next, q: params.get(characters ? 'worldQ' : 'characterQ') ?? '',
+      worldQ: characters ? '' : term.trim(), characterQ: characters ? term.trim() : '',
+      worldId: '', topicId: '', collection: '',
+    }, false);
+  }
+
+  function detail(path: string): ExploreTarget {
+    const href = path + '?lang=' + locale;
+    return { href, open: () => { navigate(href, { state: { exploreOrigin: 'catalog' } }); } };
+  }
+
+  const worldPicker = (
+    <CharacterWorldFilterPopover worldOptions={worldOptions} searchText={worldTerm} onSearchChange={setWorldTerm}
+      selectedWorldId={worldId} selectedWorldName={selectedWorld?.name} fallbackWorldName={people[0]?.worldName}
+      loading={(!filter.page && Boolean(filter.request)) || worldTerm.trim() !== worldQuery}
+      hasNextPage={Boolean(filter.page?.nextCursor)} loadingMore={filter.request === 'append'} offline={false}
+      loadError={filter.problem?.request === 'refresh'} loadMoreError={filter.problem?.request === 'append'}
+      onSelectWorld={id => {
+        setPickedWorld(worldOptions.find(world => world.id === id));
+        change({ worldId: id });
+      }}
+      onLoadMore={filter.loadMore} onRetry={filter.retry} />
+  );
+  const error = problem && (
+    <ExploreProblem error={problem.error} locale={locale} stale={Boolean(page) && problem.request === 'refresh'} retry={retry} />
+  );
+  const loading = (!favorites && pending) || Boolean(request && !page);
+  const footer = !problem && page?.nextCursor ? (
+    <ExplorePagination key={JSON.stringify([tab, term, topicId, worldId, page.nextCursor])} view={tab}
+      loading={request === 'append'} disabled={request === 'refresh'} onLoadMore={loadMore} />
+  ) : null;
 
   return (
-    <section className="space-y-5" aria-label={zh ? '探索目录' : 'Explore catalog'}>
-      <AccountHeading
-        title={zh ? '探索' : 'Explore'}
-        description={
-          zh
-            ? '浏览 Nimi 公开故事世界与角色档案，在网页端发现想要认识的伙伴。'
-            : 'Browse public Nimi worlds and character profiles to discover companions.'
-        }
-      />
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <nav
-          className="inline-flex items-center gap-1 rounded-[var(--nimi-radius-full)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-sunken)] p-1"
-          aria-label={zh ? '探索分类' : 'Explore categories'}
-        >
-          <Link
-            aria-current={tab === 'worlds' ? 'page' : undefined}
-            to={exploreCatalogPath('worlds', '', locale)}
-            className={`inline-flex items-center gap-1.5 rounded-[var(--nimi-radius-full)] px-3.5 py-1.5 text-sm font-semibold transition-colors ${
-              tab === 'worlds'
-                ? 'bg-[var(--nimi-surface-card)] text-[var(--nimi-text-primary)] shadow-[var(--nimi-elevation-floating)]'
-                : 'text-[var(--nimi-text-secondary)] hover:text-[var(--nimi-text-primary)]'
-            }`}
-          >
-            <Globe2 size={15} aria-hidden="true" />
-            <span>{zh ? '世界' : 'Worlds'}</span>
-          </Link>
-          <Link
-            aria-current={tab === 'characters' ? 'page' : undefined}
-            to={exploreCatalogPath('characters', '', locale)}
-            className={`inline-flex items-center gap-1.5 rounded-[var(--nimi-radius-full)] px-3.5 py-1.5 text-sm font-semibold transition-colors ${
-              tab === 'characters'
-                ? 'bg-[var(--nimi-surface-card)] text-[var(--nimi-text-primary)] shadow-[var(--nimi-elevation-floating)]'
-                : 'text-[var(--nimi-text-secondary)] hover:text-[var(--nimi-text-primary)]'
-            }`}
-          >
-            <UserRound size={15} aria-hidden="true" />
-            <span>{zh ? '角色' : 'Characters'}</span>
-          </Link>
-        </nav>
-
-        <form
-          role="search"
-          className="w-full sm:w-72"
-          onSubmit={(event) => {
-            event.preventDefault();
-            navigate(exploreCatalogPath(tab, draft, locale), { replace: true });
-          }}
-        >
-          <SearchField
-            value={draft}
-            maxLength={100}
-            aria-label={zh ? '搜索探索目录' : 'Search the catalog'}
-            placeholder={tab === 'worlds' ? (zh ? '搜索世界…' : 'Search worlds…') : zh ? '搜索角色…' : 'Search characters…'}
-            clearLabel={zh ? '清空搜索' : 'Clear search'}
-            onChange={(event) => {
-              const nextValue = event.target.value;
-              setDraft(nextValue);
-              if (!nextValue && q) {
-                navigate(exploreCatalogPath(tab, '', locale), { replace: true });
-              }
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape' && (draft || q)) {
-                event.preventDefault();
-                setDraft('');
-                if (q) navigate(exploreCatalogPath(tab, '', locale), { replace: true });
-              }
-            }}
-            onClear={() => {
-              setDraft('');
-              if (q) navigate(exploreCatalogPath(tab, '', locale), { replace: true });
-            }}
-          />
-        </form>
-      </div>
-
-      {page ? (
-        <p className="text-xs text-[var(--nimi-text-muted)]" role="status">
-          {zh
-            ? tab === 'worlds'
-              ? `${page.totalCount} 个公开世界`
-              : `${page.totalCount} 位公开角色`
-            : `${page.totalCount} public ${tab === 'worlds' ? 'worlds' : 'characters'}`}
-        </p>
-      ) : null}
-
-      {page && page.items.length === 0 ? (
-        <EmptyState
-          icon={<Search size={20} aria-hidden="true" />}
-          title={zh ? '没有找到匹配的内容' : 'No matching results'}
-          description={
-            q
-              ? zh
-                ? '换个关键词试试，或清空当前搜索条件。'
-                : 'Try another keyword or clear your search filter.'
-              : zh
-                ? '当前分类暂未发布公开内容。'
-                : 'Nothing is publicly listed in this category yet.'
-          }
-          action={
-            q ? (
-              <Button
-                type="button"
-                tone="secondary"
-                size="sm"
-                onClick={() => {
-                  setDraft('');
-                  navigate(exploreCatalogPath(tab, '', locale), { replace: true });
-                }}
-              >
-                {zh ? '清空搜索' : 'Clear search'}
-              </Button>
-            ) : undefined
-          }
-        />
-      ) : null}
-
-      {loading && !page ? (
-        <div
-          className={
-            tab === 'worlds'
-              ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3'
-              : 'grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4'
-          }
-          role="status"
-          aria-busy="true"
-        >
-          {Array.from({ length: 6 }, (_, index) => (
-            <div
-              key={index}
-              className="overflow-hidden rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)]"
-            >
-              <div className={tab === 'worlds' ? 'aspect-[16/10] bg-[var(--nimi-surface-sunken)] animate-pulse' : 'aspect-[4/5] bg-[var(--nimi-surface-sunken)] animate-pulse'} />
-              <div className="space-y-2 p-3.5">
-                <div className="h-3 w-1/3 rounded bg-[var(--nimi-surface-sunken)] animate-pulse" />
-                <div className="h-4 w-2/3 rounded bg-[var(--nimi-surface-sunken)] animate-pulse" />
-                <div className="h-3 w-full rounded bg-[var(--nimi-surface-sunken)] animate-pulse" />
-              </div>
-            </div>
-          ))}
+    <ExploreProvider spotlightPosition={{ owner: cache, entry }} locale={locale} worldTarget={id => detail(worldPath(id))}>
+      <section className={characters ? 'character-discovery-surface @container space-y-4' : 'world-atlas space-y-4'}
+        aria-label={zh ? '探索目录' : 'Explore catalog'} data-nimi-density="regular">
+        <div className="sticky top-0 z-20 bg-[var(--nimi-surface-card)] pt-5">
+          <ExploreCatalogHeader view={tab} count={favorites && page ? worlds.length : page?.totalCount} value={term}
+            navigation={<ExploreSectionNav active={tab} onSelect={selectTab} />}
+            onChange={q => { setTyping(q); change({ q }); }}
+            tools={denied ? null : characters ? worldPicker : taxonomy.problem ? (
+              <Button tone="secondary" size="sm" onClick={taxonomy.retry}>{zh ? '重试专题' : 'Retry topics'}</Button>
+            ) : null} />
         </div>
-      ) : null}
-
-      {page && page.items.length > 0 ? (
-        <div
-          className={
-            tab === 'worlds'
-              ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3'
-              : 'grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4'
-          }
-        >
-          {page.items.map((entry) => {
-            const card = catalogCard(entry);
-            const isWorld = entry.type === 'world';
-            return (
-              <Link
-                key={card.to}
-                state={{ fromExplore: true }}
-                onClick={captureScroll}
-                to={card.to + detailQuery}
-                className="group flex flex-col overflow-hidden rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] text-left transition-[border-color,box-shadow,transform] duration-[var(--nimi-motion-fast)] hover:-translate-y-0.5 hover:border-[var(--nimi-border-strong)] hover:shadow-[var(--nimi-elevation-card-hover)] focus-visible:outline-none focus-visible:ring-[length:var(--nimi-focus-ring-width)] focus-visible:ring-[color:var(--nimi-focus-ring-color)]"
-              >
-                <div
-                  className={
-                    isWorld
-                      ? 'aspect-[16/10] w-full overflow-hidden bg-[var(--nimi-surface-sunken)]'
-                      : 'aspect-[4/5] w-full overflow-hidden bg-[var(--nimi-surface-sunken)]'
-                  }
-                >
-                  <ExploreImage
-                    world={isWorld}
-                    delivery={card.delivery}
-                    url={card.url}
-                    className="transition-transform duration-300 group-hover:scale-[1.02]"
-                  />
-                </div>
-                <div className="flex flex-1 flex-col gap-1 p-3.5">
-                  {card.eyebrow ? (
-                    <span className="truncate text-xs font-medium text-[var(--nimi-text-muted)]">
-                      {card.eyebrow}
-                    </span>
-                  ) : null}
-                  <h2 className="truncate text-[15px] font-semibold text-[var(--nimi-text-primary)]">
-                    {card.title}
-                  </h2>
-                  {card.summary ? (
-                    <p className="line-clamp-2 text-xs leading-relaxed text-[var(--nimi-text-secondary)]">
-                      {card.summary}
-                    </p>
-                  ) : null}
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-      ) : null}
-
-      {error != null ? (
-        <ExploreProblem
-          error={error}
-          locale={locale}
-          retry={() => (page ? void loadMore() : setRetry((x) => x + 1))}
-        />
-      ) : null}
-
-      {!error && loading && page ? (
-        <p className="text-xs text-[var(--nimi-text-muted)]" role="status">
-          {zh ? '正在加载更多…' : 'Loading more…'}
-        </p>
-      ) : null}
-
-      {!error && !loading && page?.nextCursor ? (
-        <div className="flex justify-center pt-2">
-          <Button type="button" tone="secondary" onClick={() => void loadMore()}>
-            <span>{zh ? '加载更多' : 'Load more'}</span>
-            <ArrowRight size={15} aria-hidden="true" />
-          </Button>
-        </div>
-      ) : null}
-    </section>
+        {characters ? (
+          <div className="space-y-5">
+            <CharacterTopicsRail topics={topics} selectedTopicId={topicId} topicsFailed={Boolean(taxonomy.problem)}
+              offline={false} onRetryTopics={taxonomy.retry} onTopicChange={id => {
+                change({ topicId: id, worldId: !id || id === topicId || selectedWorld?.topicIds?.includes(id) ? worldId : '' });
+              }} />
+            <ExploreCharacterResults items={people} totalCount={page?.totalCount ?? 0}
+              filtered={Boolean(term.trim() || worldId || topicId)} selectedWorldId={worldId}
+              onReset={() => change({ q: '', topicId: '', worldId: '' })}
+              characterTarget={item => detail(characterPath(item.sourceRef))}
+              loading={loading} problem={!page && error} footer={footer} />
+          </div>
+        ) : (
+          <ExploreWorldGallery worlds={worlds} searchQuery={term} topics={topics} topicId={topicId}
+            onTopicChange={id => change({ topicId: id, collection: '' })}
+            favorites={favorites} onFavoritesSelect={() => change({ collection: 'favorites', topicId: '' })}
+            favoritesUnavailable={favorites && saved.error
+              ? (zh ? '无法读取此浏览器中的收藏。' : 'Could not read favorites in this browser.') : undefined}
+            favoritesNote={zh ? '仅保存在此浏览器' : 'Saved in this browser only'}
+            leadWorlds={worldsIn(opening.page)}
+            pendingLeadIds={opening.request && !opening.page ? new Set(openingWorldIds) : undefined}
+            spotlightLoading={Boolean(opening.request && !opening.page)}
+            spotlightError={Boolean(opening.problem)} onRetrySpotlight={opening.retry}
+            loading={loading} error={Boolean(!page && problem)} problem={error} footer={footer} />
+        )}
+        {page && error}
+      </section>
+    </ExploreProvider>
   );
 }

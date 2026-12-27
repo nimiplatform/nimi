@@ -1,4 +1,4 @@
-import type { StorefrontDetail } from '@nimiplatform/storefront-ui/core';
+import { hasPublishedWebEntry, type StorefrontDetail } from '@nimiplatform/storefront-ui/core';
 import type { CharacterRef, ExploreLocale } from './explore-data.js';
 
 export const OFFICIAL_ZHIYU_WEB_URL = 'https://zhiyu.nimi.xyz/';
@@ -13,7 +13,7 @@ export function publishedCharacterHandoff(
   locale: ExploreLocale = 'zh',
 ): string | null {
   if (
-    product.blocked
+    !hasPublishedWebEntry(product)
     || product.app_id !== 'nimi.zhiyu'
     || product.slug !== 'zhiyu'
     || !product.distribution_modes.includes('hosted-web')

@@ -1,4 +1,3 @@
-import { AccountCatalogProvider } from '../shared/catalog-cache.js';
 import { AuthParticleBackground } from '@nimiplatform/home-shell-ui/particle-background';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useBeforeUnload, useBlocker, useLocation, useOutletContext } from 'react-router-dom';
@@ -42,9 +41,11 @@ import {
 import { accountHandle, accountLoginUrl } from './account-center-model.js';
 import { accountReadProblem, useAccountCopy, type AccountCopyKey } from './account-center-copy.js';
 import { onAccountForeground } from './account-foreground.js';
+import { AccountCatalogProvider, clearPublicCatalog } from '../shared/catalog-cache.js';
+import { ExploreCatalogSkeleton } from '@nimiplatform/home-shell-ui';
+import { resolveExploreTab } from '../shared/catalog-query.js';
 import type { AccountRouteContext } from '../account-router.js';
 import './account-center.css';
-import './account-home.css';
 
 const AccountExplore = lazy(() =>
   import('../explore/account-explore.js').then((module) => ({
@@ -126,26 +127,14 @@ function ManagedAccountFrame({
   children: React.ReactNode;
 }) {
   const manager = useAccountManager();
-  const hostState = manager.connected
-    ? 'connected'
-    : manager.primary === null
-      ? 'unbound'
-      : manager.presence === 'recently_online'
-        ? 'online'
-        : manager.presence === 'offline'
-          ? 'offline'
-          : 'unknown';
+
   return (
     <AccountCatalogProvider owner={String(user.id)}>
       <AccountFrame
         user={user}
         working={working}
         pendingReceivedCount={pendingReceivedCount}
-        hostActive={manager.connected || manager.presence === 'recently_online'}
-        hostStatus={{
-          displayName: manager.primary?.displayName ?? null,
-          state: hostState,
-        }}
+        hostActive={manager.connected}
         onSignOut={onSignOut}
       >
         {children}
@@ -255,6 +244,9 @@ export function AccountManagementPage() {
     };
   }, [confirmation, refresh, verifyingOwner]);
   const currentOwnerId = user ? String(user.id) : null;
+  useEffect(() => {
+    if (!checking && !currentOwnerId && !error) clearPublicCatalog();
+  }, [checking, currentOwnerId, error]);
   const pendingReceivedCount = receivedRequests && receivedRequests.owner === currentOwnerId ? receivedRequests.total : null;
   useEffect(() => {
     if (!currentOwnerId) {
@@ -281,7 +273,7 @@ export function AccountManagementPage() {
     const route = location.pathname.split('/')[2] || '';
     const key = (
       route === 'runtime'
-        ? 'runtimeNav'
+        ? 'overviewManageHost'
         : route === 'download'
           ? 'navDownloadDesktop'
           : route === 'apps'
@@ -293,9 +285,10 @@ export function AccountManagementPage() {
                 : 'overview'
     ) as AccountCopyKey;
     document.title = `${c(key)} · Nimi`;
-    document
-      .querySelector<HTMLHeadingElement>('.ac-page-heading h1, .ac-overview--bound h1, .ac-hero-header h1, .ac-portal-greeting h1, .download-hero h1')
-      ?.focus({ preventScroll: true });
+    const main = document.getElementById('account-content');
+    if (main && !main.contains(document.activeElement)) {
+      main.querySelector<HTMLElement>('h1[tabindex], [data-explore-back] button, [data-explore-back] a')?.focus({ preventScroll: true });
+    }
   }, [location.pathname, i18n.language]);
   async function performSignOut(owner: string, verify: boolean) {
     if (working || !user) return;
@@ -498,8 +491,13 @@ export function AccountManagementPage() {
           <Route
             path="explore/*"
             element={
-              <Suspense fallback={<p className="ac-muted" role="status">{c('loading')}</p>}>
-                <AccountExplore />
+              <Suspense fallback={(
+                <ExploreCatalogSkeleton
+                  tab={resolveExploreTab(location.search)}
+                  locale={i18n.language.startsWith('zh') ? 'zh' : 'en'}
+                />
+              )}>
+                <AccountExplore accountId={owner} />
               </Suspense>
             }
           />

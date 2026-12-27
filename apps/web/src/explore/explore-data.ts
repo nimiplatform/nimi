@@ -1,3 +1,9 @@
+import {
+  WORLD_ATLAS_LEAD_WORLD_IDS, WORLD_DISCOVERY_OPENING_IDS, WORLD_DISCOVERY_PAGE_SIZE, WORLD_SUMMARY_BATCH_SIZE,
+  characterDiscoveryQuery,
+  type ExploreWorldItem, type WorldAtlasTopic,
+} from '@nimiplatform/home-shell-ui/explore';
+import { isExploreUnavailable } from './explore-session.js';
 import type { Realm } from '@nimiplatform/sdk/realm';
 import type { RealmModel } from '@nimiplatform/sdk/realm/generated';
 
@@ -8,17 +14,50 @@ export type ExploreLocale = 'zh' | 'en';
 export type World = RealmModel<'WorldPublicItemDto'>;
 export type CatalogCharacter = RealmModel<'WorldPublicCharacterCatalogItemDto'>;
 export type SourceCard = RealmModel<'WorldPublicSourceCardDto'>;
-export type CatalogEntry =
-  | { type: 'world'; world: World }
-  | { type: 'character'; character: CatalogCharacter };
+
+type Batch =
+  | { type: 'world'; items: ExploreWorldItem[] }
+  | { type: 'character'; items: ReturnType<typeof projectCharacter>[] }
+  | { type: 'topic'; items: readonly WorldAtlasTopic[] };
 export type CatalogPage = {
-  items: CatalogEntry[];
+  // Preserve the service page boundaries so appending uses the same
+  // interleaving and de-duplication as a multi-page desktop query.
+  items: Batch[];
   totalCount: number;
   nextCursor: string | null;
 };
 
-export function resolveExploreTab(search: string): ExploreTab {
-  return new URLSearchParams(search).get('tab') === 'characters' ? 'characters' : 'worlds';
+export const openingWorldIds = [...WORLD_DISCOVERY_OPENING_IDS, ...WORLD_ATLAS_LEAD_WORLD_IDS];
+
+export type ExploreRequest = {
+  kind: ExploreTab | 'topics' | 'opening' | 'favorites';
+  favoriteIds?: readonly string[];
+  q?: string;
+  topicId?: string;
+  worldId?: string;
+};
+
+export function projectWorld(world: World): ExploreWorldItem {
+  const { assets, external } = world.media;
+  return {
+    id: world.id, name: world.name, genre: world.genre, type: world.type,
+    description: world.summary, tagline: world.tagline, topicIds: world.topicIds ?? undefined,
+    bannerMedia: assets.banner?.delivery ?? assets.hero?.delivery,
+    heroMedia: assets.hero?.delivery ?? assets.banner?.delivery,
+    bannerUrl: assets.banner?.externalUrl ?? external.bannerUrl ?? assets.hero?.externalUrl ?? external.heroUrl,
+    characterCount: world.stats.characterCount, personaCharacterCount: world.stats.personaCharacterCount,
+  };
+}
+
+function projectCharacter(character: CatalogCharacter) {
+  return {
+    sourceRef: character.sourceRef, name: character.displayName, summary: character.summary,
+    worldName: character.worldName, role: character.role,
+    avatarUrl: character.avatarUrl, avatarMedia: character.avatarMedia,
+    portraitUrl: character.portraitUrl, portraitMedia: character.portraitMedia,
+    voiceSampleUrl: character.voiceSampleUrl && /^https?:\/\//i.test(character.voiceSampleUrl.trim())
+      ? character.voiceSampleUrl.trim() : null,
+  };
 }
 
 export function characterPath({ kind, worldId, id }: CharacterLocation): string {
@@ -29,36 +68,54 @@ export function worldPath(worldId: string): string {
   return `/account/explore/worlds/${encodeURIComponent(worldId)}`;
 }
 
+export function catalogLimit({ kind, q = '', worldId = '' }: ExploreRequest) {
+  return kind === 'characters' ? characterDiscoveryQuery(q, worldId).limit : WORLD_DISCOVERY_PAGE_SIZE;
+}
+
 export async function loadCatalog(
   realm: Realm,
-  tab: ExploreTab,
-  q: string,
+  request: ExploreRequest,
   cursor: string | null,
   signal: AbortSignal,
-  limit = 20,
 ): Promise<CatalogPage> {
+  const { kind, q = '', topicId = '', worldId = '' } = request;
+  if (kind === 'topics') {
+    const topics = await realm.worldPublic.worldPublicControllerListWorldTopics({ path: {} }, { signal });
+    return { items: [{ type: 'topic', items: topics }], totalCount: topics.length, nextCursor: null };
+  }
+  if (kind === 'opening' || kind === 'favorites') {
+    const ids = kind === 'opening' ? openingWorldIds : request.favoriteIds ?? [];
+    const rows: World[] = [];
+    for (let i = 0; i < ids.length; i += WORLD_SUMMARY_BATCH_SIZE) {
+      const worldIds = ids.slice(i, i + WORLD_SUMMARY_BATCH_SIZE);
+      const batch = await realm.worldPublic.worldPublicControllerGetWorldCatalogByIds(
+        { path: {}, body: { worldIds, media: 'cover' } }, { signal },
+      );
+      rows.push(...batch);
+    }
+    return { items: [{ type: 'world', items: rows.map(projectWorld) }], totalCount: rows.length, nextCursor: null };
+  }
   const query = {
-    limit,
+    limit: catalogLimit(request),
     ...(q ? { q } : {}),
+    ...(topicId ? { topicId } : {}),
     ...(cursor ? { cursor } : {}),
   };
-  if (tab === 'worlds') {
+  if (kind === 'worlds') {
     const page = await realm.worldPublic.worldPublicControllerListWorldCatalog(
-      { path: {}, query: { ...query, media: 'cover' } },
-      { signal },
+      { path: {}, query: { ...query, media: 'cover' } }, { signal },
     );
     return {
-      items: page.items.map((world) => ({ type: 'world', world })),
+      items: [{ type: 'world', items: page.items.map(projectWorld) }],
       nextCursor: page.nextCursor,
       totalCount: page.totalCount,
     };
   }
   const page = await realm.worldPublic.worldPublicControllerListCharacterCatalog(
-    { path: {}, query },
-    { signal },
+    { path: {}, query: { ...query, ...(worldId ? { worldId } : {}) } }, { signal },
   );
   return {
-    items: page.items.map((character) => ({ type: 'character', character })),
+    items: [{ type: 'character', items: page.items.map(projectCharacter) }],
     nextCursor: page.nextCursor,
     totalCount: page.totalCount,
   };
@@ -170,11 +227,18 @@ export async function loadCharacter(
     }
   }
 
-  const nameFor = await relationshipNames(
-    realm,
-    connections.map((connection) => connection.target),
-    signal,
-  );
+  const cover = card.media.assets.profileCover;
+  const hasCover = Boolean(cover?.delivery || cover?.externalUrl || card.media.external.profileCoverUrl);
+  const [nameFor, worlds] = await Promise.all([
+    relationshipNames(realm, connections.map(connection => connection.target), signal),
+    hasCover ? null : realm.worldPublic.worldPublicControllerGetWorldCatalogByIds(
+      { path: {}, body: { worldIds: [worldId], media: 'cover' } }, { signal },
+    ).catch(error => {
+      if (signal.aborted || isExploreUnavailable(error)) throw error;
+      return null;
+    }),
+  ]);
+  const world = worlds?.find(item => item.id === worldId);
   const relationships = connections.flatMap((connection) => {
     const name = nameFor(connection.target);
     return name ? [{ ...connection, name }] : [];
@@ -182,7 +246,8 @@ export async function loadCharacter(
 
   return {
     card,
-    narrative: core.profile.narrative.summary,
+    profile: core.profile,
+    banner: world ? projectWorld(world) : null,
     entitySummary,
     relationships,
   };

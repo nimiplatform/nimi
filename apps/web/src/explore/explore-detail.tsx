@@ -1,7 +1,21 @@
 import { HomeRecessedWell } from '@nimiplatform/home-shell-ui';
-import { Button, InlineAlert, NimiText, StatusBadge } from '@nimiplatform/kit/ui';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import {
+  CharacterFirstMeeting, CharacterGuidanceCard, characterGuidance, hasCharacterMeeting,
+  CharacterProfileSpecsCard, characterHero, sourceStyleLabel, characterAbout, characterProfileSpecs,
+  CharacterVisualGallery, characterGalleryItems, CharacterVoicePreviewButton, stopCharacterVoicePreview,
+  ExploreSourceDetail, ExploreSourceAbout, ExploreSourceLifeEvents, ExploreWorldDetail, ExploreWorldPeople, ExploreWorldPeopleMore,
+  ExploreWorldSkeleton, ExploreSourceSkeleton, useExploreSearch, worldTimeDisplay,
+} from '@nimiplatform/home-shell-ui/explore';
+import {
+  ExploreWorldReader, ExploreWorldScenes, ExploreWorldStory, SceneLightboxImage,
+  WorldSceneViewer, worldArticleContent, worldIllustrations, worldStoryPreview,
+  type WorldSceneViewerProps,
+} from '@nimiplatform/home-shell-ui/world-reader';
+import type { StorefrontDetail } from '@nimiplatform/storefront-ui/core';
+import { isPublished, publicationRevision, subscribePublication } from '../shared/publication.js';
+import { Button, InlineAlert, LoadingSkeleton, NimiText, StatusBadge } from '@nimiplatform/kit/ui';
+import { type ReactNode, useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import type { Realm } from '@nimiplatform/sdk/realm';
 import type { RealmModel } from '@nimiplatform/sdk/realm/generated';
 import {
@@ -10,8 +24,6 @@ import {
   ChevronDown,
   ChevronRight,
   Monitor,
-  Square,
-  Volume2,
 } from 'lucide-react';
 import { publicStorefrontDirectory } from '../shared/storefront.js';
 import { withLocaleQuery } from '../shared/locale.js';
@@ -19,136 +31,92 @@ import {
   characterPath,
   loadCharacter,
   loadWorld,
+  projectWorld,
   loadWorldRelationships,
   worldPath,
   type CharacterLocation,
   type ExploreLocale,
   type SourceCard,
 } from './explore-data.js';
-import { ExploreImage, ExploreProblem } from './explore-catalog.js';
+import { ExploreProblem, useExploreTopics } from './explore-catalog.js';
+import { useWebWorldFavorites } from './world-favorites.js';
+import { isExploreUnavailable, rejectExploreAccess, useExploreSession } from './explore-session.js';
 import { publishedCharacterHandoff } from './zhiyu-release.js';
 
-function useExploreRead<T>(read: (signal: AbortSignal) => Promise<T>) {
+function useExploreRead<T>(read: (signal: AbortSignal) => Promise<T>, enabled = true) {
+  const { cache, session, expired } = useExploreSession();
   const [data, setData] = useState<T>();
   const [error, setError] = useState<unknown>();
   const [generation, setGeneration] = useState(0);
   useEffect(() => {
-    const stop = new AbortController();
     setData(undefined);
     setError(undefined);
-    read(stop.signal)
+    if (expired || !enabled) return;
+    const stop = new AbortController();
+    const signal = AbortSignal.any([stop.signal, session]);
+    read(signal)
       .then((result) => {
-        if (!stop.signal.aborted) setData(result);
+        if (!signal.aborted) setData(result);
       })
       .catch((reason) => {
-        if (!stop.signal.aborted) setError(reason);
+        if (signal.aborted) return;
+        if (isExploreUnavailable(reason)) rejectExploreAccess(cache, reason);
+        setError(reason);
       });
     return () => stop.abort();
-  }, [read, generation]);
-  return { data, error, retry: () => setGeneration((n) => n + 1) };
+  }, [read, generation, cache, session, expired, enabled]);
+  return { data: expired ? undefined : data, error: expired ? session.reason : error, retry: () => setGeneration((n) => n + 1) };
 }
 
-function Loading({ locale }: { locale: ExploreLocale }) {
+function Loading({ locale, cover }: { locale: ExploreLocale; cover?: 'world' | 'character' }) {
+  const label = locale === 'zh' ? '正在加载…' : 'Loading…';
+  if (!cover) return <LoadingSkeleton lines={3} label={label} />;
   return (
-    <p className="text-xs text-[var(--nimi-text-muted)]" role="status">
-      {locale === 'zh' ? '正在加载…' : 'Loading…'}
-    </p>
-  );
-}
-
-function VoicePreviewPlayer({ src, locale }: { src: string; locale: ExploreLocale }) {
-  const zh = locale === 'zh';
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [playing, setPlaying] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    return () => {
-      audioRef.current?.pause();
-      audioRef.current = null;
-    };
-  }, [src]);
-
-  function toggle() {
-    setFailed(false);
-    if (playing && audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0;
-      setPlaying(false);
-      return;
-    }
-    if (!audioRef.current) {
-      const audio = new Audio(src);
-      audio.preload = 'none';
-      audio.addEventListener('ended', () => setPlaying(false));
-      audio.addEventListener('error', () => {
-        setPlaying(false);
-        setFailed(true);
-      });
-      audioRef.current = audio;
-    }
-    void audioRef.current
-      .play()
-      .then(() => setPlaying(true))
-      .catch(() => {
-        setPlaying(false);
-        setFailed(true);
-      });
-  }
-
-  return (
-    <div className="space-y-2">
-      <Button type="button" tone="secondary" size="sm" onClick={toggle}>
-        {playing ? <Square size={14} aria-hidden="true" /> : <Volume2 size={15} aria-hidden="true" />}
-        <span>{playing ? (zh ? '停止试听' : 'Stop voice sample') : zh ? '试听声音' : 'Play voice sample'}</span>
-      </Button>
-      {failed ? (
-        <InlineAlert tone="danger">
-          {zh ? '语音片段暂时无法播放，请重试。' : 'Voice sample could not be played. Try again.'}
-        </InlineAlert>
-      ) : null}
+    <div role="status" aria-busy="true">
+      <span className="sr-only">{label}</span>
+      {cover === 'world' ? <ExploreWorldSkeleton /> : <ExploreSourceSkeleton />}
     </div>
   );
 }
 
 type Relation = SourceCard['relation']['state'];
 
-export function CharacterAction({
-  relation,
-  locale,
-  sourceRef,
-  initialHandoff = null,
-}: {
+type CharacterActionProps = {
   relation: Relation;
   locale: ExploreLocale;
   sourceRef?: SourceCard['sourceRef'];
-  initialHandoff?: string | null;
+};
+
+export function CharacterAction({ renderProfile, ...props }: CharacterActionProps & {
+  renderProfile?: (slots: { actions: ReactNode; stickyActions: ReactNode }) => ReactNode;
+}) {
+  const { relation, sourceRef } = props;
+  const [product, setProduct] = useState<StorefrontDetail>();
+  useSyncExternalStore(subscribePublication, publicationRevision, publicationRevision);
+
+  useEffect(() => {
+    if (!sourceRef || relation === 'unavailable') return;
+    const stop = new AbortController();
+    publicStorefrontDirectory.detail('zhiyu', stop.signal)
+      .then(result => { if (!stop.signal.aborted) setProduct(result); })
+      .catch(() => { /* The PC instructions remain available without a published Web release. */ });
+    return () => stop.abort();
+  }, [relation, sourceRef]);
+
+  const actions = <CharacterActionControl {...props} product={product} />;
+  return renderProfile ? renderProfile({
+    actions,
+    stickyActions: relation === 'unavailable' ? null : <CharacterActionControl {...props} product={product} compact />,
+  }) : actions;
+}
+
+function CharacterActionControl({ relation, locale, sourceRef, product, compact }: CharacterActionProps & {
+  product?: StorefrontDetail;
+  compact?: boolean;
 }) {
   const zh = locale === 'zh';
   const [expanded, setExpanded] = useState(false);
-  const [handoff, setHandoff] = useState<string | null>(initialHandoff);
-
-  useEffect(() => {
-    if (initialHandoff !== null) {
-      setHandoff(initialHandoff);
-      return;
-    }
-    setHandoff(null);
-    if (!sourceRef || relation === 'unavailable') return;
-    const stop = new AbortController();
-    publicStorefrontDirectory
-      .detail('zhiyu', stop.signal)
-      .then((product) => {
-        if (!stop.signal.aborted) {
-          setHandoff(publishedCharacterHandoff(product, sourceRef, locale));
-        }
-      })
-      .catch(() => {
-        /* Fallback to honest static PC Nimi instructions when Zhiyu Web is not published. */
-      });
-    return () => stop.abort();
-  }, [initialHandoff, locale, relation, sourceRef]);
-
+  const handoff = sourceRef && product && isPublished(product) ? publishedCharacterHandoff(product, sourceRef, locale) : null;
   if (relation === 'unavailable') {
     return (
       <div className="flex flex-wrap items-center gap-2">
@@ -162,12 +130,14 @@ export function CharacterAction({
   if (handoff) {
     return (
       <div className="flex flex-wrap items-center gap-2.5">
-        {relation === 'connected' ? (
+        {!compact && relation === 'connected' ? (
           <StatusBadge tone="success">{zh ? '已建立伙伴关系' : 'Connected companion'}</StatusBadge>
         ) : null}
         <a
           className="inline-flex h-9 items-center gap-1.5 rounded-[var(--nimi-radius-full)] bg-[var(--nimi-action-primary-bg)] px-4 text-sm font-semibold text-[var(--nimi-action-primary-text)] transition-opacity hover:opacity-90"
           href={handoff}
+          onClick={event => { if (!product || !isPublished(product)) event.preventDefault(); }}
+          onAuxClick={event => { if (!product || !isPublished(product)) event.preventDefault(); }}
           target="_blank"
           rel="noopener noreferrer"
         >
@@ -187,15 +157,16 @@ export function CharacterAction({
   }
 
   return (
-    <div className="space-y-2.5">
-      <div className="flex flex-wrap items-center gap-2.5">
-        {relation === 'connected' ? (
+    <div className={compact ? 'relative' : 'max-w-sm space-y-2.5'}>
+      <div className="flex flex-wrap items-center justify-end gap-2.5 max-[760px]:justify-start">
+        {!compact && relation === 'connected' ? (
           <StatusBadge tone="success">{zh ? '已建立伙伴关系' : 'Connected companion'}</StatusBadge>
         ) : null}
         <Button
           type="button"
-          tone="secondary"
-          size="sm"
+          tone="primary"
+          size={compact ? 'sm' : 'lg'}
+          className={compact ? 'justify-center gap-1.5 px-4' : 'justify-center gap-2 px-5'}
           aria-expanded={expanded}
           onClick={() => setExpanded((value) => !value)}
         >
@@ -218,7 +189,8 @@ export function CharacterAction({
       </div>
 
       {expanded ? (
-        <HomeRecessedWell className="space-y-3 p-4 text-sm text-[var(--nimi-text-secondary)]">
+        <HomeRecessedWell className={`space-y-3 p-4 text-sm text-[var(--nimi-text-secondary)] ${compact
+          ? 'absolute right-0 top-full mt-2 max-h-[60dvh] w-[min(384px,calc(100vw-72px))] overflow-y-auto shadow-lg' : ''}`}>
           <ol className="list-decimal space-y-1.5 pl-5">
             <li>
               {zh
@@ -241,7 +213,7 @@ export function CharacterAction({
             </li>
           </ol>
           <Link
-            className="inline-flex items-center gap-1 text-sm font-semibold text-[var(--nimi-action-primary-bg)] hover:underline"
+            className="inline-flex items-center gap-1 text-sm font-semibold text-[var(--nimi-status-info-soft-text)] hover:underline"
             to={withLocaleQuery('/account/download', locale)}
           >
             <span>{zh ? '下载 Nimi' : 'Download Nimi'}</span>
@@ -263,6 +235,7 @@ export function ExploreCharacter({
   locale: ExploreLocale;
 }) {
   const { kind, id, worldId } = location;
+  const navigate = useNavigate();
   const zh = locale === 'zh';
   const read = useCallback(
     (signal: AbortSignal) => loadCharacter(realm, { kind, id, worldId }, signal),
@@ -270,356 +243,274 @@ export function ExploreCharacter({
   );
   const { data, error, retry } = useExploreRead(read);
   if (error) return <ExploreProblem error={error} retry={retry} locale={locale} />;
-  if (!data) return <Loading locale={locale} />;
+  if (!data) return <Loading locale={locale} cover="character" />;
 
   const { card, relationships } = data;
-  const portrait = card.media.assets.portrait ?? card.media.assets.avatar;
+  const { assets, external } = card.media;
+  const { profile } = data;
+  const gallery = characterGalleryItems(assets.portrait, assets.referenceImages, external.referenceImageUrls);
+  const avatarMedia = assets.avatar?.delivery ?? assets.portrait?.delivery ?? assets.referenceImage?.delivery;
+  const avatarUrl = assets.avatar?.externalUrl ?? external.avatarUrl ?? assets.portrait?.externalUrl ?? external.portraitUrl
+    ?? assets.referenceImage?.externalUrl ?? external.referenceImageUrl;
+  const meeting = {
+    displayName: card.displayName, avatarMedia, avatarUrl,
+    interaction: profile.interactionProfile,
+    dialogueExemplars: profile.interactionProfile.dialogueExemplars,
+  };
+  const hasMeeting = hasCharacterMeeting(meeting);
+  const guidance = characterGuidance({
+    drives: profile.psychology?.drives, boundaries: profile.psychology?.boundaries,
+    knowledgeTopics: profile.knowledge?.topics, knowledgeConstraints: profile.knowledge?.constraints,
+  });
   const biography = card.characterBiography?.lifeEvents ?? [];
-  const paragraphs = [
-    ...new Set([data.narrative, data.entitySummary].filter((p) => p && p.trim() && p !== card.summary)),
-  ];
-  const voice = card.media.assets.voiceSample;
-  const audio = voice?.delivery?.originalUrl ?? voice?.externalUrl ?? card.media.external.voiceSampleUrl;
-  const tags = [...new Set([...card.traits, ...card.topics])];
+  const about = characterAbout({
+    narrative: profile.narrative.summary, entitySummary: data.entitySummary, summary: card.summary,
+    role: card.role, profileLine: profile.presentation.profileLine, disposition: profile.psychology?.disposition || card.disposition,
+  });
+  const specs = characterProfileSpecs({
+    ageDescription: profile.identity.ageDescription ?? card.ageDescription,
+    speciesDescription: profile.identity.speciesDescription ?? card.speciesDescription,
+    bodyDescription: profile.identity.bodyDescription ?? card.bodyDescription,
+    lifeStageDescription: profile.identity.lifeStageDescription ?? card.lifeStageDescription,
+    interaction: profile.interactionProfile,
+  });
+  const voice = assets.voiceSample;
+  const audio = voice?.delivery?.previewUrl ?? voice?.delivery?.originalUrl ?? voice?.externalUrl ?? external.voiceSampleUrl;
+  const hero = characterHero(locale, card.displayName, {
+    role: card.role, profileLine: profile.presentation.profileLine, traits: profile.narrative.traits ?? card.traits,
+  });
+  const tags = [...new Set([...card.traits.map(tag => sourceStyleLabel(tag, locale)), ...card.topics])]
+    .filter(tag => !hero.heroTraits.includes(tag));
+  const href = worldPath(worldId) + '?lang=' + locale;
 
   return (
-    <article className="space-y-6">
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-[240px_minmax(0,1fr)]">
-        <div className="aspect-[4/5] w-full max-w-[260px] overflow-hidden rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-sunken)]">
-          <ExploreImage
-            delivery={portrait?.delivery}
-            url={portrait?.externalUrl ?? card.media.external.portraitUrl ?? card.media.external.avatarUrl}
-          />
-        </div>
-
-        <div className="space-y-3">
-          <Link
-            className="inline-flex items-center gap-1 text-sm font-semibold text-[var(--nimi-action-primary-bg)] hover:underline"
-            state={{ fromExplore: true }}
-            to={`${worldPath(worldId)}?lang=${locale}`}
-          >
-            <span>{card.worldName}</span>
-            <ArrowUpRight size={14} aria-hidden="true" />
-          </Link>
-          <h1 className="text-2xl font-bold tracking-tight text-[var(--nimi-text-primary)]">
-            {card.displayName}
-          </h1>
-          {card.role ? (
-            <NimiText as="p" role="caption">
-              {card.role}
-            </NimiText>
-          ) : null}
-          {card.summary ? (
-            <p className="text-sm leading-relaxed text-[var(--nimi-text-secondary)]">{card.summary}</p>
-          ) : null}
-          <div className="pt-1">
-            <CharacterAction
-              relation={card.relation.state}
-              sourceRef={card.sourceRef}
-              locale={locale}
-            />
-          </div>
-        </div>
-      </div>
-
-      {paragraphs.length > 0 ? (
-        <HomeRecessedWell className="space-y-2.5 p-5">
-          <h2 className="text-base font-semibold text-[var(--nimi-text-primary)]">
-            {zh ? '角色档案' : 'Character profile'}
-          </h2>
-          {paragraphs.map((paragraph) => (
-            <p key={paragraph} className="text-sm leading-relaxed text-[var(--nimi-text-secondary)]">
-              {paragraph}
-            </p>
-          ))}
-        </HomeRecessedWell>
-      ) : null}
-
-      {tags.length > 0 ? (
-        <ul
-          className="flex flex-wrap gap-2"
-          aria-label={zh ? '特征与主题' : 'Traits and topics'}
-        >
-          {tags.map((tag) => (
-            <li
-              key={tag}
-              className="rounded-[var(--nimi-radius-full)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-sunken)] px-3 py-1 text-xs font-medium text-[var(--nimi-text-secondary)]"
-            >
-              {tag}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-
-      {audio ? (
-        <HomeRecessedWell className="space-y-2.5 p-5">
-          <h2 className="text-base font-semibold text-[var(--nimi-text-primary)]">
-            {zh ? '声音' : 'Voice sample'}
-          </h2>
-          <VoicePreviewPlayer src={audio} locale={locale} />
-        </HomeRecessedWell>
-      ) : null}
-
-      {biography.length > 0 ? (
-        <HomeRecessedWell className="space-y-3 p-5">
-          <h2 className="text-base font-semibold text-[var(--nimi-text-primary)]">
-            {zh ? '生平' : 'Biography'}
-          </h2>
-          <ol className="space-y-3">
-            {biography.map((event) => (
-              <li
-                key={event.id}
-                className="border-b border-[var(--nimi-border-subtle)] pb-3 last:border-b-0 last:pb-0"
-              >
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <strong className="text-sm font-semibold text-[var(--nimi-text-primary)]">
-                    {event.title}
-                  </strong>
-                  {event.periodLabel ? (
-                    <small className="text-xs text-[var(--nimi-text-muted)]">{event.periodLabel}</small>
-                  ) : null}
-                </div>
-                {event.summary ? (
-                  <p className="mt-1 text-sm leading-relaxed text-[var(--nimi-text-secondary)]">
-                    {event.summary}
-                  </p>
-                ) : null}
-              </li>
-            ))}
-          </ol>
-        </HomeRecessedWell>
-      ) : null}
-
-      {relationships.length > 0 ? (
-        <HomeRecessedWell className="space-y-3 p-5">
-          <h2 className="text-base font-semibold text-[var(--nimi-text-primary)]">
-            {zh ? '关系' : 'Relationships'}
-          </h2>
-          <ul className="space-y-3">
-            {relationships.map((row) => (
-              <li
-                key={row.id}
-                className="border-b border-[var(--nimi-border-subtle)] pb-3 last:border-b-0 last:pb-0"
-              >
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <strong className="text-sm font-semibold text-[var(--nimi-text-primary)]">
-                    {row.name}
-                  </strong>
-                  <small className="text-xs text-[var(--nimi-text-muted)]">{row.type}</small>
-                </div>
-                {row.summary ? (
-                  <p className="mt-1 text-sm leading-relaxed text-[var(--nimi-text-secondary)]">
-                    {row.summary}
-                  </p>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </HomeRecessedWell>
-      ) : null}
+    <article className="char-profile-root @container min-w-0" data-testid="character-source-detail-page" data-source-kind={card.sourceKind}>
+      <CharacterAction relation={card.relation.state} sourceRef={card.sourceRef} locale={locale} renderProfile={slots => (
+        <ExploreSourceDetail locale={locale} displayName={card.displayName} {...hero} {...slots}
+          world={{ name: card.worldName, target: { href, open: () => navigate(href, { state: { exploreOrigin: 'character' } }) } }}
+          bannerMedia={assets.profileCover?.delivery ?? data.banner?.bannerMedia ?? assets.referenceImage?.delivery}
+          bannerUrl={assets.profileCover?.externalUrl ?? external.profileCoverUrl ?? data.banner?.bannerUrl
+            ?? assets.referenceImage?.externalUrl ?? external.referenceImageUrl}
+          avatarMedia={avatarMedia} avatarUrl={avatarUrl}
+          voiceSample={audio ? { previewUrl: audio, durationSec: voice?.durationSec } : null}
+          gallery={gallery.length ? <CharacterVisualGallery locale={locale} characterName={card.displayName} items={gallery} /> : null}
+          profile={about.introduction || about.disposition || hasMeeting || biography.length ? <>
+            <ExploreSourceAbout locale={locale} name={card.displayName} {...about} />
+            {hasMeeting && <CharacterFirstMeeting locale={locale} source={meeting} />}
+            <ExploreSourceLifeEvents locale={locale}
+              lifeEvents={biography.map(event => ({ ...event, timeLabel: event.periodLabel }))} />
+          </> : null}
+          dossier={specs || guidance || tags.length || relationships.length ? <>
+            {specs && <CharacterProfileSpecsCard locale={locale} specs={specs} />}
+            {guidance && <CharacterGuidanceCard locale={locale} guidance={guidance} />}
+            {tags.length ? (
+              <ul className="flex flex-wrap gap-2" aria-label={zh ? '特征与主题' : 'Traits and topics'}>
+                {tags.map(tag => <li key={tag} className="rounded-full bg-[var(--nimi-surface-sunken)] px-3 py-1 text-xs">{tag}</li>)}
+              </ul>
+            ) : null}
+            {relationships.length > 0 ? (
+              <section className="space-y-3">
+                <h2 className="text-base font-semibold text-[var(--nimi-text-primary)]">
+                  {zh ? '关系' : 'Relationships'}
+                </h2>
+                <ul className="space-y-3">
+                  {relationships.map((row) => (
+                    <li
+                      key={row.id}
+                      className="border-b border-[var(--nimi-border-subtle)] pb-3 last:border-b-0 last:pb-0"
+                    >
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <strong className="text-sm font-semibold text-[var(--nimi-text-primary)]">
+                          {row.name}
+                        </strong>
+                        <small className="text-xs text-[var(--nimi-text-muted)]">{row.type}</small>
+                      </div>
+                      {row.summary ? (
+                        <p className="mt-1 text-sm leading-relaxed text-[var(--nimi-text-secondary)]">
+                          {row.summary}
+                        </p>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+          </> : null}
+        />
+      )} />
     </article>
   );
 }
 
 type Sections = RealmModel<'WorldPublicSourceSectionsDto'>;
 
-function WorldCharacters({
-  realm,
-  worldId,
-  sources,
-  locale,
-}: {
+function WorldCharacters({ realm, worldId, sources, locale, total, reloadWorld }: {
+  reloadWorld: () => void;
   realm: Realm;
   worldId: string;
   sources: Sections;
   locale: ExploreLocale;
+  total: number;
 }) {
-  const [pages, setPages] = useState(sources);
+  const navigate = useNavigate();
+  const { cache, session } = useExploreSession();
+  const { key: entry } = useLocation();
+  const [restore, setRestore] = useState(() => cache.readWorldPeople(entry, worldId));
+  const [term, setTerm] = useState(restore?.term ?? '');
+  useEffect(() => stopCharacterVoicePreview, [term]);
+  const query = useExploreSearch(term);
+  const [result, setResult] = useState({ query: '', pages: sources, total, pageCount: 1 });
   const [more, setMore] = useState(false);
   const [error, setError] = useState<unknown>();
-  const zh = locale === 'zh';
+  const [attempt, setAttempt] = useState(0);
+  const current = !restore && result.query === term.trim();
+  const { pages } = result;
 
   useEffect(() => {
-    setPages(sources);
-  }, [sources]);
-
-  useEffect(() => {
-    if (!more) return;
+    if (query !== term.trim()) return;
+    if (!restore && result.query === query && !more) return;
+    setError(undefined);
     const stop = new AbortController();
+    const signal = AbortSignal.any([stop.signal, session]);
     const load = async () => {
-      const path = { worldId };
-      const opts = { signal: stop.signal };
-      const [wc, pc] = await Promise.all([
-        pages.charactersNextCursor
-          ? realm.worldPublic.worldPublicControllerListWorldCharacterCatalog(
-              { path, query: { cursor: pages.charactersNextCursor } },
-              opts,
-            )
-          : null,
-        pages.personaCharactersNextCursor
-          ? realm.worldPublic.worldPublicControllerListPersonaCharacterCatalog(
-              { path: {}, query: { worldId, cursor: pages.personaCharactersNextCursor } },
-              opts,
-            )
-          : null,
-      ]);
-      if (!stop.signal.aborted) {
-        setMore(false);
-        setPages({
-          characters: [...pages.characters, ...(wc?.items ?? [])],
-          personaCharacters: [...pages.personaCharacters, ...(pc?.items ?? [])],
-          charactersNextCursor: wc?.nextCursor ?? null,
-          personaCharactersNextCursor: pc?.nextCursor ?? null,
-        });
+      const filters = { limit: 20, ...(query ? { q: query } : {}) };
+      const count = restore?.pageCount ?? (more ? result.pageCount + 1 : 1);
+      let next = more ? result : { query, pages: sources, total, pageCount: query ? 0 : 1 };
+      while (next.pageCount < count) {
+        const first = next.pageCount === 0;
+        const { charactersNextCursor, personaCharactersNextCursor } = next.pages;
+        if (!first && !charactersNextCursor && !personaCharactersNextCursor) break;
+        const [wc, pc] = await Promise.all([
+          first || charactersNextCursor
+            ? realm.worldPublic.worldPublicControllerListWorldCharacterCatalog({
+              path: { worldId }, query: { ...filters, ...(!first && charactersNextCursor ? { cursor: charactersNextCursor } : {}) },
+            }, { signal }) : null,
+          first || personaCharactersNextCursor
+            ? realm.worldPublic.worldPublicControllerListPersonaCharacterCatalog({
+              path: {}, query: { ...filters, worldId, ...(!first && personaCharactersNextCursor ? { cursor: personaCharactersNextCursor } : {}) },
+            }, { signal }) : null,
+        ]);
+        if (signal.aborted) return;
+        next = {
+          query, pageCount: next.pageCount + 1,
+          total: first ? (wc?.totalCount ?? 0) + (pc?.totalCount ?? 0) : next.total,
+          pages: {
+            characters: [...(first ? [] : next.pages.characters), ...(wc?.items ?? [])],
+            personaCharacters: [...(first ? [] : next.pages.personaCharacters), ...(pc?.items ?? [])],
+            charactersNextCursor: wc?.nextCursor ?? null, personaCharactersNextCursor: pc?.nextCursor ?? null,
+          },
+        };
       }
+      cache.writeWorldPeople(entry, worldId, { term, pageCount: next.pageCount });
+      setRestore(undefined);
+      setMore(false);
+      setResult(next);
     };
-    load().catch((reason) => {
-      if (!stop.signal.aborted) {
-        setError(reason);
-        setMore(false);
+    load().catch(reason => {
+      if (signal.aborted) return;
+      if (isExploreUnavailable(reason)) {
+        stopCharacterVoicePreview();
+        rejectExploreAccess(cache, reason);
       }
+      setError(reason);
+      setMore(false);
     });
     return () => stop.abort();
-  }, [more, pages, realm, worldId]);
+  }, [query, term, more, result, restore, realm, worldId, attempt, cache, total, sources, session, entry]);
 
-  function next() {
-    setError(undefined);
-    setMore(true);
+  if (error && isExploreUnavailable(error)) {
+    return <ExploreProblem error={error} locale={locale} retry={reloadWorld} />;
   }
-
-  const allCards = [...pages.characters, ...pages.personaCharacters];
-
+  const people = current ? [...pages.characters, ...pages.personaCharacters] : [];
+  const distinct = new Map(people.map(card => [characterPath(card.sourceRef), card]));
+  const characters = Array.from(distinct.values(), card => ({
+    sourceRef: card.sourceRef, name: card.displayName, bio: card.summary,
+    role: card.role, ageDescription: card.ageDescription,
+    mediaAssets: card.media.assets, avatarMedia: card.media.assets.avatar?.delivery,
+    portraitUrl: card.media.external.portraitUrl, avatarUrl: card.media.external.avatarUrl,
+    voiceSampleUrl: card.media.assets.voiceSample?.delivery?.previewUrl
+      ?? card.media.assets.voiceSample?.externalUrl ?? card.media.external.voiceSampleUrl,
+  }));
   return (
-    <HomeRecessedWell className="space-y-3 p-5">
-      <h2 className="text-base font-semibold text-[var(--nimi-text-primary)]">
-        {zh ? '世界中的角色' : 'Characters in this world'}
-      </h2>
-      {allCards.length > 0 ? (
-        <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-          {allCards.map((card) => (
-            <li key={characterPath(card.sourceRef)}>
-              <Link
-                state={{ fromExplore: true }}
-                to={`${characterPath(card.sourceRef)}?lang=${locale}`}
-                className="flex items-center gap-3 rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-2.5 transition-colors hover:border-[var(--nimi-border-strong)]"
-              >
-                <span className="h-10 w-10 shrink-0 overflow-hidden rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-sunken)]">
-                  <ExploreImage
-                    delivery={card.media.assets.avatar?.delivery}
-                    url={card.media.assets.avatar?.externalUrl ?? card.media.external.avatarUrl}
-                  />
-                </span>
-                <span className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--nimi-text-primary)]">
-                  {card.displayName}
-                </span>
-                <ChevronRight size={15} className="shrink-0 text-[var(--nimi-text-muted)]" aria-hidden="true" />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <NimiText as="p" role="caption">
-          {zh ? '还没有公开角色。' : 'No public characters yet.'}
-        </NimiText>
-      )}
-      {error != null ? (
-        <ExploreProblem error={error} locale={locale} retry={next} />
-      ) : more ? (
-        <Loading locale={locale} />
-      ) : pages.charactersNextCursor || pages.personaCharactersNextCursor ? (
-        <Button type="button" tone="secondary" size="sm" onClick={next}>
-          {zh ? '加载更多角色' : 'Load more characters'}
-        </Button>
+    <ExploreWorldPeople locale={locale} characters={characters}
+      total={current ? result.total : undefined} query={term}
+      onQueryChange={value => {
+        cache.writeWorldPeople(entry, worldId, { term: value, pageCount: result.query === value.trim() ? result.pageCount : 1 });
+        setRestore(undefined);
+        setMore(false);
+        setError(undefined);
+        setTerm(value);
+      }}
+      voice={person => person.voiceSampleUrl ? (
+        <CharacterVoicePreviewButton locale={locale} src={person.voiceSampleUrl} characterName={person.name} iconOnly />
       ) : null}
-    </HomeRecessedWell>
+      target={person => {
+        const href = characterPath(person.sourceRef) + '?lang=' + locale;
+        return { href, open: () => navigate(href, { state: { exploreOrigin: 'world' } }) };
+      }}
+      empty={error ? null : current ? undefined : <Loading locale={locale} />}
+      footer={error ? <ExploreProblem error={error} locale={locale}
+        retry={() => { setError(undefined); if (current) setMore(true); else setAttempt(n => n + 1); }} />
+        : current && (pages.charactersNextCursor || pages.personaCharactersNextCursor) ? (
+          <ExploreWorldPeopleMore locale={locale} loading={more} onLoadMore={() => setMore(true)}
+            counts={{ loaded: String(characters.length), total: String(result.total) }} />
+        ) : null} />
   );
 }
 
-function SceneReading({
-  realm,
-  worldId,
-  sceneId,
-  locale,
-}: {
+function projectScene(scene: RealmModel<'WorldPublicSceneDto'>) {
+  const relatedCharacters = scene.relatedCharacters.map(({ id, displayName, sourceRef, role, media }) => ({
+    id, name: displayName, sourceRef, role,
+    avatarMedia: media.assets.avatar?.delivery ?? media.assets.portrait?.delivery ?? media.assets.referenceImage?.delivery,
+    avatarUrl: media.assets.avatar?.externalUrl ?? media.external.avatarUrl ?? media.assets.portrait?.externalUrl
+      ?? media.external.portraitUrl ?? media.assets.referenceImage?.externalUrl ?? media.external.referenceImageUrl,
+  }));
+  return {
+    id: scene.sceneId, name: scene.name, description: scene.summary,
+    spatial: scene.spatial, media: scene.media, activeEntities: scene.activeEntities, relatedCharacters,
+    relatedEvents: scene.relatedEvents.map(event => ({
+      id: event.eventId, title: event.title, time: event.timestamp?.trim() || event.startsAt?.trim() || '',
+      description: event.summary ?? '',
+    })),
+    relatedResources: scene.relatedResources.map(resource => {
+      const references = [resource.id, ...resource.entityRefs, ...resource.eventRefs];
+      if (resource.title && !references.includes(resource.title)) return resource;
+      const character = relatedCharacters.find(item => references.includes(item.id)
+        || (item.sourceRef.kind === 'worldCharacter' && references.includes(item.sourceRef.worldEntityRef.entityId)));
+      const entity = scene.activeEntities.find(item => references.includes(item.id));
+      const event = scene.relatedEvents.find(item => references.includes(item.eventId));
+      return { ...resource, title: character?.name || entity?.label || event?.title || '' };
+    }),
+  };
+}
+
+function SceneReading({ realm, worldId, locale, viewer }: {
   realm: Realm;
   worldId: string;
-  sceneId: string;
   locale: ExploreLocale;
+  viewer: WorldSceneViewerProps<ReturnType<typeof projectScene>['relatedCharacters'][number]>;
 }) {
-  const read = useCallback(
-    (signal: AbortSignal) =>
-      realm.worldPublic.worldPublicControllerGetWorldScene({ path: { worldId, sceneId } }, { signal }),
-    [realm, worldId, sceneId],
-  );
-  const { data, error, retry } = useExploreRead(read);
-  if (error) return <ExploreProblem error={error} retry={retry} locale={locale} />;
-  if (!data) return <Loading locale={locale} />;
-  const asset = data.media[0];
-
+  const navigate = useNavigate();
+  const sceneId = viewer.scene.id;
+  const read = useCallback(async (signal: AbortSignal) => {
+    const detail = await realm.worldPublic.worldPublicControllerGetWorldScene({ path: { worldId, sceneId } }, { signal });
+    if (detail.worldId !== worldId || detail.sceneId !== sceneId) throw new Error('Unexpected world scene');
+    return projectScene(detail);
+  }, [realm, worldId, sceneId]);
+  const { data, error, retry } = useExploreRead(read, viewer.open);
+  const current = data?.id === sceneId ? data : undefined;
   return (
-    <div className="space-y-3 border-t border-[var(--nimi-border-subtle)] pt-3 text-sm text-[var(--nimi-text-secondary)]">
-      {asset ? (
-        <div className="aspect-[16/9] max-w-xl overflow-hidden rounded-[var(--nimi-radius-sm)] bg-[var(--nimi-surface-sunken)]">
-          <ExploreImage world delivery={asset.delivery} url={asset.externalUrl} />
-        </div>
-      ) : null}
-      {data.summary ? <p className="leading-relaxed">{data.summary}</p> : null}
-      {data.activeEntities.length > 0 ? (
-        <ul className="list-disc space-y-1 pl-5">
-          {data.activeEntities.map((entity) => (
-            <li key={entity.id}>
-              {entity.label ?? entity.kind}
-              {entity.summary ? ` · ${entity.summary}` : ''}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {data.relatedCharacters.length > 0 ? (
-        <ul className="flex flex-wrap gap-2">
-          {data.relatedCharacters.map((character) => (
-            <li key={characterPath(character.sourceRef)}>
-              <Link
-                state={{ fromExplore: true }}
-                to={`${characterPath(character.sourceRef)}?lang=${locale}`}
-                className="inline-flex items-center rounded-[var(--nimi-radius-full)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3 py-1 text-xs font-medium text-[var(--nimi-action-primary-bg)] hover:underline"
-              >
-                {character.displayName}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {data.relatedEvents.length > 0 ? (
-        <details className="rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-3">
-          <summary className="cursor-pointer font-medium text-[var(--nimi-text-primary)]">
-            {locale === 'zh' ? '相关事件' : 'Related events'}
-          </summary>
-          <ul className="mt-2 space-y-2">
-            {data.relatedEvents.map((event) => (
-              <li key={event.eventId}>
-                <strong className="text-[var(--nimi-text-primary)]">{event.title}</strong>
-                {event.summary ? <p className="mt-0.5 text-xs">{event.summary}</p> : null}
-              </li>
-            ))}
-          </ul>
-        </details>
-      ) : null}
-      {data.relatedResources.length > 0 ? (
-        <details className="rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-3">
-          <summary className="cursor-pointer font-medium text-[var(--nimi-text-primary)]">
-            {locale === 'zh' ? '相关资料' : 'Related material'}
-          </summary>
-          <ul className="mt-2 space-y-2">
-            {data.relatedResources.map((resource) => (
-              <li key={`${resource.kind}:${resource.id}`}>
-                <strong className="text-[var(--nimi-text-primary)]">{resource.title}</strong>
-                {resource.summary ? <p className="mt-0.5 text-xs">{resource.summary}</p> : null}
-              </li>
-            ))}
-          </ul>
-        </details>
-      ) : null}
-    </div>
+    <WorldSceneViewer {...viewer} locale={locale} scene={current ?? viewer.scene}
+      status={error ? <ExploreProblem error={error} retry={retry} locale={locale} />
+        : current ? null : <Loading locale={locale} />}
+      characterTarget={character => {
+        const href = characterPath(character.sourceRef) + '?lang=' + locale;
+        return { href, open: () => navigate(href, { state: { exploreOrigin: 'world' } }) };
+      }}
+      renderImage={(scene, id) => (
+        <SceneLightboxImage locale={locale} sceneName={scene.name}
+          asset={error ? null : current ? current.media.find(asset => asset.id === id) ?? null : undefined} />
+      )} />
   );
 }
 
@@ -700,59 +591,98 @@ function WorldRelationships({
 }
 
 export function ExploreWorld({
+  readerNavigation,
+  accountId,
   realm,
   worldId,
   locale,
 }: {
+  readerNavigation?: ReactNode;
+  accountId: string;
   realm: Realm;
   worldId: string;
   locale: ExploreLocale;
 }) {
   const zh = locale === 'zh';
-  const [sceneId, setSceneId] = useState<string>();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const saved = useWebWorldFavorites(accountId);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [networkOpen, setNetworkOpen] = useState(false);
   const read = useCallback((signal: AbortSignal) => loadWorld(realm, worldId, signal), [realm, worldId]);
   const { data, error, retry } = useExploreRead(read);
-  if (error) return <ExploreProblem error={error} retry={retry} locale={locale} />;
-  if (!data) return <Loading locale={locale} />;
+  const { topics } = useExploreTopics(realm, !error);
+  const reading = new URLSearchParams(location.search).get('view') === 'reader';
+  if (error || !data) {
+    const status = error ? <ExploreProblem error={error} retry={retry} locale={locale} /> : <Loading locale={locale} cover="world" />;
+    return reading ? <div className="space-y-4 p-6">{readerNavigation}{status}</div> : status;
+  }
 
   const { world, sources } = data;
-  const cover = world.media.assets.hero ?? world.media.assets.banner;
-
+  const projected = projectWorld(world);
+  const { story, sections } = worldArticleContent(
+    { name: world.name, setting: world.setting, tagline: world.tagline, description: world.summary },
+    {
+      operationRules: world.rules.map(value => ({ value })),
+      powerSystems: world.systems.map(system => ({
+        name: system.name, description: system.summary, rules: system.principles,
+      })),
+    },
+    {
+      items: world.timeline.map((event, index) => ({
+        id: event.eventId, timelineSeq: event.sequence ?? index + 1, title: event.title,
+        time: event.timestamp?.trim() || event.startsAt?.trim() || '', summary: event.summary,
+      })),
+    },
+  );
+  if (reading) {
+    return (
+      <ExploreWorldReader locale={locale} title={world.name} eraLabel={world.era?.trim()} story={story} sections={sections}
+        storageKey="nimi.web.world-reader.preferences.v1" navigation={readerNavigation} />
+    );
+  }
+  const illustrations = worldIllustrations({
+    mediaAssets: world.media.assets.highlights,
+    externalRefs: world.media.external.highlightUrls.map(uri => ({ kind: 'highlight', uri, refId: uri })),
+  });
+  const sharedSceneMediaKeys = new Set([
+    ...[world.media.assets.banner, world.media.assets.hero, world.media.assets.icon].flatMap(asset => [
+      asset?.id, asset?.delivery?.resourceId, asset?.externalUrl,
+    ]),
+    world.media.external.bannerUrl, world.media.external.heroUrl, world.media.external.iconUrl,
+    ...illustrations.flatMap(item => [item.id, item.delivery?.resourceId, item.url]),
+  ].filter((key): key is string => Boolean(key)));
+  const preview = worldStoryPreview(world.summary, world.setting, world.systems.map(system => system.summary));
+  const hasReading = Boolean(story || sections.length);
+  const peopleTotal = world.stats.characterCount + world.stats.personaCharacterCount;
+  const time = world.time.mode === 'static' ? world.time : {
+    mode: world.time.mode, currentLabel: world.time.currentWorldTimeDisplay || world.time.currentWorldTime,
+  };
+  const readWorld = () => navigate({ search: '?lang=' + locale + '&view=reader' }, { state: { exploreOrigin: 'world' } });
   return (
-    <article className="space-y-6">
-      <header className="space-y-4">
-        <div className="aspect-[21/9] w-full overflow-hidden rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-sunken)]">
-          <ExploreImage
-            world
-            delivery={cover?.delivery}
-            url={cover?.externalUrl ?? world.media.external.heroUrl ?? world.media.external.bannerUrl}
-          />
-        </div>
-        <div className="space-y-1.5">
-          {world.genre || world.era ? (
-            <span className="text-xs font-medium text-[var(--nimi-text-muted)]">
-              {[world.genre, world.era].filter(Boolean).join(' · ')}
-            </span>
-          ) : null}
-          <h1 className="text-2xl font-bold tracking-tight text-[var(--nimi-text-primary)]">
-            {world.name}
-          </h1>
-          {world.summary ? (
-            <p className="text-sm leading-relaxed text-[var(--nimi-text-secondary)]">{world.summary}</p>
-          ) : null}
-        </div>
-      </header>
-
-      {world.setting && world.setting !== world.summary ? (
-        <HomeRecessedWell className="space-y-2 p-5">
-          <h2 className="text-base font-semibold text-[var(--nimi-text-primary)]">
-            {zh ? '世界设定' : 'Setting'}
-          </h2>
-          <p className="text-sm leading-relaxed text-[var(--nimi-text-secondary)]">{world.setting}</p>
-        </HomeRecessedWell>
-      ) : null}
-
+    <ExploreWorldDetail locale={locale} world={{ ...projected, bannerMedia: projected.heroMedia }}
+      topics={topics} metaLine={worldTimeDisplay(time, locale, world.era)}
+      summary={world.summary} peopleTotal={peopleTotal} sceneTotal={world.scenes.length || world.stats.sceneCount}
+      onReadWorld={hasReading ? readWorld : undefined}
+      follow={saved.error ? undefined : {
+        followed: saved.set.has(worldId),
+        onToggle: () => {
+          try {
+            saved.toggle(worldId);
+            setSaveFailed(false);
+          } catch {
+            setSaveFailed(true);
+          }
+        },
+      }}
+      notice={saveFailed ? <InlineAlert tone="danger">
+        {zh ? '未能更新此浏览器中的收藏，请重试。' : 'Could not update favorites in this browser. Please try again.'}
+      </InlineAlert> : null}
+      people={<WorldCharacters realm={realm} worldId={worldId} sources={sources} locale={locale} total={peopleTotal} reloadWorld={retry} />}>
+      <ExploreWorldStory locale={locale} worldName={world.name} {...preview} hasReading={hasReading}
+        illustrations={illustrations} onReadWorld={readWorld} />
+      <ExploreWorldScenes locale={locale} scenes={world.scenes.map(projectScene)} sharedMediaKeys={sharedSceneMediaKeys}
+        renderViewer={viewer => <SceneReading realm={realm} worldId={worldId} locale={locale} viewer={viewer} />} />
       {world.themes.length > 0 ? (
         <ul className="flex flex-wrap gap-2" aria-label={zh ? '主题' : 'Themes'}>
           {world.themes.map((theme) => (
@@ -765,8 +695,6 @@ export function ExploreWorld({
           ))}
         </ul>
       ) : null}
-
-      <WorldCharacters realm={realm} worldId={worldId} sources={sources} locale={locale} />
 
       {world.stats.relationshipCount > 0 ? (
         <HomeRecessedWell className="space-y-3 p-5">
@@ -789,107 +717,6 @@ export function ExploreWorld({
         </HomeRecessedWell>
       ) : null}
 
-      {world.scenes.length > 0 ? (
-        <HomeRecessedWell className="space-y-3 p-5">
-          <h2 className="text-base font-semibold text-[var(--nimi-text-primary)]">
-            {zh ? '场景' : 'Scenes'}
-          </h2>
-          <div className="space-y-2">
-            {world.scenes.map((scene) => {
-              const open = scene.sceneId === sceneId;
-              return (
-                <div
-                  key={scene.sceneId}
-                  className="rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-3.5"
-                >
-                  <button
-                    type="button"
-                    aria-expanded={open}
-                    onClick={() => setSceneId(open ? undefined : scene.sceneId)}
-                    className="flex w-full items-center justify-between text-left text-sm font-semibold text-[var(--nimi-text-primary)]"
-                  >
-                    <span>{scene.name}</span>
-                    {open ? (
-                      <ChevronDown size={15} aria-hidden="true" />
-                    ) : (
-                      <ChevronRight size={15} aria-hidden="true" />
-                    )}
-                  </button>
-                  {open ? (
-                    <div className="mt-3">
-                      <SceneReading realm={realm} worldId={worldId} sceneId={scene.sceneId} locale={locale} />
-                    </div>
-                  ) : null}
-                </div>
-              );
-            })}
-          </div>
-        </HomeRecessedWell>
-      ) : null}
-
-      {world.timeline.length > 0 ? (
-        <HomeRecessedWell className="space-y-3 p-5">
-          <h2 className="text-base font-semibold text-[var(--nimi-text-primary)]">
-            {zh ? '时间线' : 'Timeline'}
-          </h2>
-          <ol className="space-y-3">
-            {world.timeline.map((event) => (
-              <li
-                key={event.eventId}
-                className="border-b border-[var(--nimi-border-subtle)] pb-3 last:border-b-0 last:pb-0"
-              >
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <strong className="text-sm font-semibold text-[var(--nimi-text-primary)]">
-                    {event.title}
-                  </strong>
-                  {event.timestamp ? (
-                    <small className="text-xs text-[var(--nimi-text-muted)]">{event.timestamp}</small>
-                  ) : null}
-                </div>
-                {event.summary ? (
-                  <p className="mt-1 text-sm text-[var(--nimi-text-secondary)]">{event.summary}</p>
-                ) : null}
-              </li>
-            ))}
-          </ol>
-        </HomeRecessedWell>
-      ) : null}
-
-      {world.rules.length > 0 ? (
-        <HomeRecessedWell className="space-y-2.5 p-5">
-          <h2 className="text-base font-semibold text-[var(--nimi-text-primary)]">
-            {zh ? '世界规则' : 'World rules'}
-          </h2>
-          <ul className="list-disc space-y-1.5 pl-5 text-sm text-[var(--nimi-text-secondary)]">
-            {world.rules.map((rule, index) => (
-              <li key={index}>{rule}</li>
-            ))}
-          </ul>
-        </HomeRecessedWell>
-      ) : null}
-
-      {world.systems.length > 0 ? (
-        <HomeRecessedWell className="space-y-4 p-5">
-          <h2 className="text-base font-semibold text-[var(--nimi-text-primary)]">
-            {zh ? '体系' : 'Systems'}
-          </h2>
-          {world.systems.map((system) => (
-            <div key={system.systemId} className="space-y-1.5">
-              <h3 className="text-sm font-semibold text-[var(--nimi-text-primary)]">{system.name}</h3>
-              {system.summary ? (
-                <p className="text-sm text-[var(--nimi-text-secondary)]">{system.summary}</p>
-              ) : null}
-              {system.principles.length > 0 ? (
-                <ul className="list-disc space-y-1 pl-5 text-xs text-[var(--nimi-text-secondary)]">
-                  {system.principles.map((principle, index) => (
-                    <li key={index}>{principle}</li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
-          ))}
-        </HomeRecessedWell>
-      ) : null}
-    </article>
+    </ExploreWorldDetail>
   );
 }

@@ -1,29 +1,23 @@
 import {
+  HomeAccountMenu,
+  type HomeAccountAction,
+  HomeSettingsWorkspace,
   HomeShellFrame,
   HomeStageContent,
   HomeStageLayout,
-  type HomeShellNavGroup,
   type HomeShellNavItem,
   type HomeStageContentWidth,
 } from '@nimiplatform/home-shell-ui';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, NavLink, useLocation, useNavigate, type Blocker } from 'react-router-dom';
+import { Link, useLocation, type Blocker } from 'react-router-dom';
 import {
-  AppWindow,
   ArrowDownToLine,
   ArrowLeft,
   ChevronDown,
-  ChevronRight,
   CircleHelp,
-  Compass,
-  Cpu,
   Database,
-  House,
   LogOut,
   Monitor,
-  Pencil,
-  Search,
-  Settings,
   ShieldCheck,
   SlidersHorizontal,
   UserRound,
@@ -31,18 +25,17 @@ import {
 } from 'lucide-react';
 import {
   AnimatePresence,
-  Surface,
+  ConfirmDialog,
   Tooltip,
   getAvatarMonogram,
   motion,
   nimiOverlayPanelMotion,
   resolveAvatarMeshPalette,
   useNimiReducedMotion,
-  ConfirmDialog,
 } from '@nimiplatform/kit/ui';
 import { useAccountCopy, type AccountCopyKey } from './account-center-copy.js';
-import { STOREFRONT_SEARCH_MAX_LENGTH } from '@nimiplatform/storefront-ui/core';
 import { accountHandle } from './account-center-model.js';
+import { useCatalogNavigation } from './catalog-navigation.js';
 import { LanguageToggle } from '../shared/language-toggle.js';
 import { usePublicPageLocale } from '../shared/use-page-locale.js';
 import { withLocaleQuery } from '../shared/locale.js';
@@ -62,16 +55,8 @@ const ACCOUNT_LOCALE_OPTIONS = {
   },
 } as const;
 
-type SettingsNavItem = readonly [to: string, label: AccountCopyKey, icon: typeof House];
+type SettingsNavItem = readonly [to: keyof typeof settingsDescriptions, label: AccountCopyKey, icon: typeof UserRound];
 type SettingsNavGroup = readonly [heading: AccountCopyKey, items: readonly SettingsNavItem[]];
-
-const primaryMobilePopoverItems: readonly SettingsNavItem[] = [
-  ['/account', 'navPortal', House],
-  ['/account/explore', 'navExplore', Compass],
-  ['/account/apps', 'navApps', AppWindow],
-  ['/account/runtime', 'runtimeNav', Cpu],
-  ['/account/download', 'navDownloadDesktop', ArrowDownToLine],
-];
 
 const identityMenuItems: readonly SettingsNavItem[] = [
   ['/account/profile', 'profile', UserRound],
@@ -88,7 +73,18 @@ const securityMenuItems: readonly SettingsNavItem[] = [
 const settingsSidebarGroups: readonly SettingsNavGroup[] = [
   ['navGroupIdentity', identityMenuItems],
   ['navGroupSecurity', securityMenuItems],
+  ['navDownload', [['/account/download', 'navDownloadDesktop', ArrowDownToLine]]],
 ];
+
+const settingsDescriptions = {
+  '/account/profile': ['Name, avatar and bio', '个人姓名、头像与简介'],
+  '/account/friends': ['Contacts, requests and blocked accounts', '好友、申请与已屏蔽的账号'],
+  '/account/privacy': ['Profile visibility, online status and direct messages', '个人资料、在线状态和私信的可见范围'],
+  '/account/security': ['Password, two-factor authentication and connected apps', '账号密码、两步验证与已授权应用'],
+  '/account/sessions': ['Current browser and other signed-in devices', '当前浏览器和其他登录设备'],
+  '/account/data': ['Export data or delete your account', '导出数据、注销账号'],
+  '/account/download': ['Desktop installers and verification', '桌面端安装包与校验说明'],
+} as const;
 
 type AccountLayoutMode = 'portal' | 'explore' | 'apps' | 'host' | 'download' | 'settings' | 'connect';
 
@@ -111,7 +107,7 @@ export function AccountAvatar({
   size = 'normal',
 }: {
   user: { id?: unknown; displayName?: unknown; handle?: unknown; avatarUrl?: unknown };
-  size?: 'normal' | 'large' | 'small';
+  size?: 'normal' | 'small';
 }) {
   const name = String(user.displayName || user.handle || 'N');
   const url = typeof user.avatarUrl === 'string' && user.avatarUrl.trim() ? user.avatarUrl : null;
@@ -128,26 +124,6 @@ export function AccountAvatar({
         <span aria-hidden="true">{getAvatarMonogram(name)}</span>
       )}
     </span>
-  );
-}
-
-export function AccountHeading({
-  title,
-  description,
-  action,
-}: {
-  title: string;
-  description?: string;
-  action?: ReactNode;
-}) {
-  return (
-    <header className="ac-page-heading">
-      <div>
-        <h1 tabIndex={-1}>{title}</h1>
-        {description ? <p>{description}</p> : null}
-      </div>
-      {action}
-    </header>
   );
 }
 
@@ -175,6 +151,7 @@ export function AccountFeedback({
 }
 
 function IdentityMenu({
+  locale,
   placement,
   user,
   displayName,
@@ -186,7 +163,8 @@ function IdentityMenu({
   working,
   onSignOut,
 }: {
-  placement: 'rail' | 'topbar' | 'home';
+  locale: 'zh' | 'en';
+  placement: 'rail' | 'topbar';
   user: Record<string, unknown>;
   displayName: string;
   secondaryIdentity: string | null;
@@ -199,11 +177,13 @@ function IdentityMenu({
 }) {
   const c = useAccountCopy();
   const location = useLocation();
+  const mode = resolveLayoutMode(location.pathname);
+  const selected = mode === 'settings' || (placement === 'topbar' && mode === 'download');
+  const accountName = `${locale === 'zh' ? '账号菜单' : 'Account menu'} · ${displayName}`;
   const [menuOpen, setMenuOpen] = useState(false);
   const menuContainerRef = useRef<HTMLDivElement>(null);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const menuPopoverRef = useRef<HTMLDivElement>(null);
-  const openViaKeyboardRef = useRef(false);
   const reducedMotion = useNimiReducedMotion();
   const popoverMotion = nimiOverlayPanelMotion({
     kind: 'popover',
@@ -218,37 +198,11 @@ function IdentityMenu({
 
   useEffect(() => {
     if (!menuOpen) return;
-    if (openViaKeyboardRef.current) {
-      openViaKeyboardRef.current = false;
-      window.requestAnimationFrame(() => {
-        const items = menuPopoverRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)');
-        items?.[0]?.focus({ preventScroll: true });
-      });
-    }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !event.defaultPrevented) {
         setMenuOpen(false);
         menuTriggerRef.current?.focus({ preventScroll: true });
         return;
-      }
-      if (!menuPopoverRef.current?.contains(document.activeElement)) return;
-      const items = Array.from(
-        menuPopoverRef.current.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)'),
-      ).filter((el) => el.offsetParent !== null);
-      if (items.length === 0) return;
-      const currentIndex = items.indexOf(document.activeElement as HTMLElement);
-      if (event.key === 'ArrowDown') {
-        event.preventDefault();
-        items[(currentIndex + 1 + items.length) % items.length]?.focus();
-      } else if (event.key === 'ArrowUp') {
-        event.preventDefault();
-        items[(currentIndex - 1 + items.length) % items.length]?.focus();
-      } else if (event.key === 'Home') {
-        event.preventDefault();
-        items[0]?.focus();
-      } else if (event.key === 'End') {
-        event.preventDefault();
-        items[items.length - 1]?.focus();
       }
     };
     const onPointerDown = (event: PointerEvent) => {
@@ -266,61 +220,51 @@ function IdentityMenu({
 
   const popoverId = placement === 'rail' ? 'ac-identity-popover-rail' : 'ac-identity-popover';
 
-  const triggerButton = placement === 'rail' ? (
-    <Tooltip content={displayName} placement="right">
-      <button
-        ref={menuTriggerRef}
-        type="button"
-        data-testid="home-shell-account-trigger"
-        className={`relative mx-auto flex h-8 w-8 items-center justify-center rounded-full transition-transform duration-[var(--nimi-motion-fast)] hover:ring-2 hover:ring-[var(--nimi-border-strong)] active:scale-[var(--nimi-motion-pressed-scale)] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-[length:var(--nimi-focus-ring-width)] focus-visible:ring-[color:var(--nimi-focus-ring-color)] focus-visible:ring-offset-1${menuOpen ? ' ring-2 ring-[var(--nimi-action-primary-bg)]' : ''}`}
-        aria-label={displayName}
-        aria-expanded={menuOpen}
-        aria-haspopup="menu"
-        aria-controls={popoverId}
-        onKeyDown={(event) => {
-          if (event.key === 'ArrowDown' || event.key === 'Enter' || event.key === ' ') {
-            openViaKeyboardRef.current = true;
-            if (event.key === 'ArrowDown' && !menuOpen) {
-              event.preventDefault();
-              setMenuOpen(true);
-            }
-          }
-        }}
-        onClick={() => setMenuOpen((open) => !open)}
-      >
-        <AccountAvatar user={user} size="small" />
-        {hasPendingRequests ? (
-          <span
-            aria-hidden="true"
-            className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[var(--nimi-action-primary-bg)] ring-2 ring-[var(--nimi-surface-canvas)]"
-          />
-        ) : null}
-      </button>
-    </Tooltip>
-  ) : (
+  function destination(path: string, label: string, icon?: ReactNode, badge?: ReactNode): HomeAccountAction {
+    return {
+      label, icon, badge,
+      active: location.pathname === path || (isDeleteRoute && path === '/account/data'),
+      link: props => <Link {...props} to={withLocaleQuery(path, locale)} />,
+    };
+  }
+  const task = ([path, label, Icon]: SettingsNavItem) => {
+    const badge = path === '/account/friends' && hasPendingRequests ? <span className="ac-badge">{pendingReceivedCount}</span>
+      : path === '/account/security'
+        ? <span className="text-xs text-[var(--nimi-text-muted)]">{c(twoFactor ? 'enabled' : 'notEnabled')}</span>
+        : null;
+    return destination(path, c(label), <Icon size={16} aria-hidden />, badge);
+  };
+
+  const triggerButton = (
     <button
       ref={menuTriggerRef}
       type="button"
-      aria-label={displayName}
-      className={`ac-identity-trigger${menuOpen ? ' is-open' : ''}`}
+      data-testid="home-shell-account-trigger"
+      aria-label={hasPendingRequests ? `${accountName} · ${pendingReceivedCount} ${c('overviewPendingRequests')}` : accountName}
+      aria-current={selected ? 'page' : undefined}
       aria-expanded={menuOpen}
       aria-haspopup="menu"
-      aria-controls={popoverId}
+      aria-controls={menuOpen ? popoverId : undefined}
+      className={placement === 'rail'
+        ? `relative mx-auto flex size-8 items-center justify-center rounded-lg hover:bg-[var(--nimi-action-ghost-hover)] ${menuOpen || selected ? 'bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_14%,transparent)]' : ''}`
+        : `ac-identity-trigger${menuOpen ? ' is-open' : ''}`}
       onKeyDown={(event) => {
-        if (event.key === 'ArrowDown' || event.key === 'Enter' || event.key === ' ') {
-          openViaKeyboardRef.current = true;
-          if (event.key === 'ArrowDown' && !menuOpen) {
-            event.preventDefault();
-            setMenuOpen(true);
-          }
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          if (menuOpen) menuPopoverRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+          else setMenuOpen(true);
         }
       }}
       onClick={() => setMenuOpen((open) => !open)}
     >
       <AccountAvatar user={user} size="small" />
-      <span className="ac-identity-trigger-name">{displayName}</span>
-      {hasPendingRequests ? <span className="ac-identity-trigger-dot" aria-hidden="true" /> : null}
-      <ChevronDown size={15} aria-hidden="true" className="ac-identity-trigger-chevron" />
+      {placement === 'topbar' && <span className="ac-identity-trigger-name">{displayName}</span>}
+      {hasPendingRequests && (
+        <span aria-hidden="true" className={placement === 'rail'
+          ? 'absolute right-0 top-0 size-2 rounded-full bg-[var(--nimi-action-primary-bg)] ring-2 ring-[var(--nimi-surface-canvas)]'
+          : 'ac-identity-trigger-dot'} />
+      )}
+      {placement === 'topbar' && <ChevronDown size={15} aria-hidden="true" className="ac-identity-trigger-chevron" />}
     </button>
   );
 
@@ -335,7 +279,7 @@ function IdentityMenu({
         setMenuOpen(false);
       }}
     >
-      {triggerButton}
+      {placement === 'rail' ? <Tooltip content={accountName} placement="right">{triggerButton}</Tooltip> : triggerButton}
 
       <AnimatePresence>
         {menuOpen ? (
@@ -352,183 +296,28 @@ function IdentityMenu({
                 : 'ac-identity-popover-motion'
             }
           >
-            <Surface
-              as="div"
-              material="solid"
-              tone="overlay"
-              elevation="floating"
-              padding="none"
+            <HomeAccountMenu
               id={popoverId}
-              className="ac-identity-popover"
-              role="menu"
-            >
-              <div className="ac-popover-person">
-                <AccountAvatar user={user} size="normal" />
-                <div className="ac-popover-person-copy">
-                  <strong>{displayName}</strong>
-                  {secondaryIdentity ? <small>{secondaryIdentity}</small> : null}
-                </div>
-                <Link
-                  to="/account/profile"
-                  role="menuitem"
-                  className="ac-popover-edit"
-                  title={c('edit')}
-                  aria-label={c('edit')}
-                >
-                  <Pencil size={15} aria-hidden="true" />
-                </Link>
-              </div>
-
-              <div className="ac-popover-divider ac-popover-divider--accent" aria-hidden="true" />
-
-              {placement === 'topbar' ? (
-                <div className="ac-popover-mobile-nav">
-                  {primaryMobilePopoverItems.map(([to, label, Icon]) => (
-                    <NavLink
-                      key={to}
-                      to={to}
-                      end={to === '/account'}
-                      role="menuitem"
-                      className={({ isActive }) => `ac-popover-item${isActive ? ' is-active' : ''}`}
-                    >
-                      <Icon size={16} aria-hidden="true" />
-                      <span className="ac-popover-item-label">{c(label)}</span>
-                      <ChevronRight size={14} aria-hidden="true" className="ac-popover-chevron" />
-                    </NavLink>
-                  ))}
-                  <div className="ac-popover-divider" aria-hidden="true" />
-                </div>
-              ) : null}
-
-              <div className="ac-popover-group">
-                <span className="ac-popover-group-label">{c('navGroupIdentity')}</span>
-                <div className="ac-popover-list">
-                  {identityMenuItems.map(([to, label, Icon]) => (
-                    <NavLink
-                      key={to}
-                      to={to}
-                      role="menuitem"
-                      className={({ isActive }) => `ac-popover-item${isActive ? ' is-active' : ''}`}
-                    >
-                      <Icon size={16} aria-hidden="true" />
-                      <span className="ac-popover-item-label">{c(label)}</span>
-                      {to === '/account/friends' && hasPendingRequests ? (
-                        <span className="ac-badge">{pendingReceivedCount}</span>
-                      ) : null}
-                      <ChevronRight size={14} aria-hidden="true" className="ac-popover-chevron" />
-                    </NavLink>
-                  ))}
-                </div>
-              </div>
-
-              <div className="ac-popover-group">
-                <span className="ac-popover-group-label">{c('navGroupSecurity')}</span>
-                <div className="ac-popover-list">
-                  {securityMenuItems.map(([to, label, Icon]) => (
-                    <NavLink
-                      key={to}
-                      to={to}
-                      role="menuitem"
-                      className={({ isActive }) =>
-                        `ac-popover-item${isActive || (to === '/account/data' && isDeleteRoute) ? ' is-active' : ''}`
-                      }
-                    >
-                      <Icon size={16} aria-hidden="true" />
-                      <span className="ac-popover-item-label">{c(label)}</span>
-                      {to === '/account/security' ? (
-                        <span className={`ac-popover-pill${twoFactor ? ' is-enabled' : ''}`}>
-                          {c(twoFactor ? 'enabled' : 'notEnabled')}
-                        </span>
-                      ) : null}
-                      <ChevronRight size={14} aria-hidden="true" className="ac-popover-chevron" />
-                    </NavLink>
-                  ))}
-                </div>
-              </div>
-
-              <div className="ac-popover-divider" aria-hidden="true" />
-
-              <div className="ac-popover-list ac-popover-list--bottom">
-                <Link to="/account/download" role="menuitem" className="ac-popover-item">
-                  <ArrowDownToLine size={16} aria-hidden="true" />
-                  <span className="ac-popover-item-label">{c('navDownloadDesktop')}</span>
-                  <ChevronRight size={14} aria-hidden="true" className="ac-popover-chevron" />
-                </Link>
-                <Link to="/account/recovery" role="menuitem" className="ac-popover-item">
-                  <CircleHelp size={16} aria-hidden="true" />
-                  <span className="ac-popover-item-label">{c('help')}</span>
-                  <ChevronRight size={14} aria-hidden="true" className="ac-popover-chevron" />
-                </Link>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="ac-popover-item ac-popover-item--danger"
-                  disabled={working}
-                  onClick={onSignOut}
-                >
-                  <LogOut size={16} aria-hidden="true" />
-                  <span className="ac-popover-item-label">{c('signOut')}</span>
-                  <ChevronRight size={14} aria-hidden="true" className="ac-popover-chevron" />
-                </button>
-              </div>
-            </Surface>
+              name={displayName}
+              seed={String(user.id)}
+              photo={typeof user.avatarUrl === 'string' ? user.avatarUrl : null}
+              identity={secondaryIdentity}
+              edit={destination('/account/profile', c('edit'))}
+              groups={[
+                identityMenuItems.map(task),
+                securityMenuItems.map(task),
+                [
+                  destination('/account/download', c('navDownloadDesktop'), <ArrowDownToLine size={16} aria-hidden />),
+                  destination('/account/recovery', c('help'), <CircleHelp size={16} aria-hidden />),
+                  { label: c('signOut'), icon: <LogOut size={16} aria-hidden />, danger: true, disabled: working, select: onSignOut },
+                ],
+              ]}
+            />
           </motion.div>
         ) : null}
       </AnimatePresence>
     </div>
   );
-}
-
-function HomeNavigation({ locale }: { locale: 'zh' | 'en' }) {
-  const c = useAccountCopy();
-  const navigate = useNavigate();
-  const searchLabel = c('overviewSearchAppsPlaceholder');
-  return (
-    <>
-      <nav className="ac-home-nav" aria-label="Nimi Home">
-        <NavLink end to={withLocaleQuery('/account', locale)}>{c('navPortal')}</NavLink>
-        <NavLink to={withLocaleQuery('/account/apps', locale)}>{c('navApps')}</NavLink>
-        <NavLink to={withLocaleQuery('/account/explore', locale)}>{c('navExplore')}</NavLink>
-      </nav>
-      <form
-        className="ac-home-search"
-        role="search"
-        aria-label={searchLabel}
-        onSubmit={(event) => {
-          event.preventDefault();
-          const query = String(new FormData(event.currentTarget).get('q') ?? '').trim();
-          const params = new URLSearchParams({ lang: locale });
-          if (query) params.set('q', query);
-          navigate(`/account/apps?${params}`);
-        }}
-      >
-        <button type="submit" aria-label={searchLabel}><Search size={16} aria-hidden="true" /></button>
-        <input type="search" name="q" aria-label={searchLabel} placeholder={searchLabel} maxLength={STOREFRONT_SEARCH_MAX_LENGTH} />
-      </form>
-    </>
-  );
-}
-
-const RAIL_DESTINATIONS: Readonly<Record<string, { to: string; end?: boolean }>> = {
-  home: { to: '/account', end: true },
-  explore: { to: '/account/explore' },
-  apps: { to: '/account/apps' },
-  runtime: { to: '/account/runtime' },
-};
-
-export type AccountHostTopBarStatus = {
-  readonly displayName: string | null;
-  readonly state: 'connected' | 'online' | 'offline' | 'unbound' | 'unknown';
-};
-
-function resolveStageWidth(layoutMode: AccountLayoutMode): HomeStageContentWidth {
-  if (layoutMode === 'portal' || layoutMode === 'apps' || layoutMode === 'explore') {
-    return 'wide';
-  }
-  if (layoutMode === 'connect') {
-    return 'reading';
-  }
-  return 'default';
 }
 
 export function AccountFrame({
@@ -537,7 +326,6 @@ export function AccountFrame({
   working,
   pendingReceivedCount = null,
   hostActive = false,
-  hostStatus,
   children,
 }: {
   user: Record<string, unknown>;
@@ -545,15 +333,14 @@ export function AccountFrame({
   working: boolean;
   pendingReceivedCount?: number | null;
   hostActive?: boolean;
-  hostStatus?: AccountHostTopBarStatus;
   children: ReactNode;
 }) {
   const c = useAccountCopy();
   const location = useLocation();
   const [locale, setLocale] = usePublicPageLocale();
   const layoutMode = resolveLayoutMode(location.pathname);
-  const stageWidth = resolveStageWidth(layoutMode);
-  const isHome = layoutMode === 'portal';
+  const stageWidth: HomeStageContentWidth = layoutMode === 'apps'
+    ? 'wide' : layoutMode === 'connect' ? 'reading' : 'default';
   const displayName = String(user.displayName || user.handle || c('profile'));
   const handle = accountHandle(user.handle);
   const email = typeof user.email === 'string' && user.email.trim() ? user.email.trim() : null;
@@ -561,68 +348,25 @@ export function AccountFrame({
   const twoFactor = user.isTwoFactorEnabled === true;
   const hasPendingRequests = Boolean(pendingReceivedCount && pendingReceivedCount > 0);
   const normalizedPath = location.pathname.replace(/\/+$/, '') || '/account';
+  const { scrollRef, destination, reader } = useCatalogNavigation(normalizedPath, location.search);
   const isDeleteRoute = normalizedPath === '/account/delete';
-  const settingsActive = layoutMode === 'settings';
 
-  const isNavActive = (id: string) => {
-    if (id === 'home') return normalizedPath === '/account';
-    if (id === 'explore') return normalizedPath === '/account/explore' || normalizedPath.startsWith('/account/explore/');
-    if (id === 'apps') return normalizedPath === '/account/apps' || normalizedPath.startsWith('/account/apps/');
-    if (id === 'runtime') return normalizedPath === '/account/runtime';
-    return false;
-  };
-
-  const pcName = hostStatus?.state === 'unbound'
-    ? ''
-    : hostStatus?.displayName?.trim() || (locale === 'zh' ? '我的主电脑' : 'My PC');
-  const pcState = hostStatus ? {
-    connected: c('overviewDirect'),
-    online: c('overviewOnline'),
-    offline: locale === 'zh' ? '离线' : 'Offline',
-    unbound: locale === 'zh' ? '未绑定主电脑' : 'No primary PC',
-    unknown: isHome && hostStatus.displayName ? c('overviewBoundBadge') : '',
-  }[hostStatus.state] : '';
-  const pcLabel = [pcName, pcState].filter(Boolean).join(' · ');
-
-  const railGroups: readonly HomeShellNavGroup[] = [
-    {
-      id: 'discovery',
-      items: [
-        { id: 'home', label: c('navPortal'), icon: <House size={18} strokeWidth={1.75} aria-hidden="true" />, active: isNavActive('home'), testId: 'nav-item:home' },
-        { id: 'explore', label: c('navExplore'), icon: <Compass size={18} strokeWidth={1.75} aria-hidden="true" />, active: isNavActive('explore'), testId: 'nav-item:explore' },
-        { id: 'apps', label: c('navApps'), icon: <AppWindow size={18} strokeWidth={1.75} aria-hidden="true" />, active: isNavActive('apps'), testId: 'nav-item:apps' },
-      ],
-    },
-    {
-      id: 'host',
-      items: [
-        {
-          id: 'runtime',
-          label: c('runtimeNav'),
-          icon: <Cpu size={18} strokeWidth={1.75} aria-hidden="true" />,
-          active: isNavActive('runtime'),
-          badge: hostActive,
-          testId: 'nav-item:runtime',
-        },
-      ],
-    },
-  ];
-
-  const mobileNavItems: readonly HomeShellNavItem[] = [
-    { id: 'home', label: c('navPortal'), icon: <House size={18} strokeWidth={1.75} aria-hidden="true" />, active: isNavActive('home'), testId: 'mobile-nav:home' },
-    { id: 'explore', label: c('navExplore'), icon: <Compass size={18} strokeWidth={1.75} aria-hidden="true" />, active: isNavActive('explore'), testId: 'mobile-nav:explore' },
-    { id: 'apps', label: c('navApps'), icon: <AppWindow size={18} strokeWidth={1.75} aria-hidden="true" />, active: isNavActive('apps'), testId: 'mobile-nav:apps' },
-    {
-      id: 'runtime',
-      label: c('runtimeNav'),
-      icon: <Cpu size={18} strokeWidth={1.75} aria-hidden="true" />,
-      active: isNavActive('runtime'),
-      badge: hostActive,
-      testId: 'mobile-nav:runtime',
-    },
-  ];
+  function destinationItem(path: string, label: AccountCopyKey, mode: AccountLayoutMode): HomeShellNavItem {
+    return {
+      label: c(label),
+      active: layoutMode === mode,
+      render: (control, compact) => (
+        <Link
+          {...control}
+          to={withLocaleQuery(destination(path), locale)}
+          data-testid={`${compact ? 'mobile-nav' : 'nav-item'}:${control['data-home-destination']}`}
+        />
+      ),
+    };
+  }
 
   const identityMenuSharedProps = {
+    locale,
     user,
     displayName,
     secondaryIdentity,
@@ -634,203 +378,97 @@ export function AccountFrame({
     onSignOut,
   };
 
-  const settingsSidebar = layoutMode === 'settings' ? (
-    <aside className="ac-settings-sidebar ac-settings-sidebar--stage" aria-label={c('center')}>
-      <Link to="/account" className="ac-back-portal">
-        <ArrowLeft size={15} aria-hidden="true" />
-        <span>{c('navBackPortal')}</span>
-      </Link>
-
-      <nav className="ac-settings-nav" aria-label={c('center')}>
-        {settingsSidebarGroups.map(([groupKey, items]) => (
-          <div className="ac-settings-nav-group" key={groupKey}>
-            <span className="ac-settings-nav-label">{c(groupKey)}</span>
-            <div className="ac-settings-nav-items">
-              {items.map(([to, label, Icon]) => (
-                <NavLink
-                  key={to}
-                  to={to}
-                  className={({ isActive }) =>
-                    `ac-settings-nav-item${isActive || (to === '/account/data' && isDeleteRoute) ? ' is-active' : ''}`
-                  }
-                >
-                  <Icon size={17} aria-hidden="true" />
-                  <span className="ac-settings-nav-text">{c(label)}</span>
-                  {to === '/account/friends' && hasPendingRequests ? (
-                    <span className="ac-badge">{pendingReceivedCount}</span>
-                  ) : null}
-                </NavLink>
-              ))}
-            </div>
-          </div>
-        ))}
-        <div className="ac-settings-nav-group">
-          <div className="ac-settings-nav-items">
-            <NavLink
-              to="/account/download"
-              className={({ isActive }) => `ac-settings-nav-item${isActive ? ' is-active' : ''}`}
-            >
-              <ArrowDownToLine size={17} aria-hidden="true" />
-              <span className="ac-settings-nav-text">{c('navDownloadDesktop')}</span>
-            </NavLink>
-          </div>
-        </div>
-      </nav>
-    </aside>
-  ) : undefined;
-
+  const settingGroups = settingsSidebarGroups.map(([label, items]) => ({
+    label: c(label),
+    items: items.map(([path, name, Icon]) => ({
+      id: path,
+      label: c(name),
+      terms: path.slice('/account/'.length),
+      description: settingsDescriptions[path][locale === 'zh' ? 1 : 0],
+      icon: <Icon size={14} aria-hidden="true" />,
+      badge: path === '/account/friends' && hasPendingRequests ? <span className="ac-badge">{pendingReceivedCount}</span> : null,
+    })),
+  }));
   return (
     <HomeShellFrame
-      className={`ac-root ac-root--home-shell${isHome ? ' ac-home-frame' : ''}`}
-      stageCardClassName={isHome ? 'ac-home-surface' : undefined}
+      className="ac-root ac-root--home-shell h-[100dvh]"
       dataAccountLayout={layoutMode}
       navLabel="Nimi Home"
-      railVisible={!isHome && layoutMode !== 'connect'}
+      logoSrc="/logo.svg"
+      railVisible={layoutMode !== 'connect'}
       skipLink={(
         <a className="ac-skip" href="#account-content">
           {locale === 'zh' ? '跳到主要内容' : 'Skip to content'}
         </a>
       )}
-      brandSlot={(
-        <Tooltip content="Nimi Home" placement="right">
-          <Link
-            to={withLocaleQuery('/account', locale)}
-            aria-label="Nimi Home"
-            className="mx-auto flex h-8 w-8 items-center justify-center rounded-lg transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-[length:var(--nimi-focus-ring-width)] focus-visible:ring-[color:var(--nimi-focus-ring-color)]"
-          >
-            <img src="/logo.svg" alt="" width={22} height={22} />
-          </Link>
-        </Tooltip>
-      )}
-      desktopTopBarLeading={(
-        <Link to={withLocaleQuery('/account', locale)} className={isHome ? 'ac-brand' : 'ac-brand ac-brand--compact'} aria-label="Nimi Home">
-          {isHome && <img src="/logo.svg" alt="" width={32} height={32} />}
-          <span>Nimi Home</span>
-        </Link>
-      )}
-      mobileTopBarLeading={(
-        <Link to={withLocaleQuery('/account', locale)} className="ac-brand" aria-label="Nimi Home">
-          <img src="/logo.svg" alt="" width={24} height={24} />
-          <span>Nimi Home</span>
-        </Link>
-      )}
-      topBarTrailing={(
-        <div className="ac-topbar-actions">
-          {isHome && <HomeNavigation locale={locale} />}
-          {hostStatus ? (
-            <Link
-              to={withLocaleQuery('/account/runtime', locale)}
-              data-testid="home-shell-pc-status"
-              data-pc-state={hostStatus.state}
-              className="ac-topbar-pc-pill"
-              aria-label={`${c('runtimeNav')}: ${pcLabel}`}
-              title={pcLabel}
-            >
-              {isHome && <Monitor size={16} aria-hidden="true" />}
-              <span className="ac-topbar-pc-dot" aria-hidden="true" />
-              {isHome ? (
-                <>
-                  {pcName && <span className="ac-home-pc-name">{pcName}</span>}
-                  {pcState && <span>{pcState}</span>}
-                </>
-              ) : <span className="ac-topbar-pc-label">{pcLabel}</span>}
-            </Link>
-          ) : null}
-
-          {hasPendingRequests ? (
-            <Link
-              to="/account/friends?view=received"
-              className="ac-friend-alert-pill"
-              aria-label={`${pendingReceivedCount} ${c('overviewPendingRequests')}`}
-            >
-              <span className="ac-friend-alert-dot" aria-hidden="true" />
-              <span>
-                {pendingReceivedCount} {c('navPendingShort')}
-              </span>
-            </Link>
-          ) : null}
-
-          <div className="ac-topbar-lang">
-            <LanguageToggle
-              locale={locale}
-              label={locale === 'zh' ? '语言' : 'Language'}
-              options={ACCOUNT_LOCALE_OPTIONS[locale]}
-              onChange={setLocale}
-            />
-          </div>
-
-          <div className={isHome ? undefined : "md:hidden"}>
-            <IdentityMenu placement={isHome ? 'home' : 'topbar'} {...identityMenuSharedProps} />
-          </div>
-        </div>
-      )}
-      railGroups={railGroups}
-      railFooter={(
+      topBar={layoutMode === 'connect' ? undefined : (compact) => (
         <>
-          <Tooltip content={c('center')} placement="right">
-            <NavLink
-              to="/account/profile"
-              aria-label={c('center')}
-              data-testid="nav-item:settings"
-              className={`relative mx-auto flex h-8 w-8 items-center justify-center rounded-lg transition-[color,background-color,transform] duration-[var(--nimi-motion-fast)] active:scale-[var(--nimi-motion-pressed-scale)] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-[length:var(--nimi-focus-ring-width)] focus-visible:ring-[color:var(--nimi-focus-ring-color)] focus-visible:ring-offset-1 ${
-                settingsActive
-                  ? 'bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_14%,transparent)] text-[var(--nimi-action-primary-bg)]'
-                  : 'text-[var(--nimi-text-secondary)] hover:bg-[var(--nimi-action-ghost-hover)] hover:text-[var(--nimi-text-primary)]'
-              }`}
-            >
-              <Settings size={18} strokeWidth={1.75} aria-hidden="true" />
-            </NavLink>
-          </Tooltip>
-          <IdentityMenu placement="rail" {...identityMenuSharedProps} />
+          <span className="ac-brand--compact min-w-0 truncate">Nimi Home</span>
+          <div className="ac-topbar-actions">
+            {hasPendingRequests && layoutMode !== 'portal' && (
+              <Link
+                to={withLocaleQuery('/account/friends?view=received', locale)}
+                className="ac-friend-alert-pill"
+                aria-label={`${pendingReceivedCount} ${c('overviewPendingRequests')}`}
+              >
+                <span className="ac-friend-alert-dot" aria-hidden="true" />
+                <span>{pendingReceivedCount} {c('navPendingShort')}</span>
+              </Link>
+            )}
+            <div className="ac-topbar-lang">
+              <LanguageToggle
+                locale={locale}
+                label={locale === 'zh' ? '语言' : 'Language'}
+                options={ACCOUNT_LOCALE_OPTIONS[locale]}
+                onChange={setLocale}
+              />
+            </div>
+            {compact && <IdentityMenu placement="topbar" {...identityMenuSharedProps} />}
+          </div>
         </>
       )}
-      mobileNavItems={mobileNavItems}
-      renderRailItem={(item, className, content) => {
-        const target = RAIL_DESTINATIONS[item.id] ?? { to: '/account' };
-        return (
-          <NavLink
-            to={target.to}
-            end={target.end}
-            aria-label={item.label}
-            data-testid={item.testId}
-            className={className}
-          >
-            {content}
-          </NavLink>
-        );
+      navigation={{
+        home: destinationItem('/account', 'navPortal', 'portal'),
+        explore: destinationItem('/account/explore', 'navExplore', 'explore'),
+        apps: destinationItem('/account/apps', 'navApps', 'apps'),
+        connections: {
+          ...destinationItem('/account/runtime', 'runtimeNav', 'host'),
+          badge: hostActive ? c('overviewDirect') : undefined,
+        },
+        download: {
+          ...destinationItem('/account/download', 'navDownloadDesktop', 'download'),
+          icon: <ArrowDownToLine size={18} strokeWidth={1.75} aria-hidden="true" />,
+        },
       }}
-      renderMobileItem={(item, className, content) => {
-        const target = RAIL_DESTINATIONS[item.id] ?? { to: '/account' };
-        return (
-          <NavLink
-            to={target.to}
-            end={target.end}
-            data-testid={item.testId}
-            className={className}
-          >
-            {content}
-          </NavLink>
-        );
-      }}
+      railFooter={<IdentityMenu placement="rail" {...identityMenuSharedProps} />}
     >
-      <HomeStageLayout
-        sidebar={settingsSidebar}
-        paneAs="main"
-        paneId="account-content"
-        className={layoutMode === 'settings' ? 'ac-stage-layout--settings' : undefined}
-        contentPaneClassName="ac-main"
-      >
-        <HomeStageContent
-          width={stageWidth}
-          contentClassName={
-            layoutMode === 'connect'
-              ? 'pt-6 pb-12'
-              : isHome ? 'ac-home-column' : 'pt-5 pb-12 max-md:px-4'
-          }
+      {layoutMode === 'settings' ? (
+        <HomeSettingsWorkspace
+          paneId="account-content"
+          selectedId={isDeleteRoute ? '/account/data' : normalizedPath}
+          groups={settingGroups}
+          labels={{
+            title: c('settingsTitle'), search: c('settingsSearch'), clear: c('clearSearch'),
+            empty: c('settingsNoMatch'), resize: c('settingsResize'), back: c('settingsBack'),
+          }}
+          renderLink={(id, props) => <Link {...props} to={withLocaleQuery(id, locale)} />}
         >
-          {children}
-        </HomeStageContent>
-      </HomeStageLayout>
+          <HomeStageContent scrollRef={scrollRef} contentClassName="flex flex-col gap-4 max-md:px-4">
+            {children}
+          </HomeStageContent>
+        </HomeSettingsWorkspace>
+      ) : (
+        <HomeStageLayout paneAs="main" paneId="account-content" contentPaneClassName="ac-main">
+          {reader ? children : (
+            <HomeStageContent scrollRef={scrollRef} width={stageWidth} fillHeight={layoutMode === 'portal'}
+              contentClassName={layoutMode === 'portal'
+                ? 'flex min-h-full flex-1 flex-col pt-3 pb-4 max-md:px-4'
+                : normalizedPath === '/account/explore' ? 'pt-0 pb-12 max-md:px-4' : 'pb-12 max-md:px-4'}>
+              {children}
+            </HomeStageContent>
+          )}
+        </HomeStageLayout>
+      )}
     </HomeShellFrame>
   );
 }

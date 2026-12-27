@@ -17,9 +17,9 @@ export {
 export {
   HomeShellFrame,
   type HomeShellFrameProps,
-  type HomeShellNavGroup,
   type HomeShellNavItem,
 } from './shell-frame.js';
 export * from './device-summary.js';
 export * from './settings/index.js';
 export * from './settings/workspace.js';
+export { HomeAccountMenu, type HomeAccountAction } from './account-menu.js';

@@ -1,12 +1,15 @@
-import { Button, InlineAlert } from '@nimiplatform/kit/ui';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useNavigationType, useParams } from 'react-router-dom';
+import { IconButton, InlineAlert } from '@nimiplatform/kit/ui';
+import { lazy, Suspense, useMemo } from 'react';
+import { ExploreSourceSkeleton, ExploreWorldSkeleton } from '@nimiplatform/home-shell-ui/explore';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft } from 'lucide-react';
-import { createWebBrowserRealm } from '../auth/browser-realm.js';
+import { createWebAccountRealm } from '../auth/browser-realm.js';
 import { ExploreCatalog } from './explore-catalog.js';
-import { ExploreCharacter, ExploreWorld } from './explore-detail.js';
 import type { CharacterLocation, ExploreLocale } from './explore-data.js';
+
+const ExploreCharacter = lazy(() => import('./explore-detail.js').then(module => ({ default: module.ExploreCharacter })));
+const ExploreWorld = lazy(() => import('./explore-detail.js').then(module => ({ default: module.ExploreWorld })));
 
 type ExploreRoute =
   | { kind: 'catalog' }
@@ -48,111 +51,56 @@ function parseExploreRoute(splat: string): ExploreRoute {
   return { kind: 'invalid' };
 }
 
-export function resolveExploreScrollViewport(
-  rootDocument: Pick<Document, 'getElementById'> = document,
-): HTMLElement | null {
-  const host = rootDocument.getElementById('account-content');
-  if (!host) return null;
-  return (
-    host.querySelector<HTMLElement>('.home-stage-scroll-viewport')
-    ?? host.querySelector<HTMLElement>('[data-radix-scroll-area-viewport]')
-    ?? host
-  );
-}
-
-export function AccountExplore() {
+export function AccountExplore({ accountId }: { accountId: string }) {
   const { i18n } = useTranslation();
   const locale: ExploreLocale = i18n.language.startsWith('zh') ? 'zh' : 'en';
   const zh = locale === 'zh';
   const location = useLocation();
   const navigate = useNavigate();
-  const navType = useNavigationType();
   const params = useParams();
-  const realm = useMemo(() => createWebBrowserRealm(), []);
+  const realm = useMemo(() => createWebAccountRealm(accountId), [accountId]);
   const route = useMemo(() => parseExploreRoute(params['*'] ?? ''), [params]);
 
-  const [catalogSearch, setCatalogSearch] = useState(() =>
-    route.kind === 'catalog' ? location.search : `?lang=${locale}`,
-  );
-  const [hasLoadedCatalog, setHasLoadedCatalog] = useState(() => route.kind === 'catalog');
-  const savedScroll = useRef(0);
-
-  useEffect(() => {
-    if (route.kind === 'catalog') {
-      setCatalogSearch(location.search);
-      setHasLoadedCatalog(true);
-    }
-  }, [location.search, route.kind]);
-
-  useEffect(() => {
-    const scroller = resolveExploreScrollViewport();
-    if (route.kind === 'catalog' && navType === 'POP') {
-      window.requestAnimationFrame(() => {
-        const target = resolveExploreScrollViewport() ?? scroller;
-        if (target) target.scrollTop = savedScroll.current;
-        else window.scrollTo(0, savedScroll.current);
-      });
-    } else if (route.kind !== 'catalog') {
-      if (scroller) scroller.scrollTop = 0;
-      else window.scrollTo(0, 0);
-    }
-  }, [navType, route]);
-
-  function captureScroll() {
-    const scroller = resolveExploreScrollViewport();
-    savedScroll.current = scroller ? scroller.scrollTop : window.scrollY;
-  }
-
-  const fromExplore = Boolean((location.state as { fromExplore?: boolean } | null)?.fromExplore);
-  const backBar = (
-    <div className="mb-4">
-      {fromExplore ? (
-        <Button type="button" tone="ghost" size="sm" onClick={() => navigate(-1)}>
-          <ArrowLeft size={15} aria-hidden="true" />
-          <span>{zh ? '返回探索' : 'Back to Explore'}</span>
-        </Button>
-      ) : (
-        <Link
-          to={`/account/explore?lang=${locale}`}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--nimi-text-secondary)] hover:text-[var(--nimi-text-primary)]"
-        >
-          <ArrowLeft size={15} aria-hidden="true" />
-          <span>{zh ? '返回探索' : 'Back to Explore'}</span>
-        </Link>
-      )}
-    </div>
+  const origin = (location.state as { exploreOrigin?: 'catalog' | 'world' | 'character' } | null)?.exploreOrigin;
+  const reading = route.kind === 'world' && new URLSearchParams(location.search).get('view') === 'reader';
+  const backLabel = reading || origin === 'world' ? (zh ? '返回世界' : 'Back to world')
+    : origin === 'character' ? (zh ? '返回人物' : 'Back to character')
+      : (zh ? '返回探索' : 'Back to Explore');
+  const back = origin ? (
+    <IconButton tone="ghost" size="sm" aria-label={backLabel} title={backLabel}
+      icon={<ArrowLeft size={17} aria-hidden />} onClick={() => navigate(-1)} />
+  ) : (
+    <Link
+      to={reading ? location.pathname + '?lang=' + locale : `/account/explore?lang=${locale}`}
+      aria-label={backLabel} title={backLabel}
+      className="inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--nimi-radius-sm)] text-[var(--nimi-text-secondary)] hover:bg-[var(--nimi-action-ghost-hover)] hover:text-[var(--nimi-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+    >
+      <ArrowLeft size={17} aria-hidden />
+    </Link>
   );
 
   return (
-    <div className="space-y-4">
-      {hasLoadedCatalog ? (
-        <div className={route.kind === 'catalog' ? undefined : 'hidden'}>
-          <ExploreCatalog
-            realm={realm}
-            search={catalogSearch}
-            locale={locale}
-            captureScroll={captureScroll}
-          />
-        </div>
-      ) : null}
+    <div className={reading ? 'flex min-h-0 flex-1 flex-col' : 'relative min-w-0'} key={accountId}>
+      {route.kind !== 'catalog' && !reading && (
+        <div data-explore-back className="mb-3 min-[1180px]:absolute min-[1180px]:-left-12 min-[1180px]:top-0">{back}</div>
+      )}
+      {route.kind === 'catalog' && <ExploreCatalog accountId={accountId} realm={realm} search={location.search} locale={locale} />}
 
-      {route.kind === 'world' ? (
-        <div>
-          {backBar}
-          <ExploreWorld realm={realm} worldId={route.worldId} locale={locale} />
-        </div>
-      ) : null}
+      {route.kind === 'world' && (
+        <Suspense fallback={<ExploreWorldSkeleton />}>
+          <ExploreWorld accountId={accountId} key={route.worldId} realm={realm} worldId={route.worldId} locale={locale}
+            readerNavigation={back} />
+        </Suspense>
+      )}
 
-      {route.kind === 'character' ? (
-        <div>
-          {backBar}
-          <ExploreCharacter realm={realm} location={route.location} locale={locale} />
-        </div>
-      ) : null}
+      {route.kind === 'character' && (
+        <Suspense fallback={<ExploreSourceSkeleton />}>
+          <ExploreCharacter key={location.pathname} realm={realm} location={route.location} locale={locale} />
+        </Suspense>
+      )}
 
       {route.kind === 'invalid' ? (
         <div className="space-y-4">
-          {backBar}
           <InlineAlert tone="danger">
             {zh ? '未找到对应的世界或角色页面。' : 'This world or character page does not exist.'}
           </InlineAlert>

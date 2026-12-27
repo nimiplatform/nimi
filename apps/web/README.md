@@ -6,16 +6,21 @@ Work here on the trusted browser account surface, edge routing (`public/_worker.
 | --- | --- |
 | Public site (`/zh/*`, `/en/*`) and `/apps/<slug>` | Served from verified `nimi-creative` public Web release artifacts composed with live `APP_HOST` catalog bindings at the edge. |
 | `/login`, `/register`, recovery and two-factor authentication | Sign in with Realm, including the browser step of Desktop sign-in. |
-| `/account` | Manage the account, discover characters and worlds, launch an available Web App and connect a primary PC. |
+| `/account` | Start in Nimi Home. Find an App, world or character, revisit a Web App, check the primary PC or open account settings. |
+| `/account/apps` and `/account/explore` | Browse the public App catalog and authorized worlds and characters. The address records the active search or detail. |
 | `/account/runtime` | Manage an approved PC over a verified direct connection. |
 
-The [Desktop App](../desktop/README.md) runs Home and supervises the local Runtime and installed Apps. The [Hosted Web Worker](../hosted-web/README.md) serves reviewed Web Apps on their own origins. This web package has no Desktop IPC or browser-side Runtime.
+## Nimi Home on the Web
+
+The browser and [Desktop](../desktop/README.md) use the [same workspace, overview and exploration views](../../packages/home-shell-ui/README.md) and [App discovery and detail components](../../packages/storefront-ui/README.md). Keep browser URLs, account sessions, focus restoration and authorized actions here. Desktop owns its composer, local Runtime and installed Apps. The browser searches destinations and opens available Web Apps on their own origins.
+
+Web can reuse public catalog cards for display. A shortcut needs a current publication from the [Hosted Web Worker](../hosted-web/README.md). Opening details does not launch an App. When debugging a catalog mismatch, check that the public v2 detail includes its top-level catalog `revision`. The App's `active_revision` describes a different fact.
 
 ## Security & Authentication
 
 - **Browser sessions** use `WebAccountAuthPage` from `@nimiplatform/kit/auth` with Realm’s `HttpOnly`, `SameSite` cookies in `browser-session` mode. Keep access and refresh tokens out of URLs and browser storage.
 - **Desktop OAuth handoff**: Validates origin integrity before delegating browser login back to Desktop's loopback callback.
-- **PC management** requires a Registry-approved `official_manager` HTTPS source (`VITE_NIMI_RUNTIME_MANAGER_CLIENT_ID`, `VITE_NIMI_REALM_ENVIRONMENT_ID`). Confirm it in Home on the PC. A short-lived PKCE transaction uses session storage. The scoped connection session stays in memory. Actions go directly to the primary PC over WebRTC.
+- **PC management** requires a Registry-approved `official_manager` HTTPS source (`VITE_NIMI_RUNTIME_MANAGER_CLIENT_ID`, `VITE_NIMI_REALM_ENVIRONMENT_ID`). Confirm it in Home on the PC. The scoped connection session stays in memory. Actions go directly to the primary PC over WebRTC.
 
 ## Local Development
 
