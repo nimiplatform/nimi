@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { act, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -40,8 +40,37 @@ function renderGate(notice?: string, withLogo = true) {
 }
 
 describe('DesktopBrowserAuthGate presentation', () => {
-  beforeEach(() => { document.documentElement.lang = 'zh'; });
-  afterEach(() => { document.documentElement.removeAttribute('lang'); });
+  beforeEach(() => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    document.documentElement.lang = 'zh';
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.documentElement.removeAttribute('lang');
+  });
+  it('keeps a single live automatic sign-in when React replays mount effects', async () => {
+    const root = createRoot(document.createElement('div'));
+    const attempts: AbortSignal[] = [];
+    const onAuthenticated = vi.fn();
+    performDesktopBrowserAuth.mockImplementation(async (_, { signal }) => {
+      attempts.push(signal);
+      return { user: { id: 'selected' } };
+    });
+    try {
+      await act(async () => root.render(
+        <StrictMode>
+          <DesktopBrowserAuthGate autoStart bridge={{} as never} runtimeAccountBroker={{} as never}
+            onAuthenticated={onAuthenticated} />
+        </StrictMode>,
+      ));
+      expect(attempts).toHaveLength(1);
+      expect(attempts[0]?.aborted).toBe(false);
+      expect(onAuthenticated).toHaveBeenCalledExactlyOnceWith({ id: 'selected' });
+    } finally {
+      act(() => root.unmount());
+    }
+  });
+
   it('keeps sign-in and retry reachable when the optional logo is omitted', async () => {
     performDesktopBrowserAuth.mockRejectedValue(new Error('Browser unavailable'));
     const { container, root, onEntryAction } = renderGate(undefined, false);

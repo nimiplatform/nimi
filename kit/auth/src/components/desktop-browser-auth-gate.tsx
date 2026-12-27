@@ -102,8 +102,14 @@ export function DesktopBrowserAuthGate(props: DesktopBrowserAuthGateProps) {
 
   useEffect(() => {
     if (!props.autoStart || autoStartedRef.current) return;
-    autoStartedRef.current = true;
-    void begin();
+    // A discarded mount must not start a browser handoff or consume autoStart.
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      autoStartedRef.current = true;
+      void begin();
+    });
+    return () => { cancelled = true; };
   }, [begin, props.autoStart]);
 
   const description = props.description || authMessage('desktopDescription');
