@@ -84,8 +84,13 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
   const protectedLocalCore = shared || proto || touches(/^kit\/shell\/protected-local\//u);
   const storefrontUi = touches(/^packages\/storefront-ui\//u);
   const homeShellUi = touches(/^packages\/home-shell-ui\//u);
+  // Exercise both consumers even when only one production binding changes.
+  // This selects workspace checks, without promoting Web for Desktop-only edits.
+  const homeEntry = touches(/^apps\/web\/src\/(?:account-(?:main|foundation)|auth\/(?:account-(?:center|overview|management-page|manager-session|friends|profile|privacy|credentials|security-controls|export|app|runtime)|web-app-entry|catalog-navigation|primary-pc-status)|explore\/|shared\/(?:storefront|publication|catalog-cache|catalog-query))/u)
+    || touches(/^apps\/desktop\/src\/shell\/renderer\/(?:app-shell\/layouts\/|components\/desktop-unified-stage-shell|features\/(?:home|apps|explore|world|source-detail|profile)\/|features\/relationship\/(?:human-contacts-panel|friend-handle-lookup-view|my-handle-share-card)|features\/settings\/(?:connections-panel|home-remote-access|home-primary-runtime|home-login-sessions|settings-(?:panel-body|layout-components|privacy-page))|foundation\.css)/u)
+    || touches(/^apps\/desktop\/src-electron\/storefront-directory-host\.ts$/u);
   const appShell = touches(/^packages\/app-shell\//u);
-  const desktop = protectedLocalCore || storefrontUi || homeShellUi || appShell
+  const desktop = protectedLocalCore || storefrontUi || homeShellUi || homeEntry || appShell
     || touches(/^apps\/desktop\/(?!AGENTS\.md$)/u)
     || touches(/^(?:kit\/shell\/electron\/|apps\/harness\/nimi\.app\.yaml$|app-tools\/lib\/app-manifest-v2\.mjs$)/u);
   const macosUpdater = shared || touches(/^(?:apps\/desktop\/macos\/product-updater\/|apps\/desktop\/scripts\/(?:build-macos-(?:product-updater|electron-release)|lib\/(?:macos-release-process|release-source-maps))\.mjs$|config\/product-update-policy\.mjs$)/u);
@@ -115,7 +120,8 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
   else if (kit) filters.add('...@nimiplatform/kit');
   else {
     if (storefrontUi) filters.add('...@nimiplatform/storefront-ui');
-    if (homeShellUi) filters.add('...@nimiplatform/home-shell-ui');
+    if (homeShellUi || homeEntry) filters.add('...@nimiplatform/home-shell-ui');
+    if (homeEntry) filters.add('...@nimiplatform/storefront-ui');
   }
   if (!sdk && appShell) filters.add('...@nimiplatform/app-shell');
   if (sdk || kit || appShell) filters.add('@nimiplatform/app-tools');

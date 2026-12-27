@@ -546,6 +546,35 @@ test('confirmed single-domain scripts avoid full workspace fan-out while preserv
   assert.ok(shellUiSpec.workspace_filters.includes('*'));
 });
 
+test('a change to either Home binding exercises both hosts and shared product views without publishing the other host', () => {
+  for (const file of [
+    'apps/web/src/auth/account-overview.tsx',
+    'apps/web/src/auth/account-center-layout.tsx',
+    'apps/web/src/auth/web-app-entry.ts',
+    'apps/web/src/auth/account-manager-session.tsx',
+    'apps/web/src/auth/account-friends.tsx',
+    'apps/web/src/auth/account-profile.tsx',
+    'apps/web/src/auth/account-privacy.tsx',
+    'apps/web/src/account-foundation.css',
+    'apps/desktop/src/shell/renderer/features/settings/settings-panel-body.tsx',
+    'apps/desktop/src/shell/renderer/features/profile/public-profile-editor.tsx',
+    'apps/desktop/src/shell/renderer/features/relationship/human-contacts-panel.tsx',
+    'apps/desktop/src/shell/renderer/features/source-detail/source-detail-character-content.tsx',
+    'apps/desktop/src-electron/storefront-directory-host.ts',
+    'apps/web/src/explore/account-explore.tsx',
+    'apps/desktop/src/shell/renderer/app-shell/layouts/main-layout-view.tsx',
+    'apps/desktop/src/shell/renderer/features/home/nimi-overview.tsx',
+    'apps/desktop/src/shell/renderer/features/apps/store/apps-store-view.tsx',
+    'apps/desktop/src/shell/renderer/features/explore/explore-panel.tsx',
+  ]) {
+    const scope = selectCiScope([file]);
+    assert.ok(scope.workspace_filters.includes('...@nimiplatform/home-shell-ui'), file);
+    assert.ok(scope.workspace_filters.includes('...@nimiplatform/storefront-ui'), file);
+    assert.equal(scope.desktop_changed, true, file);
+    assert.equal(scope.web_changed, file.startsWith('apps/web/'), file);
+  }
+});
+
 test('workspace-private storefront-ui and home-shell-ui changes select Desktop, Web, and Web promotion without touching Kit release lanes', () => {
   for (const [pkg, files] of [
     ['@nimiplatform/storefront-ui', ['packages/storefront-ui/src/detail.tsx', 'packages/storefront-ui/src/styles.css']],
