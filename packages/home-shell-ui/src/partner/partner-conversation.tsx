@@ -265,7 +265,8 @@ export default function PartnerConversation({ client, partner, partners, locale,
         return;
       }
       if (submission) {
-        if (retry || !agentSubmissionRejection(cause)) {
+        const refusal = agentSubmissionRejection(cause);
+        if (retry || !refusal) {
           live.current?.observer.invalidateAccess(cause);
           const current = live.current;
           if (current && !hasReceipt(current.projection, submission)) {
@@ -273,7 +274,12 @@ export default function PartnerConversation({ client, partner, partners, locale,
           }
           return;
         }
-        setPending(undefined);
+        // The refusal applies only to this send, not to the previous request.
+        setPending(pending);
+        setError(refusal === 'AGENT_BUSY'
+          ? zh ? '伙伴正忙，请稍后再发。' : 'Your partner is busy. Try sending again in a moment.'
+          : zh ? '请先在主电脑上配置伙伴的模型。' : 'Set up your partner’s model on your primary PC before sending.');
+        return;
       }
       report(uploading
         ? zh ? '图片上传失败，消息未发送。请重试或移除图片。' : 'Image upload failed. Retry or remove the image before sending.'
@@ -302,7 +308,8 @@ export default function PartnerConversation({ client, partner, partners, locale,
   const mediaError = thread?.media.getReadError();
   return <div className="flex min-w-0 flex-col gap-2">
     <div className="flex flex-wrap items-center gap-2">
-      <Button type="button" tone="ghost" size="sm" onClick={() => back(pending?.binding)}><ArrowLeft size={16} />{zh ? '返回提问' : 'Back to questions'}</Button>
+      <Button type="button" tone="ghost" size="sm" disabled={busy === 'uploading' || (busy === 'sending' && !pending)}
+        onClick={() => back(pending?.binding)}><ArrowLeft size={16} />{zh ? '返回提问' : 'Back to questions'}</Button>
       <strong className="min-w-0 flex-[1_0_5rem] truncate">{partner.displayName}</strong>
       {onCreateWork && owner && handle && thread && (selection ? <>
         <Button type="button" tone="ghost" size="sm" onClick={() => setSelection(undefined)}>{zh ? '取消' : 'Cancel'}</Button>

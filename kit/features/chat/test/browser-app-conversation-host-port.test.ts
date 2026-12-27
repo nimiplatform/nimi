@@ -107,7 +107,11 @@ describe('browser App Conversation Host port', () => {
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:audio-url');
   });
 
-  it('asks for microphone permission only on explicit start, then finishes once', async () => {
+  it.each([
+    { recorderType: 'audio/webm;codecs=opus', chunkType: 'audio/webm;codecs=opus', expectedType: 'audio/webm' },
+    { recorderType: '', chunkType: 'audio/ogg; codecs=opus', expectedType: 'audio/ogg' },
+    { recorderType: 'Audio/MP4 ; codecs=mp4a.40.2', chunkType: '', expectedType: 'audio/mp4' },
+  ])('starts only on request and returns bare $expectedType with the original bytes', async ({ recorderType, chunkType, expectedType }) => {
     const stopTrack = vi.fn();
     const { stream } = microphone(stopTrack);
     const getUserMedia = vi.fn(async () => stream);
@@ -115,7 +119,7 @@ describe('browser App Conversation Host port', () => {
 
     class FakeMediaRecorder {
       state: RecordingState = 'inactive';
-      mimeType = 'audio/webm';
+      mimeType = recorderType;
       ondataavailable: ((event: BlobEvent) => void) | null = null;
       onerror: ((event: Event) => void) | null = null;
       onstop: ((event: Event) => void) | null = null;
@@ -124,7 +128,7 @@ describe('browser App Conversation Host port', () => {
       stop() {
         this.state = 'inactive';
         this.ondataavailable?.({
-          data: new Blob([Uint8Array.from([8, 9])], { type: 'audio/webm' }),
+          data: new Blob([Uint8Array.from([8, 9])], { type: chunkType }),
         } as BlobEvent);
         this.onstop?.(new Event('stop'));
       }
@@ -142,7 +146,7 @@ describe('browser App Conversation Host port', () => {
     expect(getUserMedia).toHaveBeenCalledTimes(1);
     const recorded = await port.voiceInput.finish();
     expect(interrupted).not.toHaveBeenCalled();
-    expect(recorded).toMatchObject({ status: 'recorded', mimeType: 'audio/webm' });
+    expect(recorded).toMatchObject({ status: 'recorded', mimeType: expectedType });
     expect(recorded.status === 'recorded' ? Array.from(recorded.bytes) : []).toEqual([8, 9]);
     expect(stopTrack).toHaveBeenCalledTimes(1);
   });

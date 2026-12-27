@@ -415,6 +415,8 @@ it.each(['existing', 'new'])('recognizes a lost receipt for a %s partner on the 
 it.each(['existing', 'new'])('retains an unconfirmed %s partner message after going back and reopening chat', async kind => {
   chooseMap();
   const client = portalClient(c);
+  const upload = Promise.withResolvers<{ artifactId: string }>();
+  if (kind === 'new') c.conversation.uploadAttachment.mockReturnValueOnce(upload.promise);
   const lost = Promise.withResolvers<{ turnId: string }>();
   c.conversation.send.mockReturnValueOnce(lost.promise);
   await portal(client, kind === 'new' ? character('a') : 'a');
@@ -423,6 +425,13 @@ it.each(['existing', 'new'])('retains an unconfirmed %s partner message after go
   await click('Attach image');
   if (kind === 'existing') await click('Reply with quote', row('reply'));
   await click('Send message');
+  if (kind === 'new') {
+    expect(c.conversation.uploadAttachment).toHaveBeenCalledOnce();
+    await click('Back to questions');
+    expect(input().value).toBe('Question with map');
+    expect(host.textContent).toContain('map.png');
+    await act(async () => upload.resolve({ artifactId: 'uploaded' }));
+  }
   const sent = c.conversation.send.mock.calls[0]![0];
   if (kind === 'existing') await act(async () => lost.reject(new Error('lost reply')));
   await click('Back to questions');
@@ -459,6 +468,24 @@ it('recognizes an admitted image on return without consuming a new question', as
   expect(c.conversation.send).toHaveBeenCalledOnce();
   await click('Back to questions');
   expect(input().value).toBe('Save this question');
+});
+
+it.each([
+  ['AGENT_BUSY', 'Your partner is busy'],
+  ['AI_CONFIG_NOT_FOUND', 'Set up your partner’s model'],
+])('retains the earlier delivery warning when the next message is refused with %s', async (reasonCode, explanation) => {
+  c.conversation.send.mockRejectedValueOnce(new Error('lost reply'))
+    .mockRejectedValueOnce({ reasonCode });
+  await show();
+  await click('Send message');
+  expect(host.textContent).toContain('could duplicate');
+  edit('A different question');
+  await click('Send message');
+  expect(c.conversation.send).toHaveBeenCalledTimes(2);
+  expect(input().value).toBe('A different question');
+  expect(host.textContent).toContain(explanation);
+  expect(host.textContent).toContain('could duplicate');
+  expect(button('Send message').disabled).toBe(false);
 });
 
 it.each(['edit', 'quote'])('checks the existing observation without consuming a new %s during the read', async change => {
@@ -554,6 +581,7 @@ it('isolates the image and pending first send when a different character edition
   expect(host.textContent).toContain('map.png');
   await click('Send message');
   expect(client.agents.connectCharacter).toHaveBeenCalledOnce();
+  expect(button('Back to questions').disabled).toBe(true);
   await portal(client, character('b'));
   expect(host.textContent).not.toContain('map.png');
   expect(button('Attach image').disabled).toBe(false);
@@ -571,6 +599,7 @@ it('keeps the selected image when establishing the same character succeeds but i
   await click('Send message');
   expect(host.textContent).toContain('Image upload failed');
   expect(host.textContent).toContain('map.png');
+  expect(button('Back to questions').disabled).toBe(false);
   expect(c.conversation.send).not.toHaveBeenCalled();
   await click('Send message');
   expect(c.resolve).toHaveBeenCalledOnce();

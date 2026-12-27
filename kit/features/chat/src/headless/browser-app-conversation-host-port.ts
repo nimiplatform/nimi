@@ -45,7 +45,9 @@ function recordingCancelled() {
 }
 
 async function readRecording(recorder: MediaRecorder, chunks: Blob[]): Promise<AppConversationHostRecordingResult> {
-  const mimeType = recorder.mimeType || chunks.find((chunk) => chunk.type)?.type || '';
+  // MediaRecorder includes codec parameters. Runtime validates the container and inspects the bytes.
+  const recordedType = recorder.mimeType || chunks.find((chunk) => chunk.type)?.type || '';
+  const mimeType = recordedType.split(';', 1)[0]!.trim().toLowerCase();
   if (!mimeType.startsWith('audio/') || chunks.length === 0) {
     return unavailable('RECORDED_AUDIO_UNAVAILABLE', 'Recorded audio is unavailable.');
   }
