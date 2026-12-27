@@ -16,7 +16,7 @@ When targeting Android via `@nimiplatform/app-shell/mobile`, install the optiona
 
 A `managed-web` or `web` app built with App Tools imports the root package. The host or Vite plugin supplies the browser runtime. Register the custom elements yourself only in a native Electron renderer or an independent self-hosted site outside that toolchain.
 
-- `@nimiplatform/app-shell` — Runtime-free (<2 KB) accessors (`getNimiShell()`, `waitForNimiShell()`, `requireNimiRuntime()`, `isNimiConnectionRequiredResult()`, `isNimiSlotReady()`, `NIMI_CONNECTION_REQUIRED_REASON_CODE`) and TypeScript/DOM/JSX contracts only. Never bundles Shadow DOM runtime or calls `customElements.define`.
+- `@nimiplatform/app-shell` — Accessors (`getNimiShell()`, `waitForNimiShell()`, `requireNimiRuntime()`, `isNimiConnectionRequiredResult()`, `isNimiSlotReady()`, `NIMI_CONNECTION_REQUIRED_REASON_CODE`), TypeScript/DOM/JSX contracts and the headless `createNimiAppSession()` and `createWebNimiAppSession()` factories. The root entry stays under 2 KiB and registers no elements. The Web factory loads the remote transport on connection. Its `inline` option is for a Realm-reviewed first-party Web source using the current browser login.
 - `@nimiplatform/app-shell/runtime` — Full Shadow DOM Custom Elements (`<nimi-shell>`, `<nimi-model-pill slot-id="...">`), headless session, Electron renderer bridge, and version-matched browser assets (`dist/browser/{shell.js,shell-preload.js,agent-center.js,manifest.json}`). The self-contained Kit and React partner manager loads lazily only when the user enters full partner management.
 - `@nimiplatform/app-shell/mobile` — Android 12+ Capacitor session adapter (`createMobileNimiAppSession`) and native `NimiAppAccess` Android plugin (`android/`).
 

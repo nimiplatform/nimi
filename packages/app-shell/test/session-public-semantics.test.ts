@@ -254,6 +254,139 @@ describe('app-shell public semantics convergence (revoked & view)', () => {
     expect('revokedLatch' in initial).toBe(false);
   });
 
+  it('uses an inline login only in memory and retains the admitted view through peer recovery', async () => {
+    vi.useFakeTimers();
+    const fixture = makeRemoteFixture();
+    const authorize = vi.fn().mockResolvedValue(fixture.verified);
+    const session = track(rootExports.createWebNimiAppSession({
+      ...BASE_CONFIG,
+      inline: { authorize, currentAccountId: async () => 'alice', expectedAccountId: 'alice', expectedBindingId: 'pc-1' },
+    }));
+    expect(rootExports.createNimiAppSession).toBe(createNimiAppSession);
+    expect(authorize).not.toHaveBeenCalled();
+    await session.start();
+    expect(authorize).toHaveBeenCalledWith(expect.objectContaining({ expectedAccountId: 'alice' }));
+    expect(connectMock).toHaveBeenCalledWith(fixture.verified, expect.objectContaining({
+      expectedBindingId: 'pc-1', enableTunnel: false,
+    }));
+    expect(await session.acceptCallback(`${BASE_CONFIG.redirectUri}?code=foreign&state=other`)).toBe(false);
+    expect(prepareMock).not.toHaveBeenCalled();
+    expect(restoreMock).not.toHaveBeenCalled();
+    expect(completeMock).not.toHaveBeenCalled();
+    expect(sessionStorage.length + localStorage.length).toBe(0);
+    const before = session.getSnapshot().view!;
+    fixture.emitStage('closed');
+    expect(before.scope?.signal.aborted).toBe(true);
+    expect(session.getSnapshot().view).toEqual({ viewKey: before.viewKey, scope: null });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(session.getSnapshot().view?.viewKey).toBe(before.viewKey);
+    expect(session.getSnapshot().view?.scope?.client).not.toBe(before.scope?.client);
+    expect(authorize).toHaveBeenCalledTimes(1);
+    expect(connectMock).toHaveBeenCalledTimes(2);
+    session.disconnectRuntime();
+    await session.recheck();
+    expect(session.getSnapshot().view).toBeNull();
+    expect(connectMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('distinguishes an expired inline login from revocation and retires the old view', async () => {
+    vi.useFakeTimers();
+    const fixture = makeRemoteFixture({ expiresInMs: 1_000 });
+    const session = track(createWebNimiAppSession({
+      ...BASE_CONFIG,
+      inline: {
+        authorize: vi.fn().mockResolvedValue(fixture.verified), currentAccountId: async () => 'alice',
+        expectedAccountId: 'alice', expectedBindingId: 'pc-1',
+      },
+    }));
+    await session.start();
+    const scope = session.getSnapshot().view!.scope!;
+    await vi.advanceTimersByTimeAsync(1_001);
+    expect(session.getSnapshot()).toMatchObject({
+      view: null, revoked: true, issue: { area: 'identity', reasonCode: 'APP_SHELL_REMOTE_APP_LOGIN_EXPIRED' },
+    });
+    expect(scope.signal.aborted).toBe(true);
+    expect(fixture.verified.signal.aborted).toBe(true);
+  });
+
+  it('rechecks the current browser login before restoring a cached inline page', async () => {
+    const fixture = makeRemoteFixture();
+    const session = track(rootExports.createWebNimiAppSession({
+      ...BASE_CONFIG,
+      inline: {
+        authorize: vi.fn().mockResolvedValue(fixture.verified), currentAccountId: async () => 'bob',
+        expectedAccountId: 'alice', expectedBindingId: 'pc-1',
+      },
+    }));
+    await session.start();
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+    expect(session.getSnapshot().view?.scope).toBeNull();
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    await vi.waitFor(() => expect(fixture.end).toHaveBeenCalledOnce());
+    expect(session.getSnapshot()).toMatchObject({ identity: { status: 'signed-out' }, view: null, revoked: true });
+    expect(connectMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends an inline authorization that finishes after the account has left', async () => {
+    const fixture = makeRemoteFixture();
+    const pending = deferred<typeof fixture.verified>();
+    const session = track(rootExports.createWebNimiAppSession({
+      ...BASE_CONFIG,
+      inline: {
+        authorize: vi.fn().mockReturnValue(pending.promise), currentAccountId: async () => 'alice',
+        expectedAccountId: 'alice', expectedBindingId: 'pc-1',
+      },
+    }));
+    const started = session.start();
+    session.dispose();
+    pending.resolve(fixture.verified);
+    await started;
+    expect(fixture.end).toHaveBeenCalledOnce();
+    expect(connectMock).not.toHaveBeenCalled();
+  });
+
+  it('leaves sign-in when the inline context ends before it can be adopted', async () => {
+    const fixture = makeRemoteFixture();
+    const pending = deferred<typeof fixture.verified>();
+    const session = track(rootExports.createWebNimiAppSession({
+      ...BASE_CONFIG,
+      inline: {
+        authorize: vi.fn().mockReturnValue(pending.promise), currentAccountId: async () => 'alice',
+        expectedAccountId: 'alice', expectedBindingId: 'pc-1',
+      },
+    }));
+    const started = session.start();
+    fixture.verified.detach();
+    pending.resolve(fixture.verified);
+    await started;
+    expect(session.getSnapshot()).toMatchObject({
+      busy: 'none', identity: { status: 'signed-out' }, view: null,
+      issue: { area: 'identity', reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' },
+    });
+    expect(fixture.end).toHaveBeenCalledOnce();
+    expect(connectMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['pc-2', 'app', 'PRIMARY_RUNTIME_BINDING_CHANGED'],
+    ['pc-1', 'official_manager', 'APP_SHELL_REMOTE_APP_SOURCE_REQUIRED'],
+  ])('rejects an inline context for %s and %s before creating a peer', async (bindingId, role, reasonCode) => {
+    const fixture = makeRemoteFixture();
+    fixture.context.primary.bindingId = bindingId;
+    fixture.context.source.role = role;
+    const session = track(rootExports.createWebNimiAppSession({
+      ...BASE_CONFIG,
+      inline: {
+        authorize: vi.fn().mockResolvedValue(fixture.verified), currentAccountId: async () => 'alice',
+        expectedAccountId: 'alice', expectedBindingId: 'pc-1',
+      },
+    }));
+    await session.start();
+    expect(session.getSnapshot()).toMatchObject({ issue: { reasonCode }, view: null });
+    expect(fixture.end).toHaveBeenCalledOnce();
+    expect(connectMock).not.toHaveBeenCalled();
+  });
+
   it('maintains carrier view parity across Cookie Web, Managed Web, Desktop, and Mobile', async () => {
     // 1. Cookie-backed Web: view === webView (strict reference equality)
     makeRemoteFixture();

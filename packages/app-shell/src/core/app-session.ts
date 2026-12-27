@@ -1,6 +1,7 @@
 import type { NimiAppFeatureAvailability, NimiAppRuntimeClient, NimiLocalAppClient } from '@nimiplatform/sdk/app';
 import {
   matchesRuntimeClientCallback,
+  type authorizeRuntimeClientAppInline,
   type completeRuntimeClientLogin,
   type prepareRuntimeClientLogin,
   type RuntimeClientLoginOptions,
@@ -61,6 +62,13 @@ export type NimiRemoteAppPlatform = {
   center?: {
     current(): NimiCenterTarget | null;
     restore(target: unknown): void;
+  };
+  /** A first-party Web page binds its current login. No redirect or shared App cookie. */
+  inline?: {
+    expectedAccountId: string;
+    expectedBindingId: string;
+    authorize: typeof authorizeRuntimeClientAppInline;
+    currentAccountId(): Promise<string | null>;
   };
   web?: {
     restore(options: RuntimeClientLoginOptions, expectedAccountId?: string): Promise<RuntimeClientSession | null>;
@@ -146,6 +154,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
   let hadAdmittedSession = false;
   let revokedLatch = false;
   const web = platform.kind === 'remote' ? platform.web : undefined;
+  const inline = platform.kind === 'remote' ? platform.inline : undefined;
   const exclusive = <T>(work: () => Promise<T>): Promise<T> => (web ? web.exclusive(work) : work());
   let admission: {
     bindingId: string;
@@ -427,12 +436,27 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
     verified.signal.addEventListener('abort', invalid, { once: true });
     removeInvalidation = () => verified.signal.removeEventListener('abort', invalid);
     expiry = setTimeout(() => {
-      if (session === verified && !verified.active) {
+      if (session !== verified) return;
+      if (inline) {
+        clearInactiveIdentity();
+      } else if (!verified.active) {
         verified.detach();
         invalid();
       }
     }, Math.max(0, Date.parse(verified.identity.expiresAt) - Date.now()));
     (expiry as unknown as { unref?: () => void }).unref?.();
+  }
+
+  function clearInactiveIdentity() {
+    // Only a known expiry allows Home to retain drafts. Clear the scope and
+    // remove its abort listener before detaching the expired credential.
+    const expired = inline && session && !session.signal.aborted && Date.parse(session.identity.expiresAt) <= Date.now()
+      ? session : null;
+    markUnexpectedSessionLoss();
+    clearIdentity('signed-out', expired ? {
+      issue: { area: 'identity', reasonCode: 'APP_SHELL_REMOTE_APP_LOGIN_EXPIRED', message: 'Sign in again to reconnect.' },
+    } : {});
+    expired?.detach();
   }
 
   function eligibleRevisit(requireExpired: boolean): WebAppRevisit | undefined {
@@ -489,8 +513,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
       return;
     }
     if (!session?.active) {
-      markUnexpectedSessionLoss();
-      clearIdentity();
+      clearInactiveIdentity();
       return;
     }
     const verified = session;
@@ -520,7 +543,8 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
             || Boolean(platform.config.remoteAccess?.routes?.length);
       const connection = await platform.connect(verified, {
         signal: controller.signal,
-        ...(shouldEnableTunnel ? { enableTunnel: true } : {}),
+        ...(inline ? { enableTunnel: false, expectedBindingId: inline.expectedBindingId }
+          : shouldEnableTunnel ? { enableTunnel: true } : {}),
         ...(target
           ? { expectedBindingId: target.bindingId, expectedSourceRevision: target.sourceRevision }
           : {}),
@@ -573,7 +597,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
         }
         return;
       }
-      if (web) {
+      if (web || inline) {
         clearTimeout(recoveryDeadline);
         recoveryDeadline = undefined;
         recoveryAttempts = 0;
@@ -581,7 +605,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
       knownTarget = { bindingId: connection.primary.bindingId, sourceRevision: connection.sourceRevision };
       admission = {
         ...knownTarget,
-        viewKey: web ? recovering ?? `web-${identityKey}-${connectionKey + 1}` : undefined,
+        viewKey: web || inline ? recovering ?? `web-${identityKey}-${connectionKey + 1}` : undefined,
         displayName: connection.primary.displayName,
       };
       peer = connection;
@@ -629,7 +653,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
     if (previous) web?.notify({ kind: 'ended', contextId: previous.identity.contextId });
     try {
       try {
-        platform.storage.removeItem(transactionKey);
+        if (!inline) platform.storage.removeItem(transactionKey);
       } catch (error) {
         if (!previous) throw error;
       }
@@ -676,8 +700,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
         }
         if (disposed || current !== operation) return;
         publish({ pendingRevocation: false });
-        const revisit = eligibleRevisit(true);
-        await beginLogin(current, revisit);
+        await beginLogin(current, eligibleRevisit(true));
       });
     } catch (error) {
       if (!disposed && current === operation) {
@@ -690,6 +713,28 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
   async function beginLogin(current: number, revisit?: WebAppRevisit) {
     if (platform.kind !== 'remote') return;
     generation = crypto.randomUUID();
+    if (inline) {
+      const verified = await inline.authorize({
+        ...options(),
+        credentialMode: undefined,
+        expectedAccountId: inline.expectedAccountId,
+      });
+      try {
+        const adopted = await adopt(verified, current);
+        if (disposed || current !== operation) return;
+        if (!adopted) {
+          throw createNimiError({
+            message: 'The App session ended during sign-in. Sign in again.',
+            reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID',
+            source: 'sdk',
+          });
+        }
+        if (platform.config.autoConnect !== false) await connectRuntime();
+      } finally {
+        if (session !== verified) await verified.end();
+      }
+      return;
+    }
     const prepared = await platform.prepare(
       options(),
       platform.config.accountBinding?.current()?.expectedNimiAccountId,
@@ -709,7 +754,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
   }
 
   async function recheck() {
-    if (disposed || snapshot.busy !== 'none' || restoring || (web && snapshot.identity.status === 'checking')) return;
+    if (disposed || snapshot.busy !== 'none' || restoring || ((web || inline) && snapshot.identity.status === 'checking')) return;
     const current = operation;
     const read = ++readOperation;
     if (platform.kind === 'desktop') {
@@ -751,14 +796,21 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
       if (web && (restoreOnResume || snapshot.identity.status === 'unavailable') && !snapshot.pendingRevocation) {
         await restore();
       } else {
-        markUnexpectedSessionLoss();
-        clearIdentity();
+        clearInactiveIdentity();
       }
       return;
     }
 
     const verified = session;
     try {
+      if (inline) {
+        const owner = await inline.currentAccountId();
+        if (disposed || current !== operation || read !== readOperation || verified !== session) return;
+        if (owner !== verified.identity.accountId) {
+          await signOut();
+          return;
+        }
+      }
       const state = await verified.read();
       if (disposed || current !== operation || read !== readOperation || verified !== session) return;
       if (state.source.role !== 'app' || state.source.kind !== platform.sourceKind) {
@@ -811,7 +863,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
     const binding = platform.config.accountBinding;
     const isCurrent = () => {
       if (disposed || operation !== current || !verified.active) return false;
-      const expectedAccount = binding?.current()?.expectedNimiAccountId;
+      const expectedAccount = inline?.expectedAccountId ?? binding?.current()?.expectedNimiAccountId;
       if (expectedAccount && expectedAccount !== verified.identity.accountId) {
         throw createNimiError({
           message: 'The linked Nimi account changed during sign-in. Sign in again.',
@@ -834,6 +886,13 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
     if (holdForRevocation()) return false;
     const owner = currentUser();
     const state = verified.initialContext ?? (await verified.read());
+    if (inline && state.primary?.bindingId !== inline.expectedBindingId) {
+      throw createNimiError({
+        message: 'Check your primary PC binding before reconnecting.',
+        reasonCode: state.primary ? 'PRIMARY_RUNTIME_BINDING_CHANGED' : 'PRIMARY_RUNTIME_NOT_BOUND',
+        source: 'realm',
+      });
+    }
     if (state.source.role !== 'app' || state.source.kind !== platform.sourceKind) {
       throw createNimiError({
         message: 'This entry requires an ordinary App source.',
@@ -916,6 +975,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
       await recheck();
       return;
     }
+    if (inline) return signIn();
     const url = platform.callbackUrl();
     if (
       (await acceptCallback(url))
@@ -948,6 +1008,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
   async function acceptCallback(url: string): Promise<boolean> {
     if (
       disposed
+      || inline
       || platform.kind !== 'remote'
       || completingCallback === operation
       || snapshot.identity.status === 'signed-in'
@@ -1117,7 +1178,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
       if (platform.kind !== 'remote' || snapshot.busy !== 'sign-in') return;
       clearIdentity();
       generation = null;
-      platform.storage.removeItem(transactionKey);
+      if (!inline) platform.storage.removeItem(transactionKey);
     },
     disconnectRuntime() {
       if (!canControlRuntime()) return;

@@ -216,7 +216,7 @@ function browserCookieSession(
 
 // @nimi-authority: rule.nimi.platform.ui-design-system.remote-app-session
 export function createWebNimiAppSession(
-  config: NimiRemoteAppConfig,
+  config: NimiRemoteAppConfig & { inline?: NimiRemoteAppPlatform['inline'] },
   center?: NimiRemoteAppPlatform['center'],
 ): NimiAppSession {
   const enableTunnel =
@@ -229,7 +229,7 @@ export function createWebNimiAppSession(
     : config;
   let forceNextForegroundCheck = false;
   const web =
-    resolvedConfig.credentialMode === 'same-origin-cookie'
+    !config.inline && resolvedConfig.credentialMode === 'same-origin-cookie'
       ? browserCookieSession(resolvedConfig, () => {
           forceNextForegroundCheck = true;
         })
@@ -239,8 +239,9 @@ export function createWebNimiAppSession(
     sourceKind: 'web',
     config: resolvedConfig,
     center,
+    inline: config.inline,
     web,
-    storage: window.sessionStorage,
+    get storage() { return window.sessionStorage; },
     callbackUrl: () => window.location.href,
     navigate: (url) => window.location.assign(url),
     clearCallback(returnPath) {
@@ -266,7 +267,7 @@ export function createWebNimiAppSession(
   });
 
   let disposed = false;
-  const lifecycle = createRuntimeLifecycle(session, Boolean(web));
+  const lifecycle = createRuntimeLifecycle(session, Boolean(web || config.inline));
   let inPageCache = false;
   let lastForegroundCheckAt = 0;
   let deferredForegroundTimer: ReturnType<typeof setTimeout> | null = null;

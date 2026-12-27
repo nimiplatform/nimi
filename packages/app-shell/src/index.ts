@@ -43,6 +43,11 @@ import type {
   NimiTunnelRouteRule,
 } from './core/types.js';
 
+// Session consumers own their UI. Only the runtime and mobile entries register elements.
+export { createNimiAppSession } from './core/app-session.js';
+export type { NimiDesktopAppPlatform, NimiRemoteAppPlatform } from './core/app-session.js';
+export { createWebNimiAppSession } from './core/web.js';
+
 export type {
   NimiAiSlotAllowedRoute,
   NimiAppIdentity,
