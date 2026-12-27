@@ -16,6 +16,10 @@ methods:
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAgentService/ListLocalAppAgentReferences
     posture: protected_origin_required
+  - method_id: /nimi.runtime.v1.RuntimeAgentService/GetPersonalAgentReadiness
+    posture: protected_origin_required
+  - method_id: /nimi.runtime.v1.RuntimeAgentService/SetPersonalAgentPin
+    posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAgentService/ListLocalAppCharacterSources
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAgentService/ConnectLocalAppCharacterSource
@@ -203,6 +207,12 @@ methods:
   - method_id: /nimi.runtime.v1.AgentSessionService/RouteAndSubmitInput
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.AgentSessionService/SplitOrRedirectInput
+    posture: protected_origin_required
+  - method_id: /nimi.runtime.v1.AgentSessionService/LookupSessionSubmission
+    posture: protected_origin_required
+  - method_id: /nimi.runtime.v1.AgentSessionService/UploadWorkAttachment
+    posture: protected_origin_required
+  - method_id: /nimi.runtime.v1.AgentSessionService/ReadWorkAttachment
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.AgentSessionService/GetSession
     posture: protected_origin_required

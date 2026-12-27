@@ -678,6 +678,12 @@ export interface RemoteTransportFrame {
      * @generated from protobuf field: nimi.runtime.v1.ExecutionDiagnostic diagnostic = 13
      */
     diagnostic?: ExecutionDiagnostic;
+    /**
+     * Preserve explicit owner guidance on ERROR frames, e.g. subscription overflow.
+     *
+     * @generated from protobuf field: optional bool retryable = 14
+     */
+    retryable?: boolean;
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.RemoteAccessConnectionState
@@ -965,7 +971,13 @@ export enum RemoteTransportFrameKind {
      *
      * @generated from protobuf enum value: REMOTE_TRANSPORT_FRAME_KIND_APP_FEATURES = 11;
      */
-    APP_FEATURES = 11
+    APP_FEATURES = 11,
+    /**
+     * Server sent response headers after registering a subscription.
+     *
+     * @generated from protobuf enum value: REMOTE_TRANSPORT_FRAME_KIND_STREAM_READY = 12;
+     */
+    STREAM_READY = 12
 }
 // @generated message type with reflection information, may provide speed optimized methods
 class RemoteAccessSource$Type extends MessageType<RemoteAccessSource> {
@@ -2993,7 +3005,8 @@ class RemoteTransportFrame$Type extends MessageType<RemoteTransportFrame> {
             { no: 10, name: "trace_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 11, name: "idempotency_key", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 12, name: "input_credits", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
-            { no: 13, name: "diagnostic", kind: "message", T: () => ExecutionDiagnostic }
+            { no: 13, name: "diagnostic", kind: "message", T: () => ExecutionDiagnostic },
+            { no: 14, name: "retryable", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<RemoteTransportFrame>): RemoteTransportFrame {
@@ -3057,6 +3070,9 @@ class RemoteTransportFrame$Type extends MessageType<RemoteTransportFrame> {
                 case /* nimi.runtime.v1.ExecutionDiagnostic diagnostic */ 13:
                     message.diagnostic = ExecutionDiagnostic.internalBinaryRead(reader, reader.uint32(), options, message.diagnostic);
                     break;
+                case /* optional bool retryable */ 14:
+                    message.retryable = reader.bool();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -3108,6 +3124,9 @@ class RemoteTransportFrame$Type extends MessageType<RemoteTransportFrame> {
         /* nimi.runtime.v1.ExecutionDiagnostic diagnostic = 13; */
         if (message.diagnostic)
             ExecutionDiagnostic.internalBinaryWrite(message.diagnostic, writer.tag(13, WireType.LengthDelimited).fork(), options).join();
+        /* optional bool retryable = 14; */
+        if (message.retryable !== undefined)
+            writer.tag(14, WireType.Varint).bool(message.retryable);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

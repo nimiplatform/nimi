@@ -328,12 +328,13 @@ func (x *CurrentUserDisplayProjection) GetAvatarUrl() string {
 // Display only, bound to the current App connection. These fields are never
 // accepted as authorization input or a substitute for operation admission.
 type AppFeatureAvailability struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	ModelSettings   bool                   `protobuf:"varint,1,opt,name=model_settings,json=modelSettings,proto3" json:"model_settings,omitempty"`
-	LocalAgents     bool                   `protobuf:"varint,2,opt,name=local_agents,json=localAgents,proto3" json:"local_agents,omitempty"`
-	AgentManagement bool                   `protobuf:"varint,3,opt,name=agent_management,json=agentManagement,proto3" json:"agent_management,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	ModelSettings     bool                   `protobuf:"varint,1,opt,name=model_settings,json=modelSettings,proto3" json:"model_settings,omitempty"`
+	LocalAgents       bool                   `protobuf:"varint,2,opt,name=local_agents,json=localAgents,proto3" json:"local_agents,omitempty"`
+	AgentManagement   bool                   `protobuf:"varint,3,opt,name=agent_management,json=agentManagement,proto3" json:"agent_management,omitempty"`
+	PersonalWorkspace *bool                  `protobuf:"varint,4,opt,name=personal_workspace,json=personalWorkspace,proto3,oneof" json:"personal_workspace,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *AppFeatureAvailability) Reset() {
@@ -383,6 +384,13 @@ func (x *AppFeatureAvailability) GetLocalAgents() bool {
 func (x *AppFeatureAvailability) GetAgentManagement() bool {
 	if x != nil {
 		return x.AgentManagement
+	}
+	return false
+}
+
+func (x *AppFeatureAvailability) GetPersonalWorkspace() bool {
+	if x != nil && x.PersonalWorkspace != nil {
+		return *x.PersonalWorkspace
 	}
 	return false
 }
@@ -634,11 +642,13 @@ const file_runtime_v1_auth_proto_rawDesc = "" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\"\n" +
 	"\n" +
 	"avatar_url\x18\x03 \x01(\tH\x00R\tavatarUrl\x88\x01\x01B\r\n" +
-	"\v_avatar_url\"\x8d\x01\n" +
+	"\v_avatar_url\"\xd8\x01\n" +
 	"\x16AppFeatureAvailability\x12%\n" +
 	"\x0emodel_settings\x18\x01 \x01(\bR\rmodelSettings\x12!\n" +
 	"\flocal_agents\x18\x02 \x01(\bR\vlocalAgents\x12)\n" +
-	"\x10agent_management\x18\x03 \x01(\bR\x0fagentManagement\"\xcc\x03\n" +
+	"\x10agent_management\x18\x03 \x01(\bR\x0fagentManagement\x122\n" +
+	"\x12personal_workspace\x18\x04 \x01(\bH\x00R\x11personalWorkspace\x88\x01\x01B\x15\n" +
+	"\x13_personal_workspace\"\xcc\x03\n" +
 	"\x1bOpenLocalAppSessionResponse\x12;\n" +
 	"\x05state\x18\x01 \x01(\x0e2%.nimi.runtime.v1.LocalAppSessionStateR\x05state\x12<\n" +
 	"\vreason_code\x18\x05 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
@@ -728,6 +738,7 @@ func file_runtime_v1_auth_proto_init() {
 	}
 	file_runtime_v1_common_proto_init()
 	file_runtime_v1_auth_proto_msgTypes[3].OneofWrappers = []any{}
+	file_runtime_v1_auth_proto_msgTypes[4].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

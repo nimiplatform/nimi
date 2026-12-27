@@ -25,6 +25,8 @@ const (
 	RuntimeAgentService_ListAgents_FullMethodName                                  = "/nimi.runtime.v1.RuntimeAgentService/ListAgents"
 	RuntimeAgentService_GetLocalAppAgentIntroduction_FullMethodName                = "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentIntroduction"
 	RuntimeAgentService_ListLocalAppAgentReferences_FullMethodName                 = "/nimi.runtime.v1.RuntimeAgentService/ListLocalAppAgentReferences"
+	RuntimeAgentService_GetPersonalAgentReadiness_FullMethodName                   = "/nimi.runtime.v1.RuntimeAgentService/GetPersonalAgentReadiness"
+	RuntimeAgentService_SetPersonalAgentPin_FullMethodName                         = "/nimi.runtime.v1.RuntimeAgentService/SetPersonalAgentPin"
 	RuntimeAgentService_ListLocalAppCharacterSources_FullMethodName                = "/nimi.runtime.v1.RuntimeAgentService/ListLocalAppCharacterSources"
 	RuntimeAgentService_ConnectLocalAppCharacterSource_FullMethodName              = "/nimi.runtime.v1.RuntimeAgentService/ConnectLocalAppCharacterSource"
 	RuntimeAgentService_GetLocalAppAgentLifeSpaceSnapshot_FullMethodName           = "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentLifeSpaceSnapshot"
@@ -108,6 +110,8 @@ type RuntimeAgentServiceClient interface {
 	ListAgents(ctx context.Context, in *ListAgentsRequest, opts ...grpc.CallOption) (*ListAgentsResponse, error)
 	GetLocalAppAgentIntroduction(ctx context.Context, in *GetLocalAppAgentIntroductionRequest, opts ...grpc.CallOption) (*GetLocalAppAgentIntroductionResponse, error)
 	ListLocalAppAgentReferences(ctx context.Context, in *ListLocalAppAgentReferencesRequest, opts ...grpc.CallOption) (*ListLocalAppAgentReferencesResponse, error)
+	GetPersonalAgentReadiness(ctx context.Context, in *GetPersonalAgentReadinessRequest, opts ...grpc.CallOption) (*GetPersonalAgentReadinessResponse, error)
+	SetPersonalAgentPin(ctx context.Context, in *SetPersonalAgentPinRequest, opts ...grpc.CallOption) (*SetPersonalAgentPinResponse, error)
 	ListLocalAppCharacterSources(ctx context.Context, in *ListLocalAppCharacterSourcesRequest, opts ...grpc.CallOption) (*ListLocalAppCharacterSourcesResponse, error)
 	ConnectLocalAppCharacterSource(ctx context.Context, in *ConnectLocalAppCharacterSourceRequest, opts ...grpc.CallOption) (*ConnectLocalAppCharacterSourceResponse, error)
 	GetLocalAppAgentLifeSpaceSnapshot(ctx context.Context, in *GetLocalAppAgentLifeSpaceSnapshotRequest, opts ...grpc.CallOption) (*GetLocalAppAgentLifeSpaceSnapshotResponse, error)
@@ -244,6 +248,26 @@ func (c *runtimeAgentServiceClient) ListLocalAppAgentReferences(ctx context.Cont
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListLocalAppAgentReferencesResponse)
 	err := c.cc.Invoke(ctx, RuntimeAgentService_ListLocalAppAgentReferences_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runtimeAgentServiceClient) GetPersonalAgentReadiness(ctx context.Context, in *GetPersonalAgentReadinessRequest, opts ...grpc.CallOption) (*GetPersonalAgentReadinessResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetPersonalAgentReadinessResponse)
+	err := c.cc.Invoke(ctx, RuntimeAgentService_GetPersonalAgentReadiness_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runtimeAgentServiceClient) SetPersonalAgentPin(ctx context.Context, in *SetPersonalAgentPinRequest, opts ...grpc.CallOption) (*SetPersonalAgentPinResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetPersonalAgentPinResponse)
+	err := c.cc.Invoke(ctx, RuntimeAgentService_SetPersonalAgentPin_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -991,6 +1015,8 @@ type RuntimeAgentServiceServer interface {
 	ListAgents(context.Context, *ListAgentsRequest) (*ListAgentsResponse, error)
 	GetLocalAppAgentIntroduction(context.Context, *GetLocalAppAgentIntroductionRequest) (*GetLocalAppAgentIntroductionResponse, error)
 	ListLocalAppAgentReferences(context.Context, *ListLocalAppAgentReferencesRequest) (*ListLocalAppAgentReferencesResponse, error)
+	GetPersonalAgentReadiness(context.Context, *GetPersonalAgentReadinessRequest) (*GetPersonalAgentReadinessResponse, error)
+	SetPersonalAgentPin(context.Context, *SetPersonalAgentPinRequest) (*SetPersonalAgentPinResponse, error)
 	ListLocalAppCharacterSources(context.Context, *ListLocalAppCharacterSourcesRequest) (*ListLocalAppCharacterSourcesResponse, error)
 	ConnectLocalAppCharacterSource(context.Context, *ConnectLocalAppCharacterSourceRequest) (*ConnectLocalAppCharacterSourceResponse, error)
 	GetLocalAppAgentLifeSpaceSnapshot(context.Context, *GetLocalAppAgentLifeSpaceSnapshotRequest) (*GetLocalAppAgentLifeSpaceSnapshotResponse, error)
@@ -1089,6 +1115,12 @@ func (UnimplementedRuntimeAgentServiceServer) GetLocalAppAgentIntroduction(conte
 }
 func (UnimplementedRuntimeAgentServiceServer) ListLocalAppAgentReferences(context.Context, *ListLocalAppAgentReferencesRequest) (*ListLocalAppAgentReferencesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListLocalAppAgentReferences not implemented")
+}
+func (UnimplementedRuntimeAgentServiceServer) GetPersonalAgentReadiness(context.Context, *GetPersonalAgentReadinessRequest) (*GetPersonalAgentReadinessResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetPersonalAgentReadiness not implemented")
+}
+func (UnimplementedRuntimeAgentServiceServer) SetPersonalAgentPin(context.Context, *SetPersonalAgentPinRequest) (*SetPersonalAgentPinResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetPersonalAgentPin not implemented")
 }
 func (UnimplementedRuntimeAgentServiceServer) ListLocalAppCharacterSources(context.Context, *ListLocalAppCharacterSourcesRequest) (*ListLocalAppCharacterSourcesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListLocalAppCharacterSources not implemented")
@@ -1418,6 +1450,42 @@ func _RuntimeAgentService_ListLocalAppAgentReferences_Handler(srv interface{}, c
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RuntimeAgentServiceServer).ListLocalAppAgentReferences(ctx, req.(*ListLocalAppAgentReferencesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RuntimeAgentService_GetPersonalAgentReadiness_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetPersonalAgentReadinessRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeAgentServiceServer).GetPersonalAgentReadiness(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeAgentService_GetPersonalAgentReadiness_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeAgentServiceServer).GetPersonalAgentReadiness(ctx, req.(*GetPersonalAgentReadinessRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RuntimeAgentService_SetPersonalAgentPin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetPersonalAgentPinRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeAgentServiceServer).SetPersonalAgentPin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeAgentService_SetPersonalAgentPin_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeAgentServiceServer).SetPersonalAgentPin(ctx, req.(*SetPersonalAgentPinRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -2630,6 +2698,14 @@ var RuntimeAgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListLocalAppAgentReferences",
 			Handler:    _RuntimeAgentService_ListLocalAppAgentReferences_Handler,
+		},
+		{
+			MethodName: "GetPersonalAgentReadiness",
+			Handler:    _RuntimeAgentService_GetPersonalAgentReadiness_Handler,
+		},
+		{
+			MethodName: "SetPersonalAgentPin",
+			Handler:    _RuntimeAgentService_SetPersonalAgentPin_Handler,
 		},
 		{
 			MethodName: "ListLocalAppCharacterSources",

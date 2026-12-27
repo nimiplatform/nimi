@@ -224,6 +224,10 @@ profiles:
       - method_id: /nimi.runtime.v1.RuntimeAgentService/CloseLocalAppAgentRealtime
       - method_id: /nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentIntroduction
       - method_id: /nimi.runtime.v1.RuntimeAgentService/ListLocalAppAgentReferences
+      - method_id: /nimi.runtime.v1.RuntimeAgentService/GetPersonalAgentReadiness
+      - method_id: /nimi.runtime.v1.RuntimeAgentService/SetPersonalAgentPin
+      - method_id: /nimi.runtime.v1.RuntimeAgentService/ListLocalAppCharacterSources
+      - method_id: /nimi.runtime.v1.RuntimeAgentService/ConnectLocalAppCharacterSource
       - method_id: /nimi.runtime.v1.RuntimeAgentService/ResolveDesktopAgentReference
       - method_id: /nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentLifeSpaceSnapshot
       - method_id: /nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentLifeSpaceSettings
@@ -273,9 +277,13 @@ profiles:
       - method_id: /nimi.runtime.v1.AgentSessionService/GetPartnerChatReceiver
       - method_id: /nimi.runtime.v1.AgentSessionService/SetPartnerChatReceiver
       - method_id: /nimi.runtime.v1.AgentSessionService/GetPcWorkHandoffReceiver
+      - method_id: /nimi.runtime.v1.AgentSessionService/GetSelectedPcWorkHandoffReceiver
       - method_id: /nimi.runtime.v1.AgentSessionService/SetPcWorkHandoffReceiver
       - method_id: /nimi.runtime.v1.AgentSessionService/RouteAndSubmitInput
       - method_id: /nimi.runtime.v1.AgentSessionService/SplitOrRedirectInput
+      - method_id: /nimi.runtime.v1.AgentSessionService/LookupSessionSubmission
+      - method_id: /nimi.runtime.v1.AgentSessionService/UploadWorkAttachment
+      - method_id: /nimi.runtime.v1.AgentSessionService/ReadWorkAttachment
       - method_id: /nimi.runtime.v1.AgentSessionService/GetSession
       - method_id: /nimi.runtime.v1.AgentSessionService/ListSessions
       - method_id: /nimi.runtime.v1.AgentSessionService/UpdateSession

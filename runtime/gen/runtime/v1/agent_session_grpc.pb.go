@@ -26,6 +26,9 @@ const (
 	AgentSessionService_GetSelectedPcWorkHandoffReceiver_FullMethodName = "/nimi.runtime.v1.AgentSessionService/GetSelectedPcWorkHandoffReceiver"
 	AgentSessionService_RouteAndSubmitInput_FullMethodName              = "/nimi.runtime.v1.AgentSessionService/RouteAndSubmitInput"
 	AgentSessionService_SplitOrRedirectInput_FullMethodName             = "/nimi.runtime.v1.AgentSessionService/SplitOrRedirectInput"
+	AgentSessionService_LookupSessionSubmission_FullMethodName          = "/nimi.runtime.v1.AgentSessionService/LookupSessionSubmission"
+	AgentSessionService_UploadWorkAttachment_FullMethodName             = "/nimi.runtime.v1.AgentSessionService/UploadWorkAttachment"
+	AgentSessionService_ReadWorkAttachment_FullMethodName               = "/nimi.runtime.v1.AgentSessionService/ReadWorkAttachment"
 	AgentSessionService_GetSession_FullMethodName                       = "/nimi.runtime.v1.AgentSessionService/GetSession"
 	AgentSessionService_ListSessions_FullMethodName                     = "/nimi.runtime.v1.AgentSessionService/ListSessions"
 	AgentSessionService_UpdateSession_FullMethodName                    = "/nimi.runtime.v1.AgentSessionService/UpdateSession"
@@ -55,6 +58,9 @@ type AgentSessionServiceClient interface {
 	GetSelectedPcWorkHandoffReceiver(ctx context.Context, in *GetSelectedPcWorkHandoffReceiverRequest, opts ...grpc.CallOption) (*GetSelectedPcWorkHandoffReceiverResponse, error)
 	RouteAndSubmitInput(ctx context.Context, in *RouteAndSubmitInputRequest, opts ...grpc.CallOption) (*RouteAndSubmitInputResponse, error)
 	SplitOrRedirectInput(ctx context.Context, in *SplitOrRedirectInputRequest, opts ...grpc.CallOption) (*SplitOrRedirectInputResponse, error)
+	LookupSessionSubmission(ctx context.Context, in *LookupSessionSubmissionRequest, opts ...grpc.CallOption) (*LookupSessionSubmissionResponse, error)
+	UploadWorkAttachment(ctx context.Context, in *UploadWorkAttachmentRequest, opts ...grpc.CallOption) (*UploadWorkAttachmentResponse, error)
+	ReadWorkAttachment(ctx context.Context, in *ReadWorkAttachmentRequest, opts ...grpc.CallOption) (*ReadWorkAttachmentResponse, error)
 	// 2. Reader-scoped session queries and cascading deletion
 	GetSession(ctx context.Context, in *GetSessionRequest, opts ...grpc.CallOption) (*GetSessionResponse, error)
 	ListSessions(ctx context.Context, in *ListSessionsRequest, opts ...grpc.CallOption) (*ListSessionsResponse, error)
@@ -147,6 +153,36 @@ func (c *agentSessionServiceClient) SplitOrRedirectInput(ctx context.Context, in
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(SplitOrRedirectInputResponse)
 	err := c.cc.Invoke(ctx, AgentSessionService_SplitOrRedirectInput_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentSessionServiceClient) LookupSessionSubmission(ctx context.Context, in *LookupSessionSubmissionRequest, opts ...grpc.CallOption) (*LookupSessionSubmissionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LookupSessionSubmissionResponse)
+	err := c.cc.Invoke(ctx, AgentSessionService_LookupSessionSubmission_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentSessionServiceClient) UploadWorkAttachment(ctx context.Context, in *UploadWorkAttachmentRequest, opts ...grpc.CallOption) (*UploadWorkAttachmentResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UploadWorkAttachmentResponse)
+	err := c.cc.Invoke(ctx, AgentSessionService_UploadWorkAttachment_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentSessionServiceClient) ReadWorkAttachment(ctx context.Context, in *ReadWorkAttachmentRequest, opts ...grpc.CallOption) (*ReadWorkAttachmentResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReadWorkAttachmentResponse)
+	err := c.cc.Invoke(ctx, AgentSessionService_ReadWorkAttachment_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -351,6 +387,9 @@ type AgentSessionServiceServer interface {
 	GetSelectedPcWorkHandoffReceiver(context.Context, *GetSelectedPcWorkHandoffReceiverRequest) (*GetSelectedPcWorkHandoffReceiverResponse, error)
 	RouteAndSubmitInput(context.Context, *RouteAndSubmitInputRequest) (*RouteAndSubmitInputResponse, error)
 	SplitOrRedirectInput(context.Context, *SplitOrRedirectInputRequest) (*SplitOrRedirectInputResponse, error)
+	LookupSessionSubmission(context.Context, *LookupSessionSubmissionRequest) (*LookupSessionSubmissionResponse, error)
+	UploadWorkAttachment(context.Context, *UploadWorkAttachmentRequest) (*UploadWorkAttachmentResponse, error)
+	ReadWorkAttachment(context.Context, *ReadWorkAttachmentRequest) (*ReadWorkAttachmentResponse, error)
 	// 2. Reader-scoped session queries and cascading deletion
 	GetSession(context.Context, *GetSessionRequest) (*GetSessionResponse, error)
 	ListSessions(context.Context, *ListSessionsRequest) (*ListSessionsResponse, error)
@@ -398,6 +437,15 @@ func (UnimplementedAgentSessionServiceServer) RouteAndSubmitInput(context.Contex
 }
 func (UnimplementedAgentSessionServiceServer) SplitOrRedirectInput(context.Context, *SplitOrRedirectInputRequest) (*SplitOrRedirectInputResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SplitOrRedirectInput not implemented")
+}
+func (UnimplementedAgentSessionServiceServer) LookupSessionSubmission(context.Context, *LookupSessionSubmissionRequest) (*LookupSessionSubmissionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method LookupSessionSubmission not implemented")
+}
+func (UnimplementedAgentSessionServiceServer) UploadWorkAttachment(context.Context, *UploadWorkAttachmentRequest) (*UploadWorkAttachmentResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UploadWorkAttachment not implemented")
+}
+func (UnimplementedAgentSessionServiceServer) ReadWorkAttachment(context.Context, *ReadWorkAttachmentRequest) (*ReadWorkAttachmentResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReadWorkAttachment not implemented")
 }
 func (UnimplementedAgentSessionServiceServer) GetSession(context.Context, *GetSessionRequest) (*GetSessionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetSession not implemented")
@@ -586,6 +634,60 @@ func _AgentSessionService_SplitOrRedirectInput_Handler(srv interface{}, ctx cont
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(AgentSessionServiceServer).SplitOrRedirectInput(ctx, req.(*SplitOrRedirectInputRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentSessionService_LookupSessionSubmission_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(LookupSessionSubmissionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentSessionServiceServer).LookupSessionSubmission(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentSessionService_LookupSessionSubmission_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentSessionServiceServer).LookupSessionSubmission(ctx, req.(*LookupSessionSubmissionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentSessionService_UploadWorkAttachment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UploadWorkAttachmentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentSessionServiceServer).UploadWorkAttachment(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentSessionService_UploadWorkAttachment_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentSessionServiceServer).UploadWorkAttachment(ctx, req.(*UploadWorkAttachmentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentSessionService_ReadWorkAttachment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReadWorkAttachmentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentSessionServiceServer).ReadWorkAttachment(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentSessionService_ReadWorkAttachment_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentSessionServiceServer).ReadWorkAttachment(ctx, req.(*ReadWorkAttachmentRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -866,6 +968,18 @@ var AgentSessionService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SplitOrRedirectInput",
 			Handler:    _AgentSessionService_SplitOrRedirectInput_Handler,
+		},
+		{
+			MethodName: "LookupSessionSubmission",
+			Handler:    _AgentSessionService_LookupSessionSubmission_Handler,
+		},
+		{
+			MethodName: "UploadWorkAttachment",
+			Handler:    _AgentSessionService_UploadWorkAttachment_Handler,
+		},
+		{
+			MethodName: "ReadWorkAttachment",
+			Handler:    _AgentSessionService_ReadWorkAttachment_Handler,
 		},
 		{
 			MethodName: "GetSession",

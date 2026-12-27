@@ -431,6 +431,14 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAgentService/ListLocalAppAgentReferences":
 			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeAgentService/GetPersonalAgentReadiness":
+			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeAgentService/SetPersonalAgentPin":
+			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeAgentService/ListLocalAppCharacterSources":
+			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeAgentService/ConnectLocalAppCharacterSource":
+			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAgentService/ResolveDesktopAgentReference":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentLifeSpaceSnapshot":
@@ -521,11 +529,19 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.AgentSessionService/GetPcWorkHandoffReceiver":
 			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.AgentSessionService/GetSelectedPcWorkHandoffReceiver":
+			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.AgentSessionService/SetPcWorkHandoffReceiver":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.AgentSessionService/RouteAndSubmitInput":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.AgentSessionService/SplitOrRedirectInput":
+			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.AgentSessionService/LookupSessionSubmission":
+			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.AgentSessionService/UploadWorkAttachment":
+			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.AgentSessionService/ReadWorkAttachment":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.AgentSessionService/GetSession":
 			return FirstPartyMethodUnary, true
@@ -755,6 +771,10 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/CloseLocalAppAgentRealtime", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentIntroduction", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/ListLocalAppAgentReferences", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetPersonalAgentReadiness", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/SetPersonalAgentPin", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/ListLocalAppCharacterSources", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/ConnectLocalAppCharacterSource", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/ResolveDesktopAgentReference", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentLifeSpaceSnapshot", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentLifeSpaceSettings", Kind: FirstPartyMethodUnary},
@@ -800,9 +820,13 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.AgentSessionService/GetPartnerChatReceiver", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.AgentSessionService/SetPartnerChatReceiver", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.AgentSessionService/GetPcWorkHandoffReceiver", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.AgentSessionService/GetSelectedPcWorkHandoffReceiver", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.AgentSessionService/SetPcWorkHandoffReceiver", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.AgentSessionService/RouteAndSubmitInput", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.AgentSessionService/SplitOrRedirectInput", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.AgentSessionService/LookupSessionSubmission", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.AgentSessionService/UploadWorkAttachment", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.AgentSessionService/ReadWorkAttachment", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.AgentSessionService/GetSession", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.AgentSessionService/ListSessions", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.AgentSessionService/UpdateSession", Kind: FirstPartyMethodUnary},

@@ -55,6 +55,7 @@ message AppFeatureAvailability {
   bool model_settings = 1;
   bool local_agents = 2;
   bool agent_management = 3;
+  optional bool personal_workspace = 4;
 }
 
 // Session posture stays non-authoritative. The optional Current User display

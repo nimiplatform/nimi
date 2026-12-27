@@ -639,6 +639,7 @@ test('identity validation, Nimi Lab reservation, license rendering, Windows reso
     assert.ok(APP_ACCESS_DOMAINS.includes('agent.body.pc'));
     assert.ok(APP_ACCESS_DOMAINS.includes('agent.body.app'));
     assert.ok(APP_ACCESS_DOMAINS.includes('agent.session.manage'));
+    assert.ok(APP_ACCESS_DOMAINS.includes('agent.personal'));
     assert.equal(APP_ACCESS_DOMAINS.includes('agent.trigger.delegate'), false);
     assert.ok(APP_ACCESS_DOMAINS.includes('remote.tunnel'));
     assert.deepEqual(TIER1_APP_ACCESS_DOMAINS, ['runtime.consume', 'realm.data', 'app.activity']);

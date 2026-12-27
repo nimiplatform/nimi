@@ -12,6 +12,7 @@ import "runtime/v1/agent_presentation.proto";
 import "runtime/v1/agent_source_materialization.proto";
 import "runtime/v1/agent_work.proto";
 import "runtime/v1/agent_life.proto";
+import "runtime/v1/ai.proto";
 import "runtime/v1/ai_realtime.proto";
 import "runtime/v1/capability_configuration.proto";
 import "runtime/v1/common.proto";
@@ -294,10 +295,23 @@ message LocalAppAgentReference {
   string agent_binding = 4;
   // Non-authorizing Activity grouping reference, never an Agent selector.
   string activity_agent_ref = 5;
+  // Only the personal inventory includes inactive partners. Only active ones have a handle.
+  optional AgentLifecycleStatus lifecycle_status = 6;
 }
-message ListLocalAppAgentReferencesRequest {}
+message ListLocalAppAgentReferencesRequest {
+  optional bool personal_only = 1;
+}
 message ListLocalAppAgentReferencesResponse {
   repeated LocalAppAgentReference references = 1;
+  // Absent until the first choice. An empty value means the user unpinned.
+  optional string pinned_agent_binding = 2;
+}
+message SetPersonalAgentPinRequest {
+  // Current handle, or empty to clear the account's pin on this host.
+  string agent_handle = 1;
+}
+message SetPersonalAgentPinResponse {
+  string pinned_agent_binding = 1;
 }
 
 // Public Realm display information; source identity is not a LocalAgent selector.
@@ -1062,6 +1076,18 @@ message LocalAppAgentRealtimeEvent {
     LocalAppAgentRealtimeTerminal terminal = 16;
   }
 }
+// Configuration posture only. Execution still resolves the current owner intent.
+message GetPersonalAgentReadinessRequest {}
+message PersonalAgentReadiness {
+  string capability_contract = 1;
+  // Unspecified when no intent is configured for this capability.
+  RoutePolicy route = 2;
+  AIConfigEffectiveState state = 3;
+}
+message GetPersonalAgentReadinessResponse {
+  repeated PersonalAgentReadiness capabilities = 1;
+}
+
 service RuntimeAgentService {
   // K-AGCORE-139/K-AGCORE-151: the sole public Realm source ingress. Runtime
   // privately acquires and verifies Packet v3; transport/auth material is not
@@ -1072,6 +1098,8 @@ service RuntimeAgentService {
   rpc ListAgents(ListAgentsRequest) returns (ListAgentsResponse);
   rpc GetLocalAppAgentIntroduction(GetLocalAppAgentIntroductionRequest) returns (GetLocalAppAgentIntroductionResponse);
   rpc ListLocalAppAgentReferences(ListLocalAppAgentReferencesRequest) returns (ListLocalAppAgentReferencesResponse);
+  rpc GetPersonalAgentReadiness(GetPersonalAgentReadinessRequest) returns (GetPersonalAgentReadinessResponse);
+  rpc SetPersonalAgentPin(SetPersonalAgentPinRequest) returns (SetPersonalAgentPinResponse);
   rpc ListLocalAppCharacterSources(ListLocalAppCharacterSourcesRequest) returns (ListLocalAppCharacterSourcesResponse);
   rpc ConnectLocalAppCharacterSource(ConnectLocalAppCharacterSourceRequest) returns (ConnectLocalAppCharacterSourceResponse);
   rpc GetLocalAppAgentLifeSpaceSnapshot(GetLocalAppAgentLifeSpaceSnapshotRequest) returns (GetLocalAppAgentLifeSpaceSnapshotResponse);

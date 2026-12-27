@@ -84,6 +84,10 @@ export interface AppFeatureAvailability {
      * @generated from protobuf field: bool agent_management = 3
      */
     agentManagement: boolean;
+    /**
+     * @generated from protobuf field: optional bool personal_workspace = 4
+     */
+    personalWorkspace?: boolean;
 }
 /**
  * Session posture stays non-authoritative. The optional Current User display
@@ -395,7 +399,8 @@ class AppFeatureAvailability$Type extends MessageType<AppFeatureAvailability> {
         super("nimi.runtime.v1.AppFeatureAvailability", [
             { no: 1, name: "model_settings", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
             { no: 2, name: "local_agents", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 3, name: "agent_management", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+            { no: 3, name: "agent_management", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 4, name: "personal_workspace", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<AppFeatureAvailability>): AppFeatureAvailability {
@@ -421,6 +426,9 @@ class AppFeatureAvailability$Type extends MessageType<AppFeatureAvailability> {
                 case /* bool agent_management */ 3:
                     message.agentManagement = reader.bool();
                     break;
+                case /* optional bool personal_workspace */ 4:
+                    message.personalWorkspace = reader.bool();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -442,6 +450,9 @@ class AppFeatureAvailability$Type extends MessageType<AppFeatureAvailability> {
         /* bool agent_management = 3; */
         if (message.agentManagement !== false)
             writer.tag(3, WireType.Varint).bool(message.agentManagement);
+        /* optional bool personal_workspace = 4; */
+        if (message.personalWorkspace !== undefined)
+            writer.tag(4, WireType.Varint).bool(message.personalWorkspace);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

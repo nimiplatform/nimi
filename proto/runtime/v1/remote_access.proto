@@ -318,6 +318,8 @@ enum RemoteTransportFrameKind {
   // Server-only opening frame on an ordinary App's primary channel.
   // request_id is zero and payload is one complete AppFeatureAvailability.
   REMOTE_TRANSPORT_FRAME_KIND_APP_FEATURES = 11;
+  // Server sent response headers after registering a subscription.
+  REMOTE_TRANSPORT_FRAME_KIND_STREAM_READY = 12;
 }
 
 message RemoteTransportFrame {
@@ -339,4 +341,6 @@ message RemoteTransportFrame {
   uint32 input_credits = 12;
   // Runtime-to-client ERROR frames only; client-sent frames must never set it.
   ExecutionDiagnostic diagnostic = 13;
+  // Preserve explicit owner guidance on ERROR frames, e.g. subscription overflow.
+  optional bool retryable = 14;
 }

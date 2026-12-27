@@ -87,6 +87,22 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "ListSessionsResponse"
   },
   {
+    "methodId": "/nimi.runtime.v1.AgentSessionService/LookupSessionSubmission",
+    "service": "AgentSessionService",
+    "method": "LookupSessionSubmission",
+    "kind": "unary",
+    "requestType": "LookupSessionSubmissionRequest",
+    "responseType": "LookupSessionSubmissionResponse"
+  },
+  {
+    "methodId": "/nimi.runtime.v1.AgentSessionService/ReadWorkAttachment",
+    "service": "AgentSessionService",
+    "method": "ReadWorkAttachment",
+    "kind": "unary",
+    "requestType": "ReadWorkAttachmentRequest",
+    "responseType": "ReadWorkAttachmentResponse"
+  },
+  {
     "methodId": "/nimi.runtime.v1.AgentSessionService/RegisterBodyCarrier",
     "service": "AgentSessionService",
     "method": "RegisterBodyCarrier",
@@ -181,6 +197,14 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "kind": "unary",
     "requestType": "UpdateSessionRequest",
     "responseType": "UpdateSessionResponse"
+  },
+  {
+    "methodId": "/nimi.runtime.v1.AgentSessionService/UploadWorkAttachment",
+    "service": "AgentSessionService",
+    "method": "UploadWorkAttachment",
+    "kind": "unary",
+    "requestType": "UploadWorkAttachmentRequest",
+    "responseType": "UploadWorkAttachmentResponse"
   },
   {
     "methodId": "/nimi.runtime.v1.AgentSessionService/WatchSessionOverview",
@@ -495,6 +519,14 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "GetLocalAppSharedLocalAgentAIConfigResponse"
   },
   {
+    "methodId": "/nimi.runtime.v1.RuntimeAgentService/GetPersonalAgentReadiness",
+    "service": "RuntimeAgentService",
+    "method": "GetPersonalAgentReadiness",
+    "kind": "unary",
+    "requestType": "GetPersonalAgentReadinessRequest",
+    "responseType": "GetPersonalAgentReadinessResponse"
+  },
+  {
     "methodId": "/nimi.runtime.v1.RuntimeAgentService/GetPublicChatSessionSnapshot",
     "service": "RuntimeAgentService",
     "method": "GetPublicChatSessionSnapshot",
@@ -749,6 +781,14 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "kind": "unary",
     "requestType": "SetLocalAppAgentMemoryEnabledRequest",
     "responseType": "SetLocalAppAgentMemoryEnabledResponse"
+  },
+  {
+    "methodId": "/nimi.runtime.v1.RuntimeAgentService/SetPersonalAgentPin",
+    "service": "RuntimeAgentService",
+    "method": "SetPersonalAgentPin",
+    "kind": "unary",
+    "requestType": "SetPersonalAgentPinRequest",
+    "responseType": "SetPersonalAgentPinResponse"
   },
   {
     "methodId": "/nimi.runtime.v1.RuntimeAgentService/StartLocalAppAgentWork",

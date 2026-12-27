@@ -8,6 +8,7 @@ export const APP_ACCESS_DOMAINS = Object.freeze([
   'agent.local',
   'agent.embodiment',
   'agent.session.manage',
+  'agent.personal',
   'agent.companion',
   'agent.acquire',
   'agent.configure',

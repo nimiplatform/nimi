@@ -501,6 +501,8 @@ const (
 	// Server-only opening frame on an ordinary App's primary channel.
 	// request_id is zero and payload is one complete AppFeatureAvailability.
 	RemoteTransportFrameKind_REMOTE_TRANSPORT_FRAME_KIND_APP_FEATURES RemoteTransportFrameKind = 11
+	// Server sent response headers after registering a subscription.
+	RemoteTransportFrameKind_REMOTE_TRANSPORT_FRAME_KIND_STREAM_READY RemoteTransportFrameKind = 12
 )
 
 // Enum value maps for RemoteTransportFrameKind.
@@ -518,6 +520,7 @@ var (
 		9:  "REMOTE_TRANSPORT_FRAME_KIND_CLIENT_STREAM_END",
 		10: "REMOTE_TRANSPORT_FRAME_KIND_CLIENT_STREAM_CREDIT",
 		11: "REMOTE_TRANSPORT_FRAME_KIND_APP_FEATURES",
+		12: "REMOTE_TRANSPORT_FRAME_KIND_STREAM_READY",
 	}
 	RemoteTransportFrameKind_value = map[string]int32{
 		"REMOTE_TRANSPORT_FRAME_KIND_UNSPECIFIED":          0,
@@ -532,6 +535,7 @@ var (
 		"REMOTE_TRANSPORT_FRAME_KIND_CLIENT_STREAM_END":    9,
 		"REMOTE_TRANSPORT_FRAME_KIND_CLIENT_STREAM_CREDIT": 10,
 		"REMOTE_TRANSPORT_FRAME_KIND_APP_FEATURES":         11,
+		"REMOTE_TRANSPORT_FRAME_KIND_STREAM_READY":         12,
 	}
 )
 
@@ -2583,7 +2587,9 @@ type RemoteTransportFrame struct {
 	// A fixed window bounds queued input without buffering the complete file.
 	InputCredits uint32 `protobuf:"varint,12,opt,name=input_credits,json=inputCredits,proto3" json:"input_credits,omitempty"`
 	// Runtime-to-client ERROR frames only; client-sent frames must never set it.
-	Diagnostic    *ExecutionDiagnostic `protobuf:"bytes,13,opt,name=diagnostic,proto3" json:"diagnostic,omitempty"`
+	Diagnostic *ExecutionDiagnostic `protobuf:"bytes,13,opt,name=diagnostic,proto3" json:"diagnostic,omitempty"`
+	// Preserve explicit owner guidance on ERROR frames, e.g. subscription overflow.
+	Retryable     *bool `protobuf:"varint,14,opt,name=retryable,proto3,oneof" json:"retryable,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2707,6 +2713,13 @@ func (x *RemoteTransportFrame) GetDiagnostic() *ExecutionDiagnostic {
 		return x.Diagnostic
 	}
 	return nil
+}
+
+func (x *RemoteTransportFrame) GetRetryable() bool {
+	if x != nil && x.Retryable != nil {
+		return *x.Retryable
+	}
+	return false
 }
 
 var File_runtime_v1_remote_access_proto protoreflect.FileDescriptor
@@ -2853,7 +2866,7 @@ const file_runtime_v1_remote_access_proto_rawDesc = "" +
 	"\x06status\x18\x01 \x01(\x0e2$.nimi.runtime.v1.RemoteAppWakeStatusR\x06status\x12<\n" +
 	"\vreason_code\x18\x02 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
 	"reasonCode\x12\x16\n" +
-	"\x06detail\x18\x03 \x01(\tR\x06detail\"\x83\x04\n" +
+	"\x06detail\x18\x03 \x01(\tR\x06detail\"\xb4\x04\n" +
 	"\x14RemoteTransportFrame\x12=\n" +
 	"\x04kind\x18\x01 \x01(\x0e2).nimi.runtime.v1.RemoteTransportFrameKindR\x04kind\x12\x1d\n" +
 	"\n" +
@@ -2873,7 +2886,10 @@ const file_runtime_v1_remote_access_proto_rawDesc = "" +
 	"\rinput_credits\x18\f \x01(\rR\finputCredits\x12D\n" +
 	"\n" +
 	"diagnostic\x18\r \x01(\v2$.nimi.runtime.v1.ExecutionDiagnosticR\n" +
-	"diagnostic*\x87\x02\n" +
+	"diagnostic\x12!\n" +
+	"\tretryable\x18\x0e \x01(\bH\x00R\tretryable\x88\x01\x01B\f\n" +
+	"\n" +
+	"_retryable*\x87\x02\n" +
 	"\x1bRemoteAccessConnectionState\x12.\n" +
 	"*REMOTE_ACCESS_CONNECTION_STATE_UNSPECIFIED\x10\x00\x12+\n" +
 	"'REMOTE_ACCESS_CONNECTION_STATE_DISABLED\x10\x01\x12-\n" +
@@ -2927,7 +2943,7 @@ const file_runtime_v1_remote_access_proto_rawDesc = "" +
 	"$REMOTE_APP_WAKE_STATUS_WAKE_DISABLED\x10\x02\x123\n" +
 	"/REMOTE_APP_WAKE_STATUS_DESKTOP_HOME_UNAVAILABLE\x10\x03\x12(\n" +
 	"$REMOTE_APP_WAKE_STATUS_LAUNCH_FAILED\x10\x04\x12$\n" +
-	" REMOTE_APP_WAKE_STATUS_TIMED_OUT\x10\x05*\xc1\x04\n" +
+	" REMOTE_APP_WAKE_STATUS_TIMED_OUT\x10\x05*\xef\x04\n" +
 	"\x18RemoteTransportFrameKind\x12+\n" +
 	"'REMOTE_TRANSPORT_FRAME_KIND_UNSPECIFIED\x10\x00\x12'\n" +
 	"#REMOTE_TRANSPORT_FRAME_KIND_REQUEST\x10\x01\x12(\n" +
@@ -2941,7 +2957,8 @@ const file_runtime_v1_remote_access_proto_rawDesc = "" +
 	"-REMOTE_TRANSPORT_FRAME_KIND_CLIENT_STREAM_END\x10\t\x124\n" +
 	"0REMOTE_TRANSPORT_FRAME_KIND_CLIENT_STREAM_CREDIT\x10\n" +
 	"\x12,\n" +
-	"(REMOTE_TRANSPORT_FRAME_KIND_APP_FEATURES\x10\v2\x8b\f\n" +
+	"(REMOTE_TRANSPORT_FRAME_KIND_APP_FEATURES\x10\v\x12,\n" +
+	"(REMOTE_TRANSPORT_FRAME_KIND_STREAM_READY\x10\f2\x8b\f\n" +
 	"\x1aRuntimeRemoteAccessService\x12s\n" +
 	"\x14GetRemoteAccessState\x12,.nimi.runtime.v1.GetRemoteAccessStateRequest\x1a-.nimi.runtime.v1.GetRemoteAccessStateResponse\x12\x85\x01\n" +
 	"\x1aDisconnectRemoteConnection\x122.nimi.runtime.v1.DisconnectRemoteConnectionRequest\x1a3.nimi.runtime.v1.DisconnectRemoteConnectionResponse\x12y\n" +
@@ -3098,6 +3115,7 @@ func file_runtime_v1_remote_access_proto_init() {
 		(*ServeLocalAppTunnelResponse_Ready)(nil),
 		(*ServeLocalAppTunnelResponse_TunnelFrame)(nil),
 	}
+	file_runtime_v1_remote_access_proto_msgTypes[32].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

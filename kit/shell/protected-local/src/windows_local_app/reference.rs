@@ -44,7 +44,7 @@ pub(super) async fn list(
     channel: Channel,
 ) -> Result<Vec<LocalAppAgentReference>, LocalAppOperationError> {
     let response = crate::grpc_limits::runtime_agent_client(channel)
-        .list_local_app_agent_references(ListLocalAppAgentReferencesRequest {})
+        .list_local_app_agent_references(ListLocalAppAgentReferencesRequest::default())
         .await
         .map_err(crate::grpc_status::local_app_error_from_status)?
         .into_inner();

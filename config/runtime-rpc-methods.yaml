@@ -806,6 +806,12 @@ services:
       - name: ListLocalAppAgentReferences
         type: unary
         protected_transport_ref: /nimi.runtime.v1.RuntimeAgentService/ListLocalAppAgentReferences
+      - name: GetPersonalAgentReadiness
+        type: unary
+        protected_transport_ref: /nimi.runtime.v1.RuntimeAgentService/GetPersonalAgentReadiness
+      - name: SetPersonalAgentPin
+        type: unary
+        protected_transport_ref: /nimi.runtime.v1.RuntimeAgentService/SetPersonalAgentPin
       - name: ListLocalAppCharacterSources
         type: unary
         protected_transport_ref: /nimi.runtime.v1.RuntimeAgentService/ListLocalAppCharacterSources
@@ -1063,6 +1069,21 @@ services:
         authority_status: admitted_local_app
         transport_disposition: protected_local_app_host_only
         protected_transport_ref: /nimi.runtime.v1.AgentSessionService/SplitOrRedirectInput
+      - name: LookupSessionSubmission
+        type: unary
+        authority_status: admitted_local_app
+        transport_disposition: protected_local_app_host_only
+        protected_transport_ref: /nimi.runtime.v1.AgentSessionService/LookupSessionSubmission
+      - name: UploadWorkAttachment
+        type: unary
+        authority_status: admitted_local_app
+        transport_disposition: protected_local_app_host_only
+        protected_transport_ref: /nimi.runtime.v1.AgentSessionService/UploadWorkAttachment
+      - name: ReadWorkAttachment
+        type: unary
+        authority_status: admitted_local_app
+        transport_disposition: protected_local_app_host_only
+        protected_transport_ref: /nimi.runtime.v1.AgentSessionService/ReadWorkAttachment
       - name: GetSession
         type: unary
         authority_status: admitted_local_app

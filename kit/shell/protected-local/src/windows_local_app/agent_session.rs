@@ -76,6 +76,9 @@ pub(crate) fn admitted_unary_method(method_id: &str) -> Option<&'static str> {
         "/nimi.runtime.v1.AgentSessionService/SplitOrRedirectInput" => {
             Some("/nimi.runtime.v1.AgentSessionService/SplitOrRedirectInput")
         }
+        "/nimi.runtime.v1.AgentSessionService/ReadWorkAttachment" => {
+            Some("/nimi.runtime.v1.AgentSessionService/ReadWorkAttachment")
+        }
         "/nimi.runtime.v1.AgentSessionService/GetSession" => {
             Some("/nimi.runtime.v1.AgentSessionService/GetSession")
         }
@@ -259,6 +262,7 @@ mod tests {
             "/nimi.runtime.v1.AgentSessionService/GetSelectedPcWorkHandoffReceiver",
             "/nimi.runtime.v1.AgentSessionService/RouteAndSubmitInput",
             "/nimi.runtime.v1.AgentSessionService/SplitOrRedirectInput",
+            "/nimi.runtime.v1.AgentSessionService/ReadWorkAttachment",
             "/nimi.runtime.v1.AgentSessionService/GetSession",
             "/nimi.runtime.v1.AgentSessionService/ListSessions",
             "/nimi.runtime.v1.AgentSessionService/UpdateSession",

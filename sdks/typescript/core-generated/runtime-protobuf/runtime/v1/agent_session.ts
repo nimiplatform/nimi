@@ -265,6 +265,132 @@ export interface WorkSessionRecord {
      * @generated from protobuf field: nimi.runtime.v1.PcWorkHandoffReceiver handoff_receiver = 24
      */
     handoffReceiver?: PcWorkHandoffReceiver;
+    /**
+     * Only the originally bound receiver can make this task online.
+     *
+     * @generated from protobuf field: optional bool receiver_online = 25
+     */
+    receiverOnline?: boolean;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.WorkAttachment
+ */
+export interface WorkAttachment {
+    /**
+     * @generated from protobuf field: string artifact_id = 1
+     */
+    artifactId: string;
+    /**
+     * @generated from protobuf field: string display_name = 2
+     */
+    displayName: string;
+    /**
+     * @generated from protobuf field: string mime_type = 3
+     */
+    mimeType: string;
+    /**
+     * @generated from protobuf field: int64 size_bytes = 4
+     */
+    sizeBytes: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.UploadWorkAttachmentRequest
+ */
+export interface UploadWorkAttachmentRequest {
+    /**
+     * @generated from protobuf field: string display_name = 1
+     */
+    displayName: string;
+    /**
+     * @generated from protobuf field: string mime_type = 2
+     */
+    mimeType: string;
+    /**
+     * @generated from protobuf field: bytes content = 3
+     */
+    content: Uint8Array;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.UploadWorkAttachmentResponse
+ */
+export interface UploadWorkAttachmentResponse {
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.WorkAttachment attachment = 1
+     */
+    attachment?: WorkAttachment;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.ReadWorkAttachmentRequest
+ */
+export interface ReadWorkAttachmentRequest {
+    /**
+     * @generated from protobuf field: string work_session_ref = 1
+     */
+    workSessionRef: string;
+    /**
+     * @generated from protobuf field: string artifact_id = 2
+     */
+    artifactId: string;
+    /**
+     * Body reads use the live receiver lease. Personal readers omit all three.
+     *
+     * @generated from protobuf field: string device_id = 3
+     */
+    deviceId: string;
+    /**
+     * @generated from protobuf field: string capability_namespace = 4
+     */
+    capabilityNamespace: string;
+    /**
+     * @generated from protobuf field: int64 lease_epoch = 5
+     */
+    leaseEpoch: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.ReadWorkAttachmentResponse
+ */
+export interface ReadWorkAttachmentResponse {
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.WorkAttachment attachment = 1
+     */
+    attachment?: WorkAttachment;
+    /**
+     * @generated from protobuf field: bytes content = 2
+     */
+    content: Uint8Array;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.WorkInstruction
+ */
+export interface WorkInstruction {
+    /**
+     * @generated from protobuf field: string outbox_id = 1
+     */
+    outboxId: string;
+    /**
+     * @generated from protobuf field: string text = 2
+     */
+    text: string;
+    /**
+     * @generated from protobuf field: string status = 3
+     */
+    status: string;
+    /**
+     * @generated from protobuf field: string result_text = 4
+     */
+    resultText: string;
+    /**
+     * @generated from protobuf field: string created_at = 5
+     */
+    createdAt: string;
+    /**
+     * @generated from protobuf field: string updated_at = 6
+     */
+    updatedAt: string;
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.WorkAttachment attachments = 7
+     */
+    attachments: WorkAttachment[];
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.SessionRouteCandidate
@@ -422,12 +548,26 @@ export interface RouteAndSubmitInputRequest {
      */
     trustTierHint: string;
     /**
-     * Required for editable briefs. Echo the selected activity_source_ref shown
-     * at confirmation. This is a comparison value, never a grant or a target.
+     * Echo the receiver shown for a brief or personal PC work. It is a
+     * comparison value, never a grant or a target.
      *
      * @generated from protobuf field: optional string confirmed_handoff_receiver_ref = 16
      */
     confirmedHandoffReceiverRef?: string;
+    /**
+     * @generated from protobuf field: optional bool personal_only = 17
+     */
+    personalOnly?: boolean;
+    /**
+     * @generated from protobuf field: repeated string work_artifact_ids = 18
+     */
+    workArtifactIds: string[];
+    /**
+     * Exact turns shown at Home confirmation, through card_source_max_seq.
+     *
+     * @generated from protobuf field: repeated string card_source_turn_refs = 19
+     */
+    cardSourceTurnRefs: string[];
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.RouteAndSubmitInputResponse
@@ -481,6 +621,30 @@ export interface RouteAndSubmitInputResponse {
      * @generated from protobuf field: nimi.runtime.v1.PcWorkHandoffReceiver handoff_receiver = 12
      */
     handoffReceiver?: PcWorkHandoffReceiver;
+    /**
+     * @generated from protobuf field: optional string turn_ref = 13
+     */
+    turnRef?: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.LookupSessionSubmissionRequest
+ */
+export interface LookupSessionSubmissionRequest {
+    /**
+     * @generated from protobuf field: string request_id = 1
+     */
+    requestId: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.LookupSessionSubmissionResponse
+ */
+export interface LookupSessionSubmissionResponse {
+    /**
+     * Absent if this publisher has no committed, readable submission.
+     *
+     * @generated from protobuf field: nimi.runtime.v1.RouteAndSubmitInputResponse submission = 1
+     */
+    submission?: RouteAndSubmitInputResponse;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.SplitOrRedirectInputRequest
@@ -522,6 +686,22 @@ export interface SplitOrRedirectInputRequest {
      * @generated from protobuf field: string request_id = 9
      */
     requestId: string;
+    /**
+     * @generated from protobuf field: optional bool personal_only = 10
+     */
+    personalOnly?: boolean;
+    /**
+     * @generated from protobuf field: optional string confirmed_handoff_receiver_ref = 11
+     */
+    confirmedHandoffReceiverRef?: string;
+    /**
+     * @generated from protobuf field: repeated string work_artifact_ids = 12
+     */
+    workArtifactIds: string[];
+    /**
+     * @generated from protobuf field: optional string source_outbox_id = 13
+     */
+    sourceOutboxId?: string;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.SplitOrRedirectInputResponse
@@ -556,6 +736,19 @@ export interface GetSessionRequest {
      * @generated from protobuf field: uint32 max_events = 3
      */
     maxEvents: number;
+    /**
+     * Restrict the read to the authorized personal workspace, even for a manager.
+     *
+     * @generated from protobuf field: optional bool personal_only = 4
+     */
+    personalOnly?: boolean;
+    /**
+     * Instead of work_session_ref, read this partner's current personal Q&A.
+     * An absent inbox returns an empty response and never creates a session.
+     *
+     * @generated from protobuf field: optional string inbox_agent_handle = 5
+     */
+    inboxAgentHandle?: string;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.GetSessionResponse
@@ -569,6 +762,14 @@ export interface GetSessionResponse {
      * @generated from protobuf field: repeated nimi.runtime.v1.BrainSessionEventEnvelope recent_events = 2
      */
     recentEvents: BrainSessionEventEnvelope[];
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.WorkInstruction instructions = 3
+     */
+    instructions: WorkInstruction[];
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.PendingAttentionRecord attention_items = 4
+     */
+    attentionItems: PendingAttentionRecord[];
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.ListSessionsRequest
@@ -602,6 +803,10 @@ export interface ListSessionsRequest {
      * @generated from protobuf field: string page_token = 7
      */
     pageToken: string;
+    /**
+     * @generated from protobuf field: optional bool personal_only = 8
+     */
+    personalOnly?: boolean;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.ListSessionsResponse
@@ -712,6 +917,10 @@ export interface WatchSessionOverviewRequest {
      * @generated from protobuf field: uint64 after_overview_seq = 3
      */
     afterOverviewSeq: string;
+    /**
+     * @generated from protobuf field: optional bool personal_only = 4
+     */
+    personalOnly?: boolean;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.SessionOverviewDelta
@@ -758,6 +967,10 @@ export interface SubscribeBrainSessionEventsRequest {
      * @generated from protobuf field: int64 after_seq = 2
      */
     afterSeq: string;
+    /**
+     * @generated from protobuf field: optional bool personal_only = 3
+     */
+    personalOnly?: boolean;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.BrainSessionEventEnvelope
@@ -804,6 +1017,10 @@ export interface StopBrainSessionTurnRequest {
      * @generated from protobuf field: string expected_turn_ref = 2
      */
     expectedTurnRef: string;
+    /**
+     * @generated from protobuf field: optional bool personal_only = 3
+     */
+    personalOnly?: boolean;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.StopBrainSessionTurnResponse
@@ -1413,6 +1630,20 @@ export interface ReportBodySessionProjectionRequest {
      * @generated from protobuf field: repeated string deliverable_paths = 15
      */
     deliverablePaths: string[];
+    /**
+     * A receipt or a session status alone cannot finish an instruction.
+     *
+     * @generated from protobuf field: optional string outbox_id = 16
+     */
+    outboxId?: string;
+    /**
+     * @generated from protobuf field: optional string instruction_status = 17
+     */
+    instructionStatus?: string;
+    /**
+     * @generated from protobuf field: optional string result_text = 18
+     */
+    resultText?: string;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.ReportBodySessionProjectionResponse
@@ -2139,7 +2370,8 @@ class WorkSessionRecord$Type extends MessageType<WorkSessionRecord> {
             { no: 21, name: "updated_at", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 22, name: "archived_at", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 23, name: "body_purge_pending", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 24, name: "handoff_receiver", kind: "message", T: () => PcWorkHandoffReceiver }
+            { no: 24, name: "handoff_receiver", kind: "message", T: () => PcWorkHandoffReceiver },
+            { no: 25, name: "receiver_online", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<WorkSessionRecord>): WorkSessionRecord {
@@ -2248,6 +2480,9 @@ class WorkSessionRecord$Type extends MessageType<WorkSessionRecord> {
                 case /* nimi.runtime.v1.PcWorkHandoffReceiver handoff_receiver */ 24:
                     message.handoffReceiver = PcWorkHandoffReceiver.internalBinaryRead(reader, reader.uint32(), options, message.handoffReceiver);
                     break;
+                case /* optional bool receiver_online */ 25:
+                    message.receiverOnline = reader.bool();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -2332,6 +2567,9 @@ class WorkSessionRecord$Type extends MessageType<WorkSessionRecord> {
         /* nimi.runtime.v1.PcWorkHandoffReceiver handoff_receiver = 24; */
         if (message.handoffReceiver)
             PcWorkHandoffReceiver.internalBinaryWrite(message.handoffReceiver, writer.tag(24, WireType.LengthDelimited).fork(), options).join();
+        /* optional bool receiver_online = 25; */
+        if (message.receiverOnline !== undefined)
+            writer.tag(25, WireType.Varint).bool(message.receiverOnline);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -2342,6 +2580,414 @@ class WorkSessionRecord$Type extends MessageType<WorkSessionRecord> {
  * @generated MessageType for protobuf message nimi.runtime.v1.WorkSessionRecord
  */
 export const WorkSessionRecord = new WorkSessionRecord$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class WorkAttachment$Type extends MessageType<WorkAttachment> {
+    constructor() {
+        super("nimi.runtime.v1.WorkAttachment", [
+            { no: 1, name: "artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "display_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "mime_type", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "size_bytes", kind: "scalar", T: 3 /*ScalarType.INT64*/ }
+        ]);
+    }
+    create(value?: PartialMessage<WorkAttachment>): WorkAttachment {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.artifactId = "";
+        message.displayName = "";
+        message.mimeType = "";
+        message.sizeBytes = "0";
+        if (value !== undefined)
+            reflectionMergePartial<WorkAttachment>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: WorkAttachment): WorkAttachment {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string artifact_id */ 1:
+                    message.artifactId = reader.string();
+                    break;
+                case /* string display_name */ 2:
+                    message.displayName = reader.string();
+                    break;
+                case /* string mime_type */ 3:
+                    message.mimeType = reader.string();
+                    break;
+                case /* int64 size_bytes */ 4:
+                    message.sizeBytes = reader.int64().toString();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: WorkAttachment, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string artifact_id = 1; */
+        if (message.artifactId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.artifactId);
+        /* string display_name = 2; */
+        if (message.displayName !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.displayName);
+        /* string mime_type = 3; */
+        if (message.mimeType !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.mimeType);
+        /* int64 size_bytes = 4; */
+        if (message.sizeBytes !== "0")
+            writer.tag(4, WireType.Varint).int64(message.sizeBytes);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.WorkAttachment
+ */
+export const WorkAttachment = new WorkAttachment$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class UploadWorkAttachmentRequest$Type extends MessageType<UploadWorkAttachmentRequest> {
+    constructor() {
+        super("nimi.runtime.v1.UploadWorkAttachmentRequest", [
+            { no: 1, name: "display_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "mime_type", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "content", kind: "scalar", T: 12 /*ScalarType.BYTES*/ }
+        ]);
+    }
+    create(value?: PartialMessage<UploadWorkAttachmentRequest>): UploadWorkAttachmentRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.displayName = "";
+        message.mimeType = "";
+        message.content = new Uint8Array(0);
+        if (value !== undefined)
+            reflectionMergePartial<UploadWorkAttachmentRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: UploadWorkAttachmentRequest): UploadWorkAttachmentRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string display_name */ 1:
+                    message.displayName = reader.string();
+                    break;
+                case /* string mime_type */ 2:
+                    message.mimeType = reader.string();
+                    break;
+                case /* bytes content */ 3:
+                    message.content = reader.bytes();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: UploadWorkAttachmentRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string display_name = 1; */
+        if (message.displayName !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.displayName);
+        /* string mime_type = 2; */
+        if (message.mimeType !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.mimeType);
+        /* bytes content = 3; */
+        if (message.content.length)
+            writer.tag(3, WireType.LengthDelimited).bytes(message.content);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.UploadWorkAttachmentRequest
+ */
+export const UploadWorkAttachmentRequest = new UploadWorkAttachmentRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class UploadWorkAttachmentResponse$Type extends MessageType<UploadWorkAttachmentResponse> {
+    constructor() {
+        super("nimi.runtime.v1.UploadWorkAttachmentResponse", [
+            { no: 1, name: "attachment", kind: "message", T: () => WorkAttachment }
+        ]);
+    }
+    create(value?: PartialMessage<UploadWorkAttachmentResponse>): UploadWorkAttachmentResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<UploadWorkAttachmentResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: UploadWorkAttachmentResponse): UploadWorkAttachmentResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.WorkAttachment attachment */ 1:
+                    message.attachment = WorkAttachment.internalBinaryRead(reader, reader.uint32(), options, message.attachment);
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: UploadWorkAttachmentResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.WorkAttachment attachment = 1; */
+        if (message.attachment)
+            WorkAttachment.internalBinaryWrite(message.attachment, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.UploadWorkAttachmentResponse
+ */
+export const UploadWorkAttachmentResponse = new UploadWorkAttachmentResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class ReadWorkAttachmentRequest$Type extends MessageType<ReadWorkAttachmentRequest> {
+    constructor() {
+        super("nimi.runtime.v1.ReadWorkAttachmentRequest", [
+            { no: 1, name: "work_session_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "device_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "capability_namespace", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "lease_epoch", kind: "scalar", T: 3 /*ScalarType.INT64*/ }
+        ]);
+    }
+    create(value?: PartialMessage<ReadWorkAttachmentRequest>): ReadWorkAttachmentRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.workSessionRef = "";
+        message.artifactId = "";
+        message.deviceId = "";
+        message.capabilityNamespace = "";
+        message.leaseEpoch = "0";
+        if (value !== undefined)
+            reflectionMergePartial<ReadWorkAttachmentRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ReadWorkAttachmentRequest): ReadWorkAttachmentRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string work_session_ref */ 1:
+                    message.workSessionRef = reader.string();
+                    break;
+                case /* string artifact_id */ 2:
+                    message.artifactId = reader.string();
+                    break;
+                case /* string device_id */ 3:
+                    message.deviceId = reader.string();
+                    break;
+                case /* string capability_namespace */ 4:
+                    message.capabilityNamespace = reader.string();
+                    break;
+                case /* int64 lease_epoch */ 5:
+                    message.leaseEpoch = reader.int64().toString();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: ReadWorkAttachmentRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string work_session_ref = 1; */
+        if (message.workSessionRef !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.workSessionRef);
+        /* string artifact_id = 2; */
+        if (message.artifactId !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.artifactId);
+        /* string device_id = 3; */
+        if (message.deviceId !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.deviceId);
+        /* string capability_namespace = 4; */
+        if (message.capabilityNamespace !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.capabilityNamespace);
+        /* int64 lease_epoch = 5; */
+        if (message.leaseEpoch !== "0")
+            writer.tag(5, WireType.Varint).int64(message.leaseEpoch);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.ReadWorkAttachmentRequest
+ */
+export const ReadWorkAttachmentRequest = new ReadWorkAttachmentRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class ReadWorkAttachmentResponse$Type extends MessageType<ReadWorkAttachmentResponse> {
+    constructor() {
+        super("nimi.runtime.v1.ReadWorkAttachmentResponse", [
+            { no: 1, name: "attachment", kind: "message", T: () => WorkAttachment },
+            { no: 2, name: "content", kind: "scalar", T: 12 /*ScalarType.BYTES*/ }
+        ]);
+    }
+    create(value?: PartialMessage<ReadWorkAttachmentResponse>): ReadWorkAttachmentResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.content = new Uint8Array(0);
+        if (value !== undefined)
+            reflectionMergePartial<ReadWorkAttachmentResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ReadWorkAttachmentResponse): ReadWorkAttachmentResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.WorkAttachment attachment */ 1:
+                    message.attachment = WorkAttachment.internalBinaryRead(reader, reader.uint32(), options, message.attachment);
+                    break;
+                case /* bytes content */ 2:
+                    message.content = reader.bytes();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: ReadWorkAttachmentResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.WorkAttachment attachment = 1; */
+        if (message.attachment)
+            WorkAttachment.internalBinaryWrite(message.attachment, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* bytes content = 2; */
+        if (message.content.length)
+            writer.tag(2, WireType.LengthDelimited).bytes(message.content);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.ReadWorkAttachmentResponse
+ */
+export const ReadWorkAttachmentResponse = new ReadWorkAttachmentResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class WorkInstruction$Type extends MessageType<WorkInstruction> {
+    constructor() {
+        super("nimi.runtime.v1.WorkInstruction", [
+            { no: 1, name: "outbox_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "text", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "status", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "result_text", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "created_at", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 6, name: "updated_at", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 7, name: "attachments", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => WorkAttachment }
+        ]);
+    }
+    create(value?: PartialMessage<WorkInstruction>): WorkInstruction {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.outboxId = "";
+        message.text = "";
+        message.status = "";
+        message.resultText = "";
+        message.createdAt = "";
+        message.updatedAt = "";
+        message.attachments = [];
+        if (value !== undefined)
+            reflectionMergePartial<WorkInstruction>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: WorkInstruction): WorkInstruction {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string outbox_id */ 1:
+                    message.outboxId = reader.string();
+                    break;
+                case /* string text */ 2:
+                    message.text = reader.string();
+                    break;
+                case /* string status */ 3:
+                    message.status = reader.string();
+                    break;
+                case /* string result_text */ 4:
+                    message.resultText = reader.string();
+                    break;
+                case /* string created_at */ 5:
+                    message.createdAt = reader.string();
+                    break;
+                case /* string updated_at */ 6:
+                    message.updatedAt = reader.string();
+                    break;
+                case /* repeated nimi.runtime.v1.WorkAttachment attachments */ 7:
+                    message.attachments.push(WorkAttachment.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: WorkInstruction, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string outbox_id = 1; */
+        if (message.outboxId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.outboxId);
+        /* string text = 2; */
+        if (message.text !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.text);
+        /* string status = 3; */
+        if (message.status !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.status);
+        /* string result_text = 4; */
+        if (message.resultText !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.resultText);
+        /* string created_at = 5; */
+        if (message.createdAt !== "")
+            writer.tag(5, WireType.LengthDelimited).string(message.createdAt);
+        /* string updated_at = 6; */
+        if (message.updatedAt !== "")
+            writer.tag(6, WireType.LengthDelimited).string(message.updatedAt);
+        /* repeated nimi.runtime.v1.WorkAttachment attachments = 7; */
+        for (let i = 0; i < message.attachments.length; i++)
+            WorkAttachment.internalBinaryWrite(message.attachments[i], writer.tag(7, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.WorkInstruction
+ */
+export const WorkInstruction = new WorkInstruction$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class SessionRouteCandidate$Type extends MessageType<SessionRouteCandidate> {
     constructor() {
@@ -2630,7 +3276,10 @@ class RouteAndSubmitInputRequest$Type extends MessageType<RouteAndSubmitInputReq
             { no: 13, name: "delegation_object_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 14, name: "selected_candidate_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 15, name: "trust_tier_hint", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 16, name: "confirmed_handoff_receiver_ref", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
+            { no: 16, name: "confirmed_handoff_receiver_ref", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 17, name: "personal_only", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ },
+            { no: 18, name: "work_artifact_ids", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 19, name: "card_source_turn_refs", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<RouteAndSubmitInputRequest>): RouteAndSubmitInputRequest {
@@ -2650,6 +3299,8 @@ class RouteAndSubmitInputRequest$Type extends MessageType<RouteAndSubmitInputReq
         message.delegationObjectId = "";
         message.selectedCandidateRef = "";
         message.trustTierHint = "";
+        message.workArtifactIds = [];
+        message.cardSourceTurnRefs = [];
         if (value !== undefined)
             reflectionMergePartial<RouteAndSubmitInputRequest>(this, message, value);
         return message;
@@ -2706,6 +3357,15 @@ class RouteAndSubmitInputRequest$Type extends MessageType<RouteAndSubmitInputReq
                     break;
                 case /* optional string confirmed_handoff_receiver_ref */ 16:
                     message.confirmedHandoffReceiverRef = reader.string();
+                    break;
+                case /* optional bool personal_only */ 17:
+                    message.personalOnly = reader.bool();
+                    break;
+                case /* repeated string work_artifact_ids */ 18:
+                    message.workArtifactIds.push(reader.string());
+                    break;
+                case /* repeated string card_source_turn_refs */ 19:
+                    message.cardSourceTurnRefs.push(reader.string());
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -2767,6 +3427,15 @@ class RouteAndSubmitInputRequest$Type extends MessageType<RouteAndSubmitInputReq
         /* optional string confirmed_handoff_receiver_ref = 16; */
         if (message.confirmedHandoffReceiverRef !== undefined)
             writer.tag(16, WireType.LengthDelimited).string(message.confirmedHandoffReceiverRef);
+        /* optional bool personal_only = 17; */
+        if (message.personalOnly !== undefined)
+            writer.tag(17, WireType.Varint).bool(message.personalOnly);
+        /* repeated string work_artifact_ids = 18; */
+        for (let i = 0; i < message.workArtifactIds.length; i++)
+            writer.tag(18, WireType.LengthDelimited).string(message.workArtifactIds[i]);
+        /* repeated string card_source_turn_refs = 19; */
+        for (let i = 0; i < message.cardSourceTurnRefs.length; i++)
+            writer.tag(19, WireType.LengthDelimited).string(message.cardSourceTurnRefs[i]);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -2792,7 +3461,8 @@ class RouteAndSubmitInputResponse$Type extends MessageType<RouteAndSubmitInputRe
             { no: 9, name: "deduplicated", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
             { no: 10, name: "promoted_handoff_turns", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
             { no: 11, name: "work_session_record", kind: "message", T: () => WorkSessionRecord },
-            { no: 12, name: "handoff_receiver", kind: "message", T: () => PcWorkHandoffReceiver }
+            { no: 12, name: "handoff_receiver", kind: "message", T: () => PcWorkHandoffReceiver },
+            { no: 13, name: "turn_ref", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<RouteAndSubmitInputResponse>): RouteAndSubmitInputResponse {
@@ -2852,6 +3522,9 @@ class RouteAndSubmitInputResponse$Type extends MessageType<RouteAndSubmitInputRe
                 case /* nimi.runtime.v1.PcWorkHandoffReceiver handoff_receiver */ 12:
                     message.handoffReceiver = PcWorkHandoffReceiver.internalBinaryRead(reader, reader.uint32(), options, message.handoffReceiver);
                     break;
+                case /* optional string turn_ref */ 13:
+                    message.turnRef = reader.string();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -2900,6 +3573,9 @@ class RouteAndSubmitInputResponse$Type extends MessageType<RouteAndSubmitInputRe
         /* nimi.runtime.v1.PcWorkHandoffReceiver handoff_receiver = 12; */
         if (message.handoffReceiver)
             PcWorkHandoffReceiver.internalBinaryWrite(message.handoffReceiver, writer.tag(12, WireType.LengthDelimited).fork(), options).join();
+        /* optional string turn_ref = 13; */
+        if (message.turnRef !== undefined)
+            writer.tag(13, WireType.LengthDelimited).string(message.turnRef);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -2910,6 +3586,99 @@ class RouteAndSubmitInputResponse$Type extends MessageType<RouteAndSubmitInputRe
  * @generated MessageType for protobuf message nimi.runtime.v1.RouteAndSubmitInputResponse
  */
 export const RouteAndSubmitInputResponse = new RouteAndSubmitInputResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class LookupSessionSubmissionRequest$Type extends MessageType<LookupSessionSubmissionRequest> {
+    constructor() {
+        super("nimi.runtime.v1.LookupSessionSubmissionRequest", [
+            { no: 1, name: "request_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<LookupSessionSubmissionRequest>): LookupSessionSubmissionRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.requestId = "";
+        if (value !== undefined)
+            reflectionMergePartial<LookupSessionSubmissionRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: LookupSessionSubmissionRequest): LookupSessionSubmissionRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string request_id */ 1:
+                    message.requestId = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: LookupSessionSubmissionRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string request_id = 1; */
+        if (message.requestId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.requestId);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.LookupSessionSubmissionRequest
+ */
+export const LookupSessionSubmissionRequest = new LookupSessionSubmissionRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class LookupSessionSubmissionResponse$Type extends MessageType<LookupSessionSubmissionResponse> {
+    constructor() {
+        super("nimi.runtime.v1.LookupSessionSubmissionResponse", [
+            { no: 1, name: "submission", kind: "message", T: () => RouteAndSubmitInputResponse }
+        ]);
+    }
+    create(value?: PartialMessage<LookupSessionSubmissionResponse>): LookupSessionSubmissionResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<LookupSessionSubmissionResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: LookupSessionSubmissionResponse): LookupSessionSubmissionResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.RouteAndSubmitInputResponse submission */ 1:
+                    message.submission = RouteAndSubmitInputResponse.internalBinaryRead(reader, reader.uint32(), options, message.submission);
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: LookupSessionSubmissionResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.RouteAndSubmitInputResponse submission = 1; */
+        if (message.submission)
+            RouteAndSubmitInputResponse.internalBinaryWrite(message.submission, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.LookupSessionSubmissionResponse
+ */
+export const LookupSessionSubmissionResponse = new LookupSessionSubmissionResponse$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class SplitOrRedirectInputRequest$Type extends MessageType<SplitOrRedirectInputRequest> {
     constructor() {
@@ -2922,7 +3691,11 @@ class SplitOrRedirectInputRequest$Type extends MessageType<SplitOrRedirectInputR
             { no: 6, name: "workspace_root", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 7, name: "workspace_writable", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
             { no: 8, name: "title", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 9, name: "request_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 9, name: "request_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 10, name: "personal_only", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ },
+            { no: 11, name: "confirmed_handoff_receiver_ref", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 12, name: "work_artifact_ids", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 13, name: "source_outbox_id", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<SplitOrRedirectInputRequest>): SplitOrRedirectInputRequest {
@@ -2936,6 +3709,7 @@ class SplitOrRedirectInputRequest$Type extends MessageType<SplitOrRedirectInputR
         message.workspaceWritable = false;
         message.title = "";
         message.requestId = "";
+        message.workArtifactIds = [];
         if (value !== undefined)
             reflectionMergePartial<SplitOrRedirectInputRequest>(this, message, value);
         return message;
@@ -2971,6 +3745,18 @@ class SplitOrRedirectInputRequest$Type extends MessageType<SplitOrRedirectInputR
                     break;
                 case /* string request_id */ 9:
                     message.requestId = reader.string();
+                    break;
+                case /* optional bool personal_only */ 10:
+                    message.personalOnly = reader.bool();
+                    break;
+                case /* optional string confirmed_handoff_receiver_ref */ 11:
+                    message.confirmedHandoffReceiverRef = reader.string();
+                    break;
+                case /* repeated string work_artifact_ids */ 12:
+                    message.workArtifactIds.push(reader.string());
+                    break;
+                case /* optional string source_outbox_id */ 13:
+                    message.sourceOutboxId = reader.string();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -3011,6 +3797,18 @@ class SplitOrRedirectInputRequest$Type extends MessageType<SplitOrRedirectInputR
         /* string request_id = 9; */
         if (message.requestId !== "")
             writer.tag(9, WireType.LengthDelimited).string(message.requestId);
+        /* optional bool personal_only = 10; */
+        if (message.personalOnly !== undefined)
+            writer.tag(10, WireType.Varint).bool(message.personalOnly);
+        /* optional string confirmed_handoff_receiver_ref = 11; */
+        if (message.confirmedHandoffReceiverRef !== undefined)
+            writer.tag(11, WireType.LengthDelimited).string(message.confirmedHandoffReceiverRef);
+        /* repeated string work_artifact_ids = 12; */
+        for (let i = 0; i < message.workArtifactIds.length; i++)
+            writer.tag(12, WireType.LengthDelimited).string(message.workArtifactIds[i]);
+        /* optional string source_outbox_id = 13; */
+        if (message.sourceOutboxId !== undefined)
+            writer.tag(13, WireType.LengthDelimited).string(message.sourceOutboxId);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -3089,7 +3887,9 @@ class GetSessionRequest$Type extends MessageType<GetSessionRequest> {
         super("nimi.runtime.v1.GetSessionRequest", [
             { no: 1, name: "work_session_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "include_recent_events", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 3, name: "max_events", kind: "scalar", T: 13 /*ScalarType.UINT32*/ }
+            { no: 3, name: "max_events", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 4, name: "personal_only", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ },
+            { no: 5, name: "inbox_agent_handle", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<GetSessionRequest>): GetSessionRequest {
@@ -3115,6 +3915,12 @@ class GetSessionRequest$Type extends MessageType<GetSessionRequest> {
                 case /* uint32 max_events */ 3:
                     message.maxEvents = reader.uint32();
                     break;
+                case /* optional bool personal_only */ 4:
+                    message.personalOnly = reader.bool();
+                    break;
+                case /* optional string inbox_agent_handle */ 5:
+                    message.inboxAgentHandle = reader.string();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -3136,6 +3942,12 @@ class GetSessionRequest$Type extends MessageType<GetSessionRequest> {
         /* uint32 max_events = 3; */
         if (message.maxEvents !== 0)
             writer.tag(3, WireType.Varint).uint32(message.maxEvents);
+        /* optional bool personal_only = 4; */
+        if (message.personalOnly !== undefined)
+            writer.tag(4, WireType.Varint).bool(message.personalOnly);
+        /* optional string inbox_agent_handle = 5; */
+        if (message.inboxAgentHandle !== undefined)
+            writer.tag(5, WireType.LengthDelimited).string(message.inboxAgentHandle);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -3151,12 +3963,16 @@ class GetSessionResponse$Type extends MessageType<GetSessionResponse> {
     constructor() {
         super("nimi.runtime.v1.GetSessionResponse", [
             { no: 1, name: "work_session_record", kind: "message", T: () => WorkSessionRecord },
-            { no: 2, name: "recent_events", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => BrainSessionEventEnvelope }
+            { no: 2, name: "recent_events", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => BrainSessionEventEnvelope },
+            { no: 3, name: "instructions", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => WorkInstruction },
+            { no: 4, name: "attention_items", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => PendingAttentionRecord }
         ]);
     }
     create(value?: PartialMessage<GetSessionResponse>): GetSessionResponse {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.recentEvents = [];
+        message.instructions = [];
+        message.attentionItems = [];
         if (value !== undefined)
             reflectionMergePartial<GetSessionResponse>(this, message, value);
         return message;
@@ -3171,6 +3987,12 @@ class GetSessionResponse$Type extends MessageType<GetSessionResponse> {
                     break;
                 case /* repeated nimi.runtime.v1.BrainSessionEventEnvelope recent_events */ 2:
                     message.recentEvents.push(BrainSessionEventEnvelope.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                case /* repeated nimi.runtime.v1.WorkInstruction instructions */ 3:
+                    message.instructions.push(WorkInstruction.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                case /* repeated nimi.runtime.v1.PendingAttentionRecord attention_items */ 4:
+                    message.attentionItems.push(PendingAttentionRecord.internalBinaryRead(reader, reader.uint32(), options));
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -3190,6 +4012,12 @@ class GetSessionResponse$Type extends MessageType<GetSessionResponse> {
         /* repeated nimi.runtime.v1.BrainSessionEventEnvelope recent_events = 2; */
         for (let i = 0; i < message.recentEvents.length; i++)
             BrainSessionEventEnvelope.internalBinaryWrite(message.recentEvents[i], writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        /* repeated nimi.runtime.v1.WorkInstruction instructions = 3; */
+        for (let i = 0; i < message.instructions.length; i++)
+            WorkInstruction.internalBinaryWrite(message.instructions[i], writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        /* repeated nimi.runtime.v1.PendingAttentionRecord attention_items = 4; */
+        for (let i = 0; i < message.attentionItems.length; i++)
+            PendingAttentionRecord.internalBinaryWrite(message.attentionItems[i], writer.tag(4, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -3210,7 +4038,8 @@ class ListSessionsRequest$Type extends MessageType<ListSessionsRequest> {
             { no: 4, name: "session_kinds", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
             { no: 5, name: "status_filter", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 6, name: "page_size", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
-            { no: 7, name: "page_token", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 7, name: "page_token", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 8, name: "personal_only", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<ListSessionsRequest>): ListSessionsRequest {
@@ -3252,6 +4081,9 @@ class ListSessionsRequest$Type extends MessageType<ListSessionsRequest> {
                 case /* string page_token */ 7:
                     message.pageToken = reader.string();
                     break;
+                case /* optional bool personal_only */ 8:
+                    message.personalOnly = reader.bool();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -3285,6 +4117,9 @@ class ListSessionsRequest$Type extends MessageType<ListSessionsRequest> {
         /* string page_token = 7; */
         if (message.pageToken !== "")
             writer.tag(7, WireType.LengthDelimited).string(message.pageToken);
+        /* optional bool personal_only = 8; */
+        if (message.personalOnly !== undefined)
+            writer.tag(8, WireType.Varint).bool(message.personalOnly);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -3626,7 +4461,8 @@ class WatchSessionOverviewRequest$Type extends MessageType<WatchSessionOverviewR
         super("nimi.runtime.v1.WatchSessionOverviewRequest", [
             { no: 1, name: "agent_handle", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "include_archived", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 3, name: "after_overview_seq", kind: "scalar", T: 4 /*ScalarType.UINT64*/ }
+            { no: 3, name: "after_overview_seq", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
+            { no: 4, name: "personal_only", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<WatchSessionOverviewRequest>): WatchSessionOverviewRequest {
@@ -3652,6 +4488,9 @@ class WatchSessionOverviewRequest$Type extends MessageType<WatchSessionOverviewR
                 case /* uint64 after_overview_seq */ 3:
                     message.afterOverviewSeq = reader.uint64().toString();
                     break;
+                case /* optional bool personal_only */ 4:
+                    message.personalOnly = reader.bool();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -3673,6 +4512,9 @@ class WatchSessionOverviewRequest$Type extends MessageType<WatchSessionOverviewR
         /* uint64 after_overview_seq = 3; */
         if (message.afterOverviewSeq !== "0")
             writer.tag(3, WireType.Varint).uint64(message.afterOverviewSeq);
+        /* optional bool personal_only = 4; */
+        if (message.personalOnly !== undefined)
+            writer.tag(4, WireType.Varint).bool(message.personalOnly);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -3783,7 +4625,8 @@ class SubscribeBrainSessionEventsRequest$Type extends MessageType<SubscribeBrain
     constructor() {
         super("nimi.runtime.v1.SubscribeBrainSessionEventsRequest", [
             { no: 1, name: "work_session_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "after_seq", kind: "scalar", T: 3 /*ScalarType.INT64*/ }
+            { no: 2, name: "after_seq", kind: "scalar", T: 3 /*ScalarType.INT64*/ },
+            { no: 3, name: "personal_only", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<SubscribeBrainSessionEventsRequest>): SubscribeBrainSessionEventsRequest {
@@ -3805,6 +4648,9 @@ class SubscribeBrainSessionEventsRequest$Type extends MessageType<SubscribeBrain
                 case /* int64 after_seq */ 2:
                     message.afterSeq = reader.int64().toString();
                     break;
+                case /* optional bool personal_only */ 3:
+                    message.personalOnly = reader.bool();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -3823,6 +4669,9 @@ class SubscribeBrainSessionEventsRequest$Type extends MessageType<SubscribeBrain
         /* int64 after_seq = 2; */
         if (message.afterSeq !== "0")
             writer.tag(2, WireType.Varint).int64(message.afterSeq);
+        /* optional bool personal_only = 3; */
+        if (message.personalOnly !== undefined)
+            writer.tag(3, WireType.Varint).bool(message.personalOnly);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -3933,7 +4782,8 @@ class StopBrainSessionTurnRequest$Type extends MessageType<StopBrainSessionTurnR
     constructor() {
         super("nimi.runtime.v1.StopBrainSessionTurnRequest", [
             { no: 1, name: "work_session_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "expected_turn_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 2, name: "expected_turn_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "personal_only", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<StopBrainSessionTurnRequest>): StopBrainSessionTurnRequest {
@@ -3955,6 +4805,9 @@ class StopBrainSessionTurnRequest$Type extends MessageType<StopBrainSessionTurnR
                 case /* string expected_turn_ref */ 2:
                     message.expectedTurnRef = reader.string();
                     break;
+                case /* optional bool personal_only */ 3:
+                    message.personalOnly = reader.bool();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -3973,6 +4826,9 @@ class StopBrainSessionTurnRequest$Type extends MessageType<StopBrainSessionTurnR
         /* string expected_turn_ref = 2; */
         if (message.expectedTurnRef !== "")
             writer.tag(2, WireType.LengthDelimited).string(message.expectedTurnRef);
+        /* optional bool personal_only = 3; */
+        if (message.personalOnly !== undefined)
+            writer.tag(3, WireType.Varint).bool(message.personalOnly);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -5703,7 +6559,10 @@ class ReportBodySessionProjectionRequest$Type extends MessageType<ReportBodySess
             { no: 12, name: "clear_pending_attention", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
             { no: 13, name: "milestone_kind", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 14, name: "topic_summary", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 15, name: "deliverable_paths", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
+            { no: 15, name: "deliverable_paths", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 16, name: "outbox_id", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 17, name: "instruction_status", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 18, name: "result_text", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<ReportBodySessionProjectionRequest>): ReportBodySessionProjectionRequest {
@@ -5776,6 +6635,15 @@ class ReportBodySessionProjectionRequest$Type extends MessageType<ReportBodySess
                 case /* repeated string deliverable_paths */ 15:
                     message.deliverablePaths.push(reader.string());
                     break;
+                case /* optional string outbox_id */ 16:
+                    message.outboxId = reader.string();
+                    break;
+                case /* optional string instruction_status */ 17:
+                    message.instructionStatus = reader.string();
+                    break;
+                case /* optional string result_text */ 18:
+                    message.resultText = reader.string();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -5833,6 +6701,15 @@ class ReportBodySessionProjectionRequest$Type extends MessageType<ReportBodySess
         /* repeated string deliverable_paths = 15; */
         for (let i = 0; i < message.deliverablePaths.length; i++)
             writer.tag(15, WireType.LengthDelimited).string(message.deliverablePaths[i]);
+        /* optional string outbox_id = 16; */
+        if (message.outboxId !== undefined)
+            writer.tag(16, WireType.LengthDelimited).string(message.outboxId);
+        /* optional string instruction_status = 17; */
+        if (message.instructionStatus !== undefined)
+            writer.tag(17, WireType.LengthDelimited).string(message.instructionStatus);
+        /* optional string result_text = 18; */
+        if (message.resultText !== undefined)
+            writer.tag(18, WireType.LengthDelimited).string(message.resultText);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

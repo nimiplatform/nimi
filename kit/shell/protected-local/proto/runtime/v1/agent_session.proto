@@ -115,6 +115,49 @@ message WorkSessionRecord {
   string archived_at = 22;
   bool body_purge_pending = 23;
   PcWorkHandoffReceiver handoff_receiver = 24;
+  // Only the originally bound receiver can make this task online.
+  optional bool receiver_online = 25;
+}
+
+message WorkAttachment {
+  string artifact_id = 1;
+  string display_name = 2;
+  string mime_type = 3;
+  int64 size_bytes = 4;
+}
+
+message UploadWorkAttachmentRequest {
+  string display_name = 1;
+  string mime_type = 2;
+  bytes content = 3;
+}
+
+message UploadWorkAttachmentResponse {
+  WorkAttachment attachment = 1;
+}
+
+message ReadWorkAttachmentRequest {
+  string work_session_ref = 1;
+  string artifact_id = 2;
+  // Body reads use the live receiver lease. Personal readers omit all three.
+  string device_id = 3;
+  string capability_namespace = 4;
+  int64 lease_epoch = 5;
+}
+
+message ReadWorkAttachmentResponse {
+  WorkAttachment attachment = 1;
+  bytes content = 2;
+}
+
+message WorkInstruction {
+  string outbox_id = 1;
+  string text = 2;
+  string status = 3;
+  string result_text = 4;
+  string created_at = 5;
+  string updated_at = 6;
+  repeated WorkAttachment attachments = 7;
 }
 
 message SessionRouteCandidate {
@@ -161,9 +204,13 @@ message RouteAndSubmitInputRequest {
   string delegation_object_id = 13;
   string selected_candidate_ref = 14;
   string trust_tier_hint = 15;
-  // Required for editable briefs. Echo the selected activity_source_ref shown
-  // at confirmation. This is a comparison value, never a grant or a target.
+  // Echo the receiver shown for a brief or personal PC work. It is a
+  // comparison value, never a grant or a target.
   optional string confirmed_handoff_receiver_ref = 16;
+  optional bool personal_only = 17;
+  repeated string work_artifact_ids = 18;
+  // Exact turns shown at Home confirmation, through card_source_max_seq.
+  repeated string card_source_turn_refs = 19;
 }
 
 message RouteAndSubmitInputResponse {
@@ -179,6 +226,16 @@ message RouteAndSubmitInputResponse {
   int32 promoted_handoff_turns = 10;
   WorkSessionRecord work_session_record = 11;
   PcWorkHandoffReceiver handoff_receiver = 12;
+  optional string turn_ref = 13;
+}
+
+message LookupSessionSubmissionRequest {
+  string request_id = 1;
+}
+
+message LookupSessionSubmissionResponse {
+  // Absent if this publisher has no committed, readable submission.
+  RouteAndSubmitInputResponse submission = 1;
 }
 
 message SplitOrRedirectInputRequest {
@@ -191,6 +248,10 @@ message SplitOrRedirectInputRequest {
   bool workspace_writable = 7;
   string title = 8;
   string request_id = 9;
+  optional bool personal_only = 10;
+  optional string confirmed_handoff_receiver_ref = 11;
+  repeated string work_artifact_ids = 12;
+  optional string source_outbox_id = 13;
 }
 
 message SplitOrRedirectInputResponse {
@@ -203,11 +264,18 @@ message GetSessionRequest {
   string work_session_ref = 1;
   bool include_recent_events = 2;
   uint32 max_events = 3;
+  // Restrict the read to the authorized personal workspace, even for a manager.
+  optional bool personal_only = 4;
+  // Instead of work_session_ref, read this partner's current personal Q&A.
+  // An absent inbox returns an empty response and never creates a session.
+  optional string inbox_agent_handle = 5;
 }
 
 message GetSessionResponse {
   WorkSessionRecord work_session_record = 1;
   repeated BrainSessionEventEnvelope recent_events = 2;
+  repeated WorkInstruction instructions = 3;
+  repeated PendingAttentionRecord attention_items = 4;
 }
 
 message ListSessionsRequest {
@@ -218,6 +286,7 @@ message ListSessionsRequest {
   string status_filter = 5;
   uint32 page_size = 6;
   string page_token = 7;
+  optional bool personal_only = 8;
 }
 
 message ListSessionsResponse {
@@ -256,6 +325,7 @@ message WatchSessionOverviewRequest {
   string agent_handle = 1;
   bool include_archived = 2;
   uint64 after_overview_seq = 3;
+  optional bool personal_only = 4;
 }
 
 message SessionOverviewDelta {
@@ -271,6 +341,7 @@ message SessionOverviewDelta {
 message SubscribeBrainSessionEventsRequest {
   string work_session_ref = 1;
   int64 after_seq = 2;
+  optional bool personal_only = 3;
 }
 
 message BrainSessionEventEnvelope {
@@ -286,6 +357,7 @@ message BrainSessionEventEnvelope {
 message StopBrainSessionTurnRequest {
   string work_session_ref = 1;
   string expected_turn_ref = 2;
+  optional bool personal_only = 3;
 }
 
 message StopBrainSessionTurnResponse {
@@ -476,6 +548,10 @@ message ReportBodySessionProjectionRequest {
   string milestone_kind = 13;
   string topic_summary = 14;
   repeated string deliverable_paths = 15;
+  // A receipt or a session status alone cannot finish an instruction.
+  optional string outbox_id = 16;
+  optional string instruction_status = 17;
+  optional string result_text = 18;
 }
 
 message ReportBodySessionProjectionResponse {
@@ -493,6 +569,9 @@ service AgentSessionService {
   rpc GetSelectedPcWorkHandoffReceiver(GetSelectedPcWorkHandoffReceiverRequest) returns (GetSelectedPcWorkHandoffReceiverResponse);
   rpc RouteAndSubmitInput(RouteAndSubmitInputRequest) returns (RouteAndSubmitInputResponse);
   rpc SplitOrRedirectInput(SplitOrRedirectInputRequest) returns (SplitOrRedirectInputResponse);
+  rpc LookupSessionSubmission(LookupSessionSubmissionRequest) returns (LookupSessionSubmissionResponse);
+  rpc UploadWorkAttachment(UploadWorkAttachmentRequest) returns (UploadWorkAttachmentResponse);
+  rpc ReadWorkAttachment(ReadWorkAttachmentRequest) returns (ReadWorkAttachmentResponse);
 
   // 2. Reader-scoped session queries and cascading deletion
   rpc GetSession(GetSessionRequest) returns (GetSessionResponse);

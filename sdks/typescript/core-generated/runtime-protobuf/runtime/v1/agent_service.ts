@@ -67,6 +67,8 @@ import { UnknownFieldHandler } from "@protobuf-ts/runtime";
 import type { PartialMessage } from "@protobuf-ts/runtime";
 import { reflectionMergePartial } from "@protobuf-ts/runtime";
 import { MessageType } from "@protobuf-ts/runtime";
+import { AIConfigEffectiveState } from "./capability_configuration";
+import { RoutePolicy } from "./ai";
 import { AiRealtimeOutputTrackLifecycle } from "./ai_realtime";
 import { AiRealtimeSpeechState } from "./ai_realtime";
 import { RealtimeControlStatus } from "./realtime_control";
@@ -1026,11 +1028,21 @@ export interface LocalAppAgentReference {
      * @generated from protobuf field: string activity_agent_ref = 5
      */
     activityAgentRef: string;
+    /**
+     * Only the personal inventory includes inactive partners. Only active ones have a handle.
+     *
+     * @generated from protobuf field: optional nimi.runtime.v1.AgentLifecycleStatus lifecycle_status = 6
+     */
+    lifecycleStatus?: AgentLifecycleStatus;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.ListLocalAppAgentReferencesRequest
  */
 export interface ListLocalAppAgentReferencesRequest {
+    /**
+     * @generated from protobuf field: optional bool personal_only = 1
+     */
+    personalOnly?: boolean;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.ListLocalAppAgentReferencesResponse
@@ -1040,6 +1052,32 @@ export interface ListLocalAppAgentReferencesResponse {
      * @generated from protobuf field: repeated nimi.runtime.v1.LocalAppAgentReference references = 1
      */
     references: LocalAppAgentReference[];
+    /**
+     * Absent until the first choice. An empty value means the user unpinned.
+     *
+     * @generated from protobuf field: optional string pinned_agent_binding = 2
+     */
+    pinnedAgentBinding?: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.SetPersonalAgentPinRequest
+ */
+export interface SetPersonalAgentPinRequest {
+    /**
+     * Current handle, or empty to clear the account's pin on this host.
+     *
+     * @generated from protobuf field: string agent_handle = 1
+     */
+    agentHandle: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.SetPersonalAgentPinResponse
+ */
+export interface SetPersonalAgentPinResponse {
+    /**
+     * @generated from protobuf field: string pinned_agent_binding = 1
+     */
+    pinnedAgentBinding: string;
 }
 /**
  * Public Realm display information; source identity is not a LocalAgent selector.
@@ -3533,6 +3571,41 @@ export interface LocalAppAgentRealtimeEvent {
     } | {
         oneofKind: undefined;
     };
+}
+/**
+ * Configuration posture only. Execution still resolves the current owner intent.
+ *
+ * @generated from protobuf message nimi.runtime.v1.GetPersonalAgentReadinessRequest
+ */
+export interface GetPersonalAgentReadinessRequest {
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.PersonalAgentReadiness
+ */
+export interface PersonalAgentReadiness {
+    /**
+     * @generated from protobuf field: string capability_contract = 1
+     */
+    capabilityContract: string;
+    /**
+     * Unspecified when no intent is configured for this capability.
+     *
+     * @generated from protobuf field: nimi.runtime.v1.RoutePolicy route = 2
+     */
+    route: RoutePolicy;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.AIConfigEffectiveState state = 3
+     */
+    state: AIConfigEffectiveState;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.GetPersonalAgentReadinessResponse
+ */
+export interface GetPersonalAgentReadinessResponse {
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.PersonalAgentReadiness capabilities = 1
+     */
+    capabilities: PersonalAgentReadiness[];
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.AgentLifecycleStatus
@@ -6856,7 +6929,8 @@ class LocalAppAgentReference$Type extends MessageType<LocalAppAgentReference> {
             { no: 2, name: "display_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "avatar_url", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
             { no: 4, name: "agent_binding", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 5, name: "activity_agent_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 5, name: "activity_agent_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 6, name: "lifecycle_status", kind: "enum", opt: true, T: () => ["nimi.runtime.v1.AgentLifecycleStatus", AgentLifecycleStatus, "AGENT_LIFECYCLE_STATUS_"] }
         ]);
     }
     create(value?: PartialMessage<LocalAppAgentReference>): LocalAppAgentReference {
@@ -6889,6 +6963,9 @@ class LocalAppAgentReference$Type extends MessageType<LocalAppAgentReference> {
                 case /* string activity_agent_ref */ 5:
                     message.activityAgentRef = reader.string();
                     break;
+                case /* optional nimi.runtime.v1.AgentLifecycleStatus lifecycle_status */ 6:
+                    message.lifecycleStatus = reader.int32();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -6916,6 +6993,9 @@ class LocalAppAgentReference$Type extends MessageType<LocalAppAgentReference> {
         /* string activity_agent_ref = 5; */
         if (message.activityAgentRef !== "")
             writer.tag(5, WireType.LengthDelimited).string(message.activityAgentRef);
+        /* optional nimi.runtime.v1.AgentLifecycleStatus lifecycle_status = 6; */
+        if (message.lifecycleStatus !== undefined)
+            writer.tag(6, WireType.Varint).int32(message.lifecycleStatus);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -6929,7 +7009,9 @@ export const LocalAppAgentReference = new LocalAppAgentReference$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class ListLocalAppAgentReferencesRequest$Type extends MessageType<ListLocalAppAgentReferencesRequest> {
     constructor() {
-        super("nimi.runtime.v1.ListLocalAppAgentReferencesRequest", []);
+        super("nimi.runtime.v1.ListLocalAppAgentReferencesRequest", [
+            { no: 1, name: "personal_only", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ }
+        ]);
     }
     create(value?: PartialMessage<ListLocalAppAgentReferencesRequest>): ListLocalAppAgentReferencesRequest {
         const message = globalThis.Object.create((this.messagePrototype!));
@@ -6942,6 +7024,9 @@ class ListLocalAppAgentReferencesRequest$Type extends MessageType<ListLocalAppAg
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
+                case /* optional bool personal_only */ 1:
+                    message.personalOnly = reader.bool();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -6954,6 +7039,9 @@ class ListLocalAppAgentReferencesRequest$Type extends MessageType<ListLocalAppAg
         return message;
     }
     internalBinaryWrite(message: ListLocalAppAgentReferencesRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* optional bool personal_only = 1; */
+        if (message.personalOnly !== undefined)
+            writer.tag(1, WireType.Varint).bool(message.personalOnly);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -6968,7 +7056,8 @@ export const ListLocalAppAgentReferencesRequest = new ListLocalAppAgentReference
 class ListLocalAppAgentReferencesResponse$Type extends MessageType<ListLocalAppAgentReferencesResponse> {
     constructor() {
         super("nimi.runtime.v1.ListLocalAppAgentReferencesResponse", [
-            { no: 1, name: "references", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LocalAppAgentReference }
+            { no: 1, name: "references", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LocalAppAgentReference },
+            { no: 2, name: "pinned_agent_binding", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<ListLocalAppAgentReferencesResponse>): ListLocalAppAgentReferencesResponse {
@@ -6986,6 +7075,9 @@ class ListLocalAppAgentReferencesResponse$Type extends MessageType<ListLocalAppA
                 case /* repeated nimi.runtime.v1.LocalAppAgentReference references */ 1:
                     message.references.push(LocalAppAgentReference.internalBinaryRead(reader, reader.uint32(), options));
                     break;
+                case /* optional string pinned_agent_binding */ 2:
+                    message.pinnedAgentBinding = reader.string();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -7001,6 +7093,9 @@ class ListLocalAppAgentReferencesResponse$Type extends MessageType<ListLocalAppA
         /* repeated nimi.runtime.v1.LocalAppAgentReference references = 1; */
         for (let i = 0; i < message.references.length; i++)
             LocalAppAgentReference.internalBinaryWrite(message.references[i], writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* optional string pinned_agent_binding = 2; */
+        if (message.pinnedAgentBinding !== undefined)
+            writer.tag(2, WireType.LengthDelimited).string(message.pinnedAgentBinding);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -7011,6 +7106,100 @@ class ListLocalAppAgentReferencesResponse$Type extends MessageType<ListLocalAppA
  * @generated MessageType for protobuf message nimi.runtime.v1.ListLocalAppAgentReferencesResponse
  */
 export const ListLocalAppAgentReferencesResponse = new ListLocalAppAgentReferencesResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class SetPersonalAgentPinRequest$Type extends MessageType<SetPersonalAgentPinRequest> {
+    constructor() {
+        super("nimi.runtime.v1.SetPersonalAgentPinRequest", [
+            { no: 1, name: "agent_handle", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<SetPersonalAgentPinRequest>): SetPersonalAgentPinRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.agentHandle = "";
+        if (value !== undefined)
+            reflectionMergePartial<SetPersonalAgentPinRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: SetPersonalAgentPinRequest): SetPersonalAgentPinRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string agent_handle */ 1:
+                    message.agentHandle = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: SetPersonalAgentPinRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string agent_handle = 1; */
+        if (message.agentHandle !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.agentHandle);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.SetPersonalAgentPinRequest
+ */
+export const SetPersonalAgentPinRequest = new SetPersonalAgentPinRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class SetPersonalAgentPinResponse$Type extends MessageType<SetPersonalAgentPinResponse> {
+    constructor() {
+        super("nimi.runtime.v1.SetPersonalAgentPinResponse", [
+            { no: 1, name: "pinned_agent_binding", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<SetPersonalAgentPinResponse>): SetPersonalAgentPinResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.pinnedAgentBinding = "";
+        if (value !== undefined)
+            reflectionMergePartial<SetPersonalAgentPinResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: SetPersonalAgentPinResponse): SetPersonalAgentPinResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string pinned_agent_binding */ 1:
+                    message.pinnedAgentBinding = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: SetPersonalAgentPinResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string pinned_agent_binding = 1; */
+        if (message.pinnedAgentBinding !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.pinnedAgentBinding);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.SetPersonalAgentPinResponse
+ */
+export const SetPersonalAgentPinResponse = new SetPersonalAgentPinResponse$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class LocalAppCharacterSource$Type extends MessageType<LocalAppCharacterSource> {
     constructor() {
@@ -15010,3 +15199,151 @@ class LocalAppAgentRealtimeEvent$Type extends MessageType<LocalAppAgentRealtimeE
  * @generated MessageType for protobuf message nimi.runtime.v1.LocalAppAgentRealtimeEvent
  */
 export const LocalAppAgentRealtimeEvent = new LocalAppAgentRealtimeEvent$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class GetPersonalAgentReadinessRequest$Type extends MessageType<GetPersonalAgentReadinessRequest> {
+    constructor() {
+        super("nimi.runtime.v1.GetPersonalAgentReadinessRequest", []);
+    }
+    create(value?: PartialMessage<GetPersonalAgentReadinessRequest>): GetPersonalAgentReadinessRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<GetPersonalAgentReadinessRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: GetPersonalAgentReadinessRequest): GetPersonalAgentReadinessRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: GetPersonalAgentReadinessRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.GetPersonalAgentReadinessRequest
+ */
+export const GetPersonalAgentReadinessRequest = new GetPersonalAgentReadinessRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class PersonalAgentReadiness$Type extends MessageType<PersonalAgentReadiness> {
+    constructor() {
+        super("nimi.runtime.v1.PersonalAgentReadiness", [
+            { no: 1, name: "capability_contract", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "route", kind: "enum", T: () => ["nimi.runtime.v1.RoutePolicy", RoutePolicy, "ROUTE_POLICY_"] },
+            { no: 3, name: "state", kind: "enum", T: () => ["nimi.runtime.v1.AIConfigEffectiveState", AIConfigEffectiveState] }
+        ]);
+    }
+    create(value?: PartialMessage<PersonalAgentReadiness>): PersonalAgentReadiness {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.capabilityContract = "";
+        message.route = 0;
+        message.state = 0;
+        if (value !== undefined)
+            reflectionMergePartial<PersonalAgentReadiness>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: PersonalAgentReadiness): PersonalAgentReadiness {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string capability_contract */ 1:
+                    message.capabilityContract = reader.string();
+                    break;
+                case /* nimi.runtime.v1.RoutePolicy route */ 2:
+                    message.route = reader.int32();
+                    break;
+                case /* nimi.runtime.v1.AIConfigEffectiveState state */ 3:
+                    message.state = reader.int32();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: PersonalAgentReadiness, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string capability_contract = 1; */
+        if (message.capabilityContract !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.capabilityContract);
+        /* nimi.runtime.v1.RoutePolicy route = 2; */
+        if (message.route !== 0)
+            writer.tag(2, WireType.Varint).int32(message.route);
+        /* nimi.runtime.v1.AIConfigEffectiveState state = 3; */
+        if (message.state !== 0)
+            writer.tag(3, WireType.Varint).int32(message.state);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.PersonalAgentReadiness
+ */
+export const PersonalAgentReadiness = new PersonalAgentReadiness$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class GetPersonalAgentReadinessResponse$Type extends MessageType<GetPersonalAgentReadinessResponse> {
+    constructor() {
+        super("nimi.runtime.v1.GetPersonalAgentReadinessResponse", [
+            { no: 1, name: "capabilities", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => PersonalAgentReadiness }
+        ]);
+    }
+    create(value?: PartialMessage<GetPersonalAgentReadinessResponse>): GetPersonalAgentReadinessResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.capabilities = [];
+        if (value !== undefined)
+            reflectionMergePartial<GetPersonalAgentReadinessResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: GetPersonalAgentReadinessResponse): GetPersonalAgentReadinessResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* repeated nimi.runtime.v1.PersonalAgentReadiness capabilities */ 1:
+                    message.capabilities.push(PersonalAgentReadiness.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: GetPersonalAgentReadinessResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* repeated nimi.runtime.v1.PersonalAgentReadiness capabilities = 1; */
+        for (let i = 0; i < message.capabilities.length; i++)
+            PersonalAgentReadiness.internalBinaryWrite(message.capabilities[i], writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.GetPersonalAgentReadinessResponse
+ */
+export const GetPersonalAgentReadinessResponse = new GetPersonalAgentReadinessResponse$Type();
