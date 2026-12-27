@@ -3,6 +3,7 @@ import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
+import { buildHomeProfileDraft, profileDraftPatch } from '@nimiplatform/home-shell-ui';
 import {
   accountHandle,
   accountLoginUrl,
@@ -12,7 +13,6 @@ import {
   evaluateHandleDraft,
   normalizeHandleInput,
   postLoginAccountPath,
-  profilePatch,
   resolveWebAuthHeadingKey,
 } from '../src/auth/account-center-model.js';
 import { friendRequestFailure, loadAccountPeople } from '../src/auth/account-friends.js';
@@ -103,15 +103,20 @@ test('manager callback survives ordinary login only with the exact bounded code 
 });
 
 test('profile editing sends only changed fields and explicitly clears optional information', () => {
-  const original = {
+  const original = buildHomeProfileDraft({
     displayName: 'Alice',
     bio: '  Authored spacing  ',
     city: 'Shanghai',
     countryCode: 'CN',
     gender: 'FEMALE',
-  };
+    languages: ['fr'],
+    tags: ['Music'],
+    avatarUrl: 'https://example.test/photo.png',
+    avatarResourceId: 'profile-photo',
+  });
   assert.deepEqual(
-    profilePatch(original, {
+    profileDraftPatch(original, {
+      ...original,
       displayName: 'Alice',
       bio: original.bio,
       city: 'Shanghai',
@@ -120,13 +125,22 @@ test('profile editing sends only changed fields and explicitly clears optional i
     {},
   );
   assert.deepEqual(
-    profilePatch(original, {
+    profileDraftPatch(original, {
+      ...original,
       displayName: ' Alice New ',
       bio: '',
       city: 'Shanghai',
       countryCode: 'CN',
     }),
     { displayName: 'Alice New', bio: null },
+  );
+  assert.deepEqual(
+    profileDraftPatch(original, { ...original, gender: '', languages: [], tags: [] }),
+    { gender: null, languages: [], tags: [] },
+  );
+  assert.deepEqual(
+    profileDraftPatch(original, { ...original, avatarResourceId: null, avatarUrl: null }),
+    { avatarResourceId: null, avatarUrl: null },
   );
   assert.equal(accountHandle('@alice'), 'alice');
   assert.equal(accountHandle('alice'), 'alice');

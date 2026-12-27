@@ -282,6 +282,7 @@ export const accountCenterCopy = {
   saved: ['Changes saved.', '更改已保存。'],
   cancel: ['Cancel', '取消'],
   discard: ['Discard unsaved changes?', '放弃尚未保存的更改？'],
+  discardHint: ['If you leave this page, your changes will be lost.', '离开当前页面后，未保存的内容将丢失。'],
   unavailable: ['We couldn’t load this. Try again.', '暂时无法读取，请重试。'],
   changed: [
     'The signed-in account has changed. Reload this page before continuing.',
@@ -520,6 +521,7 @@ export function useAccountCopy() {
 export function accountReadProblem(reason: unknown, copy: (key: AccountCopyKey) => string): string {
   const failure = asNimiError(reason);
   if (failure.details?.status === 429) return copy('tooManyRequests');
+  if (failure.details?.status === 401) return copy('sessionExpired');
   if (failure.reasonCode === 'AUTH_ACCOUNT_CONTEXT_CHANGED' || failure.message === copy('changed'))
     return copy('changed');
   return copy('unavailable');

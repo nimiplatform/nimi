@@ -1,10 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Camera, Copy } from 'lucide-react';
+import { ArrowRight, Copy, Eye, Pencil, Shield } from 'lucide-react';
+import { Link, type Blocker } from 'react-router-dom';
+import {
+  buildHomeProfileDraft, formatCountryName, formatProfileLanguages,
+  HomeProfileBasics, HomeProfileDirtyBar, HomeProfileIdentity, HomeProfileLeaveDialog, HomeProfileOptionalDetails, HomeProfilePreview,
+  HomeSettingsHeading as AccountHeading, PROFILE_LIMITS, profileChangedFields, profileDraftFieldErrors,
+  profileDraftFields, profileDraftPatch, type HomeProfileDraft,
+} from '@nimiplatform/home-shell-ui';
 import { useTranslation } from 'react-i18next';
 import {
-  AVATAR_MESH_PALETTES,
-  getAvatarMonogram,
+  Avatar, Button, getAvatarMonogram, FieldShell, IconButton, TextField, Tooltip,
   renderAvatarMeshPresetFile,
+  useNimiTheme,
   type AvatarMeshPaletteId,
 } from '@nimiplatform/kit/ui';
 import { uploadNimiRealmResourceFile, type RealmModel } from '@nimiplatform/sdk/realm';
@@ -13,278 +20,414 @@ import {
   accountHandle,
   evaluateHandleDraft,
   normalizeHandleInput,
-  profilePatch,
 } from './account-center-model.js';
-import { AccountAvatar, AccountFeedback, AccountHeading } from './account-center-layout.js';
+import { AccountDraftDialog, AccountFeedback } from './account-center-layout.js';
 import { accountReadProblem, useAccountCopy } from './account-center-copy.js';
 
-const fields = (user: Record<string, unknown>) => ({
-  displayName: String(user.displayName ?? ''),
-  bio: String(user.bio ?? ''),
-  city: String(user.city ?? ''),
-  countryCode: String(user.countryCode ?? ''),
-});
+const acceptedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+
+const genderLabels = {
+  MALE: ['Male', '男'],
+  FEMALE: ['Female', '女'],
+  NONBINARY: ['Nonbinary', '非二元性别'],
+  PREFER_NOT_SAY: ['Prefer not to say', '不愿透露'],
+} as const;
+
+type HandleDraftState = 'idle' | 'editing' | 'dirty';
+
 export function AccountProfile({
   user,
   onSaved,
   onDirty,
+  blocker,
 }: {
   user: Record<string, unknown>;
   onSaved: (user: Record<string, unknown>) => void;
-  onDirty: (dirty: boolean) => void;
+  onDirty: (dirty: boolean, saving: boolean) => void;
+  blocker: Blocker;
 }) {
   const c = useAccountCopy();
   const { i18n } = useTranslation();
   const isZh = (i18n.resolvedLanguage || i18n.language || '').startsWith('zh');
-  const [baseline, setBaseline] = useState(user);
-  const [draft, setDraft] = useState(() => fields(user));
-  const [photo, setPhoto] = useState<{ url: string; resourceId: string } | null>(null);
-  const [selectedPresetId, setSelectedPresetId] = useState<AvatarMeshPaletteId | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { scheme } = useNimiTheme();
+  const [preview, setPreview] = useState(false);
+  const [touchedName, setTouchedName] = useState(false);
+  const [visibility, setVisibility] = useState<RealmModel<'UserSettingsDto'>['profileVisibility']>();
+  const [baseline, setBaseline] = useState(() => buildHomeProfileDraft(user));
+  const [draft, setDraft] = useState(baseline);
+  const [pendingPresetId, setPendingPresetId] = useState<AvatarMeshPaletteId | null>(null);
+  const [uploadedPreset, setUploadedPreset] = useState<{
+    paletteId: AvatarMeshPaletteId;
+    resourceId: string;
+    monogram: string;
+    scheme: 'light' | 'dark';
+  } | null>(null);
+  const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [handleDirty, setHandleDirty] = useState(false);
+  const [handleDraft, setHandleDraft] = useState<HandleDraftState>('idle');
   const active = useRef(true);
   const upload = useRef<AbortController | null>(null);
   const photoUrl = useRef<string | null>(null);
-  const patch = profilePatch(baseline, draft);
-  const dirty = Boolean(photo || Object.keys(patch).length);
+  const busy = saving || uploading;
+  const changed = profileChangedFields(baseline, draft, Boolean(pendingPresetId));
+  const dirty = changed.length > 0;
+  const hasDraft = dirty || handleDraft === 'dirty' || uploading;
+  const avatarDirty = changed.includes('avatar');
+  const errors = profileDraftFieldErrors(draft);
   useEffect(() => {
-    onDirty(dirty || handleDirty || uploading);
-  }, [dirty, handleDirty, uploading, onDirty]);
+    let current = true;
+    void createWebAccountRealm(String(user.id)).account.getMySettings({ path: {} })
+      .then((settings) => { if (current) setVisibility(settings.profileVisibility); })
+      .catch(() => { if (current) setVisibility(undefined); });
+    return () => { current = false; };
+  }, [user.id]);
+  useEffect(() => {
+    onDirty(hasDraft, saving);
+  }, [hasDraft, saving, onDirty]);
   useEffect(() => {
     active.current = true;
     return () => {
       active.current = false;
       upload.current?.abort();
       if (photoUrl.current) URL.revokeObjectURL(photoUrl.current);
-      onDirty(false);
+      onDirty(false, false);
     };
   }, [onDirty]);
-  function reset() {
-    setDraft(fields(baseline));
-    setPhoto(null);
-    setSelectedPresetId(null);
+
+  function edit(patch: Partial<HomeProfileDraft>) {
+    setDraft((previous) => ({ ...previous, ...patch }));
     setError(null);
     setMessage(null);
+  }
+
+  function clearPhotoPreview() {
     if (photoUrl.current) URL.revokeObjectURL(photoUrl.current);
     photoUrl.current = null;
   }
-  async function uploadPhoto(file: File): Promise<boolean> {
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      setError(c('invalidImage'));
-      return false;
-    }
+
+  function reset(next: HomeProfileDraft) {
+    setBaseline(next);
+    setDraft(next);
+    setPreview(false);
+    setTouchedName(false);
+    setPendingPresetId(null);
+    setError(null);
+    setMessage(null);
+    clearPhotoPreview();
+  }
+
+  async function uploadAvatar(file: File) {
     const controller = new AbortController();
-    upload.current?.abort();
     upload.current = controller;
+    const result = await uploadNimiRealmResourceFile(createWebAccountRealm(String(user.id)), {
+      kind: 'image',
+      file,
+      fileName: file.name,
+      deliveryAccess: 'PUBLIC',
+      options: { signal: controller.signal },
+    });
+    return result.resourceId;
+  }
+
+  async function uploadPhoto(file: File) {
+    if (!acceptedTypes.includes(file.type)) {
+      setError(c('invalidImage'));
+      return;
+    }
     setUploading(true);
     setError(null);
     setMessage(null);
     try {
-      if (!active.current) return false;
-      const result = await uploadNimiRealmResourceFile(createWebAccountRealm(String(user.id)), {
-        kind: 'image',
-        file,
-        fileName: file.name,
-        deliveryAccess: 'PUBLIC',
-        options: { signal: controller.signal },
-      });
-      if (!active.current || controller.signal.aborted) return false;
-      if (photoUrl.current) URL.revokeObjectURL(photoUrl.current);
+      const resourceId = await uploadAvatar(file);
+      if (!active.current) return;
+      clearPhotoPreview();
       photoUrl.current = URL.createObjectURL(file);
-      setPhoto({ url: photoUrl.current, resourceId: result.resourceId });
+      setPendingPresetId(null);
+      edit({ avatarUrl: photoUrl.current, avatarResourceId: resourceId });
       setMessage(c('avatarPending'));
-      return true;
     } catch (reason) {
-      if (active.current && !controller.signal.aborted)
-        setError(reason instanceof Error ? reason.message : c('unavailable'));
-      return false;
+      if (active.current) setError(reason instanceof Error ? reason.message : c('unavailable'));
     } finally {
-      if (active.current && upload.current === controller) setUploading(false);
+      if (active.current) setUploading(false);
     }
   }
-  async function applyPreset(paletteId: AvatarMeshPaletteId) {
-    if (busy || uploading) return;
+
+  const locale = i18n.resolvedLanguage || i18n.language;
+  const fields = profileDraftFields(draft);
+  const displayName = fields.displayName || baseline.displayName || String(user.handle || 'N');
+  const handle = accountHandle(user.handle);
+  const monogram = getAvatarMonogram(displayName);
+  const draftPreset = uploadedPreset?.resourceId === draft.avatarResourceId ? uploadedPreset : null;
+  const selectedPresetId = pendingPresetId ?? draftPreset?.paletteId;
+  const matchingPresetId = draftPreset?.monogram === monogram && draftPreset.scheme === scheme
+    ? draftPreset.paletteId
+    : null;
+  const avatar = {
+    alt: displayName,
+    seed: String(user.id),
+    meshPalette: selectedPresetId,
+    src: avatarDirty && selectedPresetId ? null : draft.avatarUrl,
+  };
+  const fieldLabels = {
+    avatar: isZh ? '头像' : 'Profile picture',
+    displayName: c('name'),
+    bio: isZh ? '简介' : 'Bio',
+    countryCode: isZh ? '国家或地区' : 'Country or region',
+    city: c('city'),
+    gender: isZh ? '性别' : 'Gender',
+    languages: isZh ? '语言' : 'Languages',
+    tags: isZh ? '标签' : 'Tags',
+  };
+  const changedLabels = new Intl.ListFormat(locale, { style: 'narrow', type: 'conjunction' })
+    .format(changed.map((key) => fieldLabels[key]));
+  const languageLimit = isZh ? '语言最多 20 项，每项不超过 32 个字符。' : 'Use at most 20 languages, with up to 32 characters each.';
+  const tagLimit = isZh ? '标签最多 20 项，每项不超过 64 个字符。' : 'Use at most 20 tags, with up to 64 characters each.';
+  const lengthError = isZh ? '有内容超出长度限制，请缩短后重试。' : 'One or more fields exceed the character limit. Shorten them and try again.';
+  const nameError = errors.displayName === 'name' ? (isZh ? '请填写显示名称。' : 'Enter a display name.') : lengthError;
+
+  async function save() {
+    if (!dirty || busy) return;
+    if (Object.keys(errors).length) {
+      setPreview(false);
+      setTouchedName(true);
+      setError(errors.displayName ? nameError : errors.bio || errors.city ? lengthError : errors.languages ? languageLimit : tagLimit);
+      return;
+    }
+    setSaving(true);
     setError(null);
+    setMessage(null);
     try {
-      const displayName = draft.displayName.trim() || String(baseline.displayName || baseline.handle || 'N');
-      const file = await renderAvatarMeshPresetFile({ name: displayName, paletteId });
-      const ok = await uploadPhoto(file);
-      if (ok && active.current) {
-        setSelectedPresetId(paletteId);
+      let submission = draft;
+      if (avatarDirty && selectedPresetId && selectedPresetId !== matchingPresetId) {
+        const file = await renderAvatarMeshPresetFile({ name: displayName, paletteId: selectedPresetId, scheme });
+        if (!active.current) return;
+        const resourceId = await uploadAvatar(file);
+        if (!active.current) return;
+        clearPhotoPreview();
+        submission = { ...draft, avatarUrl: null, avatarResourceId: resourceId };
+        setDraft(submission);
+        setUploadedPreset({ paletteId: selectedPresetId, resourceId, monogram, scheme });
+        setPendingPresetId(null);
       }
+      const body = profileDraftPatch(baseline, submission);
+      if (!Object.keys(body).length) return;
+      const updated = await createWebAccountRealm(String(user.id)).account.updateMe({ path: {}, body });
+      if (!active.current) return;
+      const next = { ...updated };
+      reset(buildHomeProfileDraft(next));
+      onSaved(next);
+      setMessage(c('saved'));
     } catch (reason) {
-      if (active.current)
-        setError(reason instanceof Error ? reason.message : c('unavailable'));
+      if (active.current) setError(reason instanceof Error ? reason.message : c('unavailable'));
+    } finally {
+      if (active.current) setSaving(false);
     }
   }
+
+  const visibilityLabel = visibility === 'PUBLIC' ? (isZh ? '公开' : 'Public')
+    : visibility === 'FRIENDS' ? (isZh ? '好友' : 'Friends')
+      : visibility === 'PRIVATE' ? c('onlyMe') : undefined;
+  const previewLabel = isZh ? '预览' : 'Preview';
+  const previewCard = (
+    <HomeProfilePreview
+      testId={preview ? 'profile-draft-preview' : 'profile-live-preview'}
+      avatar={(
+        <Avatar
+          key={avatar.src}
+          {...avatar}
+          className="h-14 w-14 border-2 border-[var(--nimi-surface-card)] ring-1 ring-[var(--nimi-border-subtle)]"
+          fallbackClassName="text-xl font-semibold"
+        />
+      )}
+      displayName={displayName}
+      formattedHandle={handle ? `@${handle}` : ''}
+      bio={fields.bio}
+      emptyBio={isZh ? '还没有填写简介。' : 'No bio yet.'}
+      location={[draft.city.trim(), formatCountryName(draft.countryCode, locale)].filter(Boolean).join(', ')}
+      formattedLanguages={formatProfileLanguages(fields.languages, locale)}
+      tags={fields.tags}
+      tagsLabel={fieldLabels.tags}
+      visibility={visibilityLabel}
+      draftLabel={dirty ? (isZh ? '含未保存草稿' : 'Unsaved draft') : undefined}
+    />
+  );
+
   return (
     <>
-      <AccountHeading title={c('profile')} description={c('profileIntro')} />
-      <form
-        className="ac-section ac-profile-form"
-        onSubmit={async (event) => {
-          event.preventDefault();
-          if (!dirty || busy || uploading || !draft.displayName.trim()) return;
-          setBusy(true);
-          setError(null);
-          setMessage(null);
-          try {
-            if (!active.current) return;
-            const updated = await createWebAccountRealm(String(user.id)).account.updateMe({
-              path: {},
-              body: { ...patch, ...(photo ? { avatarResourceId: photo.resourceId } : {}) },
-            });
-            if (!active.current) return;
-            const next = { ...updated };
-            setBaseline(next);
-            setDraft(fields(next));
-            setPhoto(null);
-            onSaved(next);
-            setMessage(c('saved'));
-          } catch (reason) {
-            if (active.current)
-              setError(reason instanceof Error ? reason.message : c('unavailable'));
-          } finally {
-            if (active.current) setBusy(false);
-          }
-        }}
-      >
-        <div className="ac-photo-row">
-          <AccountAvatar
-            user={{
-              ...baseline,
-              displayName: draft.displayName.trim() || baseline.displayName,
-              avatarUrl: photo?.url || baseline.avatarUrl,
-            }}
-            size="large"
-          />
-          <div>
-            <label className="ac-button ac-button--secondary ac-photo-input">
-              <Camera size={17} />
-              {uploading ? c('uploading') : c('avatar')}
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                disabled={busy || uploading}
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = '';
-                  if (file) {
-                    setSelectedPresetId(null);
-                    void uploadPhoto(file);
-                  }
-                }}
-              />
-            </label>
-            <p className="ac-muted">{c('avatarHint')}</p>
-          </div>
-        </div>
-        <div className="ac-avatar-presets">
-          <span className="ac-avatar-presets-label">{c('avatarPresets')}</span>
-          <div className="ac-avatar-preset-list" role="group" aria-label={c('avatarPresets')}>
-            {AVATAR_MESH_PALETTES.map((palette) => {
-              const colorLabel = isZh ? palette.labelZh : palette.labelEn;
-              const monogram = getAvatarMonogram(
-                draft.displayName.trim() || String(baseline.displayName || baseline.handle || 'N'),
-              );
-              const selected = selectedPresetId === palette.id;
-              return (
-                <button
-                  key={palette.id}
-                  type="button"
-                  disabled={busy || uploading}
-                  aria-label={`${c('avatarPresetApply')} ${colorLabel}`}
-                  aria-pressed={selected}
-                  title={colorLabel}
-                  data-nimi-avatar-mesh={palette.id}
-                  className={`ac-avatar-preset-btn${selected ? ' is-selected' : ''}`}
-                  onClick={() => { void applyPreset(palette.id); }}
-                >
-                  <span aria-hidden="true">{monogram}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-        <label className="ac-field">
-          <span>{c('name')}</span>
-          <input
-            required
-            maxLength={500}
-            value={draft.displayName}
-            disabled={busy}
-            onChange={(event) => setDraft({ ...draft, displayName: event.target.value })}
-          />
-        </label>
-        <label className="ac-field">
-          <span>{c('bio')}</span>
-          <textarea
-            rows={4}
-            maxLength={2000}
-            value={draft.bio}
-            disabled={busy}
-            placeholder={c('bioHint')}
-            onChange={(event) => setDraft({ ...draft, bio: event.target.value })}
-          />
-          <small className="ac-character-count">{draft.bio.length} / 2000</small>
-        </label>
-        <div className="ac-field-pair">
-          <label className="ac-field">
-            <span>{c('city')}</span>
-            <input
-              maxLength={100}
-              value={draft.city}
+      <AccountHeading
+        title={preview ? previewLabel : c('profile')}
+        description={preview ? (isZh ? '这是当前草稿的预览，保存前不会发布。' : 'This draft stays private until you save it.') : c('profileIntro')}
+        action={(
+          <>
+            <Button tone="secondary" size="sm" asChild>
+              <Link to="/account/privacy">
+                <Shield size={13} aria-hidden="true" className="shrink-0 text-[var(--nimi-text-muted)]" />
+                {visibilityLabel && (
+                  <span className="font-normal text-[var(--nimi-text-secondary)]">
+                    {isZh ? `资料可见性：${visibilityLabel}` : `Profile visibility: ${visibilityLabel}`}
+                  </span>
+                )}
+                <span className="text-[var(--nimi-status-info-soft-text)]">{isZh ? '调整隐私' : 'Adjust privacy'}</span>
+              </Link>
+            </Button>
+            <Button
+              size="sm"
+              tone="secondary"
+              className={preview ? '' : 'xl:hidden'}
               disabled={busy}
-              onChange={(event) => setDraft({ ...draft, city: event.target.value })}
-            />
-          </label>
-          <label className="ac-field">
-            <span>{c('country')}</span>
-            <input
-              pattern="[A-Z]{2}|^$"
-              maxLength={2}
-              value={draft.countryCode}
-              disabled={busy}
-              onChange={(event) =>
-                setDraft({ ...draft, countryCode: event.target.value.toUpperCase() })
-              }
-            />
-            <small>{c('countryHint')}</small>
-          </label>
-        </div>
-        <AccountFeedback error={error} message={message} />
-        <div className="ac-form-footer">
-          <p>{c('acrossHint')}</p>
-          <div className="ac-actions">
-            <button
-              type="button"
-              className="ac-button ac-button--secondary"
-              disabled={!dirty || busy || uploading}
-              onClick={reset}
+              leadingIcon={preview ? <Pencil size={15} /> : <Eye size={15} />}
+              onClick={() => setPreview(!preview)}
             >
-              {c('cancel')}
-            </button>
-            <button
-              className="ac-button"
-              disabled={!dirty || busy || uploading || !draft.displayName.trim()}
-            >
-              {busy ? c('saving') : c('save')}
-            </button>
-          </div>
-        </div>
-      </form>
-      <UsernameEditor
-        key={String(user.handle)}
-        user={user}
-        onSaved={(next) => {
-          onSaved(next);
-          setBaseline((old) => ({ ...old, handle: next.handle }));
-        }}
-        onDirty={setHandleDirty}
+              {preview ? c('keepEditing') : previewLabel}
+            </Button>
+          </>
+        )}
       />
+      <AccountFeedback error={error} message={message} />
+      {preview && <div className="mx-auto w-full max-w-md">{previewCard}</div>}
+      <div className={preview ? 'hidden' : 'grid min-w-0 grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]'}>
+        <div className="flex min-w-0 flex-col gap-5">
+          <HomeProfileIdentity
+            acceptedTypes={acceptedTypes}
+            avatar={<Avatar key={avatar.src} {...avatar} className="h-20 w-20 ring-1 ring-[var(--nimi-border-subtle)]" fallbackClassName="text-3xl font-semibold" />}
+            displayName={displayName}
+            busy={busy}
+            labels={{
+              change: c('avatar'),
+              remove: isZh ? '移除头像' : 'Remove photo',
+              removeTitle: isZh ? '移除头像？' : 'Remove profile photo?',
+              removeMessage: isZh ? '将从草稿中清除当前头像，保存资料后会对外生效。' : 'Your current photo will be cleared from the draft. Save your profile to apply the change.',
+              cancel: c('cancel'),
+              action: uploading ? c('uploading') : c('avatar'),
+              hint: c('avatarHint'),
+              presets: c('avatarPresets'),
+              color: (palette) => isZh ? palette.labelZh : palette.labelEn,
+              apply: (color) => `${c('avatarPresetApply')} ${color}`,
+            }}
+            selectedPresetId={selectedPresetId}
+            pendingLabel={avatarDirty ? (isZh ? '头像待保存' : 'Photo not saved') : undefined}
+            onRemove={pendingPresetId || draft.avatarUrl || draft.avatarResourceId ? () => {
+              clearPhotoPreview();
+              setPendingPresetId(null);
+              edit({ avatarUrl: null, avatarResourceId: null });
+            } : undefined}
+            onUpload={uploadPhoto}
+            onPreset={(id) => {
+              setPendingPresetId(id === matchingPresetId ? null : id);
+              setError(null);
+              setMessage(null);
+            }}
+          >
+            <UsernameEditor
+              key={String(user.handle)}
+              user={user}
+              onSaved={onSaved}
+              onDraftChange={setHandleDraft}
+            />
+          </HomeProfileIdentity>
+
+          <fieldset className="flex min-w-0 flex-col gap-5" disabled={busy}>
+            <HomeProfileBasics
+              title={isZh ? '基本信息' : 'Basic Information'}
+              labels={{
+                name: fieldLabels.displayName,
+                namePlaceholder: isZh ? '你的显示名称' : 'Your display name',
+                bio: fieldLabels.bio,
+                bioPlaceholder: c('bioHint'),
+                count: `${draft.bio.length}/${PROFILE_LIMITS.bio}${isZh ? ' 字' : ' characters'}`,
+              }}
+              draft={draft}
+              nameErrorText={touchedName && errors.displayName ? nameError : undefined}
+              bioErrorText={errors.bio ? lengthError : undefined}
+              onNameBlur={() => setTouchedName(true)}
+              onNameChange={(displayName) => edit({ displayName })}
+              onBioChange={(bio) => edit({ bio })}
+            />
+            <HomeProfileOptionalDetails
+              labels={{
+                optionalDetails: isZh ? '可选资料' : 'Optional details',
+                optionalDetailsHint: isZh ? '只填写你愿意在资料可见范围内分享的信息。' : 'Only add details you’re comfortable sharing. Who can see them depends on your profile visibility settings.',
+                country: fieldLabels.countryCode,
+                notSpecified: isZh ? '不填写' : 'Not specified',
+                countrySearchPlaceholder: isZh ? '搜索国家、地区或代码（如 CN / 美国）…' : 'Search country, region, or code (e.g. US)…',
+                countryNoResults: isZh ? '未找到匹配的国家或地区' : 'No matching countries or regions',
+                city: fieldLabels.city,
+                cityPlaceholder: isZh ? '例如：上海、Columbus' : 'e.g. Shanghai, Columbus',
+                gender: fieldLabels.gender,
+                genderOption: (value) => genderLabels[value][isZh ? 1 : 0],
+                languages: fieldLabels.languages,
+                languagesInputPlaceholder: isZh ? '选择或输入语言，按回车添加…' : 'Choose a language or type and press Enter…',
+                languagesSuggestionsHint: isZh ? '常用语言（点击快速添加，也可直接输入自定义语言回车）' : 'Common languages (click to add, or press Enter for a custom entry)',
+                tags: fieldLabels.tags,
+                tagsInputPlaceholder: isZh ? '输入标签，按回车或逗号添加…' : 'Type a tag and press Enter or comma…',
+                removeChip: (item) => `${isZh ? '移除' : 'Remove'} ${item}`,
+                chipDuplicate: isZh ? '该项已存在' : 'Already added',
+              }}
+              draft={draft}
+              locale={locale}
+              busy={busy}
+              cityErrorText={errors.city ? lengthError : undefined}
+              languagesErrorText={errors.languages ? languageLimit : undefined}
+              tagsErrorText={errors.tags ? tagLimit : undefined}
+              edit={edit}
+            />
+            {!dirty && (
+              <p className="px-1 text-xs text-[var(--nimi-text-muted)]">
+                {isZh ? '本页资料更改需点击「保存更改」才会对外更新。' : 'Changes on this page won’t appear on your profile until you save.'}
+              </p>
+            )}
+          </fieldset>
+        </div>
+        {!preview && (
+          <aside className="hidden space-y-2 xl:sticky xl:top-4 xl:block">
+            <div className="px-0.5 text-xs font-semibold text-[var(--nimi-text-muted)]">
+              {isZh ? '他人看到的资料预览' : 'Live preview'}
+            </div>
+            {previewCard}
+          </aside>
+        )}
+      </div>
+      <div className="sticky bottom-0 z-10">
+        <HomeProfileDirtyBar
+          summary={saving ? c('saving') : isZh
+            ? `有 ${changed.length} 项未保存的修改（${changedLabels}）`
+            : `${changed.length} unsaved changes (${changedLabels})`}
+          dirty={dirty}
+          saving={saving}
+          busy={busy}
+          labels={{
+            save: c('save'),
+            discard: isZh ? '放弃更改' : 'Discard changes',
+            discardTitle: c('discard'),
+            discardMessage: isZh ? '未保存的编辑将被撤销，恢复为上次保存的个人资料。' : 'Your unsaved edits will be reverted to your last saved profile.',
+            keepEditing: c('keepEditing'),
+          }}
+          onDiscard={() => reset(baseline)}
+          onSave={errors.languages || errors.tags ? undefined : save}
+        />
+      </div>
+      {blocker.state === 'blocked' && (
+        dirty && handleDraft === 'idle' && !uploading && !Object.keys(errors).length ? (
+          <HomeProfileLeaveDialog
+            open
+            labels={{
+              close: isZh ? '关闭' : 'Close',
+              title: isZh ? '保存资料修改？' : 'Save your profile changes?',
+              description: isZh ? '修改尚未发布。你可以保存、放弃修改，或继续编辑。' : 'Your changes have not been published. Save them, discard them, or continue editing.',
+              keepEditing: isZh ? '继续编辑' : 'Continue editing',
+              discardAndLeave: isZh ? '放弃并离开' : 'Discard and leave',
+              saveAndLeave: isZh ? '保存并离开' : 'Save and leave',
+            }}
+            saving={saving}
+            error={error}
+            onCancel={blocker.reset}
+            onLeave={blocker.proceed}
+            onSaveAndLeave={save}
+          />
+        ) : <AccountDraftDialog blocker={blocker} dirty={hasDraft} saving={saving} />
+      )}
     </>
   );
 }
@@ -310,11 +453,11 @@ function RuleItem({ state, text }: { state: 'idle' | 'pass' | 'fail'; text: stri
 function UsernameEditor({
   user,
   onSaved,
-  onDirty,
+  onDraftChange,
 }: {
   user: Record<string, unknown>;
   onSaved: (user: Record<string, unknown>) => void;
-  onDirty: (dirty: boolean) => void;
+  onDraftChange: (state: HandleDraftState) => void;
 }) {
   const { i18n } = useTranslation();
   const isZh = i18n.language.startsWith('zh');
@@ -337,9 +480,9 @@ function UsernameEditor({
     : { touched: false, lengthOk: false, patternOk: false, differentOk: false, formatValid: false };
 
   useEffect(() => {
-    onDirty(editing && candidate.length > 0 && candidate !== currentHandle);
-    return () => onDirty(false);
-  }, [editing, candidate, currentHandle, onDirty]);
+    onDraftChange(!editing ? 'idle' : candidate && candidate !== currentHandle ? 'dirty' : 'editing');
+    return () => onDraftChange('idle');
+  }, [editing, candidate, currentHandle, onDraftChange]);
 
   const load = () =>
     createWebAccountRealm(String(user.id)).account.getMyHandleChangeEligibility({ path: {} })
@@ -461,7 +604,7 @@ function UsernameEditor({
       });
       if (active.current) {
         resetEdit();
-        onDirty(false);
+        onDraftChange('idle');
         onSaved({ ...updated });
         setMessage(c('usernameSaved'));
         void load();
@@ -478,53 +621,49 @@ function UsernameEditor({
   };
 
   return (
-    <section id="username" className="ac-section">
-      <div className="ac-section-title">
-        <h2>{c('username')}</h2>
-        <button
-          type="button"
-          className="ac-text-button"
-          onClick={() => {
-            void navigator.clipboard
-              .writeText(`@${currentHandle}`)
-              .then(() => {
-                if (active.current) setMessage(c('copied'));
-              })
-              .catch(() => {
-                if (active.current) setError(c('copyFailed'));
-              });
-          }}
-        >
-          <Copy size={15} />
-          {c('copy')}
-        </button>
-      </div>
-      <p>{c('usernameHint')}</p>
-      {!editing ? (
-        <div className="ac-setting-row">
-          <strong>@{currentHandle}</strong>
-          {rule?.canChange ? (
-            <button
-              className="ac-button ac-button--secondary"
-              type="button"
-              onClick={() => {
-                setEditing(true);
-                setConfirming(false);
-                setHandle('');
-                setNormalizeNote(null);
-                setError(null);
-                setMessage(null);
-              }}
-            >
-              {c('changeUsername')}
-            </button>
-          ) : rule?.nextEligibleAt ? (
-            <span className="ac-muted">
-              {c('usernameLater')} {new Date(rule.nextEligibleAt).toLocaleDateString()}
-            </span>
-          ) : null}
+    <section id="username" className="min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-48 space-y-0.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-[var(--nimi-text-secondary)]">{c('username')}</span>
+            <span className="font-mono text-sm font-semibold [overflow-wrap:anywhere]">@{currentHandle}</span>
+            <Tooltip content={c('copy')} placement="top">
+              <IconButton
+                size="sm"
+                tone="ghost"
+                className="h-7 w-7 min-h-0"
+                aria-label={c('copy')}
+                icon={<Copy size={14} />}
+                onClick={() => {
+                  void navigator.clipboard.writeText(`@${currentHandle}`)
+                    .then(() => { if (active.current) setMessage(c('copied')); })
+                    .catch(() => { if (active.current) setError(c('copyFailed')); });
+                }}
+              />
+            </Tooltip>
+          </div>
+          <p className="text-xs text-[var(--nimi-text-muted)]">{c('usernameHint')}</p>
         </div>
-      ) : confirming ? (
+        {!editing && (rule?.canChange ? (
+          <Button
+            tone="secondary"
+            size="sm"
+            onClick={() => {
+              setEditing(true);
+              setConfirming(false);
+              setHandle('');
+              setNormalizeNote(null);
+              setError(null);
+              setMessage(null);
+            }}
+          >
+            {c('changeUsername')}
+          </Button>
+        ) : rule?.nextEligibleAt ? (
+          <span className="ac-muted">{c('usernameLater')} {new Date(rule.nextEligibleAt).toLocaleDateString()}</span>
+        ) : null)}
+      </div>
+      {!editing ? null : confirming ? (
         <div>
           <p className="ac-muted ac-handle-confirm-intro">{c('usernameConfirmIntro')}</p>
           <div className="ac-handle-diff" data-testid="web-handle-confirm-diff">
@@ -533,22 +672,20 @@ function UsernameEditor({
             <strong>@{candidate}</strong>
           </div>
           <div className="ac-actions">
-            <button
-              type="button"
-              className="ac-button"
+            <Button
+              tone="primary"
               disabled={busy}
               onClick={() => { void commitChange(); }}
             >
               {busy ? c('saving') : `${c('usernameConfirmAction')} @${candidate}`}
-            </button>
-            <button
-              type="button"
-              className="ac-button ac-button--secondary"
+            </Button>
+            <Button
+              tone="secondary"
               disabled={busy}
               onClick={() => setConfirming(false)}
             >
               {c('usernameBackToEdit')}
-            </button>
+            </Button>
           </div>
         </div>
       ) : (
@@ -567,50 +704,45 @@ function UsernameEditor({
             </ul>
           </div>
 
-          <div className="ac-field">
-            <div className="ac-handle-label-row">
-              <label htmlFor="ac-new-username-input">
+          <FieldShell
+            className="my-4"
+            label={(
+              <span className="flex w-full items-center justify-between gap-2">
                 <span>{c('newUsername')}</span>
-              </label>
-              {rule ? (
-                <span className="ac-handle-counter">
-                  {candidate.length} / {rule.maxLength}
-                </span>
-              ) : null}
-            </div>
-            <div
-              className={`ac-handle-input-shell${availability.status === 'taken' ? ' ac-handle-input-shell--error' : ''}`}
-            >
-              <span className="ac-handle-prefix" aria-hidden="true">@</span>
-              <input
-                id="ac-new-username-input"
-                autoFocus
-                autoComplete="off"
-                spellCheck={false}
-                value={handle}
-                maxLength={rule?.maxLength}
-                disabled={busy}
-                placeholder={c('usernameInputPlaceholder')}
-                onChange={(event) => {
-                  const allowUppercase = Boolean(rule && /A-Z/.test(rule.pattern));
-                  const normalized = normalizeHandleInput(event.target.value, allowUppercase);
-                  setHandle(normalized.value);
-                  setError(null);
-                  if (normalized.strippedAt && normalized.lowercased) {
-                    setNormalizeNote(c('usernameStrippedAndLowercased'));
-                  } else if (normalized.strippedAt) {
-                    setNormalizeNote(c('usernameStrippedAt'));
-                  } else if (normalized.lowercased) {
-                    setNormalizeNote(c('usernameLowercased'));
-                  } else if (!normalized.value) {
-                    setNormalizeNote(null);
-                  }
-                }}
-              />
-              {statusBadgeText ? <span className={statusBadgeClass}>{statusBadgeText}</span> : null}
-            </div>
-            {normalizeNote ? <p className="ac-handle-note" role="status">{normalizeNote}</p> : null}
-          </div>
+                {rule && <span className="text-xs tabular-nums">{candidate.length} / {rule.maxLength}</span>}
+              </span>
+            )}
+            message={normalizeNote && <span role="status">{normalizeNote}</span>}
+          >
+            <TextField
+              id="ac-new-username-input"
+              tone={availability.status === 'taken' ? 'danger' : 'default'}
+              leading={<span aria-hidden="true">@</span>}
+              trailing={statusBadgeText && <span className={statusBadgeClass}>{statusBadgeText}</span>}
+              autoFocus
+              autoComplete="off"
+              spellCheck={false}
+              value={handle}
+              maxLength={rule?.maxLength}
+              disabled={busy}
+              placeholder={c('usernameInputPlaceholder')}
+              onChange={(event) => {
+                const allowUppercase = Boolean(rule && /A-Z/.test(rule.pattern));
+                const normalized = normalizeHandleInput(event.target.value, allowUppercase);
+                setHandle(normalized.value);
+                setError(null);
+                if (normalized.strippedAt && normalized.lowercased) {
+                  setNormalizeNote(c('usernameStrippedAndLowercased'));
+                } else if (normalized.strippedAt) {
+                  setNormalizeNote(c('usernameStrippedAt'));
+                } else if (normalized.lowercased) {
+                  setNormalizeNote(c('usernameLowercased'));
+                } else if (!normalized.value) {
+                  setNormalizeNote(null);
+                }
+              }}
+            />
+          </FieldShell>
 
           {rule ? (
             <ul className="ac-handle-rules" aria-live="polite">
@@ -631,17 +763,17 @@ function UsernameEditor({
           ) : null}
 
           <div className="ac-actions">
-            <button className="ac-button" disabled={busy || !canProceed}>
+            <Button tone="primary" type="submit" disabled={busy || !canProceed}>
               {c('usernameReviewChange')}
-            </button>
-            <button
-              className="ac-button ac-button--secondary"
+            </Button>
+            <Button
+              tone="secondary"
               type="button"
               disabled={busy}
               onClick={resetEdit}
             >
               {c('cancel')}
-            </button>
+            </Button>
           </div>
         </form>
       )}

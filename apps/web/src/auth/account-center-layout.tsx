@@ -38,6 +38,7 @@ import {
   nimiOverlayPanelMotion,
   resolveAvatarMeshPalette,
   useNimiReducedMotion,
+  ConfirmDialog,
 } from '@nimiplatform/kit/ui';
 import { useAccountCopy, type AccountCopyKey } from './account-center-copy.js';
 import { STOREFRONT_SEARCH_MAX_LENGTH } from '@nimiplatform/storefront-ui/core';
@@ -881,34 +882,26 @@ export function AccountSignedOut({
   );
 }
 
-export function AccountDraftDialog({ blocker }: { blocker: Blocker }) {
+export function AccountDraftDialog({
+  blocker, dirty = true, saving = false,
+}: { blocker: Blocker; dirty?: boolean; saving?: boolean }) {
   const c = useAccountCopy();
-  const dialog = useRef<HTMLDialogElement>(null);
+  // The blocker may have arrived after Save was clicked. Always resume the
+  // latest destination, and only after every edit has been accounted for.
   useEffect(() => {
-    if (blocker.state === 'blocked') dialog.current?.showModal();
-  }, [blocker.state]);
-  if (blocker.state !== 'blocked') return null;
+    if (blocker.state === 'blocked' && !saving && !dirty) blocker.proceed();
+  }, [blocker, dirty, saving]);
+  if (blocker.state !== 'blocked' || saving || !dirty) return null;
   return (
-    <dialog
-      ref={dialog}
-      className="ac-dialog"
-      aria-labelledby="ac-discard-title"
-      onCancel={() => blocker.reset()}
-    >
-      <h2 id="ac-discard-title">{c('discard')}</h2>
-      <div className="ac-actions">
-        <button
-          autoFocus
-          type="button"
-          className="ac-button ac-button--secondary"
-          onClick={() => blocker.reset()}
-        >
-          {c('keepEditing')}
-        </button>
-        <button type="button" className="ac-button" onClick={() => blocker.proceed()}>
-          {c('discardChanges')}
-        </button>
-      </div>
-    </dialog>
+    <ConfirmDialog
+      open
+      title={c('discard')}
+      message={c('discardHint')}
+      cancelLabel={c('keepEditing')}
+      confirmLabel={c('discardChanges')}
+      confirmTone="danger"
+      onClose={blocker.reset}
+      onConfirm={blocker.proceed}
+    />
   );
 }

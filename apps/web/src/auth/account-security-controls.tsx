@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import { HomeLoginSessionList, HomeRecessedWell } from '@nimiplatform/home-shell-ui';
+import { Button, ConfirmDialog, InlineAlert, NimiText } from '@nimiplatform/kit/ui';
 import { useTranslation } from 'react-i18next';
 import type { RealmModel } from '@nimiplatform/sdk/realm';
 import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
 import { createWebAccountRealm, createWebBrowserRealm, webRealmOrigin } from './browser-realm.js';
 import { AccountFeedback } from './account-center-layout.js';
+import { accountReadProblem, useAccountCopy } from './account-center-copy.js';
 import {
   clearAccountTerminationIntent,
   getAccountTerminationIntent,
@@ -25,28 +28,26 @@ export function AccountSecurityControls({
   onDeleted: (receipt: AccountTerminationReceipt) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const c = useAccountCopy();
+  const isZh = i18n.language.startsWith('zh');
+  const date = (value: string) => new Date(value).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'medium' });
   const [page, setPage] = useState<SessionPage | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
-  const [revoke, setRevoke] = useState<'others' | { id: string } | null>(null);
+  const [revoke, setRevoke] = useState<'others' | SessionPage['items'][number] | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
   const [uncertain, setUncertain] = useState(false);
   const alive = useRef(true);
   const loadSequence = useRef(0);
-  const revokeConfirmationRef = useRef<HTMLDivElement>(null);
-  const revokeTriggerRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
     };
   }, []);
-  useEffect(() => {
-    if (revoke) revokeConfirmationRef.current?.focus({ preventScroll: true });
-  }, [revoke]);
 
   const load = async (cursor?: string) => {
     const sequence = ++loadSequence.current;
@@ -65,7 +66,7 @@ export function AccountSecurityControls({
         }));
     } catch (reason) {
       if (alive.current && sequence === loadSequence.current)
-        setError(reason instanceof Error ? reason.message : String(reason));
+        setError(accountReadProblem(reason, c));
     } finally {
       if (alive.current && sequence === loadSequence.current) setLoading(false);
     }
@@ -101,7 +102,10 @@ export function AccountSecurityControls({
       setFeedback(t('AccountSecurity.revoked'));
       await load();
     } catch (reason) {
-      if (alive.current) setError(reason instanceof Error ? reason.message : String(reason));
+      if (alive.current) {
+        setRevoke(null);
+        setError(reason instanceof Error ? reason.message : String(reason));
+      }
     } finally {
       if (alive.current) setBusy(false);
     }
@@ -158,172 +162,112 @@ export function AccountSecurityControls({
     }
   };
 
+  if (section === 'sessions') {
+    const currentAction = isZh ? '退出当前浏览器登录' : 'Sign out of this browser';
+    const title = revoke === 'others'
+      ? t('AccountSecurity.revokeOthers')
+      : revoke?.current ? currentAction : t('AccountSecurity.revoke');
+    const consequence = revoke === 'others'
+      ? t('AccountSecurity.othersConfirm')
+      : revoke?.current
+        ? (isZh ? '此浏览器将退出登录。你需要重新登录才能继续使用账号。' : 'You’ll need to sign in again to use your account in this browser.')
+        : revoke ? `${t('AccountSecurity.created')} ${date(revoke.createdAt)} · ${t('AccountSecurity.revokeConfirm')}` : '';
+    return (
+      <>
+        <HomeLoginSessionList
+          title={isZh ? '有效登录会话' : 'Active sessions'}
+          description={t('AccountSecurity.sessionsBody')}
+          rows={page?.items ?? []}
+          busy={busy}
+          loading={loading}
+          labels={{
+            current: t('AccountSecurity.current'),
+            other: t('AccountSecurity.other'),
+            created: (time) => `${t('AccountSecurity.created')} ${date(time)}`,
+            verified: (time) => `${t('AccountSecurity.verified')} ${date(time)}`,
+            revokeCurrent: currentAction,
+            revoke: t('AccountSecurity.revoke'),
+            refresh: page ? c('refresh') : t('AccountSecurity.retry'),
+            more: t('AccountSecurity.loadMore'),
+            revokeOthers: t('AccountSecurity.revokeOthers'),
+          }}
+          onSelect={setRevoke}
+          onRefresh={() => void load()}
+          onMore={page?.nextCursor ? () => void load(page.nextCursor!) : undefined}
+        >
+          <AccountFeedback error={error} message={feedback} />
+          {loading && <p role="status">{t('AccountSecurity.loading')}</p>}
+        </HomeLoginSessionList>
+        <ConfirmDialog
+          open={Boolean(revoke)}
+          title={title}
+          message={consequence}
+          confirmLabel={t('AccountSecurity.confirm')}
+          cancelLabel={t('AccountSecurity.cancel')}
+          confirmTone="danger"
+          loading={busy}
+          onConfirm={revokeSelected}
+          onClose={() => { if (!busy) setRevoke(null); }}
+        />
+      </>
+    );
+  }
+
   return (
     <>
-      {section === 'sessions' ? (
-        <section className="ac-section ac-session-panel" aria-label={t('AccountSecurity.sessions')}>
-          <p>{t('AccountSecurity.sessionsBody')}</p>
-          {page ? (
-            <ul className="web-account-session-list">
-              {page.items.map((session) => (
-                <li key={session.id}>
-                  <div>
-                    <strong>
-                      {t(session.current ? 'AccountSecurity.current' : 'AccountSecurity.other')}
-                    </strong>
-                    <span>
-                      {session.authenticatedAt ? (
-                        <>
-                          {t('AccountSecurity.verified')}{' '}
-                          {new Date(session.authenticatedAt).toLocaleString(i18n.language)}
-                        </>
-                      ) : (
-                        <>
-                          {t('AccountSecurity.verificationUnknown')} ·{' '}
-                          {t('AccountSecurity.created')}{' '}
-                          {new Date(session.createdAt).toLocaleString(i18n.language)}
-                        </>
-                      )}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
+      <HomeRecessedWell as="section" className="flex flex-col items-start gap-3" aria-label={t('AccountSecurity.deleteTitle')}>
+        <InlineAlert tone="danger">{t('AccountSecurity.deleteBody')}</InlineAlert>
+        {!deleteOpen ? (
+          <Button tone="secondary" onClick={() => setDeleteOpen(true)}>
+            {t('AccountSecurity.deleteStart')}
+          </Button>
+        ) : (
+          <>
+            <NimiText role="body">{t('AccountSecurity.localEffect')}</NimiText>
+            <NimiText role="body">{t('AccountSecurity.retained')}</NimiText>
+            {!page && !uncertain ? (
+              loading ? (
+                <p role="status">{t('AccountSecurity.loading')}</p>
+              ) : <Button type="button" onClick={() => void load()}>{t('AccountSecurity.retry')}</Button>
+            ) : !page?.recentAuthentication && !uncertain ? (
+              <>
+                <NimiText role="body">{t('AccountSecurity.freshRequired')}</NimiText>
+                <Button type="button" disabled={busy} onClick={onVerifyAgain}>
+                  {t('AccountSecurity.reauthenticate')}
+                </Button>
+              </>
+            ) : (
+              <>
+                <label className="flex items-start gap-2 text-sm text-[var(--nimi-text-primary)]">
+                  <input
+                    type="checkbox"
+                    className="mt-1 shrink-0"
+                    checked={acknowledged}
+                    onChange={(event) => setAcknowledged(event.target.checked)}
                     disabled={busy}
-                    onClick={(event) => {
-                      revokeTriggerRef.current = event.currentTarget;
-                      setRevoke({ id: session.id });
-                    }}
-                  >
-                    {t('AccountSecurity.revoke')}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {loading ? <p role="status">{t('AccountSecurity.loading')}</p> : null}
-          {!loading && !page ? (
-            <button type="button" onClick={() => void load()}>
-              {t('AccountSecurity.retry')}
-            </button>
-          ) : null}
-          {page?.nextCursor ? (
-            <button
-              type="button"
-              disabled={loading || busy}
-              onClick={() => void load(page.nextCursor!)}
-            >
-              {t('AccountSecurity.loadMore')}
-            </button>
-          ) : null}
-          {page ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={(event) => {
-                revokeTriggerRef.current = event.currentTarget;
-                setRevoke('others');
-              }}
-            >
-              {t('AccountSecurity.revokeOthers')}
-            </button>
-          ) : null}
-          {revoke ? (
-            <div
-              ref={revokeConfirmationRef}
-              className="web-account-confirmation"
-              role="group"
-              tabIndex={-1}
-              aria-label={t('AccountSecurity.confirm')}
-            >
-              <p>
-                {t(
-                  revoke === 'others'
-                    ? 'AccountSecurity.othersConfirm'
-                    : 'AccountSecurity.revokeConfirm',
-                )}
-              </p>
-              <div className="ac-actions">
-                <button
+                  />
+                  {t('AccountSecurity.acknowledge')}
+                </label>
+                <Button
+                  tone="danger"
                   type="button"
-                  className="ac-button ac-button--danger ac-button--small"
-                  disabled={busy}
-                  onClick={() => void revokeSelected()}
+                  disabled={!acknowledged || busy}
+                  onClick={() => void deleteAccount()}
                 >
-                  {t('AccountSecurity.confirm')}
-                </button>
-                <button
-                  type="button"
-                  className="ac-button ac-button--secondary ac-button--small"
-                  disabled={busy}
-                  onClick={() => {
-                    setRevoke(null);
-                    revokeTriggerRef.current?.focus({ preventScroll: true });
-                  }}
-                >
-                  {t('AccountSecurity.cancel')}
-                </button>
-              </div>
-            </div>
-          ) : null}
-        </section>
-      ) : null}
-      {section === 'delete' ? (
-        <section
-          className="ac-section ac-delete-panel"
-          aria-label={t('AccountSecurity.deleteTitle')}
-        >
-          <p>{t('AccountSecurity.deleteBody')}</p>
-          {!deleteOpen ? (
-            <button type="button" onClick={() => setDeleteOpen(true)}>
-              {t('AccountSecurity.deleteStart')}
-            </button>
-          ) : (
-            <>
-              <p>{t('AccountSecurity.localEffect')}</p>
-              <p>{t('AccountSecurity.retained')}</p>
-              {!page && !uncertain ? (
-                loading ? (
-                  <p role="status">{t('AccountSecurity.loading')}</p>
-                ) : <button type="button" onClick={() => void load()}>{t('AccountSecurity.retry')}</button>
-              ) : !page?.recentAuthentication && !uncertain ? (
-                <>
-                  <p>{t('AccountSecurity.freshRequired')}</p>
-                  <button type="button" disabled={busy} onClick={onVerifyAgain}>
+                  {busy
+                    ? t('AccountSecurity.checking')
+                    : t('AccountSecurity.deleteFinal')}
+                </Button>
+                {uncertain ? (
+                  <Button type="button" disabled={busy} onClick={onVerifyAgain}>
                     {t('AccountSecurity.reauthenticate')}
-                  </button>
-                </>
-              ) : (
-                <>
-                  <label className="web-account-check">
-                    <input
-                      type="checkbox"
-                      checked={acknowledged}
-                      onChange={(event) => setAcknowledged(event.target.checked)}
-                      disabled={busy}
-                    />
-                    {t('AccountSecurity.acknowledge')}
-                  </label>
-                  <button
-                    className="web-account-danger"
-                    type="button"
-                    disabled={!acknowledged || busy}
-                    onClick={() => void deleteAccount()}
-                  >
-                    {busy
-                      ? t('AccountSecurity.checking')
-                      : t('AccountSecurity.deleteFinal')}
-                  </button>
-                  {uncertain ? (
-                    <button type="button" disabled={busy} onClick={onVerifyAgain}>
-                      {t('AccountSecurity.reauthenticate')}
-                    </button>
-                  ) : null}
-                </>
-              )}
-            </>
-          )}
-        </section>
-      ) : null}
+                  </Button>
+                ) : null}
+              </>
+            )}
+          </>
+        )}
+      </HomeRecessedWell>
       <AccountFeedback error={error} message={feedback} />
     </>
   );

@@ -213,14 +213,3 @@ export function resolveWebAuthHeadingKey(pathname: string, search = ''): WebAuth
   if (pathname === '/register') return 'Auth.signUpTitle';
   return 'Auth.signInTitle';
 }
-
-export function profilePatch(
-  original: Record<string, unknown>,
-  draft: { displayName: string; bio: string; city: string; countryCode: string },
-) {
-  return Object.fromEntries(
-    Object.entries(draft)
-      .filter(([key, value]) => value !== String(original[key] ?? ''))
-      .map(([key, value]) => [key, key === 'displayName' ? value.trim() : value.trim() || null]),
-  );
-}

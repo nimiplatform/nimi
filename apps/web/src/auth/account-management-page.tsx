@@ -4,7 +4,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Link, Navigate, Route, Routes, useBeforeUnload, useBlocker, useLocation, useOutletContext } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ConfirmDialog, InlineAlert, NimiText } from '@nimiplatform/kit/ui';
-import { HomeRecessedWell } from '@nimiplatform/home-shell-ui';
+import { HomeRecessedWell, HomeSettingsSection, HomeSettingsHeading as AccountHeading } from '@nimiplatform/home-shell-ui';
 import { LoaderCircle } from 'lucide-react';
 import { WebAccountAuthPage } from '@nimiplatform/kit/auth';
 import { fetchNimiRealmPendingFriendRequests, isNimiRealmExpectedAnonymousSessionError } from '@nimiplatform/sdk/realm';
@@ -19,10 +19,8 @@ import {
 import { webHomeAuthPalette } from './web-auth-appearance.js';
 import { resolveWebAuthAlternatives } from './web-provider-link.js';
 import {
-  AccountDraftDialog,
   AccountFeedback,
   AccountFrame,
-  AccountHeading,
   AccountSignedOut,
 } from './account-center-layout.js';
 import { AccountManagerProvider, useAccountManager } from './account-manager-session.js';
@@ -172,6 +170,11 @@ export function AccountManagementPage() {
   const [deleted, setDeleted] = useState<AccountTerminationReceipt | null>(null);
   const [verifyingOwner, setVerifyingOwner] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
+  const [savingDraft, setSavingDraft] = useState(false);
+  const reportDraft = useCallback((pending: boolean, saving: boolean) => {
+    setDirty(pending);
+    setSavingDraft(saving);
+  }, []);
   const [pendingSignOut, setPendingSignOut] = useState<{ owner: string; verify: boolean } | null>(null);
   const [receivedRequests, setReceivedRequests] = useState<{ owner: string; total: number } | null>(null);
   const [friendsRevision, setFriendsRevision] = useState(0);
@@ -321,7 +324,7 @@ export function AccountManagementPage() {
     }
   }
   function signOut(verify = false) {
-    if (working || !user) return;
+    if (working || savingDraft || !user) return;
     if (dirty) {
       setPendingSignOut({ owner: String(user.id), verify });
       return;
@@ -437,11 +440,10 @@ export function AccountManagementPage() {
 
   const sharedOverlays = (
     <>
-      <AccountDraftDialog blocker={blocker} />
       <ConfirmDialog
         open={Boolean(pendingSignOut)}
         title={c('discard')}
-        message={c('discard')}
+        message={c('discardHint')}
         cancelLabel={c('keepEditing')}
         confirmLabel={c('discardAndSignOut')}
         confirmTone="danger"
@@ -481,7 +483,7 @@ export function AccountManagementPage() {
     <AccountManagerProvider key={owner} accountId={owner}>
       <ManagedAccountFrame
         user={user}
-        working={working}
+        working={working || savingDraft}
         pendingReceivedCount={pendingReceivedCount}
         onSignOut={() => void signOut()}
       >
@@ -507,14 +509,15 @@ export function AccountManagementPage() {
           <Route path="download" element={<AccountDownload />} />
           <Route
             path="profile"
-            element={<AccountProfile key={owner} user={user} onSaved={setUser} onDirty={setDirty} />}
+            element={<AccountProfile key={owner} user={user} onSaved={setUser} onDirty={reportDraft} blocker={blocker} />}
           />
           <Route path="friends" element={
-            <AccountFriends key={owner} accountId={owner} onRequestsChanged={() => setFriendsRevision((value) => value + 1)} />
+            <AccountFriends key={owner} accountId={owner} myHandle={handle} pendingReceivedCount={pendingReceivedCount}
+              onRequestsChanged={() => setFriendsRevision(value => value + 1)} />
           } />
           <Route
             path="privacy"
-            element={<AccountPrivacy key={owner} accountId={owner} onDirty={setDirty} />}
+            element={<AccountPrivacy key={owner} accountId={owner} onDirty={reportDraft} blocker={blocker} />}
           />
           <Route
             path="security"
@@ -539,16 +542,14 @@ export function AccountManagementPage() {
             element={
               <>
                 <AccountHeading title={c('data')} description={c('dataIntro')} />
-                <div className="ac-section">
-                  <AccountExport key={owner} expectedAccountId={owner} />
-                </div>
-                <section className="ac-section ac-account-deletion">
-                  <h2>{c('delete')}</h2>
-                  <p>{c('deleteHint')}</p>
-                  <Link className="ac-text-link" to="/account/delete">
-                    {t('AccountSecurity.deleteStart')}
-                  </Link>
-                </section>
+                <AccountExport key={owner} expectedAccountId={owner} />
+                <HomeSettingsSection title={c('delete')} description={c('deleteHint')}>
+                  <HomeRecessedWell>
+                    <Link className="text-sm font-medium text-[var(--nimi-status-danger)] hover:underline" to="/account/delete">
+                      {t('AccountSecurity.deleteStart')}
+                    </Link>
+                  </HomeRecessedWell>
+                </HomeSettingsSection>
               </>
             }
           />

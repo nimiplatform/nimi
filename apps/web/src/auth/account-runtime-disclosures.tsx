@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Globe2, ShieldCheck } from 'lucide-react';
+import { Globe2 } from 'lucide-react';
 import { HomeRecessedWell } from '@nimiplatform/home-shell-ui';
 import { Button, InlineAlert, NimiText, StatusBadge } from '@nimiplatform/kit/ui';
 import type { RealmModel } from '@nimiplatform/sdk/realm';
@@ -57,14 +57,11 @@ export function AccountRuntimeDisclosures({ accountId }: { accountId: string }) 
   }
 
   return (
-    <section className="ac-section space-y-4" aria-labelledby="ac-disclosures-heading">
+    <section className="flex min-w-0 flex-col gap-2" aria-labelledby="ac-disclosures-heading">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <ShieldCheck size={18} className="text-[var(--nimi-action-primary-bg)]" aria-hidden="true" />
-          <h2 id="ac-disclosures-heading" className="text-base font-semibold text-[var(--nimi-text-primary)]">
-            {c('disclosuresTitle')}
-          </h2>
-        </div>
+        <NimiText as="h3" role="section-title" id="ac-disclosures-heading">
+          {c('disclosuresTitle')}
+        </NimiText>
         {items && items.length > 0 ? (
           <StatusBadge tone="neutral">{items.length}</StatusBadge>
         ) : null}
@@ -102,70 +99,68 @@ export function AccountRuntimeDisclosures({ accountId }: { accountId: string }) 
       ) : null}
 
       {items && items.length > 0 ? (
-        <ul className="space-y-3">
+        <HomeRecessedWell as="ul" className="divide-y divide-[var(--nimi-border-subtle)] py-1">
           {items.map((item) => {
             const confirming = selection === item.id;
             return (
-              <li key={item.id}>
-                <HomeRecessedWell padding="md" className="space-y-3">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Globe2 size={15} className="shrink-0 text-[var(--nimi-text-muted)]" aria-hidden="true" />
-                        <strong className="text-sm font-semibold text-[var(--nimi-text-primary)]">
-                          {item.displayName}
-                        </strong>
-                        <StatusBadge tone="neutral">
-                          {c('disclosuresRevision')} {item.sourceRevision}
-                        </StatusBadge>
-                      </div>
-                      <p className="break-all font-mono text-xs text-[var(--nimi-text-muted)]">
-                        {item.origin}
-                      </p>
+              <li key={item.id} className="space-y-3 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1 basis-52 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Globe2 size={15} className="shrink-0 text-[var(--nimi-text-muted)]" aria-hidden="true" />
+                      <NimiText role="label" className="[overflow-wrap:anywhere]">
+                        {item.displayName}
+                      </NimiText>
+                      <StatusBadge tone="neutral">
+                        {c('disclosuresRevision')} {item.sourceRevision}
+                      </StatusBadge>
                     </div>
-                    {!confirming ? (
+                    <p className="break-all font-mono text-xs text-[var(--nimi-text-muted)]">
+                      {item.origin}
+                    </p>
+                  </div>
+                  {!confirming ? (
+                    <Button
+                      size="sm"
+                      tone="secondary"
+                      disabled={busy}
+                      onClick={() => setSelection(item.id)}
+                    >
+                      {c('disclosuresForget')}
+                    </Button>
+                  ) : null}
+                </div>
+
+                {confirming ? (
+                  <div className="space-y-2.5 border-t border-[var(--nimi-border-subtle)] pt-3">
+                    <NimiText role="helper" className="text-[var(--nimi-text-secondary)]">
+                      {c('disclosuresConsequence')}
+                    </NimiText>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        size="sm"
+                        tone="danger"
+                        disabled={busy}
+                        loading={busy}
+                        onClick={() => void forget(item.id)}
+                      >
+                        {c('disclosuresForget')}
+                      </Button>
                       <Button
                         size="sm"
                         tone="secondary"
                         disabled={busy}
-                        onClick={() => setSelection(item.id)}
+                        onClick={() => setSelection(null)}
                       >
-                        {c('disclosuresForget')}
+                        {c('cancel')}
                       </Button>
-                    ) : null}
-                  </div>
-
-                  {confirming ? (
-                    <div className="space-y-2.5 border-t border-[var(--nimi-border-subtle)] pt-3">
-                      <NimiText role="helper" className="text-[var(--nimi-text-secondary)]">
-                        {c('disclosuresConsequence')}
-                      </NimiText>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                          size="sm"
-                          tone="danger"
-                          disabled={busy}
-                          loading={busy}
-                          onClick={() => void forget(item.id)}
-                        >
-                          {c('disclosuresForget')}
-                        </Button>
-                        <Button
-                          size="sm"
-                          tone="secondary"
-                          disabled={busy}
-                          onClick={() => setSelection(null)}
-                        >
-                          {c('cancel')}
-                        </Button>
-                      </div>
                     </div>
-                  ) : null}
-                </HomeRecessedWell>
+                  </div>
+                ) : null}
               </li>
             );
           })}
-        </ul>
+        </HomeRecessedWell>
       ) : null}
     </section>
   );

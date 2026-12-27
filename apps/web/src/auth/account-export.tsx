@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { HomeRecessedWell, HomeSettingsSection } from '@nimiplatform/home-shell-ui';
+import { Button, NimiText } from '@nimiplatform/kit/ui';
 import { useTranslation } from 'react-i18next';
 import { createWebAccountRealm } from './browser-realm.js';
 import { loadWebCurrentAccount } from './web-account-adapter.js';
@@ -104,36 +106,39 @@ export function AccountExport({ expectedAccountId }: { expectedAccountId: string
   }
 
   return (
-    <section className="web-account-actions" aria-labelledby="account-export-title">
-      <h2 id="account-export-title">{labels.title}</h2>
-      <p>{labels.description}</p>
-      <p>{labels.interval}</p>
-      <button type="button" disabled={working} onClick={() => void download('json')}>
-        {labels.json}
-      </button>
-      <button type="button" disabled={working} onClick={() => void download('md')}>
-        {labels.markdown}
-      </button>
-      <AccountFeedback error={error} message={working ? labels.preparing : null} />
-      {result ? (
-        <div role="status">
-          <p>{labels.delivered}</p>
-          {result.status === 'partial' ? (
-            <>
-              <p>{labels.partial}</p>
-              <ul>
-                {result.sections
-                  .filter((section) => section.status !== 'complete')
-                  .map((section) => (
-                    <li key={section.name}>
-                      {accountExportSectionLabel(result, section.name, locale)}
-                    </li>
-                  ))}
-              </ul>
-            </>
-          ) : null}
+    <HomeSettingsSection title={labels.title}>
+      <HomeRecessedWell className="flex flex-col gap-3">
+        <NimiText role="body">{labels.description}</NimiText>
+        <NimiText role="helper">{labels.interval}</NimiText>
+        <div className="flex flex-wrap gap-2">
+          <Button tone="secondary" disabled={working} onClick={() => void download('json')}>
+            {labels.json}
+          </Button>
+          <Button tone="secondary" disabled={working} onClick={() => void download('md')}>
+            {labels.markdown}
+          </Button>
+        </div>
+        <AccountFeedback error={error} message={working ? labels.preparing : null} />
+        {result ? (
+          <div role="status">
+            <p>{labels.delivered}</p>
+            {result.status === 'partial' ? (
+              <>
+                <p>{labels.partial}</p>
+                <ul>
+                  {result.sections
+                    .filter((section) => section.status !== 'complete')
+                    .map((section) => (
+                      <li key={section.name}>
+                        {accountExportSectionLabel(result, section.name, locale)}
+                      </li>
+                    ))}
+                </ul>
+              </>
+            ) : null}
         </div>
       ) : null}
-    </section>
+      </HomeRecessedWell>
+    </HomeSettingsSection>
   );
 }
