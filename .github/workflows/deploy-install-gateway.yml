@@ -21,6 +21,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
       artifact_id: ${{ steps.artifact.outputs.artifact-id }}
@@ -93,12 +94,13 @@ jobs:
 
   deploy:
     needs: build
+    environment: install-gateway-production
     runs-on: ubuntu-latest
     steps:
       - name: Checkout deployment tooling only
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ inputs.commit_sha }}
           persist-credentials: false
           sparse-checkout: apps/install-gateway/scripts/prepare-deployment.mjs
           sparse-checkout-cone-mode: false

@@ -101,6 +101,12 @@ test('Web decouples main pushes from deployment, gates portal/v* tags through pr
 
 test('Worker publishes the exact uploaded version without reconciling Routes or Custom Domains', () => {
   const workflow = parse(readFileSync(new URL('../.github/workflows/deploy-install-gateway.yml', import.meta.url), 'utf8'));
+  assert.equal(workflow.jobs.build.if, "github.ref == 'refs/heads/main'");
+  assert.equal(workflow.jobs.deploy.environment, 'install-gateway-production');
+  for (const job of [workflow.jobs.build, workflow.jobs.deploy]) {
+    const checkout = job.steps.find(step => step.uses?.startsWith('actions/checkout@'));
+    assert.equal(checkout.with.ref, '${{ inputs.commit_sha }}');
+  }
   const publication = workflow.jobs.deploy.steps.find(step => step.name === 'Deploy install gateway worker');
   assert.match(publication.run, /versions upload .*--no-bundle --keep-vars/u);
   assert.match(publication.run, /versions deploy "\$VERSION_ID@100%"/u);
