@@ -1094,6 +1094,11 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	}
 	appSvc := appservice.New(logger, appOptions...)
 	s.appService = appSvc
+	if protected != nil && localAppKernel != nil && cfg.PlatformAppResourcesRoot != "" {
+		if err := appSvc.RegisterHomeHarness(context.Background(), cfg.PlatformAppResourcesRoot, version); err != nil {
+			return nil, fmt.Errorf("initialize Home Harness: %w", err)
+		}
+	}
 	aiSvc.SetLocalAppAssetSource(appSvc.OpenOwnedAudioPreparationSource)
 	aiSvc.SetAppSlotRoutePolicyResolver(appSvc)
 	if protected != nil && localAppKernel != nil {

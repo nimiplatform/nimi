@@ -27,6 +27,162 @@ func personalWeb(op localappop.Operation) context.Context {
 	})
 }
 
+func TestPersonalSessionsRequireCurrentObjectAccess(t *testing.T) {
+	svc := newPersonalWorkService(t)
+	lease := registerWorkCarrier(t, svc)
+	task := submitPersonalWork(t, svc, personalWorkInput("web", "task", "Trip schedule"))
+	inbox := submitPersonalWork(t, svc, inboxQuestion("web", "question"))
+	ref := task.ResolvedWorkSessionRef
+	_, err := svc.ReportBodySessionProjection(workCarrier(localappop.OperationAgentBodyPCProjectionReport), &runtimev1.ReportBodySessionProjectionRequest{
+		WorkSessionRef: ref, DeviceId: "pc", LeaseEpoch: lease.LeaseEpoch, CapabilityNamespace: DefaultPCNamespace, ProjectionSeq: 1,
+		PendingAttention: &runtimev1.PendingAttentionInput{AttentionId: "approval", AttentionKind: "tool_approval", SummaryJson: "task detail"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager := func(op localappop.Operation) context.Context {
+		return testCallerCtxWithDomains("example.manager", "manager", DomainAgentLocal, op, DomainAgentLocal, DomainAgentSessionManage)
+	}
+	worker := func(subject string) func(localappop.Operation) context.Context {
+		return func(op localappop.Operation) context.Context {
+			return testCallerCtxWithDomains("example.worker", subject, DomainAgentLocal, op, DomainAgentLocal, DomainAgentSessionManage, DomainAgentBodyPC)
+		}
+	}
+	for _, tc := range []struct {
+		name   string
+		caller func(localappop.Operation) context.Context
+		tasks  int
+	}{
+		{"manager", manager, 0}, {"other registration", worker("worker-two"), 0}, {"receiver", worker("worker-one"), 1}, {"personal manager", personalDesktop, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, query := range []string{"", "Trip"} {
+				page, err := svc.ListSessions(tc.caller(localappop.OperationAgentSessionList), &runtimev1.ListSessionsRequest{PageSize: 1, SearchQuery: query})
+				if err != nil || int(page.TotalVisibleCount) != tc.tasks || len(page.Items) != min(tc.tasks, 1) || (page.NextPageToken != "") != (tc.tasks > 1) {
+					t.Fatalf("list %q: %v %v", query, page, err)
+				}
+			}
+			ctx, cancel := context.WithCancel(tc.caller(localappop.OperationAgentSessionOverviewWatch))
+			defer cancel()
+			stream := &fakeOverviewStream{ctx: ctx, cancel: cancel}
+			if err := svc.WatchSessionOverview(&runtimev1.WatchSessionOverviewRequest{}, stream); err != context.Canceled {
+				t.Fatal(err)
+			}
+			base := stream.deltas[0]
+			if len(base.UpsertedSessions) != tc.tasks || len(base.AttentionItems) != min(tc.tasks, 1) {
+				t.Fatalf("overview: %v", base)
+			}
+			for i, target := range []string{ref, inbox.ResolvedWorkSessionRef} {
+				_, err := svc.GetSession(tc.caller(localappop.OperationAgentSessionGet), &runtimev1.GetSessionRequest{WorkSessionRef: target, IncludeRecentEvents: true})
+				if i < tc.tasks && err != nil || i >= tc.tasks && status.Code(err) != codes.NotFound {
+					t.Fatalf("get %s: %v", target, err)
+				}
+			}
+			// A native task view never provides personal material to another conversation.
+			decision, _ := accountservice.AuthorizedLocalAppDecisionFromContext(tc.caller(localappop.OperationAgentSessionRouteSubmit))
+			input := BrainTurnExecutionInput{CallerDecision: decision, Session: &runtimev1.WorkSessionRecord{AgentBinding: "local-private", PublisherScopeKey: subjectScopeKey(decision)}}
+			keys, err := svc.EligibleOfflineRecallSlotKeys(t.Context(), input)
+			if err != nil || len(keys) != 0 {
+				t.Fatalf("recall candidates: %v %v", keys, err)
+			}
+			frame, _, err := svc.BuildOfflineSessionRecallInjection(t.Context(), input, []OfflineRecallPointer{{WorkSessionRef: ref}, {WorkSessionRef: inbox.ResolvedWorkSessionRef}})
+			if err != nil || frame != "" {
+				t.Fatalf("recall: %s %v", frame, err)
+			}
+			if tc.tasks < 2 {
+				if _, err := svc.SplitOrRedirectInput(tc.caller(localappop.OperationAgentSessionSplitRedirect), &runtimev1.SplitOrRedirectInputRequest{SourceWorkSessionRef: ref}); status.Code(err) != codes.NotFound {
+					t.Fatalf("fork: %v", err)
+				}
+			}
+		})
+	}
+	if _, err := svc.StopBrainSessionTurn(manager(localappop.OperationAgentSessionBrainTurnStop), &runtimev1.StopBrainSessionTurnRequest{WorkSessionRef: inbox.ResolvedWorkSessionRef}); status.Code(err) != codes.NotFound {
+		t.Fatalf("stop: %v", err)
+	}
+	events, cancel := context.WithTimeout(manager(localappop.OperationAgentSessionBrainEventsSubscribe), time.Second)
+	defer cancel()
+	if err := svc.SubscribeBrainSessionEvents(&runtimev1.SubscribeBrainSessionEventsRequest{WorkSessionRef: inbox.ResolvedWorkSessionRef}, &fakeBrainEventStream{ctx: events}); status.Code(err) != codes.NotFound {
+		t.Fatalf("events: %v", err)
+	}
+	receiver := worker("worker-one")
+	if _, err := svc.UpdateSession(receiver(localappop.OperationAgentSessionUpdate), &runtimev1.UpdateSessionRequest{WorkSessionRef: ref, Title: proto.String("New title")}); err != nil {
+		t.Fatalf("receiver edit: %v", err)
+	}
+	ctx, stop := context.WithCancel(receiver(localappop.OperationAgentSessionOverviewWatch))
+	defer stop()
+	stream := &multiDeltaOverviewStream{ctx: ctx, notify: make(chan struct{}, 2)}
+	done := make(chan error, 1)
+	go func() { done <- svc.WatchSessionOverview(&runtimev1.WatchSessionOverviewRequest{}, stream) }()
+	next := func() *runtimev1.SessionOverviewDelta {
+		t.Helper()
+		select {
+		case <-stream.notify:
+			deltas := stream.snapshot()
+			return deltas[len(deltas)-1]
+		case <-time.After(3 * time.Second):
+			t.Fatal("missing receiver overview")
+			return nil
+		}
+	}
+	if baseline := next(); len(baseline.UpsertedSessions) != 1 || len(baseline.AttentionItems) != 1 {
+		t.Fatalf("missing bound task: %v", baseline)
+	}
+	svc.pcWorkReceivers = nil
+	svc.notifyOverviewChange("acct-1", nil, nil)
+	if delta := next(); len(delta.RemovedWorkSessionRefs) != 1 || delta.RemovedWorkSessionRefs[0] != ref || len(delta.AttentionItems) != 0 {
+		t.Fatalf("stale receiver state: %v", delta)
+	}
+	stop()
+	if err := <-done; err != context.Canceled {
+		t.Fatal(err)
+	}
+	for _, caller := range []func(localappop.Operation) context.Context{manager, receiver, personalWeb} {
+		if _, err := svc.UpdateSession(caller(localappop.OperationAgentSessionUpdate), &runtimev1.UpdateSessionRequest{WorkSessionRef: ref, Archived: proto.Bool(true)}); status.Code(err) != codes.NotFound && status.Code(err) != codes.PermissionDenied {
+			t.Fatalf("archive: %v", err)
+		}
+		if _, err := svc.DeleteSession(caller(localappop.OperationAgentSessionDelete), &runtimev1.DeleteSessionRequest{WorkSessionRef: ref, Confirmed: true}); status.Code(err) != codes.NotFound && status.Code(err) != codes.PermissionDenied {
+			t.Fatalf("delete: %v", err)
+		}
+	}
+}
+
+func TestCarrierAttentionRespectsPersonalScopeBeforeLimit(t *testing.T) {
+	svc := newPersonalWorkService(t)
+	lease := registerWorkCarrier(t, svc)
+	ordinary, err := svc.RouteAndSubmitInput(testCallerCtx("publisher", "other", DomainAgentLocal, localappop.OperationAgentSessionRouteSubmit),
+		&runtimev1.RouteAndSubmitInputRequest{AgentHandle: "local-private", RequestId: "ordinary", EntrySurface: "pc_work_new_session", Text: "Ordinary task"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	personal := submitPersonalWork(t, svc, personalWorkInput("web", "personal", "Personal task"))
+	_, err = svc.ReportBodySessionProjection(workCarrier(localappop.OperationAgentBodyPCProjectionReport), &runtimev1.ReportBodySessionProjectionRequest{
+		WorkSessionRef: ordinary.ResolvedWorkSessionRef, DeviceId: "pc", LeaseEpoch: lease.LeaseEpoch, CapabilityNamespace: DefaultPCNamespace, ProjectionSeq: 1,
+		PendingAttention: &runtimev1.PendingAttentionInput{AttentionId: "ordinary", AttentionKind: "approval", SummaryJson: "private"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// One hundred newer personal attention records share the carrier's trust scope.
+	_, err = svc.store.writeDB.Exec(`WITH RECURSIVE ids(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM ids WHERE i<100)
+		INSERT INTO runtime_session_pending_attention
+		(attention_id,account_id,work_session_ref,agent_binding,attention_kind,trust_scope,summary_json,expires_at,updated_at)
+		SELECT 'personal-'||i,account_id,?,agent_binding,attention_kind,trust_scope,summary_json,expires_at,'9999-01-01T00:00:00Z'
+		FROM runtime_session_pending_attention,ids WHERE attention_id='ordinary'`, personal.ResolvedWorkSessionRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(testCallerCtxWithDomains("example.worker", "worker-one", DomainAgentLocal, localappop.OperationAgentSessionOverviewWatch, DomainAgentLocal, DomainAgentBodyPC))
+	defer cancel()
+	stream := &fakeOverviewStream{ctx: ctx, cancel: cancel}
+	if err := svc.WatchSessionOverview(&runtimev1.WatchSessionOverviewRequest{}, stream); err != context.Canceled {
+		t.Fatal(err)
+	}
+	items := stream.deltas[0].AttentionItems
+	if len(items) != 1 || items[0].AttentionId != "ordinary" || items[0].SummaryJson != "{}" {
+		t.Fatalf("carrier attention: %v", items)
+	}
+}
+
 func TestPersonalSessionWatch(t *testing.T) {
 	svc := personalServiceWithReceiver(t)
 	pc := func(op localappop.Operation) context.Context {
@@ -87,6 +243,10 @@ func TestPersonalSessionWatch(t *testing.T) {
 	if baseline := next(management, 1); !baseline.CarrierOnline || len(baseline.AttentionItems) != 1 {
 		t.Fatalf("missing management data: %v", baseline)
 	}
+	ordinary := watch(testCallerCtxWithDomains("manager", "management", DomainAgentLocal, localappop.OperationAgentSessionOverviewWatch, DomainAgentLocal, DomainAgentSessionManage), false)
+	if baseline := next(ordinary, 1); !baseline.CarrierOnline || len(baseline.AttentionItems) != 0 || len(baseline.UpsertedSessions) != 0 {
+		t.Fatalf("manager saw personal state: %v", baseline)
+	}
 	remote := watch(personalWeb(localappop.OperationAgentSessionOverviewWatch), true)
 	check := func(seq uint64, status string) {
 		t.Helper()
@@ -135,6 +295,18 @@ func TestPersonalSessionWatch(t *testing.T) {
 	}
 	if delta := next(remote, 4); len(delta.UpsertedSessions) != 1 || delta.UpsertedSessions[0].WorkSessionRef != inbox.ResolvedWorkSessionRef || len(delta.RemovedWorkSessionRefs) != 0 {
 		t.Fatalf("unexpected removal or missing inbox: %v", delta)
+	}
+	// The manager sees only the carrier refresh and the unrelated third-party task.
+	if _, err := svc.RouteAndSubmitInput(testCallerCtx("app", "third", DomainAgentLocal, localappop.OperationAgentSessionRouteSubmit),
+		&runtimev1.RouteAndSubmitInputRequest{AgentHandle: "agent", RequestId: "again", Text: "Visible work", EntrySurface: "pc_work_new_session"}); err != nil {
+		t.Fatal(err)
+	}
+	for i, title := range []string{"", "Private task", "Visible work"} {
+		delta := next(ordinary, uint64(i+2))
+		if len(delta.AttentionItems) != 0 || len(delta.RemovedWorkSessionRefs) != 0 ||
+			title == "" && len(delta.UpsertedSessions) != 0 || title != "" && (len(delta.UpsertedSessions) != 1 || delta.UpsertedSessions[0].Title != title) {
+			t.Fatalf("unexpected management update: %v", delta)
+		}
 	}
 }
 

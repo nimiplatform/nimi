@@ -51,12 +51,27 @@ func (s *Service) currentPCWorkReceiver(ctx context.Context, accountID string) (
 	var subject string
 	err := s.store.readDB.QueryRowContext(ctx, "SELECT subject FROM pc_work_handoff_selection WHERE account_id=?", accountID).Scan(&subject)
 	if errors.Is(err, sql.ErrNoRows) {
-		return InstalledPCWorkReceiver{}, ErrNamedRecipientUnavailable
+		return s.defaultPCWorkReceiver(ctx, accountID)
 	}
 	if err != nil {
 		return InstalledPCWorkReceiver{}, err
 	}
 	return s.installedPCWorkReceiver(ctx, accountID, subject)
+}
+
+func (s *Service) defaultPCWorkReceiver(ctx context.Context, accountID string) (InstalledPCWorkReceiver, error) {
+	if s.pcWorkReceivers != nil {
+		receivers, err := s.pcWorkReceivers(ctx, accountID, "")
+		if err != nil {
+			return InstalledPCWorkReceiver{}, err
+		}
+		for _, receiver := range receivers {
+			if receiver.Projection.GetIncludedWithHome() {
+				return receiver, nil
+			}
+		}
+	}
+	return InstalledPCWorkReceiver{}, ErrNamedRecipientUnavailable
 }
 
 func (s *Service) installedPCWorkReceiver(ctx context.Context, accountID, subject string) (InstalledPCWorkReceiver, error) {
@@ -95,6 +110,7 @@ func handoffReceiverForApp(receiver *runtimev1.PcWorkHandoffReceiver) *runtimev1
 	return &runtimev1.PcWorkHandoffReceiver{
 		AppId: receiver.GetAppId(), DisplayName: receiver.GetDisplayName(),
 		ActivitySourceRef: receiver.GetActivitySourceRef(),
+		IncludedWithHome:  receiver.GetIncludedWithHome(),
 	}
 }
 
@@ -143,7 +159,7 @@ func (s *Service) GetPcWorkHandoffReceiver(ctx context.Context, _ *runtimev1.Get
 	response := &runtimev1.GetPcWorkHandoffReceiverResponse{}
 	for _, receiver := range receivers {
 		response.Candidates = append(response.Candidates, receiver.Projection)
-		if receiver.Subject == selected {
+		if receiver.Subject == selected || errors.Is(err, sql.ErrNoRows) && receiver.Projection.GetIncludedWithHome() {
 			response.Selected = receiver.Projection
 		}
 	}
@@ -157,7 +173,12 @@ func (s *Service) SetPcWorkHandoffReceiver(ctx context.Context, req *runtimev1.S
 	}
 	response := &runtimev1.SetPcWorkHandoffReceiverResponse{}
 	if len(req.GetLaunchSelector()) == 0 {
+		receiver, readErr := s.defaultPCWorkReceiver(ctx, accountID)
+		if readErr != nil && !errors.Is(readErr, ErrNamedRecipientUnavailable) {
+			return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+		}
 		_, err = s.store.writeDB.ExecContext(ctx, "DELETE FROM pc_work_handoff_selection WHERE account_id=?", accountID)
+		response.Selected = receiver.Projection
 	} else {
 		if s.pcWorkReceivers == nil {
 			return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)

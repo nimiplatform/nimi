@@ -21,7 +21,7 @@ func (s *Service) canReadBrainEvents(ctx context.Context, decision accountservic
 	if personalOnly {
 		return !row.ContentRestricted && isPersonalInbox(row.Record)
 	}
-	return s.canRouteToSession(ctx, decision, row)
+	return (row.Record.GetPublisherScopeKey() != personalScopeKey || isPersonalInbox(row.Record)) && s.canRouteToSession(ctx, decision, row)
 }
 
 // The two publishers can use the same request ID in the same inbox. Give the
@@ -116,7 +116,7 @@ func (s *Service) personalInboxReceipt(ctx context.Context, decision accountserv
 		ResolvedWorkSessionRef: receipt.ResolvedWorkSessionRef,
 		SessionKind:            receipt.SessionKind,
 		Deduplicated:           receipt.Deduplicated,
-		WorkSessionRecord:      s.projectSessionView(ctx, decision, row, true),
+		WorkSessionRecord:      s.projectPersonalSession(ctx, decision, row, nil),
 		TurnRef:                &turnRef,
 	}, nil
 }

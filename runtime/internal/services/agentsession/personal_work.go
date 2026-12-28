@@ -68,7 +68,7 @@ func (s *Service) personalReceipt(ctx context.Context, decision accountservice.L
 	if row == nil || !isPersonalSession(row) || row.Record.SessionKind != "pc_work" {
 		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AGENT_SESSION_NOT_FOUND)
 	}
-	projected := s.projectSessionView(ctx, decision, row, true)
+	projected := s.projectPersonalSession(ctx, decision, row, nil)
 	return &runtimev1.RouteAndSubmitInputResponse{
 		Outcome: receipt.Outcome, ResolvedWorkSessionRef: receipt.ResolvedWorkSessionRef,
 		SessionKind: receipt.SessionKind, OutboxId: receipt.OutboxId, Deduplicated: receipt.Deduplicated,
@@ -155,7 +155,7 @@ func (s *Service) prepareBodyIntent(ctx context.Context, decision accountservice
 	if row.ContentRestricted || row.HandoffRecipientSubject != "" {
 		subject := row.HandoffRecipientSubject
 		deviceID, online, err = s.store.FindActiveCarrierForSubject(ctx, decision.AccountID, ns, subject, in.Now)
-		in.VerifyRecipient = s.verifyNamedRecipient
+		in.LookupRecipient = s.installedPCWorkReceiver
 	} else {
 		deviceID, online, err = s.store.FindActiveCarrierDevice(ctx, decision.AccountID, ns, in.Now)
 	}
@@ -215,7 +215,7 @@ func (st *Store) workInstructions(ctx context.Context, accountID, ref, outboxID 
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []*runtimev1.WorkInstruction
 	for rows.Next() {
 		in := &runtimev1.WorkInstruction{}
@@ -288,7 +288,7 @@ func (st *Store) personalAttention(ctx context.Context, account, agent, ref stri
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []*runtimev1.PendingAttentionRecord
 	for rows.Next() {
 		item := &runtimev1.PendingAttentionRecord{}

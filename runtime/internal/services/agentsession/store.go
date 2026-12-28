@@ -842,6 +842,7 @@ type readerVisibilityFilter struct {
 	PersonalOnly        bool
 	ContentOnly         bool
 	FullAccount         bool
+	IncludePersonal     bool
 	IncludeCompanion    bool
 	SubjectScopeKey     string
 	ChannelPrefix       string
@@ -853,6 +854,32 @@ type readerVisibilityFilter struct {
 const personalSessionPredicate = `publisher_scope_key = ? AND ((session_kind='general_inbox' AND owner_body_kind='brain')
         OR (session_kind='pc_work' AND owner_body_kind='` + DefaultPCNamespace + `'))
 	AND trust_tier = 'trusted' AND content_restricted = 0`
+
+// Keep object checks and predicate in sync. A native management view may
+// include personal work only with its own grant or as the live PC recipient.
+// Cross-task matching and recall never inherit the receiving App's exception.
+func (v readerVisibilityFilter) canRead(row *sessionRow) bool {
+	rec := row.Record
+	if rec.PublisherScopeKey == personalScopeKey {
+		return isPersonalSession(row) && (v.PersonalOnly || v.FullAccount && !v.ContentOnly &&
+			(v.IncludePersonal || rec.SessionKind == "pc_work" && v.isRecipient(row)))
+	}
+	return !v.PersonalOnly && v.canReadOrdinary(rec)
+}
+
+func (v readerVisibilityFilter) canReadOrdinary(rec *runtimev1.WorkSessionRecord) bool {
+	return v.FullAccount || v.IncludeCompanion && (rec.SessionKind == "companion" || rec.IsPrimaryCompanion) ||
+		v.SubjectScopeKey != "" && rec.PublisherScopeKey == v.SubjectScopeKey ||
+		v.ChannelPrefix != "" && strings.HasPrefix(rec.PublisherScopeKey, v.ChannelPrefix)
+}
+
+func (v readerVisibilityFilter) isRecipient(row *sessionRow) bool {
+	return v.RecipientAuthorized && row.HandoffRecipientSubject == v.ReaderSubject && row.HandoffRecipientAppID == v.RecipientAppID
+}
+
+func (v readerVisibilityFilter) canReadContent(row *sessionRow) bool {
+	return !row.ContentRestricted || row.HandoffSenderSubject != "" && row.HandoffSenderSubject == v.ReaderSubject || v.isRecipient(row)
+}
 
 func encodeSessionPageToken(updatedAt, workSessionRef string) string {
 	raw, _ := json.Marshal(struct {
@@ -905,11 +932,18 @@ func (v readerVisibilityFilter) predicate(content bool) (string, []any) {
 		}
 		scope = "(" + strings.Join(parts, " OR ") + ")"
 	}
-	if v.ContentOnly {
-		// An ordinary native heuristic cannot select another scope's personal work.
-		scope += " AND publisher_scope_key != ?"
+	scope += " AND (publisher_scope_key != ?"
+	args = append(args, personalScopeKey)
+	if v.FullAccount && !v.ContentOnly && (v.IncludePersonal || v.RecipientAuthorized) {
+		scope += " OR (" + personalSessionPredicate
 		args = append(args, personalScopeKey)
+		if !v.IncludePersonal {
+			scope += ` AND session_kind='pc_work' AND handoff_recipient_subject=? AND handoff_recipient_app_id=?`
+			args = append(args, v.ReaderSubject, v.RecipientAppID)
+		}
+		scope += ")"
 	}
+	scope += ")"
 	if content {
 		scope += ` AND (content_restricted=0 OR (handoff_sender_subject!='' AND handoff_sender_subject=?)
                    OR (? AND handoff_recipient_subject!='' AND handoff_recipient_subject=? AND handoff_recipient_app_id=?))`
@@ -1266,7 +1300,7 @@ type routedCommitInput struct {
 	RouteReason              string
 	OutboxEnvelope           *runtimev1.BodyOutboxEnvelope
 	OutboxPayloadHash        string
-	VerifyRecipient          func(context.Context, string, string, string) (bool, error)
+	LookupRecipient          func(context.Context, string, string) (InstalledPCWorkReceiver, error)
 	WorkArtifactIDs          []string
 	EffectivePermissionMode  string
 	InterruptedTurn          *runtimev1.BrainSessionEventEnvelope
@@ -1327,14 +1361,16 @@ func (st *Store) CommitRoutedSubmission(ctx context.Context, in routedCommitInpu
 		WHERE account_id = ? AND work_session_ref = ?`,
 		in.AccountID, rec.WorkSessionRef,
 	).Scan(&liveStatus, &liveDeletedAt, &liveHeadSeq, &liveInboxCount, &liveProjSeq, &liveProjEpoch, &liveReceiptJSON, &liveCreatedAt, &livePermissionMode)
+	requireHomeDefault := false
 	if errors.Is(existsErr, sql.ErrNoRows) && in.Session.HandoffRecipientSubject != "" {
 		var selected string
 		err := tx.QueryRowContext(ctx, "SELECT subject FROM pc_work_handoff_selection WHERE account_id=?", in.AccountID).Scan(&selected)
-		if errors.Is(err, sql.ErrNoRows) || err == nil && selected != in.Session.HandoffRecipientSubject {
-			return nil, false, errSessionConflict
-		}
-		if err != nil {
+		requireHomeDefault = errors.Is(err, sql.ErrNoRows)
+		if err != nil && !requireHomeDefault {
 			return nil, false, err
+		}
+		if in.LookupRecipient == nil || !requireHomeDefault && selected != in.Session.HandoffRecipientSubject {
+			return nil, false, errSessionConflict
 		}
 	}
 	if existsErr == nil {
@@ -1376,14 +1412,14 @@ func (st *Store) CommitRoutedSubmission(ctx context.Context, in routedCommitInpu
 		return nil, false, existsErr
 	}
 
-	if in.VerifyRecipient != nil {
+	if in.LookupRecipient != nil {
 		// Registration can change independently of the saved preference
 		// while this submission waits for the SQLite writer.
-		ok, err := in.VerifyRecipient(ctx, in.AccountID, in.Session.HandoffRecipientSubject, in.Session.HandoffRecipientAppID)
-		if err != nil {
+		receiver, err := in.LookupRecipient(ctx, in.AccountID, in.Session.HandoffRecipientSubject)
+		if err != nil && !errors.Is(err, ErrNamedRecipientUnavailable) {
 			return nil, false, fmt.Errorf("%w: %w", errReceiverLookup, err)
 		}
-		if !ok {
+		if err != nil || receiver.Projection.GetAppId() != in.Session.HandoffRecipientAppID || requireHomeDefault && !receiver.Projection.GetIncludedWithHome() {
 			return nil, false, errSessionConflict
 		}
 	}
@@ -1509,7 +1545,7 @@ func (st *Store) CommitRoutedSubmission(ctx context.Context, in routedCommitInpu
 			in.OutboxEnvelope.CapabilityNamespace, in.OutboxEnvelope.WorkSessionRef,
 			in.OutboxEnvelope.AgentBinding, int32(in.OutboxEnvelope.CommandKind),
 			in.OutboxEnvelope.PayloadJson, in.OutboxPayloadHash, in.OutboxEnvelope.CreatedAt,
-			in.Session.HandoffRecipientSubject, in.Session.HandoffRecipientAppID, in.VerifyRecipient != nil,
+			in.Session.HandoffRecipientSubject, in.Session.HandoffRecipientAppID, in.LookupRecipient != nil,
 		); err != nil {
 			return nil, false, err
 		}
@@ -1628,7 +1664,7 @@ func (st *Store) recoverInterruptedInboxTurns(ctx context.Context, now time.Time
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var accountID, ref, turnRef, requestID string
 		if err := rows.Scan(&accountID, &ref, &turnRef, &requestID); err != nil {
@@ -2396,28 +2432,10 @@ func (st *Store) ListEligibleOfflineRecallSessionRefs(ctx context.Context, accou
 		where = append(where, `agent_binding = ?`)
 		args = append(args, strings.TrimSpace(agentBinding))
 	}
-	if visibility.PersonalOnly {
-		where = append(where, personalSessionPredicate)
-		args = append(args, personalScopeKey)
-	} else if !visibility.FullAccount {
-		var scopeParts []string
-		if visibility.IncludeCompanion {
-			scopeParts = append(scopeParts, `(session_kind = 'companion' OR is_primary_companion = 1)`)
-		}
-		if strings.TrimSpace(visibility.SubjectScopeKey) != "" {
-			scopeParts = append(scopeParts, `publisher_scope_key = ?`)
-			args = append(args, strings.TrimSpace(visibility.SubjectScopeKey))
-		}
-		if strings.TrimSpace(visibility.ChannelPrefix) != "" {
-			scopeParts = append(scopeParts, `substr(publisher_scope_key, 1, length(?)) = ?`)
-			prefix := strings.TrimSpace(visibility.ChannelPrefix)
-			args = append(args, prefix, prefix)
-		}
-		if len(scopeParts) == 0 {
-			return nil, nil
-		}
-		where = append(where, `(`+strings.Join(scopeParts, " OR ")+`)`)
-	}
+	visibility.ContentOnly = true
+	scope, scopeArgs := visibility.predicate(false)
+	where = append(where, scope)
+	args = append(args, scopeArgs...)
 	rows, err := st.readDB.QueryContext(ctx, `SELECT work_session_ref FROM runtime_session WHERE `+strings.Join(where, " AND "), args...)
 	if err != nil {
 		return nil, err
@@ -3443,13 +3461,25 @@ func (st *Store) ApplyBodyProjection(ctx context.Context, accountID, verifiedNS,
 	}, existing, nil
 }
 
-func (st *Store) ListPendingAttention(ctx context.Context, accountID string, now time.Time) ([]*runtimev1.PendingAttentionRecord, error) {
+// @nimi-authority: rule.nimi.runtime.agent-participation.named-pc-handoff-recipient
+func (st *Store) listPendingAttention(ctx context.Context, accountID, agent string, reader readerVisibilityFilter, now time.Time) ([]*runtimev1.PendingAttentionRecord, error) {
+	// An ordinary carrier can see the status of an attention it owns even
+	// without access to the session summary. Personal attention additionally
+	// requires access to its task before the limit.
+	scope, scopeArgs := reader.predicate(false)
+	content, args := reader.predicate(true)
+	args = append(args, accountID, formatRFC3339(now), agent, agent, reader.FullAccount, reader.SubjectScopeKey, personalScopeKey)
+	args = append(args, scopeArgs...)
 	rows, err := st.readDB.QueryContext(ctx, `
-		SELECT attention_id, work_session_ref, agent_binding, attention_kind, trust_scope, summary_json, expires_at, updated_at
-		FROM runtime_session_pending_attention
-		WHERE account_id = ? AND (expires_at = '' OR julianday(expires_at) > julianday(?))
-		ORDER BY updated_at DESC LIMIT 100`,
-		accountID, formatRFC3339(now),
+		SELECT a.attention_id,a.work_session_ref,a.agent_binding,a.attention_kind,a.trust_scope,
+			CASE WHEN a.work_session_ref='' OR (`+content+`) THEN a.summary_json ELSE '{}' END,a.expires_at,a.updated_at
+		FROM runtime_session_pending_attention a LEFT JOIN runtime_session s
+			ON s.work_session_ref=a.work_session_ref AND s.account_id=a.account_id AND s.agent_binding=a.agent_binding
+		WHERE a.account_id=? AND (a.expires_at='' OR julianday(a.expires_at)>julianday(?))
+			AND (?='' OR a.agent_binding=?) AND (? OR a.trust_scope=?)
+			AND (a.work_session_ref='' OR (s.deleted_at='' AND s.status NOT IN ('deleted','deleting')
+				AND (s.publisher_scope_key<>? OR (`+scope+`))))
+		ORDER BY a.updated_at DESC LIMIT 100`, args...,
 	)
 	if err != nil {
 		return nil, err

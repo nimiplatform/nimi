@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -281,6 +282,64 @@ func TestPersonalWorkCandidatesAndExplicitPromotion(t *testing.T) {
 	}
 }
 
+func TestHomeDefaultAppliesOnlyToNewWorkWithoutAPreference(t *testing.T) {
+	svc := newPersonalWorkService(t)
+	installed := svc.pcWorkReceivers
+	withHome := func(ctx context.Context, accountID, subject string) ([]InstalledPCWorkReceiver, error) {
+		items, err := installed(ctx, accountID, subject)
+		for i := range items {
+			items[i].Projection.IncludedWithHome = items[i].Subject == "worker-two"
+		}
+		return items, err
+	}
+	svc.pcWorkReceivers = withHome
+	original := submitPersonalWork(t, svc, personalWorkInput("web", "original", "Original task"))
+	clear := func() {
+		t.Helper()
+		response, err := svc.SetPcWorkHandoffReceiver(t.Context(), &runtimev1.SetPcWorkHandoffReceiverRequest{})
+		if err != nil || response.GetSelected().GetActivitySourceRef() != "src_two" {
+			t.Fatalf("clear to Home: %v %v", response, err)
+		}
+	}
+	clear()
+	continuation := personalWorkInput("web", "continue", "Continue here")
+	continuation.EntrySurface = "pc_work"
+	continuation.ExplicitWorkSessionRef = original.ResolvedWorkSessionRef
+	if got := submitPersonalWork(t, svc, continuation); got.HandoffReceiver.GetActivitySourceRef() != "src_one" {
+		t.Fatalf("existing task moved: %v", got)
+	}
+	newTask := personalWorkInput("web", "new", "New task")
+	newTask.ConfirmedHandoffReceiverRef = proto.String("src_two")
+	if got := submitPersonalWork(t, svc, newTask); got.HandoffReceiver.GetActivitySourceRef() != "src_two" {
+		t.Fatalf("new task did not use Home: %v", got)
+	}
+	// Change the selection after initial resolution, before the writer starts.
+	for _, change := range []string{"preference", "binding"} {
+		t.Run(change, func(t *testing.T) {
+			svc.pcWorkReceivers = withHome
+			clear()
+			svc.pcWorkReceivers = func(ctx context.Context, accountID, subject string) ([]InstalledPCWorkReceiver, error) {
+				items, err := withHome(ctx, accountID, subject)
+				if change == "preference" {
+					svc.pcWorkReceivers = withHome
+					selectWorkReceiver(t, svc, "one")
+				} else {
+					// The same registered subject is no longer Home's default.
+					svc.pcWorkReceivers = installed
+				}
+				return items, err
+			}
+			newTask.RequestId = change
+			if _, err := svc.RouteAndSubmitInput(personalWeb(localappop.OperationAgentSessionRouteSubmit), newTask); status.Code(err) != codes.FailedPrecondition {
+				t.Fatalf("committed stale default: %v", err)
+			}
+			if receipt, err := svc.store.LookupSubmission(t.Context(), "acct-1", "web", change, ""); err != nil || receipt != nil {
+				t.Fatalf("unexpected submission: %v %v", receipt, err)
+			}
+		})
+	}
+}
+
 func TestPersonalWorkRechecksRegistrationAtCommit(t *testing.T) {
 	svc := newPersonalWorkService(t)
 	receivers := svc.pcWorkReceivers
@@ -336,6 +395,10 @@ func TestBoundPCReceiverContinuesPersonalTaskWithoutChangingPreference(t *testin
 	}
 	if detail := workDetail(t, svc, first.ResolvedWorkSessionRef); len(detail.Instructions) != 2 || detail.Instructions[1].Text != input.Text {
 		t.Fatalf("missing cross-terminal continuation: %v", detail)
+	}
+	svc.pcWorkReceivers = nil
+	if _, err := svc.RouteAndSubmitInput(receiver("worker-one"), input); status.Code(err) != codes.NotFound {
+		t.Fatalf("unavailable receiver recovered task by replay: %v", err)
 	}
 }
 
@@ -513,11 +576,29 @@ func TestPersonalWorkTurnPermissionsAndInstructionReports(t *testing.T) {
 
 func TestPersonalWorkOverviewReceiverAndAttentionOnlyChanges(t *testing.T) {
 	svc := newPersonalWorkService(t)
+	previous, err := svc.RegisterBodyCarrier(workCarrier(localappop.OperationAgentBodyPCRegister), &runtimev1.RegisterBodyCarrierRequest{
+		DeviceId: "other", InstanceId: "worker", CapabilityNamespace: DefaultPCNamespace,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	submitPersonalWork(t, svc, personalWorkInput("web", "previous", "pinned to other device"))
+	if _, err := svc.UnregisterBodyCarrier(workCarrier(localappop.OperationAgentBodyPCUnregister), &runtimev1.UnregisterBodyCarrierRequest{
+		DeviceId: "other", CapabilityNamespace: DefaultPCNamespace, LeaseEpoch: previous.LeaseEpoch,
+	}); err != nil {
+		t.Fatal(err)
+	}
 	first := submitPersonalWork(t, svc, personalWorkInput("web", "one", "first"))
 	selectWorkReceiver(t, svc, "two")
 	second := personalWorkInput("web", "two", "second")
 	second.ConfirmedHandoffReceiverRef = proto.String("src_two")
 	submitPersonalWork(t, svc, second)
+	var lookups atomic.Int32
+	installed := svc.pcWorkReceivers
+	svc.pcWorkReceivers = func(ctx context.Context, accountID, subject string) ([]InstalledPCWorkReceiver, error) {
+		lookups.Add(1)
+		return installed(ctx, accountID, subject)
+	}
 	ctx, cancel := context.WithCancel(personalWeb(localappop.OperationAgentSessionOverviewWatch))
 	defer cancel()
 	stream := &multiDeltaOverviewStream{ctx: ctx, notify: make(chan struct{}, 10)}
@@ -541,14 +622,17 @@ func TestPersonalWorkOverviewReceiverAndAttentionOnlyChanges(t *testing.T) {
 		}
 		return nil
 	}
-	if base := next(1); len(base.UpsertedSessions) != 2 || !base.FullBaseline {
+	if base := next(1); len(base.UpsertedSessions) != 3 || !base.FullBaseline {
 		t.Fatalf("initial tasks: %v", base)
+	}
+	if n := lookups.Load(); n != 2 {
+		t.Fatalf("baseline made %d registration lookups for two receivers", n)
 	}
 	lease := registerWorkCarrier(t, svc)
 	if online := next(2); len(online.UpsertedSessions) != 1 || online.UpsertedSessions[0].WorkSessionRef != first.ResolvedWorkSessionRef || !online.UpsertedSessions[0].GetReceiverOnline() {
 		t.Fatalf("receiver liveness: %v", online)
 	}
-	_, err := svc.ReportBodySessionProjection(workCarrier(localappop.OperationAgentBodyPCProjectionReport), &runtimev1.ReportBodySessionProjectionRequest{
+	_, err = svc.ReportBodySessionProjection(workCarrier(localappop.OperationAgentBodyPCProjectionReport), &runtimev1.ReportBodySessionProjectionRequest{
 		DeviceId: "pc", LeaseEpoch: lease.LeaseEpoch, CapabilityNamespace: DefaultPCNamespace, WorkSessionRef: first.ResolvedWorkSessionRef, ProjectionSeq: 1,
 		PendingAttention: &runtimev1.PendingAttentionInput{AttentionId: "approve", AttentionKind: "tool_approval", SummaryJson: "private"},
 	})
@@ -564,7 +648,11 @@ func TestPersonalWorkOverviewReceiverAndAttentionOnlyChanges(t *testing.T) {
 	if _, err := svc.store.writeDB.Exec("UPDATE runtime_session_pending_attention SET expires_at='2020-01-01T00:00:00Z' WHERE attention_id='approve'"); err != nil {
 		t.Fatal(err)
 	}
+	lookups.Store(0)
 	svc.notifyOverviewChange("acct-1", nil, nil)
+	if n := lookups.Load(); n != 2 {
+		t.Fatalf("refresh made %d registration lookups for two receivers", n)
+	}
 	if expired := next(4); len(expired.AttentionItems) != 0 || len(expired.UpsertedSessions) != 0 {
 		t.Fatalf("attention-only expiration: %v", expired)
 	}
@@ -609,7 +697,7 @@ func TestWorkInstructionExtendsExistingOutboxInPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	got, err := st.workInstructions(t.Context(), "account", "task", "")
 	if err != nil || len(got) != 1 || got[0].Status != "received" || got[0].Text != "before restart" || got[0].UpdatedAt != "2026-01-02" {
 		t.Fatalf("pre-existing delivery: %v %v", got, err)

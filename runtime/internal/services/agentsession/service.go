@@ -386,58 +386,57 @@ func (s *Service) SetAgentHandleResolver(fn AgentHandleResolver) {
 	s.mu.Unlock()
 }
 
-func (s *Service) readerCanAccessSessionContent(ctx context.Context, decision accountservice.LocalAppCallerDecision, row *sessionRow) bool {
-	if row == nil || row.Record == nil {
-		return false
-	}
-	if !row.ContentRestricted {
-		return readerCanAccessSession(decision, row.Record)
-	}
-	readerSub := strings.TrimSpace(decision.RegisteredAppSubject)
-	if readerSub == "" {
-		return false
-	}
-	if senderSub := strings.TrimSpace(row.HandoffSenderSubject); senderSub != "" && readerSub == senderSub {
-		return true
-	}
-	if recipientSub := strings.TrimSpace(row.HandoffRecipientSubject); recipientSub != "" && readerSub == recipientSub {
-		if !decision.HasActivatedDomain(DomainAgentBodyPC) {
-			return false
-		}
-		ok, err := s.verifyNamedRecipient(ctx, decision.AccountID, recipientSub, row.HandoffRecipientAppID)
-		return err == nil && ok
-	}
-	return false
-}
-
-func (s *Service) projectSessionReceiver(ctx context.Context, row *sessionRow, owner bool) *runtimev1.PcWorkHandoffReceiver {
+func (s *Service) projectSessionReceiver(ctx context.Context, row *sessionRow, owner bool) (*runtimev1.PcWorkHandoffReceiver, bool) {
 	receiver, err := s.installedPCWorkReceiver(ctx, row.AccountID, row.HandoffRecipientSubject)
 	if err != nil || receiver.Projection.GetAppId() != row.HandoffRecipientAppID {
 		return &runtimev1.PcWorkHandoffReceiver{
 			AppId:             row.HandoffRecipientAppID,
 			ActivitySourceRef: appactivity.AppSourceRef(row.AccountID, row.HandoffRecipientSubject),
-		}
+		}, false
 	}
 	if owner {
-		return receiver.Projection
+		return receiver.Projection, true
 	}
-	return handoffReceiverForApp(receiver.Projection)
+	return handoffReceiverForApp(receiver.Projection), true
 }
 
-func (s *Service) receiverOnline(ctx context.Context, row *sessionRow) bool {
-	rec := row.Record
-	dev, online, err := s.store.FindActiveCarrierForSubject(ctx, row.AccountID, rec.OwnerBodyKind, row.HandoffRecipientSubject, s.now().UTC())
-	if err != nil || !online || rec.DeviceId != "" && rec.DeviceId != "local-default" && rec.DeviceId != dev {
-		return false
+// A batch lives for one account's list, baseline or update only. Device
+// affinity belongs to each task, even when several share one registration.
+type receiverKey struct{ subject, appID, namespace string }
+type receiverState struct {
+	projection *runtimev1.PcWorkHandoffReceiver
+	device     string
+}
+type receiverBatch map[receiverKey]receiverState
+
+func (s *Service) personalReceiver(ctx context.Context, row *sessionRow, batch receiverBatch) (*runtimev1.PcWorkHandoffReceiver, bool) {
+	key := receiverKey{row.HandoffRecipientSubject, row.HandoffRecipientAppID, row.Record.OwnerBodyKind}
+	state, ok := batch[key]
+	if !ok {
+		projection, verified := s.projectSessionReceiver(ctx, row, false)
+		state.projection = projection
+		if verified {
+			device, online, err := s.store.FindActiveCarrierForSubject(ctx, row.AccountID, key.namespace, key.subject, s.now().UTC())
+			if err == nil && online {
+				state.device = device
+			}
+		}
+		if batch != nil {
+			batch[key] = state
+		}
 	}
-	ok, err := s.verifyNamedRecipient(ctx, row.AccountID, row.HandoffRecipientSubject, row.HandoffRecipientAppID)
-	return err == nil && ok
+	device := row.Record.DeviceId
+	return state.projection, state.device != "" && (device == "" || device == "local-default" || device == state.device)
 }
 
-func (s *Service) projectSessionView(ctx context.Context, decision accountservice.LocalAppCallerDecision, row *sessionRow, personalOnly bool) *runtimev1.WorkSessionRecord {
-	if !personalOnly {
-		return s.projectSessionForReader(ctx, decision, row)
+func (s *Service) projectSessionView(ctx context.Context, decision accountservice.LocalAppCallerDecision, row *sessionRow, reader readerVisibilityFilter, batch receiverBatch) *runtimev1.WorkSessionRecord {
+	if !reader.PersonalOnly {
+		return s.projectSessionForReader(ctx, reader, row)
 	}
+	return s.projectPersonalSession(ctx, decision, row, batch)
+}
+
+func (s *Service) projectPersonalSession(ctx context.Context, decision accountservice.LocalAppCallerDecision, row *sessionRow, batch receiverBatch) *runtimev1.WorkSessionRecord {
 	rec := row.Record
 	out := &runtimev1.WorkSessionRecord{
 		WorkSessionRef: rec.WorkSessionRef,
@@ -455,26 +454,27 @@ func (s *Service) projectSessionView(ctx context.Context, decision accountservic
 		out.HeadSeq = rec.HeadSeq
 	}
 	if row.HandoffRecipientSubject != "" {
-		out.HandoffReceiver = s.projectSessionReceiver(ctx, row, false)
-		out.ReceiverOnline = proto.Bool(s.receiverOnline(ctx, row))
+		projection, online := s.personalReceiver(ctx, row, batch)
+		out.HandoffReceiver = projection
+		out.ReceiverOnline = proto.Bool(online)
 	}
 	return out
 }
 
-func (s *Service) projectSessionForReader(ctx context.Context, decision accountservice.LocalAppCallerDecision, row *sessionRow) *runtimev1.WorkSessionRecord {
+func (s *Service) projectSessionForReader(ctx context.Context, reader readerVisibilityFilter, row *sessionRow) *runtimev1.WorkSessionRecord {
 	if row == nil || row.Record == nil {
 		return nil
 	}
 	cloned := proto.Clone(row.Record).(*runtimev1.WorkSessionRecord)
-	contentAllowed := s.readerCanAccessSessionContent(ctx, decision, row)
+	contentAllowed := reader.canReadContent(row)
 	if row.HandoffRecipientSubject != "" {
 		owner := false
 		if s.pcWorkOwner != nil {
 			ownerAccount, ok := s.pcWorkOwner(ctx)
-			owner = ok && ownerAccount == decision.AccountID
+			owner = ok && ownerAccount == row.AccountID
 		}
 		if contentAllowed || owner {
-			cloned.HandoffReceiver = s.projectSessionReceiver(ctx, row, owner)
+			cloned.HandoffReceiver, _ = s.projectSessionReceiver(ctx, row, owner)
 		}
 	}
 	if !contentAllowed {
@@ -482,25 +482,6 @@ func (s *Service) projectSessionForReader(ctx context.Context, decision accounts
 		cloned.LatestReceiptJson = "{}"
 		cloned.WorkspaceRoot = ""
 	}
-	return cloned
-}
-
-// @nimi-authority: rule.nimi.runtime.agent-participation.named-pc-handoff-recipient
-func (s *Service) canReadLinkedSessionContent(ctx context.Context, decision accountservice.LocalAppCallerDecision, workSessionRef string) bool {
-	ref := strings.TrimSpace(workSessionRef)
-	if ref == "" {
-		return true
-	}
-	row, err := s.store.GetSessionIncludingDeleting(ctx, decision.AccountID, ref)
-	return err == nil && s.canRouteToSession(ctx, decision, row)
-}
-
-func (s *Service) projectAttentionForReader(ctx context.Context, decision accountservice.LocalAppCallerDecision, att *runtimev1.PendingAttentionRecord) *runtimev1.PendingAttentionRecord {
-	if att == nil || s.canReadLinkedSessionContent(ctx, decision, att.GetWorkSessionRef()) {
-		return att
-	}
-	cloned := proto.Clone(att).(*runtimev1.PendingAttentionRecord)
-	cloned.SummaryJson = "{}"
 	return cloned
 }
 
@@ -528,7 +509,7 @@ func (s *Service) EligibleOfflineRecallSlotKeys(ctx context.Context, in BrainTur
 	}
 	decision := in.CallerDecision
 	personal := in.Session.GetPublisherScopeKey() == personalScopeKey
-	if personal && !hasPersonalScope(decision) {
+	if personal && (!isPersonalInbox(in.Session) || !hasPersonalScope(decision)) {
 		return nil, nil
 	}
 	refs, err := s.store.ListEligibleOfflineRecallSessionRefs(ctx, decision.AccountID, in.Session.GetAgentBinding(), s.visibilityForReader(ctx, decision, personal))
@@ -1469,13 +1450,9 @@ func (s *Service) dispatchOverviewChange(accountID string, upserted, removed []*
 
 	var activePCCarrierAppID string
 	var carrierOnline bool
-	var allAtt []*runtimev1.PendingAttentionRecord
 	var hostErr error
 	if needHostState {
 		_, activePCCarrierAppID, carrierOnline, hostErr = s.store.FindActiveCarrier(context.Background(), accountID, DefaultPCNamespace, s.now().UTC())
-		if hostErr == nil {
-			allAtt, hostErr = s.store.ListPendingAttention(context.Background(), accountID, s.now().UTC())
-		}
 	}
 
 	// Notifications can arrive after a newer transaction. Read the current record
@@ -1504,15 +1481,24 @@ func (s *Service) dispatchOverviewChange(accountID string, upserted, removed []*
 		}
 		var visibleRemoved []string
 		var visibleSessions []*runtimev1.WorkSessionRecord
+		reader := s.visibilityForReader(sub.ctx, sub.decision, sub.personalOnly)
+		batch := make(receiverBatch)
+		if !sub.personalOnly && !reader.IncludePersonal && !reader.RecipientAuthorized {
+			// A PC receiver can lose its registration between task updates.
+			for ref := range sub.personalRefs {
+				visibleRemoved = append(visibleRemoved, ref)
+				delete(sub.personalRefs, ref)
+			}
+		}
 		remove := func(rec *runtimev1.WorkSessionRecord) {
 			ref := rec.GetWorkSessionRef()
-			if sub.personalOnly {
+			if sub.personalOnly || rec.PublisherScopeKey == personalScopeKey {
 				// Only remove references this subscription has actually seen.
 				if _, ok := sub.personalRefs[ref]; !ok {
 					return
 				}
 				delete(sub.personalRefs, ref)
-			} else if !readerCanAccessSession(sub.decision, rec) {
+			} else if !reader.canReadOrdinary(rec) {
 				return
 			}
 			visibleRemoved = append(visibleRemoved, ref)
@@ -1524,12 +1510,14 @@ func (s *Service) dispatchOverviewChange(accountID string, upserted, removed []*
 			}
 			if rec.GetArchivedAt() != "" && !sub.includeArchived {
 				remove(rec)
-			} else if canReadSessionView(sub.decision, row, sub.personalOnly) {
-				view := s.projectSessionView(sub.ctx, sub.decision, row, sub.personalOnly)
+			} else if reader.canRead(row) {
+				view := s.projectSessionView(sub.ctx, sub.decision, row, reader, batch)
 				visibleSessions = append(visibleSessions, view)
-				if sub.personalOnly {
+				if isPersonalSession(row) {
 					sub.personalRefs[rec.WorkSessionRef] = watchedSession{row, view.GetReceiverOnline()}
 				}
+			} else if rec.PublisherScopeKey == personalScopeKey {
+				remove(rec)
 			}
 		}
 		for _, rec := range removed {
@@ -1544,10 +1532,13 @@ func (s *Service) dispatchOverviewChange(accountID string, upserted, removed []*
 			// change the view without updating the underlying session row.
 			if len(upserted) == 0 && len(removed) == 0 {
 				for ref, watched := range sub.personalRefs {
-					if watched.row.HandoffRecipientSubject == "" || s.receiverOnline(sub.ctx, watched.row) == watched.online {
+					if watched.row.HandoffRecipientSubject == "" {
 						continue
 					}
-					view := s.projectSessionView(sub.ctx, sub.decision, watched.row, true)
+					if _, online := s.personalReceiver(sub.ctx, watched.row, batch); online == watched.online {
+						continue
+					}
+					view := s.projectPersonalSession(sub.ctx, sub.decision, watched.row, batch)
 					visibleSessions = append(visibleSessions, view)
 					sub.personalRefs[ref] = watchedSession{watched.row, view.GetReceiverOnline()}
 				}
@@ -1566,6 +1557,17 @@ func (s *Service) dispatchOverviewChange(accountID string, upserted, removed []*
 		if !attentionChanged && (sub.personalOnly || len(current) > 0 || len(removed) > 0) && len(visibleSessions) == 0 && len(visibleRemoved) == 0 {
 			continue
 		}
+		if !sub.personalOnly {
+			attention, err := s.store.listPendingAttention(sub.ctx, accountID, sub.agentRef, reader, s.now().UTC())
+			if err != nil {
+				select {
+				case sub.overflow <- struct{}{}:
+				default:
+				}
+				continue
+			}
+			sub.attention = attention
+		}
 		s.mu.Lock()
 		sub.seq++
 		seq := sub.seq
@@ -1575,17 +1577,11 @@ func (s *Service) dispatchOverviewChange(accountID string, upserted, removed []*
 			FullBaseline:           false,
 			UpsertedSessions:       visibleSessions,
 			RemovedWorkSessionRefs: visibleRemoved,
+			AttentionItems:         sub.attention,
 		}
-		if sub.personalOnly {
-			delta.AttentionItems = sub.attention
-		} else {
+		if !sub.personalOnly {
 			delta.CarrierOnline = carrierOnline
 			delta.ActivePcCarrierAppId = activePCCarrierAppID
-			for _, att := range allAtt {
-				if (sub.agentRef == "" || sub.agentRef == att.GetAgentBinding()) && readerCanAccessAttention(sub.decision, att) {
-					delta.AttentionItems = append(delta.AttentionItems, s.projectAttentionForReader(sub.ctx, sub.decision, att))
-				}
-			}
 		}
 		select {
 		case sub.ch <- delta:

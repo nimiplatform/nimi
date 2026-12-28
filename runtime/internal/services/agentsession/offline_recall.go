@@ -35,9 +35,11 @@ func (s *Service) BuildOfflineSessionRecallInjection(
 	decision := in.CallerDecision
 	agentBinding := in.Session.GetAgentBinding()
 	personal := in.Session.GetPublisherScopeKey() == personalScopeKey
-	if len(pointers) == 0 || agentBinding == "" || (personal && !hasPersonalScope(decision)) {
+	if len(pointers) == 0 || agentBinding == "" || (personal && (!isPersonalInbox(in.Session) || !hasPersonalScope(decision))) {
 		return "", nil, nil
 	}
+	reader := s.visibilityForReader(ctx, decision, personal)
+	reader.ContentOnly = true
 	sorted := append([]OfflineRecallPointer(nil), pointers...)
 	sort.SliceStable(sorted, func(i, j int) bool {
 		return sorted[i].Score > sorted[j].Score
@@ -74,7 +76,7 @@ func (s *Service) BuildOfflineSessionRecallInjection(
 			// never inject them into cross-session general Q&A recall or model input.
 			continue
 		}
-		if !canReadSessionView(decision, sess, personal) {
+		if !reader.canRead(sess) {
 			// Unauthorized pointer titles MUST NEVER enter model context!
 			continue
 		}

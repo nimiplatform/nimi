@@ -378,12 +378,30 @@ func partnerChatReceivers(ctx context.Context, kernel *localappkernel.Kernel, ac
 	return items, ctx.Err()
 }
 
+func homeHarnessReceiver(accountID string, reg localappkernel.Registration) agentsession.InstalledPCWorkReceiver {
+	return agentsession.InstalledPCWorkReceiver{
+		Subject: reg.RegisteredAppSubject,
+		Projection: &runtimev1.PcWorkHandoffReceiver{
+			IncludedWithHome: true,
+			AppId:            reg.AppID, DisplayName: reg.DisplayName, LaunchSelector: []byte(reg.RegistrationHandle),
+			ActivitySourceRef: appactivity.AppSourceRef(accountID, reg.RegisteredAppSubject),
+		},
+	}
+}
+
 func installedPCWorkReceivers(ctx context.Context, kernel *localappkernel.Kernel, accountID, subject string, logger *slog.Logger) ([]agentsession.InstalledPCWorkReceiver, error) {
 	packages := kernel.PackageLifecycle()
+	var receivers []agentsession.InstalledPCWorkReceiver
 	var releases []localappkernel.CommittedRelease
 	var development []localappkernel.Registration
 	if subject == "" {
-		var err error
+		home, err := kernel.Registrations().GetActiveByBindingSlot(ctx, appservice.HomeHarnessBindingSlot)
+		if err == nil && appservice.IsHomeHarness(home) {
+			receivers = append(receivers, homeHarnessReceiver(accountID, home))
+		} else if err != nil && !errors.Is(err, localappkernel.ErrNotFound) &&
+			!errors.Is(err, localappkernel.ErrRegistrationUnavailable) && !errors.Is(err, localappkernel.ErrRegistrationTombstoned) {
+			return nil, err
+		}
 		development, err = kernel.Registrations().ListDevelopment(ctx)
 		if err != nil {
 			return nil, err
@@ -399,6 +417,9 @@ func installedPCWorkReceivers(ctx context.Context, kernel *localappkernel.Kernel
 		}
 		if err != nil {
 			return nil, err
+		}
+		if appservice.IsHomeHarness(reg) {
+			return []agentsession.InstalledPCWorkReceiver{homeHarnessReceiver(accountID, reg)}, nil
 		}
 		if reg.SourceClass == localappkernel.SourceClassLocalDevelopment {
 			return developmentPCWorkReceivers(ctx, kernel, accountID, []localappkernel.Registration{reg}, logger)
@@ -418,10 +439,11 @@ func installedPCWorkReceivers(ctx context.Context, kernel *localappkernel.Kernel
 		}
 		releases = []localappkernel.CommittedRelease{release}
 	}
-	receivers, err := developmentPCWorkReceivers(ctx, kernel, accountID, development, logger)
+	devReceivers, err := developmentPCWorkReceivers(ctx, kernel, accountID, development, logger)
 	if err != nil {
 		return nil, err
 	}
+	receivers = append(receivers, devReceivers...)
 	for _, release := range releases {
 		status, err := kernel.Registrations().Status(ctx, release.RegistrationHandle)
 		if errors.Is(err, localappkernel.ErrNotFound) {

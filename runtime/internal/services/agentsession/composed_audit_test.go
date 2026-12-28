@@ -1163,7 +1163,7 @@ func TestAuditBrainLiveDeltasAndClearAttentionAndZeroEpochConverges(t *testing.T
 	}); err != nil {
 		t.Fatalf("ReportBodySessionProjection with strict mode & ClearPendingAttention failed: %v", err)
 	}
-	atts, err := svc.Store().ListPendingAttention(context.Background(), "acct-1", clock)
+	atts, err := svc.Store().listPendingAttention(context.Background(), "acct-1", "", readerVisibilityFilter{FullAccount: true}, clock)
 	if err != nil || len(atts) != 0 {
 		t.Fatalf("clear pending attention: items=%v err=%v", atts, err)
 	}
