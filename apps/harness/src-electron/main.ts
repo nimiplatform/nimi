@@ -10,7 +10,7 @@ import { app, dialog, shell, BrowserWindow, ipcMain, Menu, protocol, session, ut
 import { configureNimiElectronAppHostProfile } from '@nimiplatform/kit/shell/electron/host-profile';
 import type { PermissionMode } from './harness.js';
 import { HarnessEngineWorkerClient } from './engine-worker.js';
-import { focusWorkbenchWindow, installWorkbenchPermissions, registerWorkspaceCommands } from './workbench-host.js';
+import { allowWorkbenchRendererStorageJson, focusWorkbenchWindow, installWorkbenchPermissions, registerWorkspaceCommands } from './workbench-host.js';
 
 declare const __NIMI_ELECTRON_PRODUCTION__: boolean;
 
@@ -207,6 +207,7 @@ void app.whenReady().then(async () => {
     allowedRendererUrls,
     assetMediaPlatform: { protocol, webRequest: session.defaultSession.webRequest, webContents },
     ipcMain,
+    allowRendererStorageJson: allowWorkbenchRendererStorageJson,
     async agentCenterOpenFileDialog({ kind, multiple, filters, title }) {
       if (kind !== 'file' || multiple || !filters?.length) {
         throw new Error('Nimi Center requires a single file with a supported format.');

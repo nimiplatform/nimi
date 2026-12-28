@@ -355,6 +355,8 @@ export type NimiElectronStandardShellHost = {
   readonly capabilitySetRef?: string;
   readonly allowAllStandardShellCommands?: boolean;
   readonly localAppHost?: import('./local-app-host.js').NimiElectronLocalAppHost;
+  /** Restrict Local App renderer reads, writes and removals of JSON documents. */
+  readonly allowRendererStorageJson?: (relativePath: string) => boolean;
   readonly localAppAssetMediaHost?: import('./app-asset-protocol.js').NimiElectronLocalAppAssetMediaHost;
   readonly standardDataRootBinding?: NimiElectronStandardDataRootBinding;
   readonly runDataRootOperation?: <T>(operation: () => Promise<T>) => Promise<T>;

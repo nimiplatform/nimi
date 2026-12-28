@@ -26,6 +26,13 @@ test('workspace roots are local project folders, including ordinary projects ins
   assert.equal(await validateWorkspaceDir(project), await realpath(project));
   assert.equal(isControlPlanePath(join(project, 'notes.txt'), project), false);
   assert.equal(isControlPlanePath(join(project, 'scripts', 'notes.txt'), project), true);
+  for (const control of ['.GiT', '.GitHub', '.husky', '.VSCode']) {
+    const folder = join(temp, control);
+    for (const selected of [folder, join(folder, 'project')]) {
+      assert.equal(isControlPlanePath('notes.txt', selected), true);
+      assert.equal(isControlPlanePath(join(selected, 'notes.txt'), selected), true);
+    }
+  }
   await assert.rejects(validateWorkspaceDir(temp, [project]), /internal data/);
   await assert.rejects(validateWorkspaceDir(project, [temp]), /internal data/);
   for (const protectedDir of ['.SSH', '.aws', '.gnupg', '.kube']) {
@@ -33,6 +40,17 @@ test('workspace roots are local project folders, including ordinary projects ins
     await mkdir(descendant, { recursive: true });
     await assert.rejects(validateWorkspaceDir(descendant), /protected credential/);
   }
+});
+
+test('macOS rejects an unverifiable root spelling without breaking approval classification', async t => {
+  const temp = await mkdtemp(join(tmpdir(), 'harness-spelling-'));
+  t.after(() => rm(temp, { recursive: true, force: true }));
+  const parent = await realpath(temp);
+  const missing = join(parent, 'Gone');
+  const variant = join(parent, 'gone');
+  t.mock.property(process, 'platform', 'darwin');
+  assert.throws(() => resolveSafeWorkspacePath(missing, variant), /Cannot verify/);
+  assert.equal(isControlPlanePath(variant, missing), true);
 });
 
 test('macOS rejects a mounted volume root but accepts projects immediately inside it', async t => {

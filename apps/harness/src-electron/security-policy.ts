@@ -142,15 +142,17 @@ export function validateRawWorkspacePathInput(rawPath: string): void {
 
 // A Mac may have both case-sensitive and case-insensitive volumes. For an
 // alternate absolute spelling, ask the volume about the existing root only.
-function projectPath(root: string, rawPath: string): string {
+function projectPath(root: string, rawPath: string): string | undefined {
   const candidate = resolve(root, rawPath);
-  if (process.platform !== 'darwin' || !isAbsolute(rawPath) || candidate.startsWith(root + sep)) return candidate;
+  if (process.platform !== 'darwin' || !isAbsolute(rawPath) || candidate === root || candidate.startsWith(root + sep)) return candidate;
   const components = candidate.replace(/^\/(var|tmp|etc)(?=\/|$)/, '/private/$1').split('/');
   const prefix = components.splice(0, root.split('/').length).join('/');
-  if (prefix.normalize().toLowerCase() === root.normalize().toLowerCase() && realpathSync.native(prefix) === root) {
-    return join(root, ...components);
+  if (prefix.normalize().toLowerCase() !== root.normalize().toLowerCase()) return candidate;
+  try {
+    return realpathSync.native(prefix) === root ? join(root, ...components) : undefined;
+  } catch {
+    return undefined;
   }
-  return candidate;
 }
 
 export function resolveSafeWorkspacePath(workspaceRoot: string, rawPath: string): {
@@ -160,6 +162,7 @@ export function resolveSafeWorkspacePath(workspaceRoot: string, rawPath: string)
   validateRawWorkspacePathInput(rawPath);
   const root = resolve(workspaceRoot);
   const candidate = projectPath(root, rawPath);
+  if (!candidate) throw new Error('Cannot verify this path against the active workspace root.');
   const rel = relative(root, candidate);
   if (rel === '..' || rel.startsWith('..' + sep) || rel.startsWith('../') || isAbsolute(rel)) {
     throw new Error(`Path "${rawPath}" escapes the active workspace root.`);
@@ -233,16 +236,15 @@ export function isSensitivePath(rawPath: string, workspaceRoot?: string): boolea
  * even under workspace-edit mode.
  */
 export function isControlPlanePath(rawPath: string, workspaceRoot?: string): boolean {
-  const norm = normalizePosixForPolicy(workspaceRoot
-    ? relative(workspaceRoot, projectPath(workspaceRoot, rawPath)) : rawPath);
-  if (!norm) return false;
-  const parts = norm.split('/').filter(Boolean);
+  const target = workspaceRoot ? projectPath(workspaceRoot, rawPath) : rawPath;
+  // An approval view may outlive its folder. Never downgrade an unresolved target.
+  if (target === undefined) return true;
+  const full = normalizePosixForPolicy(target).split('/');
+  if (full.some(p => p === '.git' || p === '.github' || p === '.husky' || p === '.vscode')) return true;
+  // Ordinary ancestor names such as Scripts do not make a project a control directory.
+  const parts = workspaceRoot ? normalizePosixForPolicy(relative(workspaceRoot, target)).split('/') : full;
+  if (parts.includes('scripts')) return true;
   const name = (parts[parts.length - 1] ?? '').replace(/[. ]+$/g, '');
-
-  // Check control-plane directories at ANY depth (catches ./.git/config AND sub/.git/hooks/*).
-  if (parts.some(p => p === '.git' || p === '.github' || p === '.husky' || p === '.vscode' || p === 'scripts')) {
-    return true;
-  }
   if (
     name === 'package.json'
     || name === 'package-lock.json'

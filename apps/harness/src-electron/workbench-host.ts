@@ -1,5 +1,11 @@
 import type { BrowserWindow, IpcMain, IpcMainInvokeEvent, Session } from 'electron';
 
+// Only the host maintains the session catalog, storage namespace and device ID.
+export function allowWorkbenchRendererStorageJson(relativePath: string): boolean {
+  return relativePath === 'instruction-presets-v1.json'
+    || /^desktop-draft-(?:main|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\.json$/u.test(relativePath);
+}
+
 export async function focusWorkbenchWindow(host: {
   canActivate(): boolean;
   current(): BrowserWindow | undefined;
@@ -11,6 +17,8 @@ export async function focusWorkbenchWindow(host: {
   if (!host.current()) await host.create();
   const window = host.current();
   if (!host.canActivate() || !window || window.isDestroyed()) return false;
+  // A renderer crash leaves its BrowserWindow alive. Reload on activation only.
+  if (window.webContents.isCrashed() && !window.webContents.isLoading()) window.reload();
   if (window.isMinimized()) window.restore();
   if (!window.isVisible()) window.show();
   if (!window.isFocused()) window.focus();

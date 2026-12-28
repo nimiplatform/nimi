@@ -1,6 +1,43 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { focusWorkbenchWindow, installWorkbenchPermissions, registerWorkspaceCommands } from '../dist-electron/workbench-host.js';
+import { allowWorkbenchRendererStorageJson, focusWorkbenchWindow, installWorkbenchPermissions, registerWorkspaceCommands } from '../dist-electron/workbench-host.js';
+import { createSessionDrafts } from '../src/product/session-drafts.ts';
+import { presetsForScope } from '../src/product/session-presets.ts';
+
+test('the renderer can persist drafts and presets but cannot access engine documents or aliases', async () => {
+  const documents = new Map();
+  const scope = {
+    signal: new AbortController().signal,
+    client: { storage: {
+      async readJson(path) {
+        assert.equal(allowWorkbenchRendererStorageJson(path), true, path);
+        if (!documents.has(path)) throw { code: 'not-found' };
+        return { value: documents.get(path) };
+      },
+      async writeJson(path, value) {
+        assert.equal(allowWorkbenchRendererStorageJson(path), true, path);
+        documents.set(path, value);
+      },
+    } },
+  };
+  const drafts = createSessionDrafts(scope);
+  for (const id of ['main', crypto.randomUUID()]) {
+    drafts.put(id, { ...await drafts.load(id), text: id });
+    await drafts.flush(id);
+    assert.equal((await createSessionDrafts(scope).load(id)).text, id);
+  }
+  const presets = presetsForScope(scope);
+  await presets.load();
+  await presets.add({ id: 'one', name: 'One', text: 'First instruction' });
+  const reopened = presetsForScope({ ...scope });
+  await reopened.load();
+  assert.deepEqual(reopened.getSnapshot(), presets.getSnapshot());
+  for (const path of [
+    'harness-device-id.json', 'harness-namespace.json', 'harness-sessions.json', 'HARNESS-SESSIONS.json',
+    'desktop-draft-main/../harness-sessions.json', 'desktop-draft-main.json/other.json', 'desktop-draft-unknown.json',
+    'desktop-draft-MAIN.json', 'other/instruction-presets-v1.json', 'future.json',
+  ]) assert.equal(allowWorkbenchRendererStorageJson(path), false, path);
+});
 
 test('reopening a background workbench reuses the window and respects shutdown and renderer reset', async () => {
   let allowed = true, window;
@@ -13,6 +50,7 @@ test('reopening a background workbench reuses the window and respects shutdown a
       let restored = false, visible = false, focused = false;
       window = {
         isDestroyed: () => false,
+        webContents: { isCrashed: () => false },
         isMinimized: () => !restored, restore() { restored = true; actions.push('restore'); },
         isVisible: () => visible, show() { visible = true; actions.push('show'); },
         isFocused: () => focused, focus() { focused = true; actions.push('focus'); },
@@ -21,6 +59,11 @@ test('reopening a background workbench reuses the window and respects shutdown a
   };
   await Promise.all([focusWorkbenchWindow(host), focusWorkbenchWindow(host)]);
   assert.deepEqual(actions, ['create', 'restore', 'show', 'focus']);
+  let loading = false;
+  window.webContents = { isCrashed: () => true, isLoading: () => loading };
+  window.reload = () => { actions.push('reload'); loading = true; };
+  await Promise.all([focusWorkbenchWindow(host), focusWorkbenchWindow(host)]);
+  assert.deepEqual(actions, ['create', 'restore', 'show', 'focus', 'reload']);
   window = undefined;
   allowed = false;
   assert.equal(await focusWorkbenchWindow(host), false);

@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { registerNimiElectronAppBridge } from '../src/main/app-bridge.js';
-import { FakeIpcMain } from './electron-shell-test-utils.js';
+import { FakeIpcMain, createInvokeEvent, invokeBridge } from './electron-shell-test-utils.js';
 import type { NimiElectronAppBusinessServices } from '../src/main/app-business-services.js';
 import type { NimiElectronLocalAppHost, NimiElectronLocalAppMaintenanceFailure } from '../src/main/local-app-host.js';
 import { dispatchElectronLocalAppCommand } from '../src/main/local-app-commands.js';
@@ -69,6 +69,48 @@ it('closes renderer conversation waits on invalidation and unregister without de
     expect(closed).toContain('conversation-2');
     await Promise.resolve();
     expect(sent).not.toHaveBeenCalled();
+  } finally { bridge.unregister(); }
+});
+
+it('limits renderer JSON operations across rebind without restricting the Host storage service', async () => {
+  const ipcMain = new FakeIpcMain();
+  const url = 'http://localhost:1430/';
+  const input = {
+    appId: 'fixture.storage', allowedRendererUrls: [url], ipcMain,
+    assetMediaPlatform: { protocol: { handle: () => undefined, unhandle: () => undefined }, webRequest: { onBeforeRequest: () => undefined }, webContents: { fromId: () => undefined } },
+  };
+  expect(() => registerNimiElectronAppBridge({ ...input, allowRendererStorageJson: true as never })).toThrow(/Host function/);
+  const policy = vi.fn((path: string) => path === 'draft.json');
+  const bridge = registerNimiElectronAppBridge({ ...input, allowRendererStorageJson: policy });
+  const { event } = createInvokeEvent();
+  const invoke = (command: string, relativePath: string) => invokeBridge(ipcMain, {
+    ...event, senderFrame: { ...event.senderFrame, url },
+  }, {
+    command, payload: { payload: { relativePath, ...(command === NIMI_STANDARD_SHELL_COMMANDS['storage.writeJson'] ? { value: {} } : {}) } },
+  });
+  const read = vi.fn(lifecycle.host!.storageReadJson);
+  const write = vi.fn(async () => ({ value: {}, sizeBytes: 2 }));
+  const remove = vi.fn(async () => ({ removed: true }));
+  Object.assign(lifecycle.host!, { storageReadJson: read, storageWriteJson: write, storageRemoveJson: remove });
+  try {
+    lifecycle.ready();
+    await expect(invoke(NIMI_STANDARD_SHELL_COMMANDS['storage.readJson'], '../draft.json')).rejects.toMatchObject({ code: 'invalid-payload' });
+    expect(policy).not.toHaveBeenCalled();
+    for (const operation of ['storage.readJson', 'storage.writeJson', 'storage.removeJson'] as const) {
+      const command = NIMI_STANDARD_SHELL_COMMANDS[operation];
+      await expect(invoke(command, 'private.json')).rejects.toMatchObject({ code: 'access-denied' });
+      await expect(invoke(command, 'draft.json')).resolves.toBeDefined();
+    }
+    for (const method of [read, write, remove]) expect(method).toHaveBeenCalledTimes(1);
+    const retired = bridge.services;
+    lifecycle.invalidate();
+    lifecycle.ready();
+    await expect(invoke(NIMI_STANDARD_SHELL_COMMANDS['storage.readJson'], 'private.json')).rejects.toMatchObject({ code: 'access-denied' });
+    await expect(retired.storage.readJson('private.json')).rejects.toMatchObject({ reasonCode: 'session-invalid' });
+    await expect(bridge.services.storage.readJson('private.json')).resolves.toMatchObject({ value: { current: true } });
+    await expect(bridge.services.storage.writeJson('private.json', {})).resolves.toMatchObject({ value: {} });
+    await expect(bridge.services.storage.removeJson('private.json')).resolves.toBeDefined();
+    for (const method of [read, write, remove]) expect(method).toHaveBeenCalledTimes(2);
   } finally { bridge.unregister(); }
 });
 

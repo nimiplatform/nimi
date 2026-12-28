@@ -445,6 +445,7 @@ export function registerNimiElectronRuntimeBridge(
       return gate(() => inDocumentOrder(async () => {
         const result = await rendererStreams.run(streamOpening, localHost, command, standardPayload, () => dispatchElectronLocalAppCommand({
           host: localHost,
+          allowRendererStorageJson: effectiveStandardShellHost.allowRendererStorageJson,
           payload: standardPayload,
           command,
           sendEvent: event.sender?.send

@@ -38,7 +38,7 @@ import {
   type NimiElectronLocalAppJson,
   type NimiElectronLocalAppRecord,
 } from './local-app-host.js';
-import { NimiElectronShellHostError } from './types.js';
+import { NimiElectronShellHostError, type NimiElectronStandardShellHost } from './types.js';
 import { protectedRuntimeCode } from './errors.js';
 
 const AIC_COMMANDS = {
@@ -290,6 +290,7 @@ export function isElectronLocalAppPullWait(command: string, payload: Readonly<Re
 
 export async function dispatchElectronLocalAppCommand(input: {
   readonly host: NimiElectronLocalAppHost | undefined;
+  readonly allowRendererStorageJson?: NimiElectronStandardShellHost['allowRendererStorageJson'];
   readonly command: string;
   readonly payload: Readonly<Record<string, unknown>>;
   readonly sendEvent?: (eventName: string, payload: NimiElectronLocalAppRecord) => void;
@@ -303,7 +304,7 @@ export async function dispatchElectronLocalAppCommand(input: {
   if (method === 'integrationPutConnection') { const { endpoint: _endpoint, secret: _secret, ...scope } = input.payload; assertNoForbiddenAuthority(scope, input.command); }
   else assertNoForbiddenAuthority(input.payload, input.command);
   let payload: NimiElectronLocalAppRecord;
-  try { payload = validatePayload(method, input.payload, input.command); }
+  try { payload = validatePayload(method, input.payload, input.command, input.allowRendererStorageJson); }
   catch (error) {
     if (error instanceof NimiElectronShellHostError) throw error;
     throw invalidPayload(input.command, 'local-app input violates its typed contract');
@@ -476,6 +477,7 @@ function validatePayload(
   method: RendererLocalAppHostMethod,
   payload: Readonly<Record<string, unknown>>,
   command: string,
+  allowRendererStorageJson?: NimiElectronStandardShellHost['allowRendererStorageJson'],
 ): NimiElectronLocalAppRecord {
   switch (method) {
     case 'sessionStatus':
@@ -1286,11 +1288,11 @@ function validatePayload(
       return { agentHandle: requiredText(payload.agentHandle, 'agentHandle', command, MAX_IDENTIFIER_LENGTH), confirmed: true };
     case 'storageReadJson':
     case 'storageRemoveJson':
-      return storagePathPayload(payload, command);
+      return storagePathPayload(payload, command, allowRendererStorageJson);
     case 'storageWriteJson':
       assertExactKeys(payload, ['relativePath', 'value'], command);
       validateStorageJsonValue(payload.value, command);
-      return { ...storagePathPayload({ relativePath: payload.relativePath }, command), value: payload.value as NimiElectronLocalAppRecord[string] };
+      return { ...storagePathPayload({ relativePath: payload.relativePath }, command, allowRendererStorageJson), value: payload.value as NimiElectronLocalAppRecord[string] };
     case 'assetStat':
     case 'assetRemove':
     case 'assetReveal':
@@ -1736,10 +1738,20 @@ function identifiers(
 function storagePathPayload(
   payload: Readonly<Record<string, unknown>>,
   command: string,
+  allowRendererStorageJson: NimiElectronStandardShellHost['allowRendererStorageJson'],
 ): NimiElectronLocalAppRecord {
   assertExactKeys(payload, ['relativePath'], command);
   const relativePath = typeof payload.relativePath === 'string' ? payload.relativePath : '';
   if (!isCanonicalStoragePath(relativePath)) throw invalidPayload(command, 'relativePath is invalid');
+  if (allowRendererStorageJson && allowRendererStorageJson(relativePath) !== true) {
+    throw new NimiElectronShellHostError({
+      code: 'access-denied',
+      message: 'The App host denies renderer access to this document',
+      reasonCode: 'access-denied',
+      actionHint: 'use_renderer_accessible_storage_path',
+      details: { command },
+    });
+  }
   return { relativePath };
 }
 

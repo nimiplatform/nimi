@@ -38,7 +38,7 @@ import {
 
 const LOCAL_APP_PROTECTED_CARRIER_SENTINEL = 'local-app-protected-carrier-only';
 const REQUIRED_INPUT_KEYS = ['allowedRendererUrls', 'appId', 'assetMediaPlatform', 'ipcMain'] as const;
-const OPTIONAL_INPUT_KEYS = ['allowResourcePackImport', 'agentCenterOpenFileDialog', 'appCommandHandlers', 'onSessionInvalidated', 'onSessionReady', 'chromeHost', 'localAiBridge'] as const;
+const OPTIONAL_INPUT_KEYS = ['allowResourcePackImport', 'allowRendererStorageJson', 'agentCenterOpenFileDialog', 'appCommandHandlers', 'onSessionInvalidated', 'onSessionReady', 'chromeHost', 'localAiBridge'] as const;
 const ALLOWED_LOCAL_AI_BRIDGE_KEYS = new Set(['enabled', 'maxBodyBytes', 'routePolicy', 'createdUnixSeconds']);
 const RESERVED_COMMAND_PREFIX = 'nimi.shell.';
 const DESKTOP_PARENT_POLL_MS = 250;
@@ -53,6 +53,8 @@ export type RegisterNimiElectronAppBridgeInput = {
   readonly allowedRendererUrls: readonly string[];
   readonly assetMediaPlatform: NimiElectronAppAssetMediaPlatform;
   readonly ipcMain: NimiElectronIpcMain;
+  /** Only admitted JSON documents reach the carrier from renderer IPC. Host services keep their account scope. */
+  readonly allowRendererStorageJson?: NimiElectronStandardShellHost['allowRendererStorageJson'];
   /** Host-native picker used only by Agent Center material commands. */
   readonly allowResourcePackImport?: boolean;
   readonly agentCenterOpenFileDialog?: NimiElectronAgentCenterOpenFileDialog;
@@ -201,6 +203,7 @@ export function registerNimiElectronAppBridge(
       chromeHost: input.chromeHost,
       capabilitySetRef: NIMI_LOCAL_APP_STANDARD_SHELL_CAPABILITY_SET_ID,
       localAppHost,
+      allowRendererStorageJson: input.allowRendererStorageJson,
       localAppAssetMediaHost,
       openFileDialog: input.agentCenterOpenFileDialog,
       allowResourcePackImport: input.allowResourcePackImport,
@@ -397,6 +400,9 @@ function assertExactAppBridgeInput(input: RegisterNimiElectronAppBridgeInput): v
   }
   if (input.allowResourcePackImport !== undefined && typeof input.allowResourcePackImport !== 'boolean') {
     throw appBridgeInputError('Resource Pack import declaration must be a boolean', 'electron-local-app-resource-pack-declaration-invalid', 'provide_resource_pack_import_declaration');
+  }
+  if (input.allowRendererStorageJson !== undefined && typeof input.allowRendererStorageJson !== 'function') {
+    throw appBridgeInputError('Renderer JSON storage policy must be a Host function', 'electron-local-app-storage-policy-invalid', 'provide_host_storage_policy');
   }
   if (input.agentCenterOpenFileDialog !== undefined
     && typeof input.agentCenterOpenFileDialog !== 'function') {
