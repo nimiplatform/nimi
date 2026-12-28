@@ -256,6 +256,8 @@ test('complete public catalog revision selects posters, derivatives and current 
   const homeHead304 = await get('/home', { method: 'HEAD', headers: { 'If-None-Match': homeEtag } });
   assert.equal(homeHead304.status, 304);
   const h = await homeRes.json();
+  assert.equal(h.has_bundled_apps, false);
+  assert.ok(Number(homeRes.headers.get('X-Storefront-Served-At')) > 0);
   assert.deepEqual(h.hero_spotlight[0].product.web, { url: 'https://garden.nimi.xyz/', version: '1.0.0', client_id: 'web.garden' });
   // Only products with reviewed storefronts (garden + minimal) appear; unreviewed `notes` is gated out fail closed!
   assert.equal(h.shelves[0].items.length, 2);

@@ -9,23 +9,25 @@ const select =
 const publishedWeb = 'p.ready=1 AND p.source_active=1 AND p.active_version IS NOT NULL AND p.client_id IS NOT NULL';
 const admittedDesktop = "EXISTS(SELECT 1 FROM json_each(p.pc_target_versions_json))";
 const admittedBundle = 'b.key IS NOT NULL';
-const bundledAppIds = JSON.stringify([...new Set(publishedInstallers.flatMap(asset => asset.bundledApps))]);
+const bundledAppIds = [...new Set(publishedInstallers.flatMap(asset => asset.bundledApps))];
 
 async function verifiedBundleTargets(db, revision) {
+  if (!bundledAppIds.length) return {};
   const { results } = await db.prepare(`
-    SELECT app_id, json_extract(card_json, '$.bundled_target.min_host_version') AS minimum
-    FROM storefront_products_v2
-    WHERE revision=? AND app_id IN (SELECT value FROM json_each(?))
-      AND json_extract(card_json, '$.bundled_target.bundled_in')='nimi-home-desktop'
-      AND EXISTS(SELECT 1 FROM json_each(modes_json) WHERE value='bundled')
-  `).bind(revision, bundledAppIds).all();
+    SELECT c.app_id, json_extract(c.card_json, '$.bundled_target.min_host_version') AS minimum
+    FROM storefront_products_v2 c JOIN products p ON p.app_id=c.app_id
+    WHERE c.revision=? AND p.visible=1 AND p.blocked=0 AND c.detail_key IS NOT NULL
+      AND c.app_id IN (SELECT value FROM json_each(?))
+      AND json_extract(c.card_json, '$.bundled_target.bundled_in')='nimi-home-desktop'
+      AND EXISTS(SELECT 1 FROM json_each(c.modes_json) WHERE value='bundled')
+  `).bind(revision, JSON.stringify(bundledAppIds)).all();
   const bundles = {};
   for (const row of results) {
     const installers = bundledInstallers(row.app_id, row.minimum, publishedInstallers)
       .map(({ target, version, url }) => ({ target, version, url }));
     if (installers.length) bundles[row.app_id] = installers;
   }
-  return JSON.stringify(bundles);
+  return bundles;
 }
 const availableCarrier = `(${publishedWeb} OR ${admittedDesktop} OR ${admittedBundle})`;
 const orderColumns = {
@@ -261,7 +263,8 @@ async function list(url, rev, db, bundles, view, f) {
     results.length > f.limit ? cursorEncode({ scope, value: last[column], slug: last.slug }) : null;
   return cacheableJson({ schema_version: 2, revision: rev, products: rows.map(card), next });
 }
-async function home(rev, db, bundles) {
+async function home(rev, db, targets) {
+  const bundles = JSON.stringify(targets);
   const [h, t] = await Promise.all([
     db.prepare('SELECT document_json FROM storefront_home WHERE revision=?').bind(rev).first(),
     db.prepare('SELECT document_json FROM storefront_taxonomy WHERE revision=?').bind(rev).first(),
@@ -322,6 +325,7 @@ async function home(rev, db, bundles) {
       schema_version: 2,
       revision: rev,
       taxonomy: JSON.parse(t.document_json),
+      has_bundled_apps: Object.keys(targets).length > 0,
       hero_spotlight: spots
         .filter((s) => featured.has(s.app_id))
         .map((s) => ({ ...s, slug: featured.get(s.app_id).slug, product: featured.get(s.app_id) })),
@@ -381,6 +385,7 @@ export async function publicStorefrontResponse(url, method, db, bucket, headers,
   result.delete('X-Storefront-Cached-At');
   if (age !== null) result.set('Age', String(age));
   if (!key) result.set('Cache-Control', 'no-store');
+  else if (response.status === 200) result.set('X-Storefront-Served-At', String(Date.now()));
   const fresh = response.status === 200 && etagMatches(headers.get('If-None-Match'), result.get('ETag'));
   if (fresh || method === 'HEAD') await response.body?.cancel();
   return new Response(fresh || method === 'HEAD' ? null : response.body, {
@@ -389,9 +394,10 @@ export async function publicStorefrontResponse(url, method, db, bucket, headers,
 }
 
 async function readStorefront(url, rev, view, db, bucket, context, filters) {
-  const bundles = await verifiedBundleTargets(db, rev);
+  const targets = await verifiedBundleTargets(db, rev);
+  if (url.pathname === root + '/home') return home(rev, db, targets);
+  const bundles = JSON.stringify(targets);
   if (url.pathname === root) return list(url, rev, db, bundles, view, filters);
-  if (url.pathname === root + '/home') return home(rev, db, bundles);
   const key = url.pathname.slice(root.length + 1);
   if (!url.pathname.startsWith(root + '/') || !validSlug.test(key))
     return json({ error: 'not_found' }, 404);
