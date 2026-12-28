@@ -8,8 +8,22 @@ The format follows Keep a Changelog and Semantic Versioning.
 
 ## [Unreleased]
 
+### Public package candidates
+
+- SDK and Kit 0.28.0 include the updated Persona contracts. See the
+  [SDK migration notes](sdks/typescript/CHANGELOG.md) and
+  [native host changes](kit/CHANGELOG.md) before updating a custom host.
+- App Shell 0.29.0 exports `createNimiAppSession` and `createWebNimiAppSession`
+  for Apps that supply their own UI. The Vercel AI adapter 0.12.0 requires
+  SDK 0.28.x. App Tools 0.19.0 uses these SDK, Kit and App Shell ranges for
+  new projects.
+- In App Shell 0.29.0, replace `local-service` with `external` in slot source
+  checks and `data-source` selectors. The service may run on this PC, on
+  another device or in the cloud. The source describes the selected route.
+
 ### Since the 0.4.0 product build
 
+- Desktop Home includes the Harness PC workbench. New tasks go there by default. Existing tasks retain their original receiver and approval requirements.
 - Windows installation and repair now require a v2 product identity. An older service identity cannot be replaced through a manual installation.
 - Supervised Windows source builds can resolve the local Go cache.
 - The main repository retired its former Landing and VitePress source trees after the portal cutover. This cleanup affects source builds. The [live portal and Docs](RELEASE.md#product-web--edge-deployment-workflows) have independent release tracks.

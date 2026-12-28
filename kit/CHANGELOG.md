@@ -2,7 +2,20 @@
 
 # Changelog
 
-## Unreleased — Persona authoring
+## Unreleased — 0.28.0 candidate
+
+### Protected hosts
+
+Use the matching 0.28.0 platform package with Kit and SDK 0.28.x. Rust hosts
+implementing `NimiLocalAppSession` in 0.16.0 must provide `persona_media_store`,
+`persona_media_inspect`, `persona_media_access` and `persona_readiness`.
+
+Closing or rebinding an App session releases pending reads. Discard old
+stream IDs and subscribe again after the new session is ready. A canceled
+request, request deadline or Persona edit conflict keeps the session open.
+Check the operation's outcome before submitting another request.
+
+### Persona authoring
 
 Rebuild Electron hosts, preloads and renderers with the matching SDK and
 native binding. Custom implementations of `NimiElectronLocalAppHost` must

@@ -1,6 +1,6 @@
 {
   "name": "@nimiplatform/app-tools",
-  "version": "0.18.5",
+  "version": "0.19.0",
   "description": "Public app-authoring CLI for Nimi App projects.",
   "license": "Apache-2.0",
   "type": "module",
@@ -18,11 +18,11 @@
     "provenance": true
   },
   "nimiScaffoldVersions": {
-    "sdkVersion": "^0.27.1",
-    "appShellVersion": "^0.28.0",
-    "appToolsVersion": "^0.18.5",
+    "sdkVersion": "^0.28.0",
+    "appShellVersion": "^0.29.0",
+    "appToolsVersion": "^0.19.0",
     "nimicodingVersion": "^0.7.1",
-    "kitVersion": "^0.27.1",
+    "kitVersion": "^0.28.0",
     "typescriptVersion": "^6.0.3",
     "nodeTypesVersion": "^24.19.5",
     "viteVersion": "^8.4.2",

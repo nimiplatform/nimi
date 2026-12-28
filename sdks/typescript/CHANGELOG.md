@@ -2,7 +2,28 @@
 
 # SDK migration notes
 
-## Unreleased — Persona authoring
+## Unreleased — 0.28.0 candidate
+
+### Account settings
+
+Remove `accountVisibility`, `mentionVisibility`, `showSensitiveContent` and
+`nsfwChatEnabled` from settings updates. Realm rejects these keys. Older
+values may still appear in reads and exports. Omit them when building a patch
+from a settings response.
+
+### PC work and Electron subscriptions
+
+Use `includedWithHome` on a PC work receiver to show whether Home includes it.
+When constructing a `PcWorkHandoffReceiver` fixture for a separate App, set
+`includedWithHome` to `false`. Keep using `activitySourceRef` to confirm
+the destination.
+
+Canceling an Electron subscription before the open request now ends the
+iterator without opening a stream. Pass numeric Runtime reasons in a
+structured `reasonCode` field. Numbers in messages such as `HTTP 503` no
+longer select an unrelated Runtime reason.
+
+### Persona authoring
 
 When calling `realm.personaCharacter.replace`, pass `baseContentHash` and
 `baseContentRevision` from the same `getOwned` result. On conflict, read
