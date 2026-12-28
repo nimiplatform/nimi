@@ -52,6 +52,18 @@ export function useHomeOmniMemory() {
   return memory;
 }
 
+// Only a saved partner draft acknowledges the original shortcut. A rejected
+// transfer or a later edit on Home must leave the shortcut alone.
+export function consumeHomeChatDraft(store: AppStoreApi, binding: string, text: string) {
+  const memory = drafts.get(store);
+  if (!memory || memory.scopeKey !== omniScopeKey(store.getState())) return;
+  const saved = memory.current;
+  if (!saved || saved.partner !== binding || saved.draft.text.trim() !== text) return;
+  const { draft, previous, pending } = saved;
+  if (draft.target || draft.mode === 'work' || draft.files.length || draft.workspace) return;
+  memory.current = { draft: { text: '', mode: 'ask', files: [] }, previous, pending };
+}
+
 export function useOpenHomeWorkRequest() {
   const store = useAppStoreApi();
   const scopeKey = useAppStore(omniScopeKey);

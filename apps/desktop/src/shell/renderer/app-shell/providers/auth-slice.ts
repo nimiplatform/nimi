@@ -18,7 +18,6 @@ type AuthSlice = Pick<AppStoreState,
 type AccountScopedViewStateReset = Pick<AppStoreState,
   | 'viewModeBySourceTarget'
   | 'runtimeFields'
-  | 'homePartnerDrafts'
 >;
 
 type EstablishedAuthIdentity = {
@@ -72,7 +71,6 @@ function createAccountScopedViewStateReset(): AccountScopedViewStateReset {
   return {
     viewModeBySourceTarget: { ...DEFAULT_VIEW_MODE_BY_SOURCE_TARGET },
     runtimeFields: { ...INITIAL_RUNTIME_FIELDS },
-    homePartnerDrafts: {},
   };
 }
 

@@ -1074,19 +1074,35 @@ test('Home uses only selected committed messages and the original partner in a p
 
 test('Home restores the partner draft first and appends incoming text only by explicit choice', async t => {
   await withHomePartnerConversation(t, { turns: [], messages: [] }, async ({ dom, doc, sentCalls, reopen }) => {
+    const { HomeOmniComposer } = await import('../src/shell/renderer/features/home/home-omni-composer.js');
+    const lin = { agentHandle: 'agent.lin', agentBinding: 'agent_binding_' + 'a'.repeat(43), displayName: 'Lin', lifecycleStatus: 'active' };
+    const personal = { inventory: async () => ({ partners: [lin], pinnedAgentBinding: lin.agentBinding }), inbox: async () => null };
+    const home = () => reopen(<HomeOmniComposer accountKey="account-retry-test" ownerUserId="account-retry-test"
+      partnerClient={{ personal, agents: {} } as never} work={null} cloudRouteStatus="local"
+      onOpenWorkReceiver={() => {}} onOpenModelSwitch={() => {}} onPartnerEstablished={() => {}}
+      onOpenPartnerChat={() => {}} onOpenHumanChatDraft={() => {}} />);
     const field = () => doc.querySelector('textarea')!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!.call(field(), 'Original draft');
+    const type = (value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!.call(field(), value);
       field().dispatchEvent(new dom.window.Event('input', { bubbles: true }));
     });
+    await type('Original draft');
     await flushUi();
     const button = (label: string) => [...doc.querySelectorAll('button')].find(item => item.textContent === label)!;
+    await home();
+    await type('From Home');
     await reopen(undefined, 'From Home');
     assert.equal(field().value, 'Original draft');
     await act(async () => button('Keep draft').click());
+    await home();
+    assert.equal(field().value, 'From Home');
+    await type('  Another idea  ');
     await reopen(undefined, 'Another idea');
     assert.equal(field().value, 'Original draft');
     await act(async () => button('Append text').click());
+    await flushUi();
+    await home();
+    assert.equal(field().value, '');
     await reopen();
     assert.equal(field().value, 'Original draft\nAnother idea');
     assert.equal(sentCalls.length, 0);

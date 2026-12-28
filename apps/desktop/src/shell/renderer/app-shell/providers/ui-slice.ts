@@ -1,7 +1,6 @@
 import type { OfflineTier } from '@nimiplatform/kit/core/offline-coordinator';
 import { DEFAULT_VIEW_MODE_BY_SOURCE_TARGET } from '../../features/chat/chat-shell-types';
 import { emitFeedbackToast } from '../../ui/feedback/emit-feedback-toast';
-import { homePartnerDraftKey } from '../../features/home/home-partner-draft.js';
 import type { AppStoreSet, AppStoreState } from './store-types';
 
 type UiSlice = Pick<AppStoreState,
@@ -9,7 +8,6 @@ type UiSlice = Pick<AppStoreState,
   | 'bootstrapError'
   | 'runtimeMaintenance'
   | 'viewModeBySourceTarget'
-  | 'homePartnerDrafts'
   | 'primaryRailVisible'
   | 'setPrimaryRailVisible'
   | 'offlineTier'
@@ -18,7 +16,6 @@ type UiSlice = Pick<AppStoreState,
   | 'setBootstrapError'
   | 'setRuntimeMaintenance'
   | 'setChatViewMode'
-  | 'setHomePartnerDraft'
   | 'setStatusBanner'
 >;
 
@@ -28,7 +25,6 @@ export function createUiSlice(set: AppStoreSet): UiSlice {
     bootstrapError: null,
     runtimeMaintenance: null,
     viewModeBySourceTarget: { ...DEFAULT_VIEW_MODE_BY_SOURCE_TARGET },
-    homePartnerDrafts: {},
     primaryRailVisible: true,
     setPrimaryRailVisible: (visible) => set({ primaryRailVisible: visible }),
     offlineTier: 'L0' as OfflineTier,
@@ -43,13 +39,6 @@ export function createUiSlice(set: AppStoreSet): UiSlice {
           [`${source}:${targetId}`]: mode,
         },
       })),
-    setHomePartnerDraft: (accountId, partnerRef, text) =>
-      set((state) => {
-        const key = homePartnerDraftKey(accountId, partnerRef);
-        if (!key || (state.homePartnerDrafts[key] ?? '') === text) return {};
-        const { [key]: _previous, ...rest } = state.homePartnerDrafts;
-        return { homePartnerDrafts: text ? { ...rest, [key]: text } : rest };
-      }),
     setStatusBanner: (banner) => emitFeedbackToast(banner),
   };
 }

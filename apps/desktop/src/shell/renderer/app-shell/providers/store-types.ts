@@ -79,11 +79,6 @@ export type AppStoreState = {
   };
   runtimeFields: RuntimeFieldMap;
   viewModeBySourceTarget: ViewModeBySourceTarget;
-  /**
-   * Unsent Home shortcut text by account and view-local partner reference. It outlives route
-   * changes and a temporary Runtime/account outage; ending the session clears it.
-   */
-  homePartnerDrafts: Readonly<Record<string, string>>;
   primaryRailVisible: boolean;
   setPrimaryRailVisible: (visible: boolean) => void;
   offlineTier: OfflineTier;
@@ -104,7 +99,6 @@ export type AppStoreState = {
     targetId: string,
     mode: ConversationViewMode,
   ) => void;
-  setHomePartnerDraft: (accountId: string, partnerRef: string, text: string) => void;
   setStatusBanner: (banner: InlineFeedbackState | null) => void;
 };
 

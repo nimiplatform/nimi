@@ -19,8 +19,7 @@ import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
 import { RelationshipActionsMenu } from '../relationship/relationship-actions-menu.js';
 import { readHomePartner } from '../agents/partner-navigation.js';
 import { useHomeAppActivity } from '../system-entry/system-entry-context.js';
-import { homePartnerDraftKey } from '../home/home-partner-draft.js';
-import { useOpenHomeWorkRequest } from '../home/home-omni-memory.js';
+import { consumeHomeChatDraft, useOpenHomeWorkRequest } from '../home/home-omni-memory.js';
 import { useContactsScope } from './contacts-scope.js';
 import { toAgentReferenceTargetSummary } from './chat-sidebar-targets.js';
 import { ChatComposerLeadingAvatar } from './chat-shared-composer-leading-avatar.js';
@@ -90,11 +89,11 @@ export function HomePartnerConversation({ target, railReserved = false }: { targ
   </div>;
   return <PartnerTranscript key={scope + ':' + reference.agentHandle + ':' + conversationAnchorId}
     target={target} reference={reference} anchor={conversationAnchorId} scope={scope}
-    accountId={accountId} railReserved={railReserved} refreshReference={() => { void selected.refetch(); }} />;
+    railReserved={railReserved} refreshReference={() => { void selected.refetch(); }} />;
 }
 
-function PartnerTranscript({ target, reference, anchor, scope, accountId, railReserved, refreshReference }: {
-  target: Target; reference: Reference; anchor: string; scope: string; accountId: string; railReserved: boolean; refreshReference: () => void;
+function PartnerTranscript({ target, reference, anchor, scope, railReserved, refreshReference }: {
+  target: Target; reference: Reference; anchor: string; scope: string; railReserved: boolean; refreshReference: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const copy = getMessageInteractionCopy(i18n.language);
@@ -224,12 +223,9 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
       if (!draftConflict) takePrefill(true);
       return;
     }
-    const sourceKey = prefill.source ? homePartnerDraftKey(accountId, prefill.source) : null;
-    if (prefill.source && sourceKey && store.getState().homePartnerDrafts[sourceKey] === prefill.text) {
-      store.getState().setHomePartnerDraft(accountId, prefill.source, '');
-    }
+    if (prefill.source === 'home_omni') consumeHomeChatDraft(store, reference.agentBinding, prefill.text);
     finishPrefill();
-  }, [prefill, consumedPrefill, persistence.status, draftConflict, takePrefill, accountId, store, finishPrefill]);
+  }, [prefill, consumedPrefill, persistence.status, draftConflict, takePrefill, reference.agentBinding, store, finishPrefill]);
 
   const targetMessageId = target.messageId ?? (target.turnId
     ? projection?.messages.find(message => message.turnId === target.turnId && isPrimaryReply(message))?.messageId

@@ -298,7 +298,7 @@ test('cancel / end-wait aborts the OAuth listener, keeps local Account A work in
     },
   });
   try {
-    fixture.store.getState().setHomePartnerDraft('account-a', 'partner-a', 'Keep local draft');
+    fixture.store.getState().setChatViewMode('human', 'peer-a', 'chat');
 
     const startButton = fixture.query<HTMLButtonElement>('[data-testid="offline-strip-reauth-button"]')!;
     await act(async () => { startButton.click(); });
@@ -328,7 +328,7 @@ test('cancel / end-wait aborts the OAuth listener, keeps local Account A work in
     assert.equal(fixture.completeCalls, 0);
     assert.equal(fixture.store.getState().auth.status, 'authenticated');
     assert.equal(fixture.store.getState().auth.user?.id, 'account-a');
-    assert.equal(Object.values(fixture.store.getState().homePartnerDrafts)[0], 'Keep local draft');
+    assert.equal(fixture.store.getState().viewModeBySourceTarget['human:peer-a'], 'chat');
     assert.match(fixture.query('[data-testid="offline-strip-reauth-status"]')?.textContent ?? '', /Stopped waiting/);
     assert.equal(fixture.query<HTMLButtonElement>('[data-testid="offline-strip-reauth-button"]')?.disabled, false);
   } finally {
@@ -367,7 +367,7 @@ test('browser timeout and Realm exchange failure keep local user A authenticated
     },
   });
   try {
-    fixture.store.getState().setHomePartnerDraft('account-a', 'partner-a', 'Unsent local work');
+    fixture.store.getState().setChatViewMode('human', 'peer-a', 'chat');
 
     // Attempt 1: browser timeout.
     await act(async () => {
@@ -377,7 +377,7 @@ test('browser timeout and Realm exchange failure keep local user A authenticated
 
     assert.equal(fixture.store.getState().auth.status, 'authenticated');
     assert.equal(fixture.store.getState().auth.user?.id, 'account-a');
-    assert.equal(Object.values(fixture.store.getState().homePartnerDrafts)[0], 'Unsent local work');
+    assert.equal(fixture.store.getState().viewModeBySourceTarget['human:peer-a'], 'chat');
     assert.match(fixture.query('[data-testid="offline-strip-reauth-error"]')?.textContent ?? '', /timed out/i);
 
     // Attempt 2: Realm exchange failure (broker.complete rejects).
@@ -389,7 +389,7 @@ test('browser timeout and Realm exchange failure keep local user A authenticated
     assert.equal(fixture.completeCalls, 1);
     assert.equal(fixture.store.getState().auth.status, 'authenticated');
     assert.equal(fixture.store.getState().auth.user?.id, 'account-a');
-    assert.equal(Object.values(fixture.store.getState().homePartnerDrafts)[0], 'Unsent local work');
+    assert.equal(fixture.store.getState().viewModeBySourceTarget['human:peer-a'], 'chat');
     assert.match(fixture.query('[data-testid="offline-strip-reauth-error"]')?.textContent ?? '', /Couldn't restore online sign-in/);
   } finally {
     await fixture.close();
@@ -453,7 +453,7 @@ test('same-account browser re-auth restores online state and removes strip witho
     },
   });
   try {
-    fixture.store.getState().setHomePartnerDraft('account-a', 'partner-a', 'Local draft stays intact');
+    fixture.store.getState().setChatViewMode('human', 'peer-a', 'chat');
 
     completeAction = () => {
       fixture.store.getState().applyRuntimeAccountProjection({
@@ -479,9 +479,7 @@ test('same-account browser re-auth restores online state and removes strip witho
     assert.equal(fixture.store.getState().auth.accountReasonCode, AccountReasonCode.ACTION_EXECUTED);
     assert.equal(fixture.store.getState().offlineTier, 'L0');
     assert.equal(fixture.query(`[data-testid="${E2E_IDS.offlineStrip}"]`), null);
-
-    // Local work & view state stayed untouched for the same account.
-    assert.equal(Object.values(fixture.store.getState().homePartnerDrafts)[0], 'Local draft stays intact');
+    assert.equal(fixture.store.getState().viewModeBySourceTarget['human:peer-a'], 'chat');
   } finally {
     await fixture.close();
   }
@@ -520,7 +518,6 @@ test('different-account browser re-auth (A -> B) runs through DesktopFormalSessi
       turnIndex: 4,
       userConfirmedUpload: true,
     });
-    fixture.store.getState().setHomePartnerDraft('account-a', 'partner-a', 'Private draft from A');
 
     switchToAccountB = () => {
       fixture.store.getState().applyRuntimeAccountProjection({
@@ -550,7 +547,6 @@ test('different-account browser re-auth (A -> B) runs through DesktopFormalSessi
     assert.equal(stateForB.auth.user?.id, 'account-b');
     assert.deepEqual(stateForB.viewModeBySourceTarget, {});
     assert.deepEqual(stateForB.runtimeFields, INITIAL_RUNTIME_FIELDS);
-    assert.deepEqual(stateForB.homePartnerDrafts, {});
 
     // Global fields stay intact.
     assert.equal(stateForB.bootstrapReady, true);
