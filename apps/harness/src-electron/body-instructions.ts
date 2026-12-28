@@ -53,7 +53,7 @@ const spacedDirectory = new RegExp(localRoot +
 // Keep trailing prose outside the name, particularly for lowercase profiles.
 const profileRoot = /(?<![\w./:])(?:[a-zA-Z]:[\\/][Uu]sers[\\/]|\/[Uu]sers\/)/u;
 const titledName = /\p{Lu}[\p{L}'-]+(?: \p{Lu}[\p{L}'-]+){1,2}(?=\.?(?:[\s,;，。；]|$))/u;
-const lowerName = /\p{Ll}[\p{L}'-]+(?: (?!(?:and|or|is|was)\b)\p{Ll}[\p{L}'-]+){1,2}(?=[,;，。；]|\.(?:\s|$)|$| (?:and|or|is|was)\b)/u;
+const lowerName = /\p{Ll}[\p{L}'-]+ \p{Ll}[\p{L}'-]+(?=[,;，；]| (?:and|or|is|was)\b)/u;
 const spacedProfile = new RegExp(profileRoot.source + '(?:' + titledName.source + '|' + lowerName.source + ')', 'gmu');
 const keyBlock = /-----BEGIN [A-Z0-9 -]*KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z0-9 -]*KEY(?: BLOCK)?-----|$)/giu;
 const traceback = /^[ \t]*Traceback .*(?:\r?\n[ \t]+.*)*(?:\r?\n[\w.]+:.*)?/gimu;

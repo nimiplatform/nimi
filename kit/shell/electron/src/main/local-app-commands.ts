@@ -1745,7 +1745,7 @@ function storagePathPayload(
   if (!isCanonicalStoragePath(relativePath)) throw invalidPayload(command, 'relativePath is invalid');
   if (allowRendererStorageJson && allowRendererStorageJson(relativePath) !== true) {
     throw new NimiElectronShellHostError({
-      code: 'access-denied',
+      code: 'invalid-path',
       message: 'The App host denies renderer access to this document',
       reasonCode: 'access-denied',
       actionHint: 'use_renderer_accessible_storage_path',

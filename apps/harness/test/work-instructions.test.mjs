@@ -442,6 +442,8 @@ test('answer previews mask standalone credentials and private paths while retain
   assert.equal(await preview('See %PROGRAMDATA%\\Nimi\\system.json, 3/4 done.'), 'See [local-path], 3/4 done.');
   assert.equal(await preview('Saved in C:\\Users\\alice smith and ready.'), 'Saved in [local-path] and ready.');
   assert.equal(await preview('Saved in C:\\Users\\alice and ready.'), 'Saved in [local-path] and ready.');
+  assert.equal(await preview('C:\\Users\\alice already exists.'), '[local-path] already exists.');
+  assert.equal(await preview('C:\\Users\\alice failed.'), '[local-path] failed.');
   assert.equal(await preview('Home /Users/Alice Marie Smith.'), 'Home [local-path].');
 });
 

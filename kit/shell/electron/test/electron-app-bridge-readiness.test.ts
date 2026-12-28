@@ -98,14 +98,14 @@ it('limits renderer JSON operations across rebind without restricting the Host s
     expect(policy).not.toHaveBeenCalled();
     for (const operation of ['storage.readJson', 'storage.writeJson', 'storage.removeJson'] as const) {
       const command = NIMI_STANDARD_SHELL_COMMANDS[operation];
-      await expect(invoke(command, 'private.json')).rejects.toMatchObject({ code: 'access-denied' });
+      await expect(invoke(command, 'private.json')).rejects.toMatchObject({ code: 'invalid-path', reasonCode: 'access-denied' });
       await expect(invoke(command, 'draft.json')).resolves.toBeDefined();
     }
     for (const method of [read, write, remove]) expect(method).toHaveBeenCalledTimes(1);
     const retired = bridge.services;
     lifecycle.invalidate();
     lifecycle.ready();
-    await expect(invoke(NIMI_STANDARD_SHELL_COMMANDS['storage.readJson'], 'private.json')).rejects.toMatchObject({ code: 'access-denied' });
+    await expect(invoke(NIMI_STANDARD_SHELL_COMMANDS['storage.readJson'], 'private.json')).rejects.toMatchObject({ code: 'invalid-path', reasonCode: 'access-denied' });
     await expect(retired.storage.readJson('private.json')).rejects.toMatchObject({ reasonCode: 'session-invalid' });
     await expect(bridge.services.storage.readJson('private.json')).resolves.toMatchObject({ value: { current: true } });
     await expect(bridge.services.storage.writeJson('private.json', {})).resolves.toMatchObject({ value: {} });
