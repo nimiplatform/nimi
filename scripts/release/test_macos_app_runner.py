@@ -4,6 +4,7 @@ import pathlib
 import shutil
 import subprocess
 import unittest
+from unittest.mock import patch
 
 RUNNER_PATH = pathlib.Path(__file__).with_name('macos-app-runner.py')
 WORKFLOW_PATH = pathlib.Path(__file__).resolve().parents[2] / '.github/workflows/nimi-app-macos-build.yml'
@@ -51,6 +52,28 @@ class MacOSAppRunnerTests(unittest.TestCase):
         for target in blocked:
             with self.assertRaises(ValueError, msg=f'Should reject {target}'):
                 runner.validate_authority(target)
+
+    def test_direct_and_proxy_connections_use_only_the_checked_address(self):
+        def answer(ip):
+            return (runner.socket.AF_INET, runner.socket.SOCK_STREAM, 6, '', (ip, 443))
+
+        with patch.object(runner.socket, 'getaddrinfo') as lookup, \
+                patch.object(runner.sp, 'check_output', return_value='inet 8.8.8.8 '), \
+                patch.object(runner.http.client, 'HTTPConnection') as proxy, \
+                patch.object(runner.socket, 'socket') as direct:
+            for port in (None, 8080):
+                for ip in ('127.0.0.1', '10.0.0.1', '8.8.8.8'):
+                    lookup.return_value = [answer('1.1.1.1'), answer(ip)]
+                    with self.assertRaises(ValueError):
+                        runner.open_upstream('example.org:443', port)
+            proxy.assert_not_called()
+            direct.assert_not_called()
+
+            lookup.return_value = [answer('1.1.1.1')]
+            runner.open_upstream('example.org:443', None)
+            direct.return_value.connect.assert_called_once_with(('1.1.1.1', 443))
+            runner.open_upstream('example.org:443', 8080)
+            proxy.return_value.set_tunnel.assert_called_once_with('1.1.1.1', 443)
 
     def test_validate_group_enforces_non_default_and_pinned_workflow(self):
         valid = {

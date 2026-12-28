@@ -178,11 +178,6 @@ def system_https_proxy():
 
 def open_upstream(authority, proxy_port):
     host = validate_authority(authority)
-    if proxy_port is not None:
-        conn = http.client.HTTPConnection('127.0.0.1', proxy_port, timeout=20)
-        conn.set_tunnel(host, 443)
-        conn.connect()
-        return conn.sock
     answers = socket.getaddrinfo(host + '.', 443, type=socket.SOCK_STREAM)
     raw = sp.check_output(['/sbin/ifconfig', '-a'], text=True, timeout=5,
                           stderr=sp.DEVNULL, env={'LC_ALL': 'C'})
@@ -190,6 +185,12 @@ def open_upstream(authority, proxy_port):
     if not answers or any(not is_public_ip(ip_address(a[4][0]), local_ips) for a in answers):
         raise ValueError('Resolved to non-public address')
     family, kind, proto, _, addr = answers[0]
+    if proxy_port is not None:
+        # Tunnel to the checked address. The guest still negotiates TLS for host.
+        conn = http.client.HTTPConnection('127.0.0.1', proxy_port, timeout=20)
+        conn.set_tunnel(addr[0], 443)
+        conn.connect()
+        return conn.sock
     sock = socket.socket(family, kind, proto)
     sock.settimeout(20)
     sock.connect(addr)
