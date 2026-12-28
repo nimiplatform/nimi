@@ -493,6 +493,19 @@ describe('Electron formal App local host', () => {
       expect(unary).toHaveBeenCalledOnce();
     } finally { await owner.dispose(); }
   });
+  it('keeps App-only Persona operations off the Desktop product channel', async () => {
+    const unary = vi.fn();
+    const owner = createNimiElectronFormalAppLocalHostOwner({
+      appId: 'nimi.desktop', control: { accountProductUnary: unary } as unknown as NimiElectronDesktopControlHost,
+    });
+    try {
+      for (const action of ['personaMediaStore', 'personaMediaInspect', 'personaMediaAccess', 'personaReadiness'] as const) {
+        await expect(owner.host[action]({})).rejects.toMatchObject({ reasonCode: 'local-app-operation-unsupported' });
+      }
+      expect(unary).not.toHaveBeenCalled();
+    } finally { await owner.dispose(); }
+  });
+
   it('recovers account change on desktop without replaying the old business read', async () => {
     const calls: string[] = [];
     let businessCalls = 0;

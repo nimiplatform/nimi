@@ -67,17 +67,6 @@ var publicTransportBlockedMethods = map[string]runtimev1.ReasonCode{
 	"/nimi.runtime.v1.RuntimeAppService/RebindLocalAppProcess":                       runtimev1.ReasonCode_DESKTOP_CONTROL_TRANSPORT_REQUIRED,
 	"/nimi.runtime.v1.RuntimeAppService/SendAppMessage":                              runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
 	"/nimi.runtime.v1.RuntimeAppService/SubscribeAppMessages":                        runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
-	"/nimi.runtime.v1.RuntimeAppService/ReadLocalAppStorageJson":                     runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
-	"/nimi.runtime.v1.RuntimeAppService/WriteLocalAppStorageJson":                    runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
-	"/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppStorageJson":                   runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
-	"/nimi.runtime.v1.RuntimeAppService/StatLocalAppAsset":                           runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
-	"/nimi.runtime.v1.RuntimeAppService/RevealLocalAppAsset":                         runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
-	"/nimi.runtime.v1.RuntimeAppService/ListLocalAppAssets":                          runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
-	"/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset":                          runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
-	"/nimi.runtime.v1.RuntimeAppService/ReadLocalAppAsset":                           runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
-	"/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppAsset":                         runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
-	"/nimi.runtime.v1.RuntimeAppService/MoveLocalAppAsset":                           runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
-	"/nimi.runtime.v1.RuntimeAppService/AdoptLocalAppArtifact":                       runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
 	"/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentIntroduction":              runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
 	"/nimi.runtime.v1.RuntimeAgentService/ListLocalAppAgentReferences":               runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
 	"/nimi.runtime.v1.RuntimeAgentService/GetPersonalAgentReadiness":                 runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH,
@@ -164,6 +153,10 @@ func publicTransportDenial(fullMethod string) (runtimev1.ReasonCode, bool) {
 	if strings.HasPrefix(fullMethod, "/nimi.runtime.v1.RuntimeDevelopmentService/") ||
 		strings.HasPrefix(fullMethod, "/nimi.runtime.v1.RuntimeRemoteAccessService/") {
 		return runtimev1.ReasonCode_DESKTOP_CONTROL_TRANSPORT_REQUIRED, true
+	}
+	if strings.HasPrefix(fullMethod, "/nimi.runtime.v1.RuntimeAppService/") &&
+		(protectedLocalAppUnaryMethodAllowed(fullMethod) || protectedLocalAppStreamMethodAllowed(fullMethod)) {
+		return runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH, true
 	}
 	if strings.HasPrefix(fullMethod, "/nimi.runtime.v1.RuntimeAiRealtimeService/") ||
 		strings.HasPrefix(fullMethod, "/nimi.runtime.v1.RuntimeAiVisualSessionService/") ||

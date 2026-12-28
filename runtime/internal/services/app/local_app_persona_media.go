@@ -11,6 +11,7 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/appstorage"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"google.golang.org/grpc/codes"
@@ -91,14 +92,17 @@ func (s *Service) StoreLocalAppPersonaMedia(ctx context.Context, req *runtimev1.
 		if err != nil {
 			return nil, localAppAssetFailure(err)
 		}
-		defer input.Body.Close()
+		defer func() { _ = input.Body.Close() }()
 		if input.Record.SizeBytes != int64(req.SizeBytes) || input.Record.MediaType != req.MediaType || input.Record.SHA256 != req.Sha256 {
-			return nil, status.Error(codes.Aborted, "The selected file changed.")
+			return nil, localAppAssetFailure(appstorage.ErrAssetContentConflict)
 		}
 		content, err = io.ReadAll(io.LimitReader(input.Body, int64(req.SizeBytes)+1))
+		if err != nil {
+			return nil, localAppAssetFailure(err)
+		}
 		digest := sha256.Sum256(content)
-		if err != nil || len(content) != int(req.SizeBytes) || req.Sha256 != "sha256:"+hex.EncodeToString(digest[:]) {
-			return nil, status.Error(codes.Aborted, "The selected file could not be verified.")
+		if len(content) != int(req.SizeBytes) || req.Sha256 != "sha256:"+hex.EncodeToString(digest[:]) {
+			return nil, localAppAssetFailure(appstorage.ErrAssetContentConflict)
 		}
 	}
 	receipt, err := owner.StoreOwnedPersonaMedia(ctx, d, req, content, current)
@@ -117,7 +121,7 @@ func localPersonaID(id string) bool {
 func validWork(id, hash string) bool { return localPersonaID(id) && personaMediaHash.MatchString(hash) }
 
 func personaUnavailable() error {
-	return status.Error(codes.Unavailable, "Persona service unavailable.")
+	return grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_LOCAL_APP_OWNER_UNAVAILABLE)
 }
 
 func (s *Service) personaAdmission(ctx context.Context, ingress localappop.Ingress, operation localappop.Operation, capability string) (accountservice.LocalAppCallerDecision, func() error, error) {
@@ -129,7 +133,7 @@ func (s *Service) personaAdmission(ctx context.Context, ingress localappop.Ingre
 	}
 	return d, func() error {
 		if err := ctx.Err(); err != nil {
-			return err
+			return status.FromContextError(err).Err()
 		}
 		check, err := s.AuthorizeLocalAppIngress(ctx, ingress)
 		if err != nil {

@@ -32,7 +32,7 @@ type personaReadinessWire struct {
 }
 
 func projectPersonaReadiness(raw json.RawMessage, id, owner string) (*runtimev1.GetLocalAppPersonaReadinessResponse, error) {
-	invalid := status.Error(codes.FailedPrecondition, "Invalid Persona readiness response.")
+	invalid := invalidPersonaResponse()
 	var wire personaReadinessWire
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
@@ -91,9 +91,9 @@ func (s *Service) ReadOwnedPersonaReadiness(ctx context.Context, d LocalAppCalle
 	if err := current(); err != nil {
 		return nil, err
 	}
-	cred, err := s.captureRealmSourceMaterializationCredential(ctx, d.AccountID)
-	if err != nil || cred.lease.Generation != d.AccountGeneration {
-		return nil, status.Error(codes.PermissionDenied, "Account changed.")
+	cred, err := s.personaCredential(ctx, d)
+	if err != nil {
+		return nil, err
 	}
 	result, err := s.readPersonaReadiness(ctx, cred, id, d.AccountID)
 	if err != nil {

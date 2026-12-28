@@ -7,8 +7,10 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -50,6 +52,23 @@ func TestPersonaReadinessJoinsOneRevisionWithoutGrantingRawResourceAccess(t *tes
 	svc := newRealmUnaryHarnessService(t, server.URL)
 	completeLogin(t, svc)
 	decision := LocalAppCallerDecision{AccountID: "acct-1", AccountGeneration: svc.accountGeneration}
+	check := func() error { return nil }
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := svc.ReadOwnedPersonaReadiness(canceled, decision, ref.ID, check); status.Code(err) != codes.Canceled {
+		t.Fatalf("canceled read: %v", err)
+	}
+	expired, stop := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer stop()
+	if _, err := svc.ReadOwnedPersonaReadiness(expired, decision, ref.ID, check); status.Code(err) != codes.DeadlineExceeded {
+		t.Fatalf("expired read: %v", err)
+	}
+	previous := decision
+	previous.AccountGeneration++
+	_, staleErr := svc.ReadOwnedPersonaReadiness(t.Context(), previous, ref.ID, check)
+	if reason, _ := grpcerr.ExtractReasonCode(staleErr); reason != runtimev1.ReasonCode_LOCAL_APP_ACCOUNT_CHANGED {
+		t.Fatalf("stale account: %v", staleErr)
+	}
 	result, err := svc.ReadOwnedPersonaReadiness(context.Background(), decision, ref.ID, func() error { return nil })
 	if err != nil || result.ContentRevision != 3 || result.SourceHash != ref.SourceHash || result.WorldId != ref.WorldID || result.CoverageStatus != "ready" || len(result.PacketBlockers) != 0 || len(result.DiscoveryBlockers) != 2 || len(result.PublicMediaIssues) != 1 || result.PublicMediaIssues[0].Code != "resource_not_public" {
 		t.Fatalf("separate live checks: %v / %v", result, err)
@@ -66,8 +85,12 @@ func TestPersonaReadinessJoinsOneRevisionWithoutGrantingRawResourceAccess(t *tes
 		data := readinessFixture(ref)
 		data[k] = v
 		raw, _ = json.Marshal(data)
-		if _, err := projectPersonaReadiness(raw, ref.ID, ref.OwnerAccountID); err == nil {
+		_, err := projectPersonaReadiness(raw, ref.ID, ref.OwnerAccountID)
+		if err == nil {
 			t.Fatalf("invalid readiness admitted: %s", k)
+		}
+		if reason, _ := grpcerr.ExtractReasonCode(err); k != "sourceRef" && reason != runtimev1.ReasonCode_REALM_CONTRACT_INVALID {
+			t.Fatalf("unclassified readiness error for %s: %v", k, err)
 		}
 	}
 }

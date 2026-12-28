@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"google.golang.org/grpc/codes"
@@ -35,7 +36,6 @@ func TestStudioPersonaMediaRequiresItsOwnManagedFileAndCurrentAccount(t *testing
 	f, admit := newLocalAppAssetFixture(t, "realm.data")
 	svc := f.service
 	owner := &personaTestOwner{runtimeAccountProjectionProvider: svc.accountProjection}
-	svc.accountProjection = owner
 	path := "identity/own/picture.png"
 	raw := []byte("approved bytes")
 	stream := &localAppAssetWriteTestStream{
@@ -52,6 +52,14 @@ func TestStudioPersonaMediaRequiresItsOwnManagedFileAndCurrentAccount(t *testing
 		t.Fatalf("storage read allowed transfer: %v", err)
 	}
 	ctx := admit(localappop.IngressPersonaMediaStore)
+	svc.accountProjection = struct {
+		runtimeAccountProjectionProvider
+	}{owner.runtimeAccountProjectionProvider}
+	_, err := svc.StoreLocalAppPersonaMedia(ctx, req)
+	if reason, _ := grpcerr.ExtractReasonCode(err); status.Code(err) != codes.Unavailable || reason != runtimev1.ReasonCode_LOCAL_APP_OWNER_UNAVAILABLE {
+		t.Fatalf("missing Persona owner: %v", err)
+	}
+	svc.accountProjection = owner
 	resp, err := svc.StoreLocalAppPersonaMedia(ctx, req)
 	if err != nil || resp.GetReceipt().GetUploadState() != "PREPARED" || resp.GetReceipt().PublicationGeneration != nil || len(owner.submitted) != 1 || string(owner.submitted[0]) != string(raw) {
 		t.Fatalf("transfer = %v err=%v", resp, err)
@@ -74,8 +82,9 @@ func TestStudioPersonaMediaRequiresItsOwnManagedFileAndCurrentAccount(t *testing
 	}
 	req.RelativePath = path
 	req.Sha256 = "sha256:" + strings.Repeat("b", 64)
-	if _, err := svc.StoreLocalAppPersonaMedia(ctx, req); status.Code(err) != codes.Aborted || len(owner.submitted) != 2 {
-		t.Fatalf("accepted mutated content: %v", err)
+	_, err = svc.StoreLocalAppPersonaMedia(ctx, req)
+	if reason, _ := grpcerr.ExtractReasonCode(err); status.Code(err) != codes.Aborted || reason != runtimev1.ReasonCode_APP_STORAGE_CONTENT_CONFLICT || len(owner.submitted) != 2 {
+		t.Fatalf("mutated content: %v", err)
 	}
 }
 

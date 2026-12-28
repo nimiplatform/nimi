@@ -88,7 +88,7 @@ func (s *Service) ChangeOwnedPersonaMediaAccess(ctx context.Context, d LocalAppC
 		}
 	} else if next.ID != req.ResourceId || next.DeliveryAccess != req.DeliveryAccess || next.ResourceType != mediaKind(req.Role) || next.HashSHA256 != strings.TrimPrefix(req.Sha256, "sha256:") ||
 		next.MimeType != previous.MediaType || next.SizeBytes != int64(previous.SizeBytes) {
-		return nil, status.Error(codes.FailedPrecondition, "Unconfirmed resource change.")
+		return nil, invalidPersonaResponse()
 	}
 	if err := current(); err != nil {
 		return nil, err

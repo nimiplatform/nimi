@@ -1,4 +1,4 @@
-import { createNimiAppPersonaMediaRuntimeClient, createNimiAppCharacterDiscoveryRuntimeClient } from '@nimiplatform/kit/core/sdk-contract';
+import { createNimiAppCharacterDiscoveryRuntimeClient } from '@nimiplatform/kit/core/sdk-contract';
 import { createNimiLocalAppAgentWorkRuntimeClient, createNimiLocalAppIntegrationRuntimeShell } from '@nimiplatform/kit/core/sdk-contract';
 import { nimiLocalAppTextDecideSpecFromShell, validateNimiLocalAppArtifactUploadShellInput } from '@nimiplatform/kit/core/sdk-contract';
 import { exactNimiLocalAppBytes, isNimiLocalAppByteView } from '@nimiplatform/kit/core/sdk-contract';
@@ -149,7 +149,10 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
   const runtime = createNimiHostRuntimeTypedClient(profileTransport(input.control, maintainFormalSession, trackOperation, trackStream));
   const agents = createNimiLocalAppAgentReferencesRuntimeClient(runtime);
   const discovery = createNimiAppCharacterDiscoveryRuntimeClient(runtime);
-  const personaMedia = createNimiAppPersonaMediaRuntimeClient(runtime);
+  // Persona authoring belongs to admitted Apps, outside the Desktop product profile.
+  const unsupportedPersonaOperation = async (): Promise<never> => {
+    throw new NimiElectronLocalAppHostError('local-app-operation-unsupported', false);
+  };
   const introduction = createNimiLocalAppAgentIntroductionRuntimeClient(runtime);
   const conversation = createNimiLocalAppConversationRuntimeClient(runtime, { waitForRegistration: true });
   const agentWork = createNimiLocalAppAgentWorkRuntimeClient(runtime);
@@ -676,10 +679,10 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
     realmRealtimeAck: async record => ({ ack: await realmRealtime.ack(record as never) }),
     realmRealtimeSubscriptionClose: async record => ({ ack: await realmRealtime.closeSubscription(record as never) }),
     realmRealtimeChannelClose: async record => ({ ack: await realmRealtime.closeChannel(record as never) }),
-    personaMediaStore: record => personaMedia.storeMedia(record as never) as unknown as Promise<NimiElectronLocalAppRecord>,
-    personaMediaInspect: record => personaMedia.inspectMedia(record as never) as unknown as Promise<NimiElectronLocalAppRecord>,
-    personaMediaAccess: record => personaMedia.setAccess(record as never) as unknown as Promise<NimiElectronLocalAppRecord>,
-    personaReadiness: record => personaMedia.getReadiness(record as never) as unknown as Promise<NimiElectronLocalAppRecord>,
+    personaMediaStore: unsupportedPersonaOperation,
+    personaMediaInspect: unsupportedPersonaOperation,
+    personaMediaAccess: unsupportedPersonaOperation,
+    personaReadiness: unsupportedPersonaOperation,
     characterSourceList: record => discovery.listCharacters(record as never) as unknown as Promise<NimiElectronLocalAppRecord>,
     characterSourceConnect: record => discovery.connectCharacter(record as never) as unknown as Promise<NimiElectronLocalAppRecord>,
     agentIntroductionGet: (record) => introduction.getIntroduction(record as never) as unknown as Promise<NimiElectronLocalAppRecord>,

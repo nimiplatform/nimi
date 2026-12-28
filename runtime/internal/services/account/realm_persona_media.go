@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -57,26 +58,32 @@ func (r personaResource) owned(accountID, id, kind string) bool {
 }
 
 func (r personaResource) media() (*runtimev1.RealmMediaDelivery, error) {
+	if r.Status != "READY" || r.DeliveryStatus.State != "READY" {
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_REALM_CONFLICT)
+	}
 	delivery, err := realmmedia.Decode(r.Delivery)
-	if err != nil || delivery == nil || delivery.ResourceId != r.ID || delivery.ContentVersion != r.HashSHA256 ||
-		r.Status != "READY" || r.DeliveryStatus.State != "READY" {
-		return nil, status.Error(codes.FailedPrecondition, "Private media is not ready.")
+	if err != nil || delivery == nil || delivery.ResourceId != r.ID || delivery.ContentVersion != r.HashSHA256 {
+		return nil, invalidPersonaResponse()
 	}
 	return delivery, nil
+}
+
+func invalidPersonaResponse() error {
+	return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_REALM_CONTRACT_INVALID)
 }
 
 // These are private, fixed Account operations. No caller-supplied Realm
 // method, network destination, request envelope or credential is forwarded.
 func (s *Service) personaResourceRequest(ctx context.Context, cred realmSourceMaterializationCredentialLease, operation string,
 	request realmUnaryRequestJSON, dest any) error {
-	unavailable := status.Error(codes.Unavailable, "Realm media unavailable.")
+	unavailable := grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_REALM_UNAVAILABLE)
 	op, ok := realmBrokerOperations[operation]
 	if !ok || validateRealmUnaryRequestShape(op, request) != nil {
-		return unavailable
+		return invalidPersonaResponse()
 	}
 	target, err := buildRealmUnaryURL(cred.baseURL, op, request)
 	if err != nil {
-		return unavailable
+		return invalidPersonaResponse()
 	}
 	client := &http.Client{Timeout: realmUnaryDefaultTimeout}
 	if s.realmHTTP != nil {
@@ -84,14 +91,17 @@ func (s *Service) personaResourceRequest(ctx context.Context, cred realmSourceMa
 	}
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	if s.RevalidateRealmSourceMaterializationAccount(ctx, cred.lease) != nil {
-		return status.Error(codes.PermissionDenied, "Account changed.")
+		return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCOUNT_CHANGED)
 	}
 	result := s.doRealmUnaryHTTP(ctx, client, target, op, request, cred.bearer)
-	if operation == "updateResource" && (result.err != nil || result.failure.GetReasonCode() == runtimev1.ReasonCode_REALM_UNAVAILABLE || result.status >= 500) {
-		return grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_REALM_UNAVAILABLE)
+	if err := ctx.Err(); err != nil {
+		return status.FromContextError(err).Err()
 	}
-	if result.err != nil || result.failure != nil {
+	if result.err != nil || result.failure.GetReasonCode() == runtimev1.ReasonCode_REALM_UNAVAILABLE || result.status >= 500 || result.status == http.StatusRequestTimeout {
 		return unavailable
+	}
+	if result.failure != nil {
+		return invalidPersonaResponse()
 	}
 	switch result.status {
 	case http.StatusOK, http.StatusCreated, http.StatusAccepted:
@@ -106,7 +116,7 @@ func (s *Service) personaResourceRequest(ctx context.Context, cred realmSourceMa
 				Code       string `json:"code"`
 			}
 			if jsonstrict.RejectDuplicateKeys(result.body) != nil || json.Unmarshal(result.body, &conflict) != nil {
-				return status.Error(codes.FailedPrecondition, "Invalid resource conflict.")
+				return invalidPersonaResponse()
 			}
 			if conflict.ReasonCode == "AUTH_ACCOUNT_CONTEXT_CHANGED" {
 				return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCOUNT_CHANGED)
@@ -115,7 +125,7 @@ func (s *Service) personaResourceRequest(ctx context.Context, cred realmSourceMa
 				return mediaAccessConflict()
 			}
 		}
-		return status.Error(codes.Aborted, "Review the selected Persona and transfer again.")
+		return mediaAccessConflict()
 	case http.StatusTooManyRequests:
 		return status.Error(codes.ResourceExhausted, "Media limit reached.")
 	case http.StatusUnauthorized, http.StatusForbidden:
@@ -123,18 +133,21 @@ func (s *Service) personaResourceRequest(ctx context.Context, cred realmSourceMa
 	case http.StatusNotFound:
 		return status.Error(codes.NotFound, "The selected Persona or media is unavailable.")
 	default:
-		return unavailable
+		return invalidPersonaResponse()
 	}
 	if scanRealmBrokerResponseHeadersForCredentials(result.header) != nil || jsonstrict.RejectDuplicateKeys(result.body) != nil ||
-		json.Unmarshal(result.body, dest) != nil || s.RevalidateRealmSourceMaterializationAccount(ctx, cred.lease) != nil {
-		return unavailable
+		json.Unmarshal(result.body, dest) != nil {
+		return invalidPersonaResponse()
+	}
+	if s.RevalidateRealmSourceMaterializationAccount(ctx, cred.lease) != nil {
+		return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCOUNT_CHANGED)
 	}
 	return nil
 }
 
 func (s *Service) putPersonaMedia(ctx context.Context, upload personaUpload, mediaType string, data []byte) error {
 	target, err := url.Parse(upload.UploadURL)
-	unavailable := status.Error(codes.Unavailable, "Unable to store selected media.")
+	unavailable := grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_REALM_UNAVAILABLE)
 	if err != nil || target.Scheme != "https" || target.Hostname() == "" || target.User != nil || target.Fragment != "" ||
 		target.RawQuery == "" || upload.Transport.Method != "PUT" || upload.Transport.BodyKind != "BINARY" || upload.Transport.ContentType != mediaType {
 		return unavailable
@@ -151,9 +164,12 @@ func (s *Service) putPersonaMedia(ctx context.Context, upload personaUpload, med
 	}
 	res, err := client.Do(req)
 	if err != nil {
+		if ctx.Err() != nil {
+			return status.FromContextError(ctx.Err()).Err()
+		}
 		return unavailable
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 4096))
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return unavailable
@@ -175,14 +191,27 @@ func mediaKind(role string) string {
 	return "IMAGE"
 }
 
+func (s *Service) personaCredential(ctx context.Context, d LocalAppCallerDecision) (realmSourceMaterializationCredentialLease, error) {
+	cred, err := s.captureRealmSourceMaterializationCredential(ctx, d.AccountID)
+	switch {
+	case ctx.Err() != nil:
+		return realmSourceMaterializationCredentialLease{}, status.FromContextError(ctx.Err()).Err()
+	case err != nil && !errors.Is(err, ErrRealmSourceMaterializationAccountLease):
+		return realmSourceMaterializationCredentialLease{}, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_REALM_UNAVAILABLE)
+	case err != nil || cred.lease.Generation != d.AccountGeneration:
+		return realmSourceMaterializationCredentialLease{}, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCOUNT_CHANGED)
+	}
+	return cred, nil
+}
+
 func (s *Service) capturePersonaWork(ctx context.Context, d LocalAppCallerDecision, id, hash string, revision uint32, current func() error) (realmSourceMaterializationCredentialLease, personaWork, error) {
 	var w personaWork
 	if err := current(); err != nil {
 		return realmSourceMaterializationCredentialLease{}, w, err
 	}
-	cred, err := s.captureRealmSourceMaterializationCredential(ctx, d.AccountID)
-	if err != nil || cred.lease.Generation != d.AccountGeneration {
-		return cred, w, status.Error(codes.PermissionDenied, "Account changed.")
+	cred, err := s.personaCredential(ctx, d)
+	if err != nil {
+		return cred, w, err
 	}
 	if err := s.personaResourceRequest(ctx, cred, "WorldCoreController_getPersonaCharacter", realmUnaryRequestJSON{Path: map[string]any{"personaCharacterId": id}}, &w); err != nil {
 		return cred, w, err
@@ -191,7 +220,7 @@ func (s *Service) capturePersonaWork(ctx context.Context, d LocalAppCallerDecisi
 		return cred, w, status.Error(codes.PermissionDenied, "Select your own Persona.")
 	}
 	if w.ContentHash != hash || w.ContentRevision == nil || *w.ContentRevision != revision {
-		return cred, w, status.Error(codes.Aborted, "The Persona changed.")
+		return cred, w, mediaAccessConflict()
 	}
 	return cred, w, current()
 }
@@ -206,7 +235,7 @@ func (w personaWork) declares(role, resourceID string) bool {
 }
 
 func (r personaResource) receipt(role string) (*runtimev1.LocalAppPersonaMediaReceipt, error) {
-	invalid := status.Error(codes.FailedPrecondition, "Invalid Persona resource status.")
+	invalid := invalidPersonaResponse()
 	ds := r.DeliveryStatus
 	if !oneOfText(ds.State, "PROCESSING", "PUBLISHING", "READY", "REVOKING", "REVOKED", "FAILED", "UNAVAILABLE") ||
 		!oneOfText(r.Status, "READY", "PENDING", "FAILED") || !personaResourceID.MatchString(r.ID) {
@@ -305,7 +334,7 @@ func (s *Service) findPersonaUpload(ctx context.Context, cred realmSourceMateria
 			return "", err
 		}
 		if page.Items == nil || len(page.Items) > 50 || len(page.NextCursor) > 2048 {
-			return "", status.Error(codes.FailedPrecondition, "Invalid upload list.")
+			return "", invalidPersonaResponse()
 		}
 		for _, entry := range page.Items {
 			if entry.SourceRef == ref && entry.DeliveryStatus.Upload != nil && entry.DeliveryStatus.Upload.RequestID == requestID && personaResourceID.MatchString(entry.ID) {
@@ -334,7 +363,7 @@ func (s *Service) StoreOwnedPersonaMedia(ctx context.Context, d LocalAppCallerDe
 	requestID := personaUploadID(d, req)
 	ref := personaAssetBinding(req.PersonaCharacterId, req.Role, hash)
 	id := req.ResourceId
-	invalid := status.Error(codes.FailedPrecondition, "Persona upload does not match the selected file.")
+	invalid := grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_REALM_CONFLICT)
 	prepare := func() (personaUpload, error) {
 		var upload personaUpload
 		if err := current(); err != nil {
@@ -395,7 +424,7 @@ func (s *Service) StoreOwnedPersonaMedia(ctx context.Context, d LocalAppCallerDe
 	if req.Action != "cancel" {
 		deadline, _ := time.Parse(time.RFC3339Nano, result.ExpiresAt)
 		if !time.Now().Before(deadline) {
-			return nil, status.Error(codes.FailedPrecondition, "The upload expired.")
+			return nil, invalid
 		}
 	}
 	switch req.Action {

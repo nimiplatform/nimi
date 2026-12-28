@@ -14,6 +14,7 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -200,8 +201,9 @@ func TestPersonaResourcePrivateTransferAndPendingRead(t *testing.T) {
 			}
 			foreign.Store(false)
 			req.BaseContentHash = strings.Repeat("e", 64)
-			if _, err := transfer(); status.Code(err) != codes.Aborted || uploads.Load() != 0 {
-				t.Fatalf("stale transfer: %v", err)
+			_, staleErr := transfer()
+			if reason, _ := grpcerr.ExtractReasonCode(staleErr); reason != runtimev1.ReasonCode_REALM_CONFLICT || status.Code(staleErr) != codes.Aborted || uploads.Load() != 0 {
+				t.Fatalf("stale transfer: %v", staleErr)
 			}
 			req.BaseContentHash = base
 			lost := 0
@@ -239,8 +241,9 @@ func TestPersonaResourcePrivateTransferAndPendingRead(t *testing.T) {
 			access.Store("SIGNED")
 			req.Action = "upload"
 			expired.Store(true)
-			if _, err := transfer(); err == nil || uploads.Load() != 0 {
-				t.Fatal("expired PUT accepted")
+			_, expiredErr := transfer()
+			if reason, _ := grpcerr.ExtractReasonCode(expiredErr); reason != runtimev1.ReasonCode_REALM_CONFLICT || status.Code(expiredErr) != codes.FailedPrecondition || uploads.Load() != 0 {
+				t.Fatalf("expired PUT: %v", expiredErr)
 			}
 			expired.Store(false)
 			staged, err := transfer()

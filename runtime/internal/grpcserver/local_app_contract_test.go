@@ -101,6 +101,10 @@ func TestLocalAppMethodsHaveClosedFinalTransportPosture(t *testing.T) {
 	for _, method := range []string{
 		protectedRenewLocalAppSessionMethod,
 		protectedRebindLocalAppSessionMethod,
+		protectedPersonaMediaStoreMethod,
+		protectedPersonaMediaInspectMethod,
+		protectedPersonaMediaAccessMethod,
+		protectedPersonaReadinessMethod,
 		protectedReadLocalAppStorageJSONMethod,
 		protectedWriteLocalAppStorageJSONMethod,
 		protectedRemoveLocalAppStorageJSONMethod,
