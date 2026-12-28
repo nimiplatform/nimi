@@ -259,8 +259,7 @@ test('web-release bundle metadata aligns 100% with apps/hosted-web/shell-bootstr
     assert.equal(bundleInfo.shell_bootstrap.remoteAccess.mode, 'pc-app-tunnel');
     assert.equal(bundleInfo.shell_bootstrap.aiSlots.length, 1);
 
-    // Cross-verify against the REAL apps/hosted-web/shell-bootstrap.mjs validator on HEAD!
-    const normalizedJson = normalizeReleaseShellBootstrap(bundleInfo, {
+    const context = {
       product: {
         app_id: 'acme.viewer',
         slug: 'acme-viewer',
@@ -274,8 +273,10 @@ test('web-release bundle metadata aligns 100% with apps/hosted-web/shell-bootstr
         webOrigin: bundleInfo.official_web_url,
         environmentId: bundleInfo.realm_environment_id,
       },
-    });
-    const parsed = JSON.parse(normalizedJson);
+    };
+    const parsed = JSON.parse(normalizeReleaseShellBootstrap(bundleInfo, context));
+    bundleInfo.shell_bootstrap.aiSlots[0].capabilityContract = 'unknown.capability';
+    assert.throws(() => normalizeReleaseShellBootstrap(bundleInfo, context), /capabilityContract/u);
     assert.equal(parsed.accessMode, 'guest-preview');
     assert.equal(parsed.surfaceTone, 'dark');
     assert.equal(parsed.remoteAccess.mode, 'pc-app-tunnel');

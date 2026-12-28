@@ -22,7 +22,6 @@ import {
 } from './app-manifest-v2.mjs';
 import { readAppResource as resource } from './app-resources.mjs';
 import { SAFETY_PROFILE_FIELD, normalizeSafetyProfile } from './app-safety-profile.mjs';
-import { CANONICAL_CAPABILITY_IDS } from './canonical-capability-ids.generated.mjs';
 import { STOREFRONT_LOCALE_PATTERN } from './storefront-media.mjs';
 import { packageLocalizationFromSource } from './storefront-source.mjs';
 
@@ -88,19 +87,13 @@ function text(value, label, max, multiline = false) {
   return value;
 }
 
-function refs(value, label) {
-  if (!Array.isArray(value) || new Set(value).size !== value.length) {
-    throw new Error(`App info ${label} must be an explicit unique list (empty is allowed)`);
+export function validateAppInfoSlots(info) {
+  if (info?.ai_slots === undefined) throw new Error('App info requires ai_slots');
+  const expected = deriveCapabilityContractRefs(validateAiSlots(info.ai_slots));
+  const refs = info.capability_contract_refs;
+  if (!Array.isArray(refs) || expected.length !== refs.length || expected.some((id, i) => id !== refs[i])) {
+    throw new Error('App info capability_contract_refs must match derived ai_slots capabilities');
   }
-  const entries = value.map((item) => text(item, label, 200));
-  if (label === 'capability_contract_refs') {
-    for (const entry of entries) {
-      if (!CANONICAL_CAPABILITY_IDS.includes(entry)) {
-        throw new Error(`App info ${label} contains unknown CapabilityContract: ${entry}`);
-      }
-    }
-  }
-  return entries;
 }
 
 function storage(value) {
@@ -235,18 +228,14 @@ export function validateAppInfo(info) {
   if (!SUPPORTED_ACCESS_MODES.includes(info.access_mode)) {
     throw new Error(`App info access_mode is invalid: ${String(info.access_mode)}`);
   }
-  refs(info.app_access, 'app_access');
-  normalizeAppAccessItems(info.app_access);
+  if (info.app_access === undefined) throw new Error('App info requires app_access');
+  for (const item of normalizeAppAccessItems(info.app_access)) {
+    if (/[\0\r\n]/u.test(item)) throw new Error('App info app_access items must be single-line');
+  }
   validateEmbodimentFormats(info.embodiment_formats, info.app_access, info.carriers);
   validatePcWorkHandoffReceiver(info.accepts_pc_work_handoff, info.app_access, info.carriers);
   validatePartnerChatReceiver(info.accepts_partner_chat, info.app_access, info.carriers);
-  if (info.ai_slots === undefined) throw new Error('App info requires ai_slots');
-  const slots = validateAiSlots(info.ai_slots);
-  const derivedCaps = deriveCapabilityContractRefs(slots);
-  const capRefs = refs(info.capability_contract_refs, 'capability_contract_refs');
-  if (JSON.stringify(capRefs) !== JSON.stringify(derivedCaps)) {
-    throw new Error('App info capability_contract_refs must match derived ai_slots capabilities');
-  }
+  validateAppInfoSlots(info);
   if (info.remote_access !== undefined) {
     validateRemoteAccess(info.remote_access, info.app_access);
     if (info.remote_access.mode == null) throw new Error('App info requires remote_access.mode');

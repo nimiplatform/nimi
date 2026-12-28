@@ -1,9 +1,9 @@
+import { CANONICAL_CAPABILITY_IDS } from './canonical-capability-ids.generated.mjs';
 import { validateTunnelRoutePath } from './tunnel-route-policy.mjs';
 const ACCESS_MODES = new Set(['auth-required', 'guest-preview']);
 const SURFACE_TONES = new Set(['light', 'dark', 'auto']);
 const REMOTE_ACCESS_MODES = new Set(['direct', 'pc-app-tunnel']);
 const AI_SLOT_ID_PATTERN = /^[a-z][a-z0-9_-]{0,31}$/u;
-const CAPABILITY_CONTRACT_PATTERN = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/u;
 const AI_SLOT_ALLOWED_ROUTES = new Set(['local', 'cloud', 'external']);
 const AI_SLOT_ALLOWED_KEYS = new Set([
   'slotId',
@@ -157,7 +157,7 @@ function normalizeAiSlots(raw) {
     seenSlots.add(slotId);
 
     const capabilityContract = item.capabilityContract;
-    if (typeof capabilityContract !== 'string' || !CAPABILITY_CONTRACT_PATTERN.test(capabilityContract)) {
+    if (!CANONICAL_CAPABILITY_IDS.includes(capabilityContract)) {
       throw new Error(`Invalid hosted Web ${prefix}.capabilityContract`);
     }
 
