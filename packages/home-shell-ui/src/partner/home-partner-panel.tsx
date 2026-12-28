@@ -310,7 +310,10 @@ function PartnerView({ client, scopeKey, locale, visible = true, connecting, onC
           <Button size="sm" disabled={disabled} onClick={() => void delivery.confirm(pending)}>{zh ? '继续同一申请' : 'Retry same request'}</Button>}
       </div>}
       {error && <p role="alert" className="mt-2 text-sm" data-testid="home-omni-error">{error}</p>}
-      {target?.kind === 'work' && personal && !delivery.review && (task === undefined ? loading : task ? <Suspense fallback={loading}>
+      {personal && work?.retry && <Button type="button" size="sm" tone="ghost" onClick={work.retry}>
+        {zh ? '工作状态已中断，重新加载' : 'Task updates stopped. Reload'}
+      </Button>}
+      {target?.kind === 'work' && personal && !delivery.review && !work?.retry && (task === undefined ? loading : task ? <Suspense fallback={loading}>
         <TaskDetails key={task.workSessionRef} task={task} personal={personal} zh={zh} partnerName={partner?.displayName}
           desktop={desktop} split={openWork} refresh={refresh} />
       </Suspense> : <Button size="sm" tone="ghost" onClick={refresh}>{zh ? '未能读取工作，重新加载' : 'Task unavailable. Reload'}</Button>)}

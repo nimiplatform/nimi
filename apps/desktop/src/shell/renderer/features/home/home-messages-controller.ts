@@ -32,6 +32,7 @@ export type HomeMessages = Readonly<{
   app: HomeAppActivity;
   realm: HomeRealmMessages;
   workUnavailable?: boolean;
+  retryWork?: () => void;
   systemSources: readonly HomeSystemListing[];
   preferences: HomeMessagePreferencesController;
   placement: (message: HomeMessage) => HomeMessagePlacement;
@@ -105,7 +106,8 @@ export function useHomeMessages(input: Readonly<{
     offHomeCount,
     app,
     realm,
-    workUnavailable: input.work === null,
+    workUnavailable: !input.work || Boolean(input.work.retry),
+    retryWork: input.work?.retry,
     systemSources: [...input.systemSources, accessListing],
     preferences,
     placement: (message) => placementOf(message, ready),

@@ -53,7 +53,9 @@ export function HomeMessageSourceNotices({ messages, systemSources, app = true, 
       ))}
       {realm && messages.realm.notifications.failed ? <InlineAlert tone="warning" action={retry(messages.realm.notifications.retry)}>{t('runtimeConfig.overview.messages.realmUnavailable')}</InlineAlert> : null}
       {realm && messages.realm.requests.failed ? <InlineAlert tone="warning" action={retry(messages.realm.requests.retry)}>{t('runtimeConfig.overview.messages.requestsUnavailable')}</InlineAlert> : null}
-      {work && messages.workUnavailable && <p role="status" className="text-xs text-[var(--nimi-text-secondary)]">
+      {work && messages.retryWork ? <InlineAlert tone="warning" action={retry(messages.retryWork)}>
+        {i18n.language.startsWith('zh') ? '个人工作更新已中断，可能还有待办。' : 'Personal work updates stopped. Pending actions may be missing.'}
+      </InlineAlert> : work && messages.workUnavailable && <p role="status" className="text-xs text-[var(--nimi-text-secondary)]">
         {i18n.language.startsWith('zh') ? '暂时无法确认个人工作的进展和待办。' : 'Personal work updates and pending actions are unavailable.'}
       </p>}
       {app && (messages.app.pending.status === 'unavailable' || messages.app.recent.status === 'unavailable') ? (
@@ -239,7 +241,7 @@ export function HomeMessagesColumn({ messages, context, onViewAll, appArtworkFor
             onClick={() => setFilter(filter === 'pending' ? 'all' : 'pending')}
             className={`rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-[transform,background-color,color] duration-150 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)] ${filter === 'pending'
               ? 'bg-[var(--nimi-action-primary-bg)] text-[var(--nimi-action-primary-text)]'
-              : pending.count > 0 ? 'bg-[var(--nimi-status-warning-soft-bg)] text-[var(--nimi-status-warning-soft-text)]' : 'bg-[var(--nimi-home-soft-well)] text-[var(--nimi-text-secondary)] hover:bg-[var(--nimi-home-soft-well-hover)]'}`}
+              : pending.count > 0 ? 'bg-[var(--nimi-status-warning-soft-bg)] text-[var(--nimi-status-warning-soft-text)]' : 'bg-[var(--nimi-surface-panel)] text-[var(--nimi-text-secondary)] hover:bg-[var(--nimi-action-ghost-hover)]'}`}
             data-testid="home-messages-pending"
           >
             {pending.known
@@ -259,7 +261,7 @@ export function HomeMessagesColumn({ messages, context, onViewAll, appArtworkFor
                 <IconButton
                   icon={<ListFilter size={16} />}
                   aria-label={t(filtered ? 'runtimeConfig.overview.messages.filtersActive' : 'runtimeConfig.overview.messages.filters')}
-                  className={`rounded-full ${filtered ? 'bg-[var(--nimi-action-primary-bg)] text-[var(--nimi-action-primary-text)]' : 'bg-[var(--nimi-home-soft-well)] hover:bg-[var(--nimi-home-soft-well-hover)]'}`}
+                  className={`rounded-full ${filtered ? 'bg-[var(--nimi-action-primary-bg)] text-[var(--nimi-action-primary-text)]' : 'bg-[var(--nimi-surface-panel)] hover:bg-[var(--nimi-action-ghost-hover)]'}`}
                   data-testid="home-messages-filter"
                 />
               </PopoverTrigger>

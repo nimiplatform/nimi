@@ -1,51 +1,113 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { PersonalClient } from './use-home-partners.js';
 
 export type PersonalSession = Awaited<ReturnType<PersonalClient['list']>>['items'][number];
 export type WorkDetail = NonNullable<Awaited<ReturnType<PersonalClient['get']>>>;
 type Delta = ReturnType<PersonalClient['watch']> extends AsyncIterable<infer T> ? T : never;
-export type HomeWorkOverview = {
-  sessions: readonly PersonalSession[];
-  attentionItems: Delta['attentionItems'];
+type SessionRef = { workSessionRef: string };
+type Overview<S, A> = {
+  sessions: readonly S[];
+  attentionItems: A[];
   carrierOnline: boolean;
+  retry?: () => void;
 };
+export type HomeWorkOverview = Overview<PersonalSession, Delta['attentionItems'][number]>;
 
-// A stream starts with its own baseline. Each delta supplies the full current
-// attention list, even when only an approval or receiver lease changed.
+function personalWork(session: PersonalSession) {
+  return session.sessionKind === 'pc_work';
+}
+
 export function useHomeWorkOverview(personal: PersonalClient | null, visible = true) {
-  const [current, setCurrent] = useState<{ client: PersonalClient; work: HomeWorkOverview }>();
+  const watch = useMemo(() => personal && visible
+    ? (signal: AbortSignal) => personal.watch({}, { signal }) : null, [personal, visible]);
+  return useHomeSessionFeed(watch, personalWork);
+}
+
+// The SDK projects each authorized view separately. Both consume one baseline,
+// ordered changes and the current attention list, scoped to the active reader.
+export function useHomeSessionFeed<S extends SessionRef, A extends SessionRef>(
+  watch: ((signal: AbortSignal) => AsyncIterable<Omit<Delta, 'upsertedSessions' | 'attentionItems'> & {
+    upsertedSessions: S[]; attentionItems: A[];
+  }>) | null,
+  includes: (session: S) => boolean,
+) {
+  const [current, setCurrent] = useState<{ watch: typeof watch; work: Overview<S, A> }>();
+  const [revision, setRevision] = useState(0);
   useEffect(() => {
-    if (!personal || !visible) return;
+    setCurrent(undefined);
+    if (!watch) return;
     const controller = new AbortController();
     const { signal } = controller;
-    const sessions = new Map<string, PersonalSession>();
-    const client = personal;
+    const subscribe = watch;
+    let canRefresh = true;
+    let reconnect: ReturnType<typeof setTimeout> | undefined;
     async function observe() {
-      for await (const delta of client.watch({}, { signal })) {
+      const sessions = new Map<string, S>();
+      let lastSeq: bigint | undefined;
+      for await (const delta of subscribe(signal)) {
         if (signal.aborted) return;
+        const seq = BigInt(delta.overviewSeq);
+        if (!delta.fullBaseline && (lastSeq === undefined || seq !== lastSeq + 1n)) return;
+        if (!delta.fullBaseline) canRefresh = true;
+        lastSeq = seq;
         if (delta.fullBaseline) sessions.clear();
         for (const id of delta.removedWorkSessionRefs) sessions.delete(id);
         for (const item of delta.upsertedSessions) {
-          if (item.sessionKind === 'pc_work') sessions.set(item.workSessionRef, item);
+          if (includes(item)) sessions.set(item.workSessionRef, item);
+          else sessions.delete(item.workSessionRef);
         }
-        setCurrent({ client, work: {
-          sessions: Array.from(sessions.values()), attentionItems: delta.attentionItems, carrierOnline: delta.carrierOnline,
+        setCurrent({ watch, work: {
+          sessions: [...sessions.values()], carrierOnline: delta.carrierOnline,
+          attentionItems: delta.attentionItems.filter(item => sessions.has(item.workSessionRef)),
         } });
       }
     }
-    void observe().catch(() => { if (!signal.aborted) setCurrent(undefined); });
-    return () => controller.abort();
-  }, [personal, visible]);
-  return current?.client === personal ? current.work : null;
+    // Re-read once per interruption. A baseline alone does not replenish
+    // the retry, so an immediately closing stream cannot loop.
+    async function follow() {
+      let temporary = false;
+      try {
+        await observe();
+      } catch (error) {
+        const reason = (error as { reasonCode?: string } | null)?.reasonCode;
+        temporary = reason === 'RUNTIME_GRPC_UNAVAILABLE' || reason === 'RUNTIME_GRPC_DEADLINE_EXCEEDED'
+          || reason === 'SDK_RUNTIME_REMOTE_UNAVAILABLE' || reason === 'electron-runtime-endpoint-unavailable'
+          || reason === 'runtime-service-unavailable';
+        if (!temporary) canRefresh = false;
+      }
+      if (signal.aborted) return;
+      if (canRefresh) {
+        canRefresh = false;
+        setCurrent(undefined);
+        if (temporary) reconnect = setTimeout(follow, 500);
+        else void follow();
+        return;
+      }
+      setCurrent({ watch, work: {
+        sessions: [], attentionItems: [], carrierOnline: false,
+        retry: () => setRevision(value => value + 1),
+      } });
+    }
+    void follow();
+    return () => {
+      clearTimeout(reconnect);
+      controller.abort();
+    };
+  }, [watch, includes, revision]);
+  return current?.watch === watch ? current.work : null;
 }
 
 export function useWorkDetail(client: PersonalClient | null, ref: string | undefined, overview: HomeWorkOverview | null, visible: boolean) {
   const [current, setCurrent] = useState<{ client: PersonalClient; ref: string; task: WorkDetail | null }>();
   const summary = overview?.sessions.find(item => item.workSessionRef === ref);
   const needsAttention = overview?.attentionItems.some(item => item.workSessionRef === ref);
+  const retry = overview?.retry;
   const [revision, setRevision] = useState(0);
   useEffect(() => {
-    if (!client || !ref || !visible) return;
+    if (!client || !ref || !visible || retry) {
+      setCurrent(undefined);
+      return;
+    }
     const controller = new AbortController();
     const { signal } = controller;
     void client.get(ref, { signal }).then(task => {
@@ -54,7 +116,7 @@ export function useWorkDetail(client: PersonalClient | null, ref: string | undef
       if (!signal.aborted) setCurrent({ client, ref, task: null });
     });
     return () => controller.abort();
-  }, [client, ref, summary, needsAttention, revision, visible]);
+  }, [client, ref, summary, needsAttention, revision, visible, retry]);
   const task = current?.client === client && current.ref === ref ? current.task : undefined;
   return { task, refresh: () => setRevision(value => value + 1) };
 }

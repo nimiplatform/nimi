@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { HomePartnerPanel, type HomeWorkRequest, type HomeWorkOverview, type HomeDraftMemory } from '../src/partner/index.js';
+import { HomePartnerPanel, useHomeWorkOverview, type HomeWorkRequest, type HomeWorkOverview, type HomeDraftMemory } from '../src/partner/index.js';
 
 const ada = { displayName: 'Ada', agentBinding: 'a', agentHandle: 'new-a', lifecycleStatus: 'active', avatarUrl: null };
 const bo = { ...ada, displayName: 'Bo', agentBinding: 'b', agentHandle: 'new-b' };
@@ -313,6 +313,53 @@ it('offers same-request recovery only while the displayed partner is still the o
   expect(host.textContent).toContain('~Ada');
   expect(host.textContent).not.toContain('Retry same request');
   expect(c.personal.submitWork).toHaveBeenCalledOnce();
+});
+
+it.each(['gap', 'end', 'RUNTIME_GRPC_UNAVAILABLE', 'runtime-service-unavailable', 'revoked'])('retires stale work on %s and accepts a fresh baseline on retry', async reason => {
+  const temporary = reason === 'RUNTIME_GRPC_UNAVAILABLE' || reason === 'runtime-service-unavailable';
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const stop = Promise.withResolvers<void>();
+  const data = { upsertedSessions: [task], removedWorkSessionRefs: [], attentionItems: [], carrierOnline: true };
+  let attempt = 0;
+  const client = {
+    async *watch(_input: object, { signal }: { signal: AbortSignal }) {
+      attempt++;
+      if (attempt === 1) {
+        yield { ...data, fullBaseline: true, overviewSeq: '9007199254740993' };
+        yield { ...data, fullBaseline: false, overviewSeq: '9007199254740994' };
+        await stop.promise;
+        if (reason === 'revoked') throw Object.assign(new Error('Revoked'), { reasonCode: 'APP_SCOPE_FORBIDDEN' });
+        if (temporary) {
+          throw Object.assign(new Error('Offline'), { reasonCode: reason });
+        }
+        if (reason === 'gap') yield { ...data, fullBaseline: false, overviewSeq: '9007199254740996' };
+        return;
+      }
+      if (reason !== 'revoked' && attempt === 2) return;
+      yield { ...data, fullBaseline: true, overviewSeq: '1', upsertedSessions: [{ ...task, title: 'Updated' }] };
+      await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+    },
+  };
+  function Timeline({ visible }: { visible: boolean }) {
+    const work = useHomeWorkOverview(client as never, visible);
+    return work?.retry ? <button onClick={work.retry}>Retry</button>
+      : <span>{work?.carrierOnline && work.sessions[0]?.title}</span>;
+  }
+  await act(async () => root.render(<Timeline visible />));
+  expect(attempt).toBe(1);
+  expect(host.textContent).toBe('Trip review');
+  await act(async () => stop.resolve());
+  if (temporary) {
+    expect(attempt).toBe(1);
+    expect(host.textContent).toBe('');
+  }
+  await act(async () => vi.advanceTimersByTimeAsync(1000));
+  expect(attempt).toBe(reason === 'revoked' ? 1 : 2);
+  expect(host.textContent).toBe('Retry');
+  await click('Retry');
+  expect(host.textContent).toBe('Updated');
+  await act(async () => root.render(<Timeline visible={false} />));
+  expect(host.textContent).toBe('');
 });
 
 it('refreshes an open task when only the pending actions change', async () => {

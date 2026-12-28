@@ -1089,6 +1089,7 @@
     },
     "attention": {
       "sectionLabel": "Attention and active work",
+      "sessionUpdatesUnavailable": "Couldn’t refresh tasks from your apps.",
       "sessionApproval": "Pending confirmation",
       "sessionApprovalTtl": "Pending confirmation · {{ttl}} left",
       "sessionBodyOffline": "Waiting for PC workspace app (offline)",

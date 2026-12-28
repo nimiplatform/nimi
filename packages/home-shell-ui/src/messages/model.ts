@@ -32,6 +32,7 @@ export type HomeActivityMessage = MessageBase & Readonly<{
 }>;
 
 export type HomeWorkMessageSnapshot = Readonly<{
+  retry?: () => void;
   sessions: readonly Readonly<{
     workSessionRef: string;
     title: string;

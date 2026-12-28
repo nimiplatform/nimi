@@ -1,7 +1,8 @@
 import type { PcWorkHandoffReceiver } from '@nimiplatform/sdk/runtime/wire-types';
 import type { PendingAttentionRecord, WorkSessionRecord } from '@nimiplatform/sdk/runtime/generated';
 import type { TFunction } from 'i18next';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef } from 'react';
+import { useHomeSessionFeed } from '@nimiplatform/home-shell-ui/partner';
 import type { AuthStatus } from '../../app-shell/providers/app-store.js';
 import type { useDesktopRendererSdk } from '../../renderer/binding-context.js';
 import { emitFeedbackToast } from '../../ui/feedback/emit-feedback-toast.js';
@@ -18,12 +19,17 @@ import { recordHomeRecentAppOpen } from './home-recent-apps-model.js';
 export type HomeSessionOverviewState = {
   readonly sessions: readonly WorkSessionRecord[];
   readonly attentionItems: readonly PendingAttentionRecord[];
+  readonly retry?: () => void;
 };
 
 const EMPTY_SESSION_OVERVIEW: HomeSessionOverviewState = {
   sessions: [],
   attentionItems: [],
 };
+
+function managedSession(session: WorkSessionRecord) {
+  return session.publisherScopeKey !== 'personal';
+}
 
 export function resolvePcWorkReceiverEntry(entries: readonly DesktopAppsEntry[], receiver: PcWorkHandoffReceiver) {
   if (!receiver.launchSelector.length) return undefined;
@@ -62,64 +68,13 @@ export function useHomeSessionOverview(input: {
     t,
   } = input;
 
-  const [sessionOverview, setSessionOverview] = useState<HomeSessionOverviewState>(EMPTY_SESSION_OVERVIEW);
-
-  useEffect(() => {
-    setSessionOverview(EMPTY_SESSION_OVERVIEW);
-    if (!isOverviewActive || authStatus !== 'authenticated' || !ownerUserId) return;
-    const controller = new AbortController();
-    void (async () => {
-      let retryMs = 250;
-      while (!controller.signal.aborted) {
-        try {
-          let lastSeq = 0n;
-          const stream = await sdk.accountProduct().sessions.watchSessionOverview(
-            { agentHandle: '', includeArchived: false, afterOverviewSeq: '0' },
-            { signal: controller.signal },
-          );
-          for await (const delta of stream) {
-            if (controller.signal.aborted) break;
-            const seq = BigInt(delta.overviewSeq);
-            if (!delta.fullBaseline && seq !== lastSeq + 1n) break;
-            lastSeq = seq;
-            retryMs = 250;
-            setSessionOverview((prev) => {
-              const byRef = new Map<string, WorkSessionRecord>(
-                delta.fullBaseline ? [] : prev.sessions.map((item) => [item.workSessionRef, item]),
-              );
-              for (const removed of delta.removedWorkSessionRefs ?? []) {
-                byRef.delete(removed);
-              }
-              for (const upserted of delta.upsertedSessions ?? []) {
-                byRef.set(upserted.workSessionRef, upserted);
-              }
-              // The shared personal timeline owns these tasks and their approvals.
-              for (const [ref, item] of byRef) {
-                if (item.publisherScopeKey === 'personal') byRef.delete(ref);
-              }
-              return { sessions: [...byRef.values()], attentionItems: delta.attentionItems.filter(item => byRef.has(item.workSessionRef)) };
-            });
-          }
-        } catch {
-          if (controller.signal.aborted) return;
-        }
-        if (controller.signal.aborted) return;
-        await new Promise<void>((resolve) => {
-          const done = () => {
-            clearTimeout(timer);
-            controller.signal.removeEventListener('abort', done);
-            resolve();
-          };
-          const timer = setTimeout(done, retryMs);
-          controller.signal.addEventListener('abort', done, { once: true });
-        });
-        retryMs = Math.min(5000, retryMs * 2);
-      }
-    })();
-    return () => {
-      controller.abort();
-    };
-  }, [authStatus, isOverviewActive, ownerUserId, sdk]);
+  const watch = useMemo(() => {
+    if (!isOverviewActive || authStatus !== 'authenticated' || !ownerUserId) return null;
+    return (signal: AbortSignal) => sdk.accountProduct().sessions.watchSessionOverview(
+      { agentHandle: '', includeArchived: false, afterOverviewSeq: '0' }, { signal },
+    );
+  }, [authStatus, isOverviewActive, ownerUserId, messagesAccountKey, sdk]);
+  const sessionOverview = useHomeSessionFeed(watch, managedSession) ?? EMPTY_SESSION_OVERVIEW;
 
   const locatingSession = useRef<AbortController | null>(null);
   useEffect(() => () => locatingSession.current?.abort(), [messagesAccountKey]);

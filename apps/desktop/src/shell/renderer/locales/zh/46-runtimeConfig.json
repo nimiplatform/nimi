@@ -1089,6 +1089,7 @@
     },
     "attention": {
       "sectionLabel": "当前关注与进行中的工作",
+      "sessionUpdatesUnavailable": "暂时无法更新应用任务。",
       "sessionApproval": "待确认",
       "sessionApprovalTtl": "待确认 · 剩 {{ttl}}",
       "sessionBodyOffline": "待打开电脑工作台（当前未运行）",

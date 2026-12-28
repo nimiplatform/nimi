@@ -386,6 +386,9 @@ test('work attention shares the pending list without unread, approval or hide ac
   assert.doesNotMatch(card, /Mark as read|Hide from Home|>Approve</);
   assert.doesNotMatch(renderCenter(sources, 'unread'), /Trip plan/);
   assert.doesNotMatch(renderCenter({ ...controller({ messages: [] }), workUnavailable: true }), /Pending 0/);
+  const interrupted = renderCenter({ ...controller({ messages: [] }), workUnavailable: true, retryWork: () => {} });
+  assert.match(interrupted, /Personal work updates stopped/);
+  assert.doesNotMatch(interrupted, /Pending 0/);
 });
 
 test('center sources collect registrations by app identity and search every source name', async () => {

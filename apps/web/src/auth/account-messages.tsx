@@ -90,14 +90,15 @@ function MessageList({ accountId, client, locale, work, activities, workMessages
   const { pending, recent, replies, views } = activities;
   const [actions, setActions] = useState<Record<string, 'busy' | Notice | undefined>>({});
   const messages = [...social, ...activities.messages, ...workMessages];
-  const summary = pendingEvidence(messages.filter(sourcePending).length, requests.complete && pending.complete && Boolean(work));
+  const workReady = Boolean(work && !work.retry);
+  const summary = pendingEvidence(messages.filter(sourcePending).length, requests.complete && pending.complete && workReady);
   const visible = messages.filter(message => filter === 'all' || (filter === 'unread' ? sourceUnread(message) : sourcePending(message)))
     .sort(compareTimelineMessages);
   const showReplies = replies.size > 0 && filter !== 'pending';
   const empty = !visible.length && !showReplies;
   const view = filter === 'pending' ? pending : recent;
   const incomplete = !requests.complete || !view.complete || (filter !== 'pending' && !notices.complete)
-    || (filter !== 'unread' && !work);
+    || (filter !== 'unread' && !workReady);
   const loading = requests.loading || notices.loading || client && view.status === 'loading';
   const failedApp = client && (pending.status === 'unavailable' || recent.status === 'unavailable' || pending.error || recent.error);
   const restored = useRef(false);
@@ -147,6 +148,9 @@ function MessageList({ accountId, client, locale, work, activities, workMessages
       {!client && <p className="text-xs text-[var(--nimi-text-secondary)]">
         {zh ? '连接主电脑后，可查看伙伴回复、应用消息和个人工作。' : 'Connect your primary PC to see partner replies, app activity and personal work.'}
       </p>}
+      {client && work?.retry && filter !== 'unread' && <InlineAlert tone="warning" action={retry(work.retry)}>
+        {zh ? '个人工作更新已中断，可能还有待办。' : 'Personal work updates stopped. Pending actions may be missing.'}
+      </InlineAlert>}
       {client && !work && filter !== 'unread' && <p role="status" className="text-xs text-[var(--nimi-text-secondary)]">
         {zh ? '暂时无法确认个人工作的进展和待办。' : 'Personal work updates and pending actions are unavailable.'}
       </p>}

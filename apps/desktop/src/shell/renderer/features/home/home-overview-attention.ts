@@ -218,7 +218,16 @@ export function buildHomeDrawerAttention(input: {
     });
   }
 
-  // Reader-authorized Runtime session attention items (02 §2.3):
+  if (sessionOverview.retry && runtimeState !== 'unavailable') {
+    attentionItems.push({
+      id: 'app-task-updates',
+      tone: 'warning',
+      message: t('runtimeConfig.overview.attention.sessionUpdatesUnavailable'),
+      actionLabel: t('Common.retry'),
+      onAction: sessionOverview.retry,
+    });
+  }
+
   // Urgent approvals/interruptions stay visible right after critical system health alerts;
   // low-priority body_offline items are appended after system alerts so they never mask critical notices.
   const sessionAttention = projectSessionOverviewAttention({

@@ -128,6 +128,16 @@ it('keeps Realm usable without PC, joins by relationship and restores paged requ
   expect(card('realm-notification:old')).toBeNull();
 });
 
+it('keeps task interruption visible and retries the task feed', async () => {
+  const retry = vi.fn();
+  const { client } = connect();
+  await mount({ ...props, client, work: { sessions: [], attentionItems: [], retry } });
+  expect(document.body.textContent).toContain('Personal work updates stopped');
+  expect(document.body.textContent).not.toContain('Pending 0');
+  await click('Retry');
+  expect(retry).toHaveBeenCalledOnce();
+});
+
 it('shows only the latest revision, keeps open and read separate, and opens original work without approval', async () => {
   const { client, activity } = connect();
   await mount({ ...props, client, work: { sessions: [job],
