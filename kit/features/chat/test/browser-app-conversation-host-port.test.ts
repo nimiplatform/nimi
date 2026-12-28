@@ -107,6 +107,44 @@ describe('browser App Conversation Host port', () => {
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:audio-url');
   });
 
+  it('ignores late callbacks and a rejected play from the previous audio element', async () => {
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal('URL', {
+      createObjectURL: vi.fn().mockReturnValueOnce('blob:first').mockReturnValueOnce('blob:second'),
+      revokeObjectURL,
+    });
+    const players: FakeAudio[] = [];
+    let rejectFirst!: (error: Error) => void;
+    const firstPlay = new Promise<void>((_, reject) => { rejectFirst = reject; });
+    class FakeAudio {
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      pause = vi.fn();
+      constructor(public src: string) { players.push(this); }
+      play() { return this.src === 'blob:first' ? firstPlay : Promise.resolve(); }
+    }
+    vi.stubGlobal('Audio', FakeAudio);
+    const { playback } = createBrowserAppConversationHostPort();
+    const input = { conversationAnchorId: 'a', messageId: 'one', mimeType: 'audio/ogg', bytes: Uint8Array.of(1) };
+    const pending = playback.play(input);
+    await vi.waitFor(() => expect(players).toHaveLength(1));
+    const [first] = players;
+    const ended = first!.onended!;
+    const failed = first!.onerror!;
+    await expect(playback.play({ ...input, messageId: 'two' })).resolves.toEqual({ status: 'playing' });
+    expect(first!.onended).toBeNull();
+    expect(first!.onerror).toBeNull();
+    ended();
+    failed();
+    rejectFirst(new Error('interrupted'));
+    await expect(pending).resolves.toMatchObject({ status: 'unavailable' });
+    expect(players[1]?.pause).not.toHaveBeenCalled();
+    expect(players[1]?.src).toBe('blob:second');
+    expect(revokeObjectURL.mock.calls).toEqual([['blob:first']]);
+    players[1]!.onended!();
+    expect(revokeObjectURL.mock.calls).toEqual([['blob:first'], ['blob:second']]);
+  });
+
   it.each([
     { recorderType: 'audio/webm;codecs=opus', chunkType: 'audio/webm;codecs=opus', expectedType: 'audio/webm' },
     { recorderType: '', chunkType: 'audio/ogg; codecs=opus', expectedType: 'audio/ogg' },

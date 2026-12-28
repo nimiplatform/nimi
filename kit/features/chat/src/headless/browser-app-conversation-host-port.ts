@@ -183,12 +183,14 @@ export function createBrowserAppConversationHostPort(): AppConversationHostPort 
     }
   };
 
-  const stopPlayback = async () => {
+  const stopPlayback = () => {
     const audio = playbackAudio;
     const url = playbackUrl;
     playbackAudio = null;
     playbackUrl = null;
     if (audio) {
+      audio.onended = null;
+      audio.onerror = null;
       try {
         audio.pause();
         audio.src = '';
@@ -254,7 +256,7 @@ export function createBrowserAppConversationHostPort(): AppConversationHostPort 
       play: async (
         input: Parameters<AppConversationHostPort['playback']['play']>[0],
       ): Promise<AppConversationHostPlaybackResult> => {
-        await stopPlayback();
+        stopPlayback();
         if (typeof globalThis.Blob !== 'function'
           || typeof globalThis.URL?.createObjectURL !== 'function'
           || typeof globalThis.Audio !== 'function') {
@@ -263,27 +265,32 @@ export function createBrowserAppConversationHostPort(): AppConversationHostPort 
         if (!input.mimeType.startsWith('audio/') || input.bytes.byteLength === 0) {
           return unavailable('AUDIO_PLAYBACK_UNAVAILABLE', 'Conversation audio is unavailable.');
         }
-        let url: string;
+        let url: string | undefined;
         let audio: HTMLAudioElement;
         try {
           url = globalThis.URL.createObjectURL(new Blob([copyBytes(input.bytes)], { type: input.mimeType }));
           audio = new globalThis.Audio(url);
         } catch {
+          if (url) releaseObjectUrl(url);
           return unavailable('AUDIO_PLAYBACK_UNAVAILABLE', 'Conversation audio could not be materialized.');
         }
         playbackUrl = url;
         playbackAudio = audio;
-        audio.onended = () => { void stopPlayback(); };
-        audio.onerror = () => { void stopPlayback(); };
+        const stopCurrent = () => {
+          if (playbackAudio === audio) stopPlayback();
+        };
+        audio.onended = stopCurrent;
+        audio.onerror = stopCurrent;
         try {
           await audio.play();
+          if (playbackAudio !== audio) return unavailable('AUDIO_PLAYBACK_UNAVAILABLE', 'Playback was stopped.');
           return Object.freeze({ status: 'playing' as const });
         } catch {
-          await stopPlayback();
+          stopCurrent();
           return unavailable('AUDIO_PLAYBACK_UNAVAILABLE', 'Conversation audio playback was not allowed.');
         }
       },
-      stop: stopPlayback,
+      stop: async () => stopPlayback(),
     }),
     preview: Object.freeze({
       materialize: async (
