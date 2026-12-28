@@ -72,21 +72,23 @@ export const RETIRED_NIMI_IMPORT_SYMBOLS = Object.freeze(new Set([
   'createLocalAppTextRunner',
 ]));
 
-function isExcludedRelativeDir(relativeDir, includeText = false) {
+function isExcludedRelativeDir(relativeDir) {
   if (!relativeDir || relativeDir === '.') return false;
   const normalized = relativeDir.replace(/\\/gu, '/');
   const segments = normalized.split('/');
   for (let i = 0; i < segments.length; i += 1) {
     const seg = segments[i];
     if (seg === '.git' || seg === 'node_modules' || seg === '.output' || CACHE_DIRS.has(seg)) return true;
-    if ((!includeText || i === 0) && (seg === '.nuxt' || seg === '.next' || seg.startsWith('.next-'))) return true;
+    if (i === 0 && (seg === '.nuxt' || seg === '.next' || seg.startsWith('.next-'))) return true;
+    if (seg === '.nuxt' && segments[i + 1] === 'dist') return true;
     if (i === 0 && (EXCLUDED_ROOT_DIRS.has(seg) || seg.startsWith('dist-'))) return true;
   }
+  const projectPath = normalized.replace(/^(?:packages|apps)\/[^/]+\//u, '');
   return (
     /(?:^|\/)android\/app\/src\/main\/assets\/public(?:\/|$)/u.test(normalized)
-    || /(?:^|\/)android\/(?:.+\/)?build(?:\/|$)/u.test(normalized)
-    || /(?:^|\/)apps\/[^/]+\/out(?:\/|$)/u.test(normalized)
-    || /(?:^|\/)src\/dist(?:\/|$)/u.test(normalized)
+    || /^android\/(?:.+\/)?build(?:\/|$)/u.test(projectPath)
+    || /^apps\/[^/]+\/out(?:\/|$)/u.test(normalized)
+    || /^src\/dist(?:\/|$)/u.test(projectPath)
   );
 }
 
@@ -144,8 +146,11 @@ function resolveLocalSpecifier(fromFile, specifier, fileSet, aliasReplacements, 
   const cleanSpec = specifier.split(/[?#]/u, 1)[0];
   if (!cleanSpec) return null;
   for (const rule of aliasReplacements) {
-    if (rule.literal ? cleanSpec === rule.literal : rule.pattern.test(cleanSpec)) {
-      return rule.target;
+    if (rule.pattern) {
+      if (rule.pattern.test(cleanSpec)) return rule.target;
+    } else if (cleanSpec === rule.literal || cleanSpec.startsWith(`${rule.literal}/`)) {
+      const replaced = rule.replacement + cleanSpec.slice(rule.literal.length);
+      return resolveCandidateInFileSet(path.posix.normalize(replaced), fileSet);
     }
   }
   if (cleanSpec.startsWith('./') || cleanSpec.startsWith('../')) {
@@ -291,17 +296,30 @@ function extractStaticViteConfig(sourceFile, fileSet, aliasReplacements) {
   }
 
   // Vite alias entries use the same literal and path bindings as root.
+  const aliasPath = expr => normalizeStaticSubRoot(resolveStaticPathExpression(expr, knownBindings));
   for (const obj of objectLiterals) {
     const field = name => obj.properties.find(p => ts.isPropertyAssignment(p) && propertyNameText(p.name) === name)?.initializer;
+    if (ts.isPropertyAssignment(obj.parent) && propertyNameText(obj.parent.name) === 'resolve') {
+      const aliases = unwrapExpr(field('alias'));
+      if (aliases && ts.isObjectLiteralExpression(aliases)) {
+        for (const entry of aliases.properties) {
+          if (!ts.isPropertyAssignment(entry)) continue;
+          const literal = propertyNameText(entry.name);
+          const replacement = aliasPath(entry.initializer);
+          if (literal && replacement) aliasReplacements.push({ literal, replacement });
+        }
+      }
+    }
     const find = unwrapExpr(field('find'));
     if (!find) continue;
-    const replacement = normalizeStaticSubRoot(resolveStaticPathExpression(field('replacement'), knownBindings));
-    const target = replacement && resolveCandidateInFileSet(replacement, fileSet);
-    if (!target) continue;
+    const replacement = aliasPath(field('replacement'));
+    if (!replacement) continue;
     const literal = stringLiteralText(find);
     if (literal) {
-      aliasReplacements.push({ literal, target });
+      aliasReplacements.push({ literal, replacement });
     } else if (ts.isRegularExpressionLiteral(find)) {
+      const target = resolveCandidateInFileSet(replacement, fileSet);
+      if (!target) continue;
       const end = find.text.lastIndexOf('/');
       try {
         const pattern = new RegExp(find.text.slice(1, end), find.text.slice(end + 1).replace(/[gy]/gu, ''));
@@ -504,13 +522,20 @@ function isNestedFrameworkBuildDir(name, fullPath) {
   return isNestedCargoBuildDir(fullPath);
 }
 
+function isPythonVirtualEnv(directory) {
+  const config = path.join(directory, 'pyvenv.cfg');
+  const marker = statSync(config, { throwIfNoEntry: false });
+  return marker?.isFile() && marker.size <= 1024 * 1024
+    && ['bin', 'Scripts'].some(name => statSync(path.join(directory, name), { throwIfNoEntry: false })?.isDirectory())
+    && /^home[ \t]*=[ \t]*\S/mu.test(readFileSync(config, 'utf8'));
+}
+
 function collectProjectFiles(rootDir, plannedSources, includeText) {
   const astFiles = new Set();
   const textFiles = new Set();
   const add = (relativePath, size) => {
     const ext = path.extname(relativePath).toLowerCase();
-    const dir = path.posix.dirname(relativePath);
-    const ast = SCANNED_EXTENSIONS.has(ext) && !isTestOrSkillPath(relativePath) && !isExcludedRelativeDir(dir);
+    const ast = SCANNED_EXTENSIONS.has(ext) && !isTestOrSkillPath(relativePath);
     const text = includeText && TEXT_EXTENSIONS.has(ext) && !EXCLUDED_TEXT_FILES.has(path.posix.basename(relativePath))
       && !/^\.nimi\/(?:config|contracts|methodology|spec|local|cache)\//u.test(relativePath);
     if ((!ast && !text) || size() > 1024 * 1024) return;
@@ -522,9 +547,9 @@ function collectProjectFiles(rootDir, plannedSources, includeText) {
       const fullPath = path.join(directory, entry.name);
       const relative = path.posix.join(parent, entry.name);
       if (entry.isDirectory()) {
-        if (isExcludedRelativeDir(relative, includeText)) continue;
+        if (isExcludedRelativeDir(relative)) continue;
         if (parent && isNestedFrameworkBuildDir(entry.name, fullPath)) continue;
-        if (existsSync(path.join(fullPath, '.git')) || existsSync(path.join(fullPath, 'pyvenv.cfg'))) continue;
+        if (existsSync(path.join(fullPath, '.git')) || isPythonVirtualEnv(fullPath)) continue;
         walk(fullPath, relative);
       } else if (entry.isFile() && !plannedSources?.has(relative)) {
         add(relative, () => statSync(fullPath).size);
@@ -533,7 +558,7 @@ function collectProjectFiles(rootDir, plannedSources, includeText) {
   };
   if (existsSync(rootDir)) walk(rootDir);
   for (const [relativePath, content] of plannedSources || []) {
-    if (content === null || isExcludedRelativeDir(path.posix.dirname(relativePath), includeText)) continue;
+    if (content === null || isExcludedRelativeDir(path.posix.dirname(relativePath))) continue;
     add(relativePath, () => Buffer.byteLength(content));
   }
   return { astFiles, textFiles };
@@ -1047,12 +1072,16 @@ function inspectScriptAst(relativePath, blocks, { carriers, errors, referencedSl
       }
     };
 
+    const memberName = node => ts.isPropertyAccessExpression(node) ? node.name.text
+      : ts.isElementAccessExpression(node) ? stringLiteralText(node.argumentExpression) : null;
+    const realmOwner = expression => {
+      const owner = unwrapExpr(expression);
+      return ts.isIdentifier(owner) ? ['realm', 'realmClient'].includes(owner.text)
+        : memberName(owner) === 'realm';
+    };
     const realmRawAccess = expression => {
       const raw = unwrapExpr(expression);
-      if (!ts.isPropertyAccessExpression(raw) || !['raw', 'unsafeRaw'].includes(raw.name.text)) return false;
-      const owner = unwrapExpr(raw.expression);
-      return ts.isIdentifier(owner) ? ['realm', 'realmClient'].includes(owner.text)
-        : ts.isPropertyAccessExpression(owner) && owner.name.text === 'realm';
+      return ['raw', 'unsafeRaw'].includes(memberName(raw)) && realmOwner(raw.expression);
     };
 
     const visit = (node, parent, nimiNamespaceBindings, rawBindings) => {
@@ -1140,15 +1169,16 @@ function inspectScriptAst(relativePath, blocks, { carriers, errors, referencedSl
         if (dynamicSpecifier) {
           checkModuleSpecifier(dynamicSpecifier);
         }
+        const callee = unwrapExpr(node.expression);
+        if (memberName(callee) === 'request') {
+          const target = unwrapExpr(callee.expression);
+          if (realmRawAccess(target) || (ts.isIdentifier(target) && rawBindings.has(target.text))) {
+            errors.push(`${relativePath}: Realm raw request bypass`);
+          }
+        }
         if (ts.isPropertyAccessExpression(node.expression)) {
           const receiver = node.expression.expression.getText(sourceFile);
           const method = node.expression.name.text;
-          if (method === 'request') {
-            const target = unwrapExpr(node.expression.expression);
-            if (realmRawAccess(target) || (ts.isIdentifier(target) && rawBindings.has(target.text))) {
-              errors.push(`${relativePath}: Realm raw request bypass`);
-            }
-          }
           if (/statusPill|nimi-status-pill/iu.test(receiver) && ['openMenu', 'closeMenu', 'toggleMenu'].includes(method)) {
             errors.push(`${relativePath}: retired status menu. Use shell.openCenter({ section: 'account' }).`);
           }
@@ -1222,6 +1252,14 @@ function inspectScriptAst(relativePath, blocks, { carriers, errors, referencedSl
       }
 
       ts.forEachChild(node, child => visit(child, node, nimiNamespaceBindings, rawBindings));
+      // Binding elements have now shadowed any raw names from the outer scope.
+      if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name) && node.initializer && realmOwner(node.initializer)) {
+        for (const el of node.name.elements) {
+          if (!el.dotDotDotToken && ts.isIdentifier(el.name) && ['raw', 'unsafeRaw'].includes(propertyNameText(el.propertyName ?? el.name))) {
+            rawBindings.add(el.name.text);
+          }
+        }
+      }
     };
 
     visit(sourceFile, null, new Map(), new Set());

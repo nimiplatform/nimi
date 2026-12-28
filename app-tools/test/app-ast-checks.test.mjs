@@ -438,12 +438,42 @@ test('hybrid Web follows static Vite aliases independently of replacement casing
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const manifest = baseManifest({ carriers: ['native', 'web'] });
   assert.deepEqual(runAppAstChecks(dir, manifest).errors, []);
+  const aliasMap = "export default { resolve: { alias: { '@/session': './src/browser/session.ts' } } };";
+  const config = new Map([['vite.web.config.ts', aliasMap]]);
+  assert.deepEqual(runAppAstChecks(dir, manifest, { plannedSources: config }).errors, []);
   const changes = new Map([
     ['src/session.ts', 'export {};'],
     ['src/browser/session.ts', "import '@nimiplatform/app-shell/runtime';"],
     ['vite.web.config.ts', "export default { resolve: { alias: [{ find: /^@\\/session$/, replacement: './src/browser/session.ts' }] } };"],
   ]);
   assert.match(runAppAstChecks(dir, manifest, { plannedSources: changes }).errors.join('\n'), /src\/main\.web\.ts -> src\/browser\/session\.ts/u);
+  changes.set('vite.web.config.ts', aliasMap);
+  assert.match(runAppAstChecks(dir, manifest, { plannedSources: changes }).errors.join('\n'), /src\/main\.web\.ts -> src\/browser\/session\.ts/u);
+});
+
+test('hybrid Web matches Vite directory aliases in declaration order at path boundaries', (t) => {
+  const dir = makeProject({
+    'src/session.ts': "import '@nimiplatform/app-shell/runtime';",
+    'src/browser/index.ts': "import '@nimiplatform/app-shell/runtime';",
+    'src/browser/session.ts': 'export {};',
+  });
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const manifest = baseManifest({ carriers: ['native', 'web'] });
+  const check = (entries, specifier = '@/session') => {
+    const plannedSources = new Map([
+      ['src/main.web.ts', `import '${specifier}';`],
+      ['vite.web.config.ts', [
+        "import path from 'node:path';",
+        "const browser = path.resolve(import.meta.dirname, 'src/browser');",
+        `export default { resolve: { alias: { ${entries} } } };`,
+      ].join('\n')],
+    ]);
+    return runAppAstChecks(dir, manifest, { plannedSources }).errors.join('\n');
+  };
+  assert.equal(check("'@': browser"), '');
+  assert.equal(check("'@': browser, '@/session': './src/session.ts'"), '');
+  assert.match(check("'@/session': './src/session.ts', '@': browser"), /src\/main\.web\.ts -> src\/session\.ts/u);
+  assert.match(check("'@': browser, '@scope': './src'", '@scope/session'), /src\/main\.web\.ts -> src\/session\.ts/u);
 });
 
 test('hybrid native+web apps block @nimiplatform/app-shell/runtime in web-only files, shared main.ts when main.desktop.ts exists, and dist-web JS chunks', () => {
@@ -530,6 +560,39 @@ test('ignores nested build artifact directories (Capacitor android assets, .nuxt
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('source checks distinguish handwritten paths from nested build and virtual environment outputs', (t) => {
+  const forbidden = "import '@nimiplatform/app-shell/runtime';";
+  const sourcePaths = [
+    'src/apps/checkout/out/mapper.ts',
+    'src/android/feature/build/helper.ts',
+    'src/feature/src/dist/model.ts',
+    'src/.next/client.ts',
+    'src/.nuxt/client.ts',
+    'src/sub/client.ts',
+  ];
+  const dir = makeProject({
+    ...Object.fromEntries(sourcePaths.map(file => [file, forbidden])),
+    'src/sub/pyvenv.cfg': '',
+    'src/sub/bin/.keep': '',
+    'android/app/build/bundle.js': forbidden,
+    'frontend/.next/build-manifest.json': '{}',
+    'frontend/.next/routes-manifest.json': '{}',
+    'frontend/.next/server/generated.js': forbidden,
+    'frontend/.next/static/generated.js': forbidden,
+    'tools/.venv/pyvenv.cfg': 'home = /usr/bin\n',
+    'tools/.venv/bin/python': '',
+    'tools/.venv/lib/bundle.js': forbidden,
+  });
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const manifest = baseManifest({ carriers: ['web'] });
+  const seen = [];
+  for (const inspectText of [undefined, ({ relativePath }) => seen.push(relativePath)]) {
+    const { errors } = runAppAstChecks(dir, manifest, { inspectText });
+    assert.deepEqual(errors.map(error => error.split(':')[0]).sort(), sourcePaths.toSorted());
+  }
+  assert.deepEqual(seen.sort(), sourcePaths.toSorted());
 });
 
 test('inspects <nimi-model-pill> inside template literals with substitutions cleanly in .ts and .tsx', () => {
@@ -1257,6 +1320,12 @@ test('doctor scanner permits generic third-party gRPC API clients and Nuxt 4 .nu
       assert.throws(() => check("client.realm.raw.request<string>('/profile');"), /Realm raw request/u);
       assert.throws(() => check("realm.unsafeRaw.request('/profile');"), /Realm raw request/u);
       assert.throws(() => check("const raw = client.realm.raw; raw.request('/profile');"), /Realm raw request/u);
+      assert.throws(() => check("const { raw } = client.realm; raw.request('/profile');"), /Realm raw request/u);
+      assert.throws(() => check("const { unsafeRaw: api } = realmClient; api['request']('/profile');"), /Realm raw request/u);
+      assert.throws(() => check("client['realm']['raw'].request('/profile');"), /Realm raw request/u);
+      assert.doesNotThrow(() => check("const { raw } = client.http; raw.request('/api/notes');"));
+      assert.doesNotThrow(() => check("const { raw } = client.realm; function business(raw) { raw.request('/api/notes'); }"));
+      assert.doesNotThrow(() => check("client.realm[raw].request('/api/notes');"));
       assert.throws(() => check("import { raw } from '@nimiplatform/sdk/realm'; raw.request('/profile');"), /Realm raw request/u);
       assert.doesNotThrow(() => check("import { raw } from '@nimiplatform/sdk/realm'; function business(raw) { raw.request('/api/notes'); }"));
       assert.throws(() => check("fetch('/api/human/me/permission-grants');"), /permission grant REST/u);
