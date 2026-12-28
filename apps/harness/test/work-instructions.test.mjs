@@ -132,11 +132,13 @@ test('an unavailable confirmed folder fails only its own handoff and never falls
   assert.doesNotMatch(JSON.stringify((await f.storage.readJson('harness-sessions.json')).value), /missing/);
 });
 
-test('control files are project-relative and restores stay with their original folder', async t => {
+test('hidden control ancestors require approval while Scripts is project-relative and restores stay with their original folder', async t => {
   const root = await mkdtemp(join(tmpdir(), 'harness-selected-'));
   const scripts = join(root, 'Scripts', 'packaging');
+  const hooks = join(root, '.Git', 'hooks');
   const documents = join(root, 'docs');
   await mkdir(scripts, { recursive: true });
+  await mkdir(hooks, { recursive: true });
   await mkdir(documents);
   t.after(() => rm(root, { recursive: true, force: true }));
   const f = await fixture(t, function* ({ prompt, results }) {
@@ -162,6 +164,16 @@ test('control files are project-relative and restores stay with their original f
   assert.deepEqual(await readdir(scripts), ['notes.txt']);
   await f.harness.decide(sessionId, decision.taskId, false, undefined, false, decision.revision);
   await f.wait('control', 'completed');
+  assert.equal(await f.harness.setWorkspace(sessionId, hooks), true);
+  await f.send('hook', { permissionMode: 'workspace-edit' });
+  await f.wait('hook', 'waiting_approval');
+  const hook = await f.harness.pendingDecision(sessionId);
+  assert.equal(hook.isControlPlane, true);
+  assert.equal(hook.remoteApprovalAllowed, false);
+  assert.deepEqual(await readdir(hooks), []);
+  await f.harness.decide(sessionId, hook.taskId, false, undefined, false, hook.revision);
+  await f.wait('hook', 'completed');
+  assert.deepEqual(await readdir(hooks), []);
   assert.equal(await f.harness.setWorkspace(sessionId, documents), true);
   await f.send('documents', { permissionMode: 'workspace-edit' });
   await f.wait('documents', 'completed');
@@ -414,6 +426,23 @@ test('only a finished final assistant message can supply an instruction preview'
   assert.equal(await preview({ ...message, stopReason: 'length' }), undefined);
   assert.equal(await preview({ ...message, role: 'toolResult' }), undefined);
   assert.equal(await preview({ ...message, content: [...message.content, { type: 'toolCall' }] }), undefined);
+});
+
+test('answer previews mask standalone credentials and private paths while retaining nearby ordinary text', async () => {
+  const preview = text => answerPreview({ entry: async () => ({ model: [
+    { role: 'assistant', stopReason: 'stop', content: [{ type: 'text', text }] },
+  ] }) }, 1);
+  for (const prefix of ['gho_', 'ghu_', 'ghs_', 'ghr_', 'github_pat_', 'xoxb-', 'rk_live_']) {
+    assert.equal(await preview('Found ' + prefix + 'x'.repeat(36) + ', rotated.'), 'Found [redacted], rotated.');
+  }
+  assert.equal(await preview('Found ASIA' + '0'.repeat(16) + ' and AIza' + 'x'.repeat(35)), 'Found [redacted] and [redacted]');
+  assert.equal(await preview('Rotate eyJhbGciOiJub25lIn0.eyJzdWIiOiJmaXh0dXJlIn0.sig now.'), 'Rotate [redacted] now.');
+  const ordinary = 'Open https://example.org/Users/Alice or /account. Code: github_pat_name, xoxb-demo, ASIA, AIza.';
+  assert.equal(await preview(ordinary), ordinary);
+  assert.equal(await preview('See %PROGRAMDATA%\\Nimi\\system.json, 3/4 done.'), 'See [local-path], 3/4 done.');
+  assert.equal(await preview('Saved in C:\\Users\\alice smith and ready.'), 'Saved in [local-path] and ready.');
+  assert.equal(await preview('Saved in C:\\Users\\alice and ready.'), 'Saved in [local-path] and ready.');
+  assert.equal(await preview('Home /Users/Alice Marie Smith.'), 'Home [local-path].');
 });
 
 test('only the final safe answer accompanies completion and a failed input never borrows it', async t => {

@@ -589,6 +589,29 @@ test('a Home task file is fetched only on Save and a late read cannot download a
   });
 });
 
+test('saved task names cannot change text direction or obscure the downloaded extension', async t => {
+  await withExchangePanel(async ({ dom, act, h, createRoot }) => {
+    const { TaskAttachment } = await import('../src/product/received-attachment.tsx');
+    const root = createRoot(dom.window.document.getElementById('root'));
+    const scope = { signal: new AbortController().signal };
+    const file = { artifactId: 'saved', displayName: '报告👩‍💻\u200e\u061c\u202efdp.exe' };
+    dom.window.nimiHarness = {
+      async readWorkAttachment() { return { attachment: file, content: new Uint8Array([1]) }; },
+    };
+    let download;
+    dom.window.HTMLAnchorElement.prototype.click = function () { download = this.download; };
+    await act(async () => root.render(h(TaskAttachment, { scope, session: 'my-task', file })));
+    const button = dom.window.document.querySelector('button');
+    assert.equal(button.querySelector('bdi').textContent, '报告👩‍💻___fdp.exe');
+    assert.equal(button.getAttribute('aria-label'), button.textContent);
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    await act(async () => button.click());
+    assert.equal(download, '报告👩‍💻___fdp.exe.bin');
+    t.mock.timers.tick(30_000);
+    await act(async () => root.unmount());
+  });
+});
+
 test('task pictures decode on demand and release the original preview when closed or access ends', async t => {
   await withExchangePanel(async ({ dom, act, h, createRoot }) => {
     const { TaskAttachment } = await import('../src/product/received-attachment.tsx');

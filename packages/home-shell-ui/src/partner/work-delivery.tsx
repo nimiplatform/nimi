@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { workAttachmentNames } from '@nimiplatform/kit/core/app-asset-media';
 import { Download, ExternalLink, GitFork } from 'lucide-react';
 import { Button, ScrollArea } from '@nimiplatform/kit/ui';
 import type { HomeDesktopActions, OmniDraft, WorkSource } from './omni-draft.js';
@@ -87,7 +88,7 @@ export function TaskDetails({ task, personal, zh, partnerName, desktop, split, r
       if (controller.signal.aborted) return;
       const link = document.createElement('a');
       link.href = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'application/octet-stream' }));
-      link.download = file.displayName;
+      link.download = workAttachmentNames(file.displayName).downloadName;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 30_000);
     } catch { if (!controller.signal.aborted) setError(true); }
@@ -116,7 +117,7 @@ export function TaskDetails({ task, personal, zh, partnerName, desktop, split, r
         <p className={body}>{item.text}</p>
         {item.attachments.map(file => <button key={file.artifactId} type="button" onClick={() => void download(file)}
           className="mr-2 inline-flex max-w-full items-center gap-2 py-1 text-xs underline">
-          <Download size={13} /><span className="truncate">{file.displayName}</span>
+          <Download size={13} /><bdi className="truncate">{workAttachmentNames(file.displayName).displayName}</bdi>
         </button>)}
         {item.resultText && <p className={'my-1 rounded-xl bg-[var(--nimi-surface-panel)] px-3 py-2 ' + body}>{item.resultText}</p>}
         {item.status === 'completed' && !item.resultText && <p className={muted}>

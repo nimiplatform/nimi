@@ -1,5 +1,13 @@
 import type { NimiLocalAppAssetsClient } from './sdk-contract.js';
 
+// Display the original extension. Save unrecognized file types as data on both clients.
+export function workAttachmentNames(rawName: string) {
+  const displayName = rawName.replace(/[\\/:\p{Cc}\p{Bidi_Control}]/gu, '_').replace(/[. ]+$/u, '') || 'attachment';
+  const downloadName = /\.(?:txt|md|pdf|docx?|xlsx?|pptx?|csv|json|png|jpe?g|gif|webp|zip|bin)$/iu.test(displayName)
+    ? displayName : displayName + '.bin';
+  return { displayName, downloadName };
+}
+
 // Presentation only: bytes come from the admitted App asset reader, never a
 // PC file path, public server proxy, or synthetic native Host.
 // @nimi-authority: rule.nimi.platform.ui-design-system.p-kit-030

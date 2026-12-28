@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { workAttachmentNames } from '@nimiplatform/kit/core/app-asset-media';
 import type { NimiAppScope } from '@nimiplatform/app-shell';
 import { isPreviewableImageMediaType, mediaTypeForFileName } from '../../src-electron/shared/media-types.ts';
 import { decodePicture, readPicture, receivedFile } from './file-exchange.js';
@@ -12,6 +13,7 @@ export function TaskAttachment({
   const [preview, setPreview] = useState<Blob>();
   const dialog = useRef<HTMLDialogElement>(null);
   const image = useRef<HTMLImageElement>(null);
+  const { displayName } = workAttachmentNames(file.displayName);
   const canPreview = isPreviewableImageMediaType(mediaTypeForFileName(file.displayName, file.mimeType));
   const zh = useI18n().locale === 'zh';
   const pending = useRef<AbortController | null>(null);
@@ -54,8 +56,7 @@ export function TaskAttachment({
       }
       const blob = new Blob([new Uint8Array(content)], { type: 'application/octet-stream' });
       const link = document.createElement('a');
-      const name = attachment.displayName.replace(/[\\/:\x00-\x1f\u202a-\u202e\u2066-\u2069]/gu, '_');
-      link.download = /\.(?:txt|md|pdf|docx?|xlsx?|pptx?|csv|json|png|jpe?g|gif|webp|zip)$/iu.test(name) ? name : name + '.bin';
+      link.download = workAttachmentNames(attachment.displayName).downloadName;
       link.href = URL.createObjectURL(blob);
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 30_000);
@@ -68,19 +69,19 @@ export function TaskAttachment({
     <div className="harness-exchange harness-exchange-result">
       {canPreview && (
         <button type="button" disabled={state === 'reading'} onClick={() => read('preview')}>
-          {zh ? '预览图片' : 'Preview image'} · <bdi>{file.displayName}</bdi>
+          {zh ? '预览图片' : 'Preview image'} · <bdi>{displayName}</bdi>
         </button>
       )}
       <button type="button" disabled={state === 'reading'} onClick={() => read('save')}
-        aria-label={(zh ? '保存副本' : 'Save a copy') + ' · ' + file.displayName}>
+        aria-label={(zh ? '保存副本' : 'Save a copy') + ' · ' + displayName}>
         {state === 'reading' ? (zh ? '正在读取' : 'Reading') : (zh ? '保存副本' : 'Save a copy')}
-        {!canPreview && <> · <bdi>{file.displayName}</bdi></>}
+        {!canPreview && <> · <bdi>{displayName}</bdi></>}
       </button>
       {preview && (
-        <dialog ref={dialog} className="harness-exchange-dialog" aria-label={file.displayName}
+        <dialog ref={dialog} className="harness-exchange-dialog" aria-label={displayName}
           onClick={() => dialog.current?.close()} onClose={() => setPreview(undefined)}>
           <button type="button" aria-label={zh ? '关闭' : 'Close'}>×</button>
-          <img ref={image} alt={file.displayName} />
+          <img ref={image} alt={displayName} />
         </dialog>
       )}
       {state === 'unavailable' && <span role="alert">{zh ? '文件不可用，请检查连接和任务权限。' : 'File unavailable. Check your connection and task access.'}</span>}
