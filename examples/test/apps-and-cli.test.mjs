@@ -317,7 +317,7 @@ test('hello-nimi-app: isSlotConfigured accepts real SDK postures and rejects bog
 
   assert.equal(isSlotConfigured({ source: 'local', posture: localPosture }), true);
   assert.equal(isSlotConfigured({ source: 'cloud', posture: cloudPosture }), true);
-  assert.equal(isSlotConfigured({ source: 'local-service', posture: externalPosture }), true);
+  assert.equal(isSlotConfigured({ source: 'external', posture: externalPosture }), true);
 
   assert.equal(isSlotConfigured(null), false);
   assert.equal(isSlotConfigured({ source: 'unset', posture: 'not-configured' }), false);
@@ -574,7 +574,7 @@ test('hello-nimi-app main.ts: rejects bogus ready posture, supports Cancel, and 
         },
       },
     };
-    const saveHarness = createHelloAppHarness(scopeC1, { slotId: 'main', source: 'local-service', posture: 'external-configured' });
+    const saveHarness = createHelloAppHarness(scopeC1, { slotId: 'main', source: 'external', posture: 'external-configured' });
     await mountHelloNimiApp(saveHarness.doc, saveHarness.shell);
     saveHarness.input.value = 'Draft note';
     saveHarness.form.submit();

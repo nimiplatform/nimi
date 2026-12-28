@@ -683,7 +683,7 @@ test('generated tsconfig.json compiles starter TypeScript options with DOM and s
       '  readonly scope: NimiAppScope | null;',
       '  openCenter(target: { section: "models"; slotId: string }): void;',
       '  addEventListener(type: "nimi:revoked", listener: () => void): void;',
-      '  getSlotState(slotId: string): { source: "local" | "cloud" | "local-service" | "unset"; modelName: string; posture: string; ready: boolean } | null;',
+      '  getSlotState(slotId: string): { source: "local" | "cloud" | "external" | "unset"; modelName: string; posture: string; ready: boolean } | null;',
       '  addEventListener(type: "nimi:scope-change", listener: (ev: CustomEvent<{ scope: NimiAppScope | null; viewKey: string | null; retained: boolean; reason: NimiScopeChangeReason }>) => void): void;',
       '  addEventListener(type: "nimi:slot-change", listener: (ev: CustomEvent<{ slotId: string; slot: { modelName: string } }>) => void): void;',
       '}',

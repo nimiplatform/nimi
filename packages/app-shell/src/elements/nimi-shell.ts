@@ -253,7 +253,7 @@ function mapSelectionToSlotState(
     modelName = selection.resource.local.label || selection.resource.local.loadoutRef;
     verificationState = selection.verificationState ?? selection.resource.local.verificationState;
   } else if (selection?.resource?.oneofKind === 'external') {
-    source = 'local-service';
+    source = 'external';
     modelName =
       selection.resource.external.target.displayName
       || selection.resource.external.target.modelName
@@ -268,7 +268,7 @@ function mapSelectionToSlotState(
     source = 'local';
     modelName = '';
   } else if (intent?.route.oneofKind === 'external') {
-    source = 'local-service';
+    source = 'external';
     modelName = intent.route.external.targetRef;
   } else if (intent?.route.oneofKind === 'cloud') {
     source = 'cloud';
@@ -2529,7 +2529,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       });
     }
 
-    // 2. Local Service (External Executors)
+    // 2. External services
     if (!cached && allowedRoutes.has('external')) {
       const extExecRes = await client.aiConfig
         .listOptions({ kind: 'external-executors', capabilityContract: slot.capabilityContract })
@@ -2549,7 +2549,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
                 id: externalCandidateId(target),
                 title: target.displayName || target.modelName || target.targetRef,
                 subtitle: exec.displayName,
-                source: 'local-service',
+                source: 'external',
                 verificationState:
                   target.verificationState === 'verified' || target.verificationState === 'unverified'
                     ? target.verificationState
@@ -4974,7 +4974,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const query = this._drawerSearch.trim().toLowerCase();
     const filtered = query ? candidates.filter((item) =>
       (item.cloudTarget && results?.search.toLowerCase() === query)
-      || [item.id, item.title, item.subtitle, item.source].join(' ').toLowerCase().includes(query),
+      || [item.id, item.title, item.subtitle, copy.sourceLabels[item.source]].join(' ').toLowerCase().includes(query),
     ) : candidates;
 
     const truncated = results?.truncated.size;

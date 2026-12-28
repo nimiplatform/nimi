@@ -34,7 +34,7 @@ The [Remote Writing Desk example](https://github.com/nimiplatform/nimi/tree/main
 ## Custom Elements
 
 - `<nimi-shell>` — Mount once as an **empty sibling** of your App root (it uses Shadow DOM with no `<slot>`, so never wrap the App root inside `<nimi-shell>`). Hosts Nimi Center, connection status, built-in transient disconnect `.recovery-bar`, account identity, and access gating (`access_mode: auth-required | guest-preview`).
-- `<nimi-model-pill slot-id="<id>">` — Displays the active model, its source (`Local` / `Local Service` / `Cloud`), and the verification state for Local and Local Service models. Clicking opens the slot in Nimi Center (or contextual sign-in/connect guidance when disconnected). Cloud choices show whether a model was discovered on refresh or entered manually. Always uses `slot-id` (never HTML `slot`). Place only in Settings or existing model-picker positions.
+- `<nimi-model-pill slot-id="<id>">` — Displays the selected model, its source (`Local` / `External service` / `Cloud`), and verification for local models and external services. An external service can run on this PC, on another device or in the cloud. The badge describes the selection and does not indicate a request has run. Clicking opens the slot in Nimi Center or shows connection guidance. Cloud choices distinguish discovered and manually entered models. Use `slot-id` in Settings or an existing model picker.
 
 The sign-in card and Nimi Center use the App name from `nimi.app.yaml`.
 Provide `locales.zh` for a Chinese name and summary. The Chinese card also

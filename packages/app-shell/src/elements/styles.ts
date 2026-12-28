@@ -1846,7 +1846,7 @@ export const SHELL_BASE_CSS = /* css */ `
   color: var(--_status-success-text);
 }
 
-.badge[data-source="local-service"] {
+.badge[data-source="external"] {
   background: var(--_status-info-bg);
   color: var(--_status-info-text);
 }
@@ -1992,7 +1992,7 @@ export const PILL_BASE_CSS = /* css */ `
   color: var(--_status-success-text);
 }
 
-.badge[data-source="local-service"] {
+.badge[data-source="external"] {
   background: var(--_status-info-bg);
   color: var(--_status-info-text);
 }

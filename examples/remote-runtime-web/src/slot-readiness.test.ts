@@ -21,7 +21,7 @@ test('configured selections retained during reconnect cannot enable new requests
 });
 
 test('writing accepts other ready routes but annotation requires the on-device model', () => {
-  for (const source of ['cloud', 'local-service'] as const) {
+  for (const source of ['cloud', 'external'] as const) {
     assert.deepEqual(workspaceReadiness({ ...write, source }, { ...annotate, source }), {
       write: true, annotate: false,
     });

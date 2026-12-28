@@ -21,7 +21,7 @@ import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
 export type NimiCenterShell = {
   getSlotState(slotId: string): {
     readonly slotId: string;
-    readonly source: 'local' | 'local-service' | 'cloud' | 'unset';
+    readonly source: 'local' | 'external' | 'cloud' | 'unset';
     readonly posture: string;
   } | null;
   openCenter(target?: { readonly section: 'models'; readonly slotId?: string }): void;
@@ -36,8 +36,8 @@ const CONFIGURED_SLOT_POSTURES: ReadonlySet<ModelConfigCapabilityPosture> = new 
 
 /**
  * Check whether an AI slot has a configured route before running inference.
- * Configured means a Local, Cloud, or Local-Service route is selected in
- * Nimi Center (not that inference has already succeeded).
+ * Configured means a local model, external service or cloud model is selected
+ * in Nimi Center. Inference may still fail.
  * If the slot is unset, missing, blocked, or unavailable, open Nimi Center.
  */
 export function ensureSlotReady(shell: NimiCenterShell, slotId = 'main'): boolean {

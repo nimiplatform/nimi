@@ -498,6 +498,33 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     return shell;
   }
 
+  it.each([['en', 'External service'], ['zh', '外部服务']])('labels the selected external service in %s without assuming its location', async (language, label) => {
+    document.documentElement.lang = language;
+    const ai = createRealValidatedAiConfigHost({});
+    const shell = mountSlots(ai.client, ['chat']);
+    const pill = document.createElement('nimi-model-pill') as NimiModelPillCustomElement;
+    pill.slotId = 'chat';
+    document.body.append(pill);
+    shell.openCenter({ section: 'models', slotId: 'chat' });
+    const option = () => shell.shadowRoot!.querySelector<HTMLButtonElement>('[data-candidate-id="external:ollama-1:llama3.2"]');
+    await vi.waitFor(() => expect(option()?.querySelector('.badge')?.textContent).toBe(label));
+    option()!.click();
+    await vi.waitFor(() => expect(shell.getSlotState('chat')).toMatchObject({
+      source: 'external', posture: 'external-configured', ready: true, verificationState: 'unverified',
+    }));
+    expect(pill.shadowRoot!.querySelector('[data-source="external"].badge')?.textContent).toBe(label);
+    expect(shell.shadowRoot!.querySelector('.model-summary [data-source="external"]')?.textContent).toBe(label);
+    expect(ai.overwriteCalls).toHaveLength(1);
+    expect(ai.overwriteCalls[0]?.capabilities[0]?.route.oneofKind).toBe('external');
+    ai.slotStore.set('chat', { ...ai.slotStore.get('chat')!, effectiveSelections: [] });
+    await shell.refreshSlot('chat');
+    expect(shell.getSlotState('chat')).toMatchObject({
+      source: 'external', posture: 'external-configuration-unavailable', ready: false,
+    });
+    expect(pill.shadowRoot!.querySelector('[data-source="external"].badge')?.textContent).toBe(label);
+    expect(pill.shadowRoot!.querySelector('[data-verify]')).toBeNull();
+  });
+
   it('clears only the selected slot, keeps the receipt on failed readback and reselects from revision zero', async () => {
     const ai = createRealValidatedAiConfigHost({ chat: cloudSlot('9'), summary: cloudSlot('3') });
     const get = vi.fn(ai.client.aiConfig.get);

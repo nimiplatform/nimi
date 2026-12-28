@@ -17,8 +17,8 @@ function createEl<K extends keyof HTMLElementTagNameMap>(
 }
 
 /**
- * Displays the active AI model for a declared slot (`slot-id` attribute — NEVER
- * HTML `slot`) along with its consumer source badge (`Local` / `Local Service` /
+ * Displays the selected AI model for a declared slot (`slot-id` attribute — NEVER
+ * HTML `slot`) along with its consumer source badge (`Local` / `External service` /
  * `Cloud`) and subtle verification indicator, opening the slot switcher drawer
  * on click.
  */

@@ -152,7 +152,7 @@ test('03-ai-config: Nimi Center handoff uses real ModelConfigCapabilityPosture v
     { slotId: 'main', source: 'local', posture: 'local-selection-missing' },
     { slotId: 'main', source: 'local', posture: 'local-configuration-blocked' },
     { slotId: 'main', source: 'cloud', posture: 'cloud-configuration-unavailable' },
-    { slotId: 'main', source: 'local-service', posture: 'external-selection-missing' },
+    { slotId: 'main', source: 'external', posture: 'external-selection-missing' },
     { slotId: 'main', source: 'unset', posture: localPosture },
     { slotId: 'main', source: 'local', posture: 'ready' },
   ]) {
@@ -165,7 +165,7 @@ test('03-ai-config: Nimi Center handoff uses real ModelConfigCapabilityPosture v
   for (const configuredSlot of [
     { slotId: 'main', source: 'local', posture: localPosture },
     { slotId: 'main', source: 'cloud', posture: cloudPosture },
-    { slotId: 'main', source: 'local-service', posture: externalPosture },
+    { slotId: 'main', source: 'external', posture: externalPosture },
   ]) {
     const shell = {
       getSlotState: () => configuredSlot,

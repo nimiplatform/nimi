@@ -223,7 +223,8 @@ export type NimiAppSession<TClient extends NimiAppRuntimeClient = NimiAppRuntime
   dispose(): void;
 }>;
 
-export type NimiShellSlotSource = 'local' | 'local-service' | 'cloud' | 'unset';
+/** The selected route, independent of whether a request has run. */
+export type NimiShellSlotSource = NimiAiSlotAllowedRoute | 'unset';
 
 export interface NimiShellSlotState {
   readonly slotId: string;
