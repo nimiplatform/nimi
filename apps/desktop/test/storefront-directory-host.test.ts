@@ -115,6 +115,7 @@ function makeHome(): StorefrontHome {
         },
       ],
     },
+    has_bundled_apps: false,
     hero_spotlight: [
       {
         id: 'spot-parentos',

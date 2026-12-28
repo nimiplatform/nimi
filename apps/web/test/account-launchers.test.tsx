@@ -24,7 +24,7 @@ const manager = vi.hoisted(() => ({
 vi.mock('../src/auth/account-manager-session.js', () => ({ useAccountManager: () => manager }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: { language: 'en' } }) }));
 
-const pageUrl = '/.well-known/nimi-apps?carrier=hosted-web&limit=6';
+const homeUrl = '/.well-known/nimi-apps/home';
 const revision = 'a'.repeat(64);
 const genre = { id: 'ai-games', slug: 'ai-games', label: { en: 'Games', zh: '游戏' }, description: { en: 'Play', zh: '游玩' }, icon_token: 'gamepad', display_order: 1 };
 const tag = { id: 'adventure', label: { en: 'Adventure', zh: '冒险' }, group: 'experience' };
@@ -95,28 +95,24 @@ it('restores public pages only for the same signed-in account and expires taxono
   const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000);
   const cache = new AccountCatalogCache('reader');
   const data = storefrontPageSchema.parse(page);
-  const quick = { carrier: 'hosted-web', limit: 6 } as const;
   cache.writeHome(storefrontHomeSchema.parse(home));
-  cache.writePage(quick, data);
   cache.writePage({}, data);
   cache.writePage({ genre: 'ai-games', q: 'personal search' }, data);
   cache.writeExplore('characters', '', 20, { items: [], nextCursor: null, totalCount: 0 });
   expect(cache.readPage({ q: 'personal search', genre: 'ai-games' })?.value).toEqual(data);
   const reloaded = new AccountCatalogCache('reader');
-  expect(reloaded.readPage(quick)).toEqual({ value: data, fresh: false });
   expect(reloaded.readPage({})).toEqual({ value: data, fresh: false });
   expect(reloaded.readHome()?.fresh).toBe(true);
   expect(reloaded.readExplore('characters', '', 20)).toBeUndefined();
   expect(reloaded.readPage({ genre: 'ai-games', q: 'personal search' })).toBeUndefined();
   expect(new AccountCatalogCache('another').readPage({})).toBeUndefined();
   clock.mockReturnValue(301_000);
-  expect(reloaded.readPage(quick)?.fresh).toBe(false);
   expect(reloaded.readHome()?.fresh).toBe(true);
   clock.mockReturnValue(1_801_000);
   expect(reloaded.readHome()?.fresh).toBe(false);
   clock.mockReturnValue(1_001);
   clearPublicCatalog();
-  expect(new AccountCatalogCache('reader').readPage(quick)).toBeUndefined();
+  expect(new AccountCatalogCache('reader').readHome()).toBeUndefined();
 });
 
 it('ignores corrupt stored data and still caches in memory when storage is unavailable', () => {
@@ -131,8 +127,9 @@ it('ignores corrupt stored data and still caches in memory when storage is unava
   expect(memory.readPage({})?.value).toBe(data);
 });
 
-function publication(age = 0) {
-  return Response.json(page, { headers: { 'Cache-Control': 'public, max-age=60, must-revalidate', Age: String(age) } });
+function publication(age = 0, items = [card]) {
+  const shelf = { id: 'picks', kind: 'featured', title: { en: 'Featured' }, layout: 'capsule-row', items };
+  return Response.json({ ...home, shelves: [shelf] }, { headers: { 'Cache-Control': 'public, max-age=60, must-revalidate', Age: String(age) } });
 }
 
 const launch = () => host.querySelector<HTMLAnchorElement>('a[data-testid="home-app:studio.garden"]');
@@ -207,7 +204,7 @@ it('keeps the task overview usable when unbound and shares directory eligibility
   expect(host.textContent).toContain('Other PC');
   expect(host.textContent).toContain('2099');
   expect(fetch).toHaveBeenCalledTimes(1);
-  expect(fetch).toHaveBeenCalledWith(pageUrl, expect.anything());
+  expect(fetch).toHaveBeenCalledWith(homeUrl, expect.anything());
   await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="home-app:studio.garden"]')!.click());
   expect(router.state.location.pathname).toBe('/account/apps/garden');
 });
@@ -227,10 +224,23 @@ it('expires the old address on time even when another view loaded the same produ
   expect(host.textContent).not.toContain('Refresh Web apps');
 });
 
+it('keeps a direct Browse apps action when the catalog has no curated Web picks', async () => {
+  const shelf = { id: 'all', kind: 'new-releases', title: { en: 'New' }, layout: 'grid', items: [card] };
+  const fetch = vi.fn(async () => Response.json({ ...home, shelves: [shelf] }));
+  vi.stubGlobal('fetch', fetch);
+  await mount();
+  expect(launch()).toBeNull();
+  const browse = host.querySelector<HTMLButtonElement>('[data-testid=home-apps-more-tile]')!;
+  expect(browse.textContent).toBe('Browse apps');
+  await act(async () => browse.click());
+  expect(router.state.location.pathname).toBe('/account/apps');
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
 it('promotes a real visit without relabelling other Web apps as recently visited', async () => {
-  const products = [{ ...card, app_id: 'studio.paint', slug: 'paint', names: { en: 'Paint' },
+  const products = [{ ...card, app_id: 'studio.paint', slug: 'paint', names: { en: 'Paint', zh: '画板' },
     web: { ...card.web, client_id: 'paint.web', url: 'https://paint.nimi.xyz/' } }, card];
-  vi.stubGlobal('fetch', async () => Response.json({ ...page, products }, { headers: { 'Cache-Control': 'max-age=60' } }));
+  vi.stubGlobal('fetch', async () => publication(0, products));
   await mount();
   const names = () => [...host.querySelectorAll('.home-dock-control')].map(button => button.getAttribute('aria-label'));
   expect(names()).toEqual([expect.stringContaining('Paint'), expect.stringContaining('Garden')]);
@@ -309,13 +319,13 @@ it('uses the remaining response lifetime and never caches blocked responses as l
 
 it('does not restore a withdrawn launch when an older public listing arrives later', async () => {
   const late = pendingResponse();
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(publication()).mockReturnValueOnce(late.promise)
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json(page, { headers: { 'Cache-Control': 'max-age=60' } })).mockReturnValueOnce(late.promise)
     .mockResolvedValueOnce(new Response(null, { status: 410 })));
   const signal = new AbortController().signal;
   const first = await publicStorefrontDirectory.list({}, signal);
   const pending = publicStorefrontDirectory.list({ carrier: 'hosted-web' }, signal);
   await expect(publicStorefrontDirectory.detail('garden', signal)).rejects.toThrow('storefront-not-found');
-  late.resolve(publication(20));
+  late.resolve(Response.json(page, { headers: { 'Cache-Control': 'max-age=60', Age: '20' } }));
   expect(isPublished((await pending).products[0]!)).toBe(false);
   expect(isPublished(first.products[0]!)).toBe(false);
 });

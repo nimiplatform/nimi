@@ -67,7 +67,7 @@ export function HomeApplicationDock({ title, manageLabel, allLabel, items, overf
         <Tooltip content={allLabel} placement="top">
           <button className="home-dock-more" type="button" aria-label={allLabel} onClick={onOpenAll}
             data-testid={overflow ? 'home-apps-overflow-tile' : 'home-apps-more-tile'} data-overflow-count={overflow || undefined}>
-            {overflow ? <span>+{overflow}</span> : <Plus size={14} aria-hidden="true" />}
+            {overflow ? <span>+{overflow}</span> : items.length || loading ? <Plus size={14} aria-hidden="true" /> : allLabel}
           </button>
         </Tooltip>
       </div>

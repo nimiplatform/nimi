@@ -194,6 +194,7 @@ function makeHome(): StorefrontHome {
       ],
       tags: [],
     },
+    has_bundled_apps: false,
     hero_spotlight: [],
     shelves: [],
   };

@@ -20,7 +20,6 @@ type WorldPeoplePosition = { term: string; pageCount: number };
 type Entry<T> = { value: T; savedAt: number };
 type PublicCatalog = {
   home?: Entry<StorefrontHome>;
-  quick?: Entry<StorefrontPage>;
   apps?: Entry<StorefrontPage>;
 };
 
@@ -54,7 +53,6 @@ function restorePublic(owner: string): PublicCatalog {
     return {
       home: restoreEntry(saved.home, storefrontHomeSchema.parse),
       apps: restoreEntry(saved.apps, storefrontPageSchema.parse),
-      quick: restoreEntry(saved.quick, storefrontPageSchema.parse),
     };
   } catch {
     // Blocked storage or obsolete data must not prevent a network read.
@@ -73,7 +71,6 @@ export function clearPublicCatalog() {
 function appPageKey(filters: StorefrontFilters) {
   const entries = Object.entries(filters).filter(([, value]) => value !== undefined);
   if (!entries.length) return 'apps';
-  if (entries.length === 2 && filters.carrier === 'hosted-web' && filters.limit === QUICK_LAUNCH_LIMIT) return 'quick';
   return JSON.stringify(entries.sort(([a], [b]) => a.localeCompare(b)));
 }
 
@@ -129,17 +126,27 @@ export class AccountCatalogCache {
     this.save();
   }
 
-  readPage(filters: StorefrontFilters) {
+  private page(filters: StorefrontFilters) {
     const key = appPageKey(filters);
-    const entry = this.apps.get(key) ?? (key === 'quick' || key === 'apps' ? this.saved[key] : undefined);
+    return this.apps.get(key) ?? (key === 'apps' ? this.saved.apps : undefined);
+  }
+
+  // An explicit refresh keeps the current view while forcing the next read.
+  invalidateDirectory(filters?: StorefrontFilters) {
+    const entry = filters ? this.page(filters) : this.saved.home;
+    if (entry) entry.savedAt = 0;
+  }
+
+  readPage(filters: StorefrontFilters) {
+    const entry = this.page(filters);
     return directorySnapshot(entry, entry?.value.products ?? []);
   }
 
   writePage(filters: StorefrontFilters, value: StorefrontPage) {
     const key = appPageKey(filters);
     remember(this.apps, key, value);
-    if ((key === 'quick' || key === 'apps') && value.products.length <= 50) {
-      this.saved[key] = this.apps.get(key);
+    if (key === 'apps' && value.products.length <= 50) {
+      this.saved.apps = this.apps.get(key);
       this.save();
     }
   }

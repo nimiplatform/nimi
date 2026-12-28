@@ -4,7 +4,6 @@ import { groupAppsEntries, type DesktopAppGroup } from '../apps/apps-entry-group
 import type { DesktopAppsEntry } from '../apps/apps-panel-projection.js';
 
 export const HOME_RECENT_APPS_LIMIT = 8;
-export const HOME_SPOTLIGHT_APPS_LIMIT = 3;
 const MAX_STORED_RECENT_KEYS = 50;
 
 export type HomeRecentAppItem = Readonly<{
@@ -78,7 +77,6 @@ export function buildHomeRecentAppsDock(input: {
   readonly items: readonly HomeRecentAppItem[];
   readonly overflowCount: number;
   readonly totalCount: number;
-  readonly spotlightCatalog: readonly DesktopAppsEntry[];
 } {
   const limit = Math.max(1, input.limit ?? HOME_RECENT_APPS_LIMIT);
   const localEntries = input.entries.filter((entry) => entry.committedRelease || entry.localDevelopment);
@@ -124,20 +122,6 @@ export function buildHomeRecentAppsDock(input: {
     return left.key.localeCompare(right.key);
   });
 
-  const installedIds = new Set(groups.map((group) => group.appId));
-  const spotlightCatalog = groups.length < 3
-    ? input.entries
-        .filter(
-          (entry) =>
-            entry.catalogTarget
-            && !entry.catalogTarget.policyBlocked
-            && !entry.committedRelease
-            && !entry.localDevelopment
-            && !installedIds.has(entry.identity.appId),
-        )
-        .slice(0, HOME_SPOTLIGHT_APPS_LIMIT)
-    : [];
-
   const hasOverflow = candidates.length > limit;
   const visibleCount = hasOverflow && limit > 1 ? limit - 1 : limit;
   const items = candidates.slice(0, visibleCount);
@@ -147,6 +131,5 @@ export function buildHomeRecentAppsDock(input: {
     items,
     overflowCount,
     totalCount: candidates.length,
-    spotlightCatalog,
   };
 }

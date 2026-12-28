@@ -54,6 +54,7 @@ export interface AppDiscoveryFiltersProps {
   onFilters: (filters: StorefrontFilters) => void;
   search?: boolean;
   advanced?: boolean;
+  hasBundled?: boolean;
 }
 
 export interface AppDiscoveryProps {
@@ -363,7 +364,7 @@ function Shelf({ shelf, language, defer, view, onBrowse }: CardContext & {
 }
 
 export function AppDiscoveryFilters({
-  language, taxonomy, taxonomyLoading, filters, onFilters, search, advanced,
+  language, taxonomy, taxonomyLoading, filters, onFilters, search, advanced, hasBundled,
 }: AppDiscoveryFiltersProps) {
   const zh = isChinese(language);
   const [expanded, setExpanded] = useState(Boolean(filters.os || filters.origin || filters.tag || filters.sort));
@@ -383,7 +384,7 @@ export function AppDiscoveryFilters({
     { value: 'hosted-web', label: zh ? '网页可用' : 'Web' },
     { value: 'desktop', label: zh ? '桌面版' : 'Desktop' },
   ];
-  if ((advanced && expanded) || filters.carrier === 'bundled') {
+  if ((hasBundled && (!advanced || expanded)) || filters.carrier === 'bundled') {
     platform.push({ value: 'bundled', label: zh ? '随 Nimi 预装' : 'Included with Nimi' });
   }
   return (

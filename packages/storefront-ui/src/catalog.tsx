@@ -16,29 +16,17 @@ export interface StorefrontDirectory {
   detail(slug: string, signal: AbortSignal, version?: string): Promise<StorefrontDetail>;
 }
 
-// Rebuild the previously visible depth from one revision. A host may retain
-// an unchanged suffix only when all its cards still have current evidence.
+// Follow the fresh cursors to the previous depth. A suspension may change
+// the visible products without changing the catalog revision.
 export async function readDirectoryListing(
   api: StorefrontDirectory,
   query: StorefrontFilters,
   signal: AbortSignal,
   previous?: StorefrontPage,
-  canReuse?: (card: StorefrontCard) => boolean,
 ): Promise<StorefrontPage> {
   const firstPage = await api.list(query, signal);
   signal.throwIfAborted();
   const revision = firstPage.revision;
-  if (previous && canReuse) {
-    if (firstPage.revision !== previous.revision || !firstPage.next
-      || firstPage.products.length >= previous.products.length
-      || !firstPage.products.every((product, i) => product.app_id === previous.products[i]?.app_id)) {
-      return firstPage;
-    }
-    const remaining = previous.products.slice(firstPage.products.length);
-    if (remaining.every(canReuse)) {
-      return { ...previous, products: [...firstPage.products, ...remaining] };
-    }
-  }
   const depth = previous?.next === null ? Infinity : previous?.products.length ?? 0;
   const products: StorefrontPage['products'] = [];
   const cursors = new Set<string>();

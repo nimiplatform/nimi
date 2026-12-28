@@ -186,6 +186,7 @@ function makeHome(cards: StorefrontCard[]): StorefrontHome {
       ],
       tags: [{ id: 'local-first', label: { en: 'Local first', zh: '本地优先' }, group: 'privacy' }],
     },
+    has_bundled_apps: false,
     hero_spotlight: cards.map((p, idx) => ({
       id: `spot-${idx + 1}`,
       app_id: p.app_id,

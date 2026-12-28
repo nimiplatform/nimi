@@ -193,8 +193,7 @@ export const accountCenterCopy = {
   overviewWebAppsRefreshFailed: ['Showing the last available Web apps. Could not refresh the list.', '应用列表刷新失败，仍显示上次加载的应用。'],
   overviewOpenAppAria: ['Open in browser:', '在浏览器打开'],
   overviewAppDetails: ['Details', '了解应用'],
-  homeAllApps: ['All apps', '全部应用'],
-  overviewNoWebAppsBody: ['Browse desktop apps in the catalog. Apps with a published Web release can be launched from their detail page.', '浏览桌面应用目录。已发布网页版的应用可在详情页直接打开。'],
+  homeAllApps: ['Browse apps', '浏览应用'],
   overviewPendingRequests: ['pending friend requests', '条好友申请待处理'],
   profileIntro: ['Choose how people see you across Nimi.', '让朋友在 Nimi 中认出你。'],
   friendsIntro: [

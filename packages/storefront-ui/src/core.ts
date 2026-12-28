@@ -1,14 +1,15 @@
 import { z } from 'zod';
+import { STOREFRONT_PAGE_LIMIT, STOREFRONT_SEARCH_MAX_LENGTH, storefrontChoices, storefrontCursorPattern, storefrontSlugPattern } from '@nimiplatform/storefront-ui/query';
 
 const id = z.string().regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/u);
-export const storefrontSlug = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u);
+export const storefrontSlug = z.string().regex(storefrontSlugPattern);
 const locale = z
   .string()
   .max(16)
   .regex(/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/u);
 const translations = z.record(locale, z.string());
-const carrier = z.enum(['desktop', 'hosted-web', 'bundled']);
-const origin = z.enum(['nimi-official', 'open-source-adapted', 'community']);
+const carrier = z.enum(storefrontChoices.carrier);
+const origin = z.enum(storefrontChoices.origin);
 const httpsLink = z.url().refine((s) => {
   const u = new URL(s);
   return u.protocol === 'https:' && !u.username && !u.password;
@@ -287,25 +288,23 @@ const spot = z
     (s) => s.app_id === s.product.app_id && s.slug === s.product.slug,
     'Spotlight product identity mismatch',
   );
-const cursor = z
-  .string()
-  .min(1)
-  .max(2048)
-  .regex(/^[A-Za-z0-9_-]+$/u);
+const cursor = z.string().regex(storefrontCursorPattern);
 export const storefrontHomeSchema = z.object({
   schema_version: z.literal(2),
   revision,
   taxonomy,
+  // Only positive catalog evidence enables the bundled filter.
+  has_bundled_apps: z.boolean().optional(),
   hero_spotlight: z.array(spot),
   shelves: z.array(shelf),
 });
 export const storefrontPageSchema = z.object({
   schema_version: z.literal(2),
   revision,
-  products: z.array(storefrontCardSchema).max(50),
+  products: z.array(storefrontCardSchema).max(STOREFRONT_PAGE_LIMIT),
   next: cursor.nullable(),
 });
-export const STOREFRONT_SEARCH_MAX_LENGTH = 160;
+export { STOREFRONT_SEARCH_MAX_LENGTH };
 
 // Some input methods deliver the entire paste despite maxLength. Keep the
 // search within the URL and navigation limit without splitting a surrogate pair.
@@ -318,25 +317,35 @@ export const storefrontFiltersSchema = z.strictObject({
   genre: storefrontSlug.optional(),
   tag: storefrontSlug.optional(),
   carrier: carrier.optional(),
-  os: z.enum(['windows', 'macos']).optional(),
+  os: z.enum(storefrontChoices.os).optional(),
   origin: origin.optional(),
-  sort: z.enum(['featured', 'updated', 'name']).optional(),
+  sort: z.enum(storefrontChoices.sort).optional(),
   after: cursor.optional(),
-  limit: z.int().min(1).max(50).optional(),
+  limit: z.int().min(1).max(STOREFRONT_PAGE_LIMIT).optional(),
 });
 export type StorefrontFilters = z.infer<typeof storefrontFiltersSchema>;
 export type StorefrontCard = z.infer<typeof storefrontCardSchema>;
 
 // A new read inherits time already spent in transit and in upstream caches.
 export function publicationDeadline(headers: Headers, requestedAt: number, receivedAt: number) {
+  if (!Number.isFinite(requestedAt) || !Number.isFinite(receivedAt) || receivedAt < requestedAt) return 0;
   const policy = headers.get('cache-control') ?? '';
   const maxAge = /(?:^|,)\s*max-age=(\d+)\s*(?:,|$)/i.exec(policy);
   if (!maxAge || /\bno-(?:store|cache)\b/i.test(policy)) return 0;
-  const age = Number(headers.get('age') ?? 0);
-  if (!Number.isFinite(age) || age < 0) return 0;
-  const date = Date.parse(headers.get('date') ?? '');
+  const ageHeader = headers.get('age');
+  if (ageHeader !== null && !/^\d+$/u.test(ageHeader)) return 0;
+  const age = Number(ageHeader);
+  if (!Number.isSafeInteger(age)) return 0;
+  const dateHeader = headers.get('date');
+  const date = dateHeader === null ? undefined : Date.parse(dateHeader);
+  if (date !== undefined && !Number.isFinite(date)) return 0;
   const lifetime = Math.min(60, Number(maxAge[1])) * 1000;
-  const elapsed = Math.max(receivedAt - requestedAt + age * 1000, Number.isFinite(date) ? receivedAt - date : 0);
+  // The directory checks the active revision on every network read. Compare
+  // its Date on that clock, without discounting time spent in caches or transit.
+  const served = headers.get('X-Storefront-Served-At');
+  const observedAt = served === null ? receivedAt : Number(served);
+  if (!Number.isSafeInteger(observedAt) || observedAt <= 0) return 0;
+  const elapsed = Math.max(receivedAt - requestedAt + age * 1000, date === undefined ? 0 : observedAt - date);
   return receivedAt + lifetime - elapsed;
 }
 
@@ -354,6 +363,8 @@ export function matchesDiscoveryProduct(product: StorefrontCard, { q, genre, car
   if (genre && product.primary_genre !== genre && !product.secondary_genres.includes(genre)) return false;
   if (carrier === 'hosted-web') {
     if (!product.web) return false;
+  } else if (carrier === 'bundled') {
+    if (!product.bundled_target?.installers.length) return false;
   } else if (carrier && !product.distribution_modes.includes(carrier)
     && !(carrier === 'desktop' && Object.keys(product.pc_target_releases).length > 0)) return false;
   const query = q?.trim().toLowerCase();

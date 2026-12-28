@@ -54,6 +54,7 @@ export default defineConfig({
       { find: '@nimiplatform/kit/ui/icon-frame', replacement: path.resolve(import.meta.dirname, '../../kit/ui/src/icon-frame.ts') },
       { find: '@nimiplatform/kit/ui', replacement: path.resolve(import.meta.dirname, '../../kit/ui/src/index.ts') },
       { find: '@nimiplatform/storefront-ui/core', replacement: path.resolve(import.meta.dirname, './src/core.ts') },
+      { find: '@nimiplatform/storefront-ui/query', replacement: path.resolve(import.meta.dirname, './src/query.ts') },
       { find: '@nimiplatform/storefront-ui', replacement: path.resolve(import.meta.dirname, './src/index.ts') },
     ],
   },

@@ -124,6 +124,7 @@ export function AppsStoreFilters({
     <AppDiscoveryFilters
       language={i18n.language}
       taxonomy={directory.home?.taxonomy}
+      hasBundled={directory.home?.has_bundled_apps}
       taxonomyLoading={!directory.home && directory.status === 'loading'}
       filters={{ genre: genreFilter, carrier: carrierFilter }}
       onFilters={next => {

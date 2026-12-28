@@ -47,6 +47,7 @@ import {
   useStorefrontFilters,
 } from '../shared/storefront.js';
 import { withLocaleQuery } from '../shared/locale.js';
+import { isPublished } from '../shared/publication.js';
 import { webRealmOrigin } from './browser-realm.js';
 import { useAccountAppDirectory } from './account-app-directory.js';
 import { useWebAppEntry } from './web-app-entry.js';
@@ -385,7 +386,8 @@ function HomeStorefrontDetail({
 
   async function handleResume() {
     const peer = manager.connection;
-    if (!peer) return;
+    if (!peer || !bindingId) return;
+    let requested = false;
     await manager.action(async () => {
       const [source, access] = await Promise.all([
         verifyPublishedSource(product),
@@ -393,16 +395,19 @@ function HomeStorefrontDetail({
       ]);
       const current = projectAppAccess(
         product,
-        manager.primary?.bindingId,
-        manager.presence,
+        bindingId,
+        'unknown',
         access ?? null,
         source,
         Date.now(),
       );
-      if (peer.closed || current.status !== 'paused' || !source || resolveEntry(product, source).kind !== 'paused') return;
+      if (peer.closed || current.status !== 'paused' || !source || !isPublished(product)) return;
       await manager.pauseSource(peer, source.clientId, false);
-      onRefreshAll();
+      requested = true;
     });
+    // The manager already installs the latest access receipt. Refresh only
+    // the independently verified publication after the action has finished.
+    if (requested) onBumpSources();
   }
 
   const statusMeta = ACCESS_STATUS_META[projected.status];
@@ -452,6 +457,8 @@ function HomeStorefrontDetail({
         <InlineAlert tone="warning">
           {locale === 'zh' ? '网页版入口待核验。请刷新以检查当前版本和接入状态。'
             : 'Web access needs verification. Refresh to check the current version and access status.'}
+          {!isPublished(product) && (locale === 'zh' ? '仍无法确认时，请检查设备的日期和时间。'
+            : ' If it still cannot be verified, check your device’s date and time.')}
         </InlineAlert>
       )}
       {manager.error ? <InlineAlert tone="danger">{manager.error}</InlineAlert> : null}
@@ -667,7 +674,7 @@ function AccountAppDiscovery({ locale }: { locale: 'zh' | 'en' }) {
         )}
       </div>
       <AppDiscoveryFilters language={locale} taxonomy={directory.taxonomy} taxonomyLoading={!directory.taxonomy && !homeError}
-        filters={filters} onFilters={setFilters} search advanced />
+        filters={filters} onFilters={setFilters} search advanced hasBundled={directory.home?.has_bundled_apps} />
       {manager.error && <InlineAlert tone="danger">{manager.error}</InlineAlert>}
       {error && (
         <InlineAlert role="alert" tone="warning"

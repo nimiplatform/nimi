@@ -1056,7 +1056,7 @@
     "emptyDirectoryHint": "You can still open apps on this device from the app list or add a local app.",
     "viewMyApps": "View my apps",
     "recentDirectory": "The store is offline. Showing only pages saved on {{time}} and apps on this device.",
-    "webExpired": "Check Web availability again before opening this app.",
+    "webExpired": "Check Web availability again before opening this app. If verification still fails, check your device’s date and time.",
     "checkAvailability": "Check again",
     "recentDetail": "These details were saved on {{time}}. Reconnect to check availability.",
     "moreFailed": "Could not load more apps. You can retry without losing these results.",

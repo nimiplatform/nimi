@@ -170,6 +170,18 @@ it('preserves independent URL filters, clears the cursor, and sends just the fin
   });
   await press('Clear filters');
   expect(params().toString()).toBe('lang=en');
+  expect(host.textContent).not.toContain('Included with Nimi');
+});
+
+it('offers the bundled filter only for an available installer and keeps its URL parameter', async () => {
+  const included = {
+    ...garden, distribution_modes: ['bundled'],
+    bundled_target: { bundled_in: 'nimi-home-desktop', min_host_version: '1.0.0',
+      installers: [{ target: 'windows-amd64', version: '1.0.0', url: 'https://nimi.ai/install.exe' }] },
+  };
+  await mount(url => json(url === home ? { ...appHome, has_bundled_apps: true } : { ...first, products: [included] }));
+  await advance();
+  await press('More filters');
   await press('Included with Nimi');
   expect(params().get('carrier')).toBe('bundled');
 });
@@ -208,6 +220,20 @@ it('keeps the selected layout and expanded page on return, and separates native 
   expect(requests).toEqual([home, base, base + '?after=cursor', base + '/garden']);
 });
 
+it('refreshes even a fresh directory once and reuses the new result on return', async () => {
+  manager.primary = { bindingId: 'pc' };
+  manager.connected = true;
+  manager.access.sources = [{ clientId: 'garden.web', state: RemoteSourceAccessState.PAUSED }];
+  await mount(url => json(url === home ? appHome : first));
+  await advance();
+  await press('Refresh');
+  await advance();
+  await navigate('/account/explore');
+  await navigate('/account/apps?lang=en');
+  await advance();
+  expect(requests).toEqual([home, base, home, base]);
+});
+
 it('expires launch links in place using remaining lifetime and keeps cached content on refresh failure', async () => {
   const list = vi.fn().mockReturnValueOnce(json(first, 58)).mockReturnValueOnce(new Response(null, { status: 503 }))
     .mockReturnValueOnce(json({ ...second, next: null }));
@@ -228,7 +254,7 @@ it('expires launch links in place using remaining lifetime and keeps cached cont
   await advance();
   expect(cards()).toEqual(['studio.paper']);
   expect(launch()).toBeTruthy();
-  expect(requests).toEqual([home, base, base, base]);
+  expect(requests).toEqual([home, base, home, base, base]);
 });
 
 it('lets an offline PC coexist with a current web link, then requires new evidence before opening again', async () => {
@@ -260,6 +286,21 @@ it('offers verification through details when a paused client has no matching sou
   expect(manager.action).not.toHaveBeenCalled();
 });
 
+it('keeps an old catalog response unlaunchable until a fresh verification succeeds', async () => {
+  const old = () => Response.json(detail, { headers: {
+    'Cache-Control': 'max-age=60', Date: new Date(Date.now() - 180_000).toUTCString(), Age: '0',
+  } });
+  const read = vi.fn().mockImplementationOnce(old).mockImplementationOnce(old).mockReturnValueOnce(json(detail));
+  await mount(read, '/account/apps/garden?lang=en');
+  expect(detailLaunch()).toBeNull();
+  await press('Refresh');
+  expect(detailLaunch()).toBeNull();
+  expect(host.textContent).toContain('date and time');
+  await press('Refresh');
+  expect(detailLaunch()).toBeTruthy();
+  expect(host.textContent).not.toContain('date and time');
+});
+
 it('retries only the failed recommendations when the list loaded successfully but was empty', async () => {
   const readHome = vi.fn().mockReturnValueOnce(new Response(null, { status: 503 })).mockReturnValueOnce(json(appHome));
   await mount(url => url === home ? readHome() : json({ ...first, products: [], next: null }));
@@ -288,10 +329,11 @@ it('keeps the last page after an append failure, retries the cursor and restarts
   expect(requests).toEqual([home, base, base + '?after=cursor', base + '?after=third', base + '?after=third', base]);
 });
 
-it('ignores a late append after switching queries and keeps the same ordered revision on refresh', async () => {
+it('ignores a late append and replaces a still-fresh second page on explicit refresh', async () => {
   const late = pendingResponse();
   const list = vi.fn().mockReturnValueOnce(json(first, 59)).mockReturnValueOnce(json(second))
-    .mockReturnValueOnce(late.promise).mockReturnValueOnce(json(first));
+    .mockReturnValueOnce(late.promise).mockReturnValueOnce(json({ ...first, next: 'newcursor' }))
+    .mockReturnValueOnce(json({ ...second, products: [sampleApp('new', '新版')] }));
   await mount(url => url === home ? json(appHome) : list());
   await advance();
   await press('Load more');
@@ -304,8 +346,8 @@ it('ignores a late append after switching queries and keeps the same ordered rev
   await advance(1_000);
   await press('Refresh');
   await advance();
-  expect(cards()).toEqual(['studio.garden', 'studio.paper']);
-  expect(requests).toEqual([home, base, base + '?after=cursor', base + '?after=third', base]);
+  expect(cards()).toEqual(['studio.garden', 'studio.new']);
+  expect(requests).toEqual([home, base, base + '?after=cursor', base + '?after=third', home, base, base + '?after=newcursor']);
 });
 
 it('refreshes an expired second page with the new cursor without losing the expanded view', async () => {
@@ -323,7 +365,7 @@ it('refreshes an expired second page with the new cursor without losing the expa
   await advance();
   expect(cards()).toEqual(['studio.garden', 'studio.paper']);
   expect(shortcuts()).toEqual(['garden.nimi.xyz', 'paper.nimi.xyz']);
-  expect(requests).toEqual([home, base, base + '?after=cursor', base, base + '?after=refreshed']);
+  expect(requests).toEqual([home, base, base + '?after=cursor', home, base, base + '?after=refreshed']);
 });
 
 it('requires the current source revision on refresh and again before resuming a paused source', async () => {
@@ -348,6 +390,30 @@ it('requires the current source revision on refresh and again before resuming a 
   await press('Resume access');
   expect(verify).toHaveBeenCalledTimes(3);
   expect(manager.pauseSource).not.toHaveBeenCalled();
+});
+
+it('resumes using the freshly matched source and access record without nesting manager actions', async () => {
+  manager.primary = { bindingId: 'pc' };
+  manager.connected = true;
+  manager.connection = { closed: false };
+  manager.presence = 'recently_online';
+  const source = {
+    appId: 'studio.garden', clientId: 'garden.web', kind: 'web', role: 'app',
+    origin: 'https://garden.nimi.xyz', redirectUri: 'https://garden.nimi.xyz/', sourceRevision: 2,
+  };
+  const paused = { ...source, state: RemoteSourceAccessState.PAUSED, sourceRevision: '2' };
+  manager.access.sources = [paused];
+  manager.refreshAccess.mockResolvedValueOnce(manager.access).mockResolvedValueOnce({
+    bindingId: 'pc', sources: [{ ...paused, sourceRevision: '3' }],
+  });
+  verify.mockResolvedValueOnce(source).mockResolvedValueOnce({ ...source, sourceRevision: 3 })
+    .mockResolvedValueOnce({ ...source, sourceRevision: 3 });
+  await mount(() => json(detail), '/account/apps/garden?lang=en');
+  await press('Resume access');
+  expect(manager.pauseSource).toHaveBeenCalledExactlyOnceWith(manager.connection, source.clientId, false);
+  expect(manager.action).toHaveBeenCalledOnce();
+  expect(manager.refreshAccess).toHaveBeenCalledTimes(2);
+  expect(manager.refreshPrimary).not.toHaveBeenCalled();
 });
 
 it('distinguishes initial failure from an empty list and leaves retry available', async () => {

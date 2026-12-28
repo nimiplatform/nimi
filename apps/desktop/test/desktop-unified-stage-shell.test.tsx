@@ -287,6 +287,7 @@ test('AppsUnifiedRail closes compact popover when re-selecting active app while 
       }],
       tags: [],
     },
+    has_bundled_apps: false,
     hero_spotlight: [],
     shelves: [],
   };

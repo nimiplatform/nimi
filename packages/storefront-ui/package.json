@@ -14,6 +14,11 @@
       "import": "./src/core.ts",
       "default": "./src/core.ts"
     },
+    "./query": {
+      "types": "./src/query.ts",
+      "import": "./src/query.ts",
+      "default": "./src/query.ts"
+    },
     "./styles.css": "./src/styles.css"
   },
   "scripts": {

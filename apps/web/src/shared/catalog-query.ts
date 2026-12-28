@@ -1,22 +1,33 @@
-import { storefrontFiltersSchema, storefrontSlug, type StorefrontFilters } from '@nimiplatform/storefront-ui/core';
+import type { StorefrontFilters } from '@nimiplatform/storefront-ui/core';
+import {
+  STOREFRONT_PAGE_LIMIT, STOREFRONT_SEARCH_MAX_LENGTH, storefrontChoices, storefrontCursorPattern, storefrontSlugPattern,
+} from '@nimiplatform/storefront-ui/query';
 import type { ExploreTab } from '../explore/explore-data.js';
 
 export function readStorefrontFilters(params: URLSearchParams): StorefrontFilters {
   const filters: StorefrontFilters = {};
-  for (const [key, schema] of Object.entries(storefrontFiltersSchema.shape)) {
+  const q = params.get('q');
+  if (q !== null && q.length <= STOREFRONT_SEARCH_MAX_LENGTH) filters.q = q;
+  for (const key of ['genre', 'tag'] as const) {
     const raw = params.get(key);
-    if (raw === null) continue;
-    const field = schema.safeParse(key === 'limit' ? Number(raw) : raw);
-    if (field.success) Object.assign(filters, { [key]: field.data });
+    if (raw && storefrontSlugPattern.test(raw)) filters[key] = raw;
   }
+  for (const [key, choices] of Object.entries(storefrontChoices)) {
+    const raw = params.get(key);
+    if (choices.some(choice => choice === raw)) Object.assign(filters, { [key]: raw });
+  }
+  const after = params.get('after');
+  if (after && storefrontCursorPattern.test(after)) filters.after = after;
+  const limit = Number(params.get('limit'));
+  if (Number.isInteger(limit) && limit >= 1 && limit <= STOREFRONT_PAGE_LIMIT) filters.limit = limit;
   return filters;
 }
 
 export function appCatalogQuery(search: string) {
   const result = new URLSearchParams();
   const params = new URLSearchParams(search);
-  const shelf = storefrontSlug.safeParse(params.get('shelf'));
-  if (shelf.success) result.set('shelf', shelf.data);
+  const shelf = params.get('shelf');
+  if (shelf && storefrontSlugPattern.test(shelf)) result.set('shelf', shelf);
   for (const [key, value] of Object.entries(readStorefrontFilters(params))) {
     result.set(key, String(value));
   }

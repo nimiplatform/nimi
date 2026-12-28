@@ -2,15 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { continueStorefront, readDirectoryListing } from '@nimiplatform/storefront-ui';
 import type { StorefrontFilters, StorefrontHome, StorefrontPage } from '@nimiplatform/storefront-ui/core';
 import { useAccountCatalogCache } from '../shared/catalog-cache.js';
-import { isPublished } from '../shared/publication.js';
 import { publicStorefrontDirectory as api } from '../shared/storefront.js';
 
-export function useAccountAppDirectory(filters: StorefrontFilters) {
+export function useAccountAppHome() {
   const cache = useAccountCatalogCache();
   const [homeRetry, setHomeRetry] = useState(0);
-  const [listRetry, setListRetry] = useState(0);
-  const pageRequest = useRef<AbortController | null>(null);
-  const filterKey = JSON.stringify({ ...filters, q: filters.q?.trim() || undefined });
 
   const homeQuery = useMemo(() => ({
     cache, entry: cache.readHome(),
@@ -36,6 +32,21 @@ export function useAccountAppDirectory(filters: StorefrontFilters) {
     return () => abort.abort();
   }, [homeQuery]);
 
+  return {
+    cache, home, homeError,
+    refreshing: !homeQuery.entry?.fresh && homeResult?.query !== homeQuery && !homeError,
+    refreshHome: () => {
+      cache.invalidateDirectory();
+      setHomeRetry(t => t + 1);
+    },
+  };
+}
+
+export function useAccountAppDirectory(filters: StorefrontFilters) {
+  const { cache, home, homeError, refreshHome } = useAccountAppHome();
+  const [listRetry, setListRetry] = useState(0);
+  const pageRequest = useRef<AbortController | null>(null);
+  const filterKey = JSON.stringify({ ...filters, q: filters.q?.trim() || undefined });
   const query = useMemo(() => {
     const params = JSON.parse(filterKey) as StorefrontFilters;
     return { cache, params, entry: cache.readPage(params) };
@@ -56,7 +67,7 @@ export function useAccountAppDirectory(filters: StorefrontFilters) {
     let delay: number | undefined;
     if (!query.entry?.fresh) {
       delay = window.setTimeout(() => {
-        readDirectoryListing(api, query.params, abort.signal, query.entry?.value, card => !card.web || isPublished(card))
+        readDirectoryListing(api, query.params, abort.signal, query.entry?.value)
           .then((page) => {
             if (abort.signal.aborted) return;
             query.cache.writePage(query.params, page);
@@ -93,11 +104,12 @@ export function useAccountAppDirectory(filters: StorefrontFilters) {
   };
 
   function retry() {
-    if (homeError) setHomeRetry(t => t + 1);
+    if (homeError) refreshHome();
     if (listError) setListRetry(t => t + 1);
   }
   function refresh() {
-    setHomeRetry(t => t + 1);
+    refreshHome();
+    cache.invalidateDirectory(query.params);
     setListRetry(t => t + 1);
   }
   return {

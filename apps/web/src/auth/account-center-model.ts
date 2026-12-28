@@ -1,4 +1,5 @@
 import { appCatalogQuery, exploreCatalogQuery } from '../shared/catalog-query.js';
+import { storefrontSlugPattern } from '@nimiplatform/storefront-ui/query';
 import { readRuntimeConnectRequest, runtimeConnectSearch } from './runtime-connect-request.js';
 import { withLocaleQuery } from '../shared/locale.js';
 
@@ -18,8 +19,6 @@ export const accountDestinations = [
   '/account/delete',
 ] as const;
 export type AccountDestination = (typeof accountDestinations)[number];
-
-const APP_SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 export function accountHandle(value: unknown): string {
   return String(value ?? '').trim().replace(/^@+/, '');
@@ -91,7 +90,7 @@ export function admittedDestination(value: string | null): string {
   const appDetail = /^\/account\/apps\/([^/]+)$/.exec(path);
   if (appDetail) {
     const slug = appDetail[1] ?? '';
-    return APP_SLUG_PATTERN.test(slug) ? `/account/apps/${slug}` : '/account';
+    return storefrontSlugPattern.test(slug) ? `/account/apps/${slug}` : '/account';
   }
 
   const exploreDetail =

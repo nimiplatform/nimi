@@ -1,4 +1,4 @@
-import { useEffect, useState, type Ref } from 'react';
+import { useState, type Ref } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AppWindow, Blocks, Download, Globe2, Network, RefreshCw, ShieldCheck, UserRound, UsersRound } from 'lucide-react';
@@ -11,56 +11,33 @@ import {
   type HomeStatusItem,
 } from '@nimiplatform/home-shell-ui';
 import { STOREFRONT_SEARCH_MAX_LENGTH, storefrontImage, storefrontText, type StorefrontCard } from '@nimiplatform/storefront-ui/core';
-import { publicStorefrontDirectory } from '../shared/storefront.js';
+import { useAccountAppHome } from './account-app-directory.js';
 import { isPublished } from '../shared/publication.js';
-import { QUICK_LAUNCH_LIMIT, useAccountCatalogCache } from '../shared/catalog-cache.js';
+import { QUICK_LAUNCH_LIMIT } from '../shared/catalog-cache.js';
 import { withLocaleQuery, type WebLocale } from '../shared/locale.js';
 import { useAccountManager } from './account-manager-session.js';
 import { accountCopyForLocale } from './account-center-copy.js';
 import { deriveLivePhase, primaryPcStatus } from './primary-pc-status.js';
 import { useWebAppEntry } from './web-app-entry.js';
 
-const quickApps = { carrier: 'hosted-web', limit: QUICK_LAUNCH_LIMIT } as const;
-
 function useHomeApplications() {
-  const cache = useAccountCatalogCache();
-  const [initial] = useState(() => cache.readPage(quickApps));
-  const [page, setPage] = useState(initial?.value);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>(initial?.fresh ? 'ready' : 'loading');
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    if (!attempt && initial?.fresh) return;
-    const controller = new AbortController();
-    void publicStorefrontDirectory.list(quickApps, controller.signal).then((next) => {
-      if (controller.signal.aborted) return;
-      cache.writePage(quickApps, next);
-      setPage(next);
-      setStatus('ready');
-    }, () => {
-      if (!controller.signal.aborted) setStatus('failed');
-    });
-    return () => controller.abort();
-  }, [cache, initial, attempt]);
-
-  const available = page?.products.filter((app) => app.web && !app.blocked) ?? [];
-  const visited = cache.recentProducts();
-  const recent = new Set(visited.map(app => app.app_id));
-  // Keep the dock full after the first visit. The Apps page retains the full
-  // visit history, including expired entries outside the current quick list.
-  const shortcuts = visited.flatMap(previous => {
-    const match = available.find(app => app.slug === previous.slug && app.app_id === previous.app_id);
-    return match ? [match] : isPublished(previous) ? [previous] : [];
-  });
+  const { cache, home, homeError, refreshing, refreshHome } = useAccountAppHome();
+  const featured = new Map<string, StorefrontCard>();
+  if (home) {
+    const picks = [...home.hero_spotlight.map(spot => spot.product),
+      ...home.shelves.filter(shelf => shelf.kind === 'featured').flatMap(shelf => shelf.items)];
+    for (const app of picks) if (app.web && !app.blocked) featured.set(app.app_id, app);
+  }
+  const shortcuts = new Map<string, StorefrontCard>();
+  for (const previous of cache.recentProducts()) {
+    const app = featured.get(previous.app_id) ?? previous;
+    if (featured.has(app.app_id) || isPublished(app)) shortcuts.set(app.app_id, app);
+  }
+  const recent = new Set(shortcuts.keys());
+  for (const app of featured.values()) shortcuts.set(app.app_id, app);
   return {
-    apps: [...shortcuts, ...available.filter(app => !recent.has(app.app_id))].slice(0, QUICK_LAUNCH_LIMIT),
-    recent,
-    loading: !page && status === 'loading' && !shortcuts.length,
-    refreshing: status === 'loading',
-    failed: status === 'failed',
-    retry() {
-      setStatus('loading');
-      setAttempt((value) => value + 1);
-    },
+    apps: [...shortcuts.values()].slice(0, QUICK_LAUNCH_LIMIT),
+    recent, loading: !home && refreshing && !shortcuts.size, refreshing, failed: homeError, retry: refreshHome,
   };
 }
 
@@ -190,8 +167,7 @@ export function AccountOverview({ user, mountMessages, mountPartner }: {
             <span>{c(apps.length ? 'overviewWebAppsRefreshFailed' : 'overviewWebAppsUnavailable')}</span>
             <button type="button" className="ac-text-button" onClick={catalog.retry}>{c('retry')}</button>
           </div>
-        ) : !catalog.loading && !apps.length ? <p className="ac-muted">{c('overviewNoWebAppsBody')}</p>
-          : apps.some(({ app }) => !isPublished(app)) ? (
+        ) : apps.some(({ app }) => !isPublished(app)) ? (
             <button type="button" className="ac-text-button home-dock-refresh" disabled={catalog.refreshing} onClick={catalog.retry}>
               <RefreshCw size={13} aria-hidden="true" />{c('overviewRefreshWebApps')}
             </button>

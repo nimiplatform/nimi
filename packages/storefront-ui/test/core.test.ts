@@ -216,6 +216,7 @@ describe('storefrontHomeSchema and storefrontDetailSchema contract alignment', (
       ],
       tags: [{ id: 'local-first', label: { en: 'Local first' }, group: 'privacy' as const }],
     },
+    has_bundled_apps: false,
     hero_spotlight: [
       {
         id: 'spot-1',
@@ -352,6 +353,29 @@ describe('appendRetryParam', () => {
     const localPlain = 'https://example.test/poster.webp';
     expect(appendRetryParam(localPlain, 2)).toBe(`${localPlain}?retry=2`);
   });
+});
+
+it('uses the older of apparent and upstream ages without extending a publication after a clock change', () => {
+  const now = Date.UTC(2026, 11, 27);
+  const headers = new Headers({ 'Cache-Control': 'max-age=60', Date: new Date(now - 59_000).toUTCString(), Age: '0' });
+  expect(publicationDeadline(headers, now - 50, now)).toBe(now + 1000);
+  headers.set('X-Storefront-Served-At', String(now));
+  const fast = now + 120_000;
+  expect(publicationDeadline(headers, fast - 50, fast)).toBe(fast + 1000);
+  headers.set('Date', new Date(now).toUTCString());
+  expect(publicationDeadline(headers, fast - 50, fast)).toBe(fast + 59_950);
+  headers.set('Age', '59');
+  expect(publicationDeadline(headers, fast - 50, fast)).toBe(fast + 950);
+  headers.delete('X-Storefront-Served-At');
+  headers.set('Date', new Date(now + 120_000).toUTCString());
+  headers.set('Age', '59');
+  expect(publicationDeadline(headers, now - 400, now)).toBe(now + 600);
+  expect(publicationDeadline(headers, now + 500, now)).toBe(0);
+  headers.set('Age', 'unknown');
+  expect(publicationDeadline(headers, now, now)).toBe(0);
+  headers.set('Age', '0');
+  headers.set('Date', 'invalid');
+  expect(publicationDeadline(headers, now, now)).toBe(0);
 });
 
 it('requires current publication and the reviewed client for a Web action', () => {
