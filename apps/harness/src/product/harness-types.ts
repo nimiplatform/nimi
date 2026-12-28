@@ -152,9 +152,8 @@ declare global {
       }>;
       revealFile(id: string, ref: string): Promise<void>;
       revealWorkspace(id: string): Promise<void>;
-      chooseWorkspace(): Promise<string | null>;
-      setWorkspace(id: string, dir: string | null): Promise<void>;
-      create(workspaceDir?: string, agentBinding?:string): Promise<void>;
+      setWorkspace(id: string, pickFolder: boolean): Promise<boolean>;
+      create(pickFolder: boolean, agentBinding?: string): Promise<boolean>;
       select(id: string): Promise<void>;
       rename(session: string, title: string): Promise<void>;
       deleteSession(session: string): Promise<void>;

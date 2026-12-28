@@ -4,7 +4,8 @@ import { isJsonObject } from '@nimiplatform/sdk/types';
 import { isControlPlanePath, sanitizeBidi } from './security-policy.js';
 import { inspectWebFetchUrl, type LocalPrivateFetchAuthorizationRequest } from './search-tools.js';
 import { textPreview } from './text-preview.js';
-import { isRemoteTurn } from './body-instructions.js';
+import { readTurnAccess } from './body-instructions.js';
+import type { PermissionMode } from './harness.js';
 
 export const DEFAULT_APPROVAL_TTL_MS = 48 * 60 * 60 * 1000; // 48h within v2.1 24-72h TTL policy
 
@@ -236,7 +237,7 @@ export async function readPendingDecision(
     recentAiEditedPaths?: readonly string[];
     nowMs?: number;
     allowLargeLocal?: boolean;
-    permissionMode?: string;
+    permissionMode?: PermissionMode;
     workspaceRoot?: string;
   },
 ): Promise<PendingDecision> {
@@ -270,9 +271,9 @@ export async function readPendingDecision(
         ? (task as { createdAt?: number }).createdAt!
         : nowMs;
     const expiresAt = createdAt + DEFAULT_APPROVAL_TTL_MS;
-    const remoteTurn = await isRemoteTurn(tx, live);
-    const allowSessionPermitted = !remoteTurn && canAllowToolForSession(options?.permissionMode, call.name, meta.isControlPlane, meta.isFreeShell);
-    const remoteApprovalAllowed = !remoteTurn && !exceedsRemoteCap
+    const access = await readTurnAccess(tx, live, options?.permissionMode ?? 'strict');
+    const allowSessionPermitted = canAllowToolForSession(access.mode, call.name, meta.isControlPlane, meta.isFreeShell);
+    const remoteApprovalAllowed = !access.remote && !exceedsRemoteCap
       && !hasHiddenBidi
       && !meta.isControlPlane
       && !meta.isFreeShell

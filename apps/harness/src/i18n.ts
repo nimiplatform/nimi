@@ -220,7 +220,7 @@ const en = {
   'composer.stop': 'Stop',
   'composer.queuedCount': '{count} queued follow-up(s)',
   'composer.removeQueued': 'Remove',
-  'composer.queuedRunningHint': 'Stopping this task also withdraws queued follow-ups.',
+  'composer.queuedRunningHint': 'Stop also withdraws the follow-ups listed here. New requests can still arrive from Home.',
   'composer.queuedIdleHint': 'Queued follow-ups will be included with your next message.',
   'composer.attachedFiles': 'Attached files',
 
@@ -497,7 +497,7 @@ const zh: Record<TranslationKey, string> = {
   'composer.stop': '停止',
   'composer.queuedCount': '{count} 条排队追问',
   'composer.removeQueued': '移除',
-  'composer.queuedRunningHint': '停止当前任务也会撤回排队中的追问。',
+  'composer.queuedRunningHint': '停止时会一并撤回这里的追问。Home 后续交办的独立指令仍会送达。',
   'composer.queuedIdleHint': '排队追问将随下次输入一并发送。',
   'composer.attachedFiles': '已附加文件',
 

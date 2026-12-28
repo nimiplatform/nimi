@@ -34,7 +34,6 @@ import {
   HarnessBodySymbiosisClient,
   logicalAgentModelId,
 } from '../dist-electron/body-symbiosis.js';
-import { handleEngineWorkerRequest } from '../dist-electron/engine-worker.js';
 import { createApprovalsExtension } from '../dist-electron/harness-extensions.js';
 
 test('an app handoff ID cannot prompt for a workspace copy', async () => {
@@ -72,13 +71,6 @@ test('FT-10: openDurableFullStorage verifies WAL + synchronous=FULL (2) via read
     } finally {
       await opened.db.close();
     }
-    const workerRes = await handleEngineWorkerRequest({
-      id: 'w-1',
-      kind: 'verify-sqlite-durability',
-      dbPath,
-    });
-    assert.equal(workerRes.ok, true);
-    assert.deepEqual(workerRes.result, { journalMode: 'wal', synchronous: 2 });
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

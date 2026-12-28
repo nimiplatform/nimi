@@ -1,6 +1,5 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt::{Display, Formatter};
-#[cfg(not(target_os = "windows"))]
 use std::path::Path;
 use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
@@ -471,6 +470,50 @@ pub struct HarnessSecureDeleteResult {
     pub snapshot_written: bool,
 }
 
+fn forbidden_path_char(ch: char) -> bool {
+    ch.is_control()
+        || matches!(ch, '\u{061c}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}')
+}
+
+// Check the caller's path before canonicalization or opening a handle. Extended
+// Win32 paths are constructed internally only after this boundary.
+pub(crate) fn validate_workspace_root(root: &Path) -> Result<(), HarnessSecurityError> {
+    let invalid =
+        || HarnessSecurityError::new("invalid-workspace-root", "choose a local project directory");
+    let raw = root.to_str().ok_or_else(invalid)?;
+    if !root.is_absolute() || raw.starts_with("//") || raw.chars().any(forbidden_path_char) {
+        return Err(invalid());
+    }
+    #[cfg(windows)]
+    let tail = match root.components().next() {
+        Some(std::path::Component::Prefix(prefix))
+            if matches!(prefix.kind(), std::path::Prefix::Disk(_)) =>
+        {
+            &raw[2..]
+        }
+        _ => return Err(invalid()),
+    };
+    #[cfg(not(windows))]
+    let tail = raw;
+    if root.parent().is_none()
+        || tail.contains(':')
+        || tail.split(['/', '\\']).any(|segment| {
+            segment == ".."
+                || (segment != "." && segment.ends_with(['.', ' ']))
+                || is_windows_reserved_device_name(segment)
+        })
+    {
+        return Err(invalid());
+    }
+    if is_sensitive_relative_path(raw) {
+        return Err(HarnessSecurityError::new(
+            "sensitive-path-rejected",
+            "protected workspace directory",
+        ));
+    }
+    Ok(())
+}
+
 // @nimi-authority: rule.nimi.harness.assistant.security-gates
 pub fn validate_relative_workspace_path(
     raw: &str,
@@ -482,7 +525,7 @@ pub fn validate_relative_workspace_path(
             "path must not be empty",
         ));
     }
-    if raw.chars().any(|ch| ch == '\0' || ch.is_control()) {
+    if raw.chars().any(forbidden_path_char) {
         return Err(HarnessSecurityError::new(
             "invalid-path",
             "path contains control characters or NUL",
@@ -605,11 +648,15 @@ pub fn is_sensitive_relative_path(relative_posix: &str) -> bool {
     let norm = relative_posix
         .replace('\\', "/")
         .trim_start_matches('/')
-        .to_ascii_lowercase();
+        .to_lowercase();
     if norm.is_empty() {
         return false;
     }
-    let parts: Vec<&str> = norm.split('/').filter(|s| !s.is_empty()).collect();
+    let parts: Vec<&str> = norm
+        .split('/')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
     if parts.is_empty() {
         return false;
     }
@@ -1583,6 +1630,35 @@ mod non_windows_fallback {
         std::fs::canonicalize(path)
     }
 
+    fn workspace_directory(path: &Path) -> Result<std::path::PathBuf, HarnessSecurityError> {
+        validate_workspace_root(path)?;
+        let root = anchored_root(path)
+            .map_err(|err| HarnessSecurityError::new("invalid-workspace-root", err.to_string()))?;
+        if std::env::home_dir().is_some_and(|home| home == root || root == home.join("Library"))
+            || [
+                "/System",
+                "/etc",
+                "/private/etc",
+                "/usr",
+                "/bin",
+                "/sbin",
+                "/dev",
+                "/proc",
+                "/sys",
+                "/Library",
+            ]
+            .iter()
+            .any(|dir| root.starts_with(dir))
+            || is_sensitive_relative_path(&root.to_string_lossy())
+        {
+            return Err(HarnessSecurityError::new(
+                "invalid-workspace-root",
+                "choose a local project directory",
+            ));
+        }
+        Ok(root)
+    }
+
     fn write_snapshot_file_posix(
         snapshot_root: Option<&str>,
         snapshot_path: &str,
@@ -1688,10 +1764,9 @@ mod non_windows_fallback {
         expect_directory: bool,
     ) -> Result<HarnessVerifiedPath, HarnessSecurityError> {
         let segments = validate_relative_workspace_path(relative_path, expect_directory)?;
-        let root = anchored_root(workspace_root)
-            .map_err(|err| HarnessSecurityError::new("invalid-workspace-root", err.to_string()))?;
+        let root = workspace_directory(workspace_root)?;
         let lexical_rel = segments.join("/");
-        if !expect_directory && is_sensitive_relative_path(&lexical_rel) {
+        if is_sensitive_relative_path(&lexical_rel) {
             return Err(HarnessSecurityError::new(
                 "sensitive-path-rejected",
                 format!("access to sensitive file '{lexical_rel}' is blocked"),
@@ -1859,8 +1934,13 @@ mod non_windows_fallback {
         use std::ffi::CStr;
         use std::os::fd::{AsRawFd, IntoRawFd};
         let segments = validate_relative_workspace_path(relative, true)?;
-        let root = anchored_root(root)
-            .map_err(|e| HarnessSecurityError::new("invalid-workspace-root", e.to_string()))?;
+        let root = workspace_directory(root)?;
+        if is_sensitive_relative_path(relative) {
+            return Err(HarnessSecurityError::new(
+                "sensitive-path-rejected",
+                "protected directory",
+            ));
+        }
         let fd = open_anchored_parent_dir_unix(&root, &segments, false)?;
         let dir = unsafe { libc::fdopendir(fd.as_raw_fd()) };
         if dir.is_null() {
@@ -1878,7 +1958,7 @@ mod non_windows_fallback {
             }
             let name = unsafe { CStr::from_ptr((*entry).d_name.as_ptr()) };
             let Ok(text) = name.to_str() else { continue };
-            if text == "." || text == ".." {
+            if text == "." || text == ".." || is_sensitive_relative_path(text) {
                 continue;
             }
             let mut st = unsafe { std::mem::zeroed::<libc::stat>() };
@@ -1916,8 +1996,7 @@ mod non_windows_fallback {
         offset: Option<u64>,
     ) -> Result<HarnessSecureReadResult, HarnessSecurityError> {
         let segments = validate_relative_workspace_path(relative_path, false)?;
-        let root = anchored_root(workspace_root)
-            .map_err(|err| HarnessSecurityError::new("invalid-workspace-root", err.to_string()))?;
+        let root = workspace_directory(workspace_root)?;
         let lexical_rel = segments.join("/");
         if is_sensitive_relative_path(&lexical_rel) {
             return Err(HarnessSecurityError::new(
@@ -2032,8 +2111,7 @@ mod non_windows_fallback {
         request: HarnessSecureWriteRequest,
     ) -> Result<HarnessSecureWriteResult, HarnessSecurityError> {
         let segments = validate_relative_workspace_path(&request.relative_path, false)?;
-        let root = anchored_root(&request.workspace_root)
-            .map_err(|err| HarnessSecurityError::new("invalid-workspace-root", err.to_string()))?;
+        let root = workspace_directory(Path::new(&request.workspace_root))?;
         let lexical_rel = segments.join("/");
         if is_sensitive_relative_path(&lexical_rel) {
             return Err(HarnessSecurityError::new(
@@ -2442,8 +2520,7 @@ mod non_windows_fallback {
         request: HarnessSecureDeleteRequest,
     ) -> Result<HarnessSecureDeleteResult, HarnessSecurityError> {
         let segments = validate_relative_workspace_path(&request.relative_path, false)?;
-        let root = anchored_root(&request.workspace_root)
-            .map_err(|err| HarnessSecurityError::new("invalid-workspace-root", err.to_string()))?;
+        let root = workspace_directory(Path::new(&request.workspace_root))?;
         let lexical_rel = segments.join("/");
         if is_sensitive_relative_path(&lexical_rel) {
             return Err(HarnessSecurityError::new(
@@ -2617,6 +2694,38 @@ pub use non_windows_fallback::{
 #[cfg(test)]
 mod lexical_tests {
     use super::*;
+
+    #[test]
+    fn workspace_roots_must_be_local_before_filesystem_access() {
+        let base = std::env::temp_dir();
+        assert!(validate_workspace_root(&base.join("scripts").join("project")).is_ok());
+        for bad in [
+            "relative",
+            "//server/share",
+            r"\\server\share",
+            r"\\?\C:\project",
+            r"\\.\C:\project",
+            "file:///tmp",
+        ] {
+            assert!(validate_workspace_root(Path::new(bad)).is_err(), "{bad}");
+        }
+        for bad in [
+            "notes:meta",
+            "tail.",
+            "tail ",
+            "bidi\u{202e}name",
+            "control\nname",
+            "CON",
+            "..",
+            ".SSH",
+            ".kube",
+        ] {
+            assert!(
+                validate_workspace_root(&base.join(bad).join("project")).is_err(),
+                "{bad}"
+            );
+        }
+    }
 
     #[test]
     fn rejects_adversarial_path_syntax() {

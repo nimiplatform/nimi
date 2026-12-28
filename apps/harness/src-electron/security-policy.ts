@@ -4,11 +4,12 @@
 //   - Case-folded control-plane file wall (at any depth, normalized against workspaceRoot) requiring initial approval
 //   - Free Shell toolchain environment inheritance + explicit secret denylist + bounded workspace/cwd .env* canary redaction
 // @nimi-authority: rule.nimi.harness.assistant.security-gates
+import { realpathSync } from 'node:fs';
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 const BIDI_CONTROL_RE = /[\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/gu;
-const CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/u;
+const CONTROL_CHAR_RE = /\p{Cc}/u;
 
 const EXPLICIT_CANARY_KEY_NAME_RE = /(?:SECRET|TOKEN|KEY|PASSWORD)/i;
 const MIN_CANARY_SECRET_LENGTH = 16;
@@ -97,7 +98,7 @@ export function validateRawWorkspacePathInput(rawPath: string): void {
   if (typeof rawPath !== 'string' || rawPath.length === 0 || !rawPath.trim()) {
     throw new Error('Workspace path must be a non-empty string.');
   }
-  if (CONTROL_CHAR_RE.test(rawPath) || BIDI_CONTROL_RE.test(rawPath)) {
+  if (CONTROL_CHAR_RE.test(rawPath) || rawPath.search(BIDI_CONTROL_RE) !== -1) {
     throw new Error('Workspace path contains forbidden control or Bidi characters.');
   }
   // Reject leading/trailing whitespace BEFORE trimming (NTFS strips trailing spaces!).
@@ -114,7 +115,8 @@ export function validateRawWorkspacePathInput(rawPath: string): void {
     rawPath.startsWith('\\\\?\\')
     || rawPath.startsWith('\\\\.\\')
     || rawPath.startsWith('\\??\\')
-    || rawPath.startsWith('//?/')
+    || rawPath.startsWith('//')
+    || (process.platform === 'win32' && /^[\\/]/.test(rawPath))
     || rawPath.startsWith('\\\\')
   ) {
     throw new Error('Win32 extended, UNC, or device path prefixes are forbidden.');
@@ -138,31 +140,39 @@ export function validateRawWorkspacePathInput(rawPath: string): void {
   }
 }
 
+// A Mac may have both case-sensitive and case-insensitive volumes. For an
+// alternate absolute spelling, ask the volume about the existing root only.
+function projectPath(root: string, rawPath: string): string {
+  const candidate = resolve(root, rawPath);
+  if (process.platform !== 'darwin' || !isAbsolute(rawPath) || candidate.startsWith(root + sep)) return candidate;
+  const components = candidate.replace(/^\/(var|tmp|etc)(?=\/|$)/, '/private/$1').split('/');
+  const prefix = components.splice(0, root.split('/').length).join('/');
+  if (prefix.normalize().toLowerCase() === root.normalize().toLowerCase() && realpathSync.native(prefix) === root) {
+    return join(root, ...components);
+  }
+  return candidate;
+}
+
 export function resolveSafeWorkspacePath(workspaceRoot: string, rawPath: string): {
   absolutePath: string;
   relativePosix: string;
 } {
   validateRawWorkspacePathInput(rawPath);
   const root = resolve(workspaceRoot);
-  const candidate = isAbsolute(rawPath) ? resolve(rawPath) : resolve(root, rawPath);
+  const candidate = projectPath(root, rawPath);
   const rel = relative(root, candidate);
   if (rel === '..' || rel.startsWith('..' + sep) || rel.startsWith('../') || isAbsolute(rel)) {
     throw new Error(`Path "${rawPath}" escapes the active workspace root.`);
   }
   const relativePosix = rel ? rel.split(sep).join('/') : '';
-  return { absolutePath: candidate, relativePosix };
+  return { absolutePath: join(root, rel), relativePosix };
 }
 
 function normalizePosixForPolicy(rawPath: string, workspaceRoot?: string): string {
   const cleaned = sanitizeBidi(rawPath).trim();
   if (!cleaned) return '';
-  let target = cleaned;
-  if (workspaceRoot && isAbsolute(cleaned)) {
-    const rel = relative(resolve(workspaceRoot), resolve(cleaned));
-    if (rel && rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel)) {
-      target = rel;
-    }
-  }
+  // A selected subdirectory retains the protections of its parent directories.
+  const target = workspaceRoot ? resolve(workspaceRoot, cleaned) : cleaned;
   // Collapse redundant ./ and normalize backslashes; reject/preserve segments faithfully.
   const parts = target
     .replace(/\\/g, '/')
@@ -223,13 +233,14 @@ export function isSensitivePath(rawPath: string, workspaceRoot?: string): boolea
  * even under workspace-edit mode.
  */
 export function isControlPlanePath(rawPath: string, workspaceRoot?: string): boolean {
-  const norm = normalizePosixForPolicy(rawPath, workspaceRoot);
+  const norm = normalizePosixForPolicy(workspaceRoot
+    ? relative(workspaceRoot, projectPath(workspaceRoot, rawPath)) : rawPath);
   if (!norm) return false;
   const parts = norm.split('/').filter(Boolean);
   const name = (parts[parts.length - 1] ?? '').replace(/[. ]+$/g, '');
 
   // Check control-plane directories at ANY depth (catches ./.git/config AND sub/.git/hooks/*).
-  if (parts.some(p => p === '.git' || p === '.github' || p === '.husky' || p === '.vscode')) {
+  if (parts.some(p => p === '.git' || p === '.github' || p === '.husky' || p === '.vscode' || p === 'scripts')) {
     return true;
   }
   if (

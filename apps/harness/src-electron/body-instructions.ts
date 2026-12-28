@@ -20,14 +20,18 @@ function activeReceipts(receipts: OutboxReceiptsDocState, live: LiveState) {
   ) : [];
 }
 
-function turnPermission(receipts: OutboxReceiptsDocState, live: LiveState, saved: PermissionMode) {
-  const remote = activeReceipts(receipts, live).map(item => item.remotePermission);
-  if (remote.includes('plan-readonly') || saved === 'plan-readonly') return 'plan-readonly';
-  return remote.includes('strict') ? 'strict' : saved;
+function turnPermission(receipts: OutboxReceiptsDocState, live: LiveState, saved: PermissionMode): PermissionMode {
+  const modes = activeReceipts(receipts, live).map(item => item.remotePermission ?? item.localPermission);
+  if (modes.includes('plan-readonly') || saved === 'plan-readonly') return 'plan-readonly';
+  return modes.includes('strict') ? 'strict' : saved;
 }
 
-export async function isRemoteTurn(tx: Tx, live: LiveState) {
-  return activeReceipts(await tx.doc(OutboxReceiptsDoc, ROOT_CONVERSATION_ID), live).some(item => item.remotePermission);
+export async function readTurnAccess(tx: Tx, live: LiveState, saved: PermissionMode) {
+  const receipts = await tx.doc(OutboxReceiptsDoc, ROOT_CONVERSATION_ID);
+  return {
+    mode: turnPermission(receipts, live, saved),
+    remote: activeReceipts(receipts, live).some(item => item.remotePermission),
+  };
 }
 
 function settlement(input: SubmissionRecord, outboxId: string): InstructionChange | undefined {
@@ -38,7 +42,7 @@ function settlement(input: SubmissionRecord, outboxId: string): InstructionChang
   }
 }
 
-const localRoot = String.raw`(?:\b[a-z]:[\\/]|\\\\|\bfile:\/|(?:\$HOME|%USERPROFILE%)[\\/]|(?<![\w./:])(?:~|\/(?:users|home|root|private|tmp|var|volumes|mnt|opt|etc))\/)`;
+const localRoot = String.raw`(?:\b[a-z]:[\\/]|\\\\|\bfile:\/|(?:\$HOME|%(?:USERPROFILE|APPDATA|LOCALAPPDATA|TEMP)%)[\\/]|(?<![\w./:])(?:~|\/(?:users|home|root|private|tmp|var|volumes|mnt|opt|etc|library|applications))\/)`;
 // Keep quoted names intact. For bare paths, stop before the next path or sentence.
 const quotedPath = new RegExp(String.raw`(["'\x60])${localRoot}[^\r\n]*?\1`, 'giu');
 const barePath = /(?:[^\s"'`,;，。；]| (?![.~/\\]|\w:)){0,260}?\.[a-z]\w*(?=\.?(?:[\s"'`,;，。；]|$))|[^\s"'`,;，。；]*/u;
@@ -46,26 +50,28 @@ const localPath = new RegExp(localRoot + '(?:' + barePath.source + ')', 'giu');
 // A directory with spaces can end at the sentence boundary without a file extension.
 const spacedDirectory = new RegExp(localRoot +
   String.raw`[^\s"'\x60,;，。；]+ (?![.~/\\]|\d+\/\d+|\w+:)(?=[^\s"'\x60,;，。；]*[\\/])[^\r\n"'\x60,;，。；.]+(?=[,;，。；]|\.(?:\s|$)|$)`, 'gimu');
-const keyBlock = /-----BEGIN [A-Z ]*KEY-----[\s\S]*?(?:-----END [A-Z ]*KEY-----|$)/giu;
+const spacedProfile = /(?:\b[a-zA-Z]:[\\/][Uu]sers[\\/]|\/Users\/)\p{Lu}[\p{L}'-]+ \p{Lu}[\p{L}'-]+(?=[\s,，。；]|\.?(?:\s|$))/gu;
+const keyBlock = /-----BEGIN [A-Z0-9 -]*KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z0-9 -]*KEY(?: BLOCK)?-----|$)/giu;
 const traceback = /^[ \t]*Traceback .*(?:\r?\n[ \t]+.*)*(?:\r?\n[\w.]+:.*)?/gimu;
 const diagnostic = /^[ \t]*(?:(?:\w*Error:.*\r?\n[ \t]*)?at[ \t]+\S.*:\d+|PS [^>\r\n]*>|\$ ).*/gimu;
 const header = /(?:authorization|cookie)["']?\s*[:=][ \t]*(?:(?:basic|bearer)[ \t]+[^\s，。；]+|.*)/giu;
-const credential = /\bbearer\s+[^\s，。；]+|\bsk-[\w-]{12,}[^\s，。；]*/giu;
+const credential = /\bbearer\s+[^\s，。；]+|\bsk-[\w-]{12,}[^\s，。；]*|\b(?:ghp_[a-z0-9]{36}|AKIA[A-Z0-9]{16})\b/giu;
 const urlCredentials = /(\b[a-z][a-z0-9+.-]*:\/\/)[^/?#\s@]+@/giu;
-const assignment = /(?:password|api[_ -]?key|secret|token|密码|密钥|令牌)["']?\s*[:：=]\s*(?:(["'`])(?:\\.|[^\\])*?(?:\1|$)|[^\s，。；]+)/gisu;
+const assignment = /(?:\b\w+_(?:secret_access_key|access_key_id|secret_key|api_key_(?:live|test)|token_v\d+)|github_pat|private_key|password|api[_ -]?key|secret|token|密码|密钥|令牌)["']?\s*[:：=]\s*(?:(["'`])(?:\\.|[^\\])*?(?:\1|$)|[^\s，。；]+)/gisu;
 const tokenCount = /^token\s*:\s*\d+[\p{P}`]*$/iu;
 
 /** Only the answer selected by this submission can accompany its private task result. */
 export async function answerPreview(tx: Tx, answer: EntryId) {
-  const message = (await tx.entry(answer))?.model?.find(item => item.role === 'assistant');
-  if (!message || message.role !== 'assistant' || message.content.some(part => part.type === 'toolCall')) return;
+  const message = (await tx.entry(answer))?.model?.at(-1);
+  if (message?.role !== 'assistant' || message.stopReason !== 'stop' || message.content.some(part => part.type === 'toolCall')) return;
   const text = message.content.flatMap(part => part.type === 'text' ? [part.text] : []).join('').trim();
   if (!text) return;
   // Mask complete values before truncating, including credentials spanning multiple lines.
   const safe = text.replace(keyBlock, '[redacted]').replace(traceback, '[redacted]').replace(diagnostic, '[redacted]')
     .replace(header, '[redacted]').replace(credential, '[redacted]').replace(urlCredentials, '$1[redacted]@')
     .replace(assignment, value => tokenCount.test(value) ? value : '[redacted]')
-    .replace(quotedPath, '[local-path]').replace(spacedDirectory, '[local-path]').replace(localPath, '[local-path]');
+    .replace(quotedPath, '[local-path]').replace(spacedDirectory, '[local-path]')
+    .replace(spacedProfile, '[local-path]').replace(localPath, '[local-path]');
   return textPreview(safe, 4096).text;
 }
 

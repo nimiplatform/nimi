@@ -1,10 +1,85 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, rename, writeFile, truncate, symlink, rm } from 'node:fs/promises';
-import { join } from 'node:path';
-import { tmpdir } from 'node:os';
+import { promises as fs } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+import { mkdtemp, mkdir, realpath, rename, writeFile, truncate, symlink, rm } from 'node:fs/promises';
+import { join, parse } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { copyMaterial, listWorkspace, previewWorkspaceFile, resultReference } from '../dist-electron/workspace-files.js';
+import { copyMaterial, isInsideWorkspace, listWorkspace, previewWorkspaceFile, resultReference, validateWorkspaceDir } from '../dist-electron/workspace-files.js';
+import { isControlPlanePath, resolveSafeWorkspacePath } from '../dist-electron/security-policy.js';
+
+test('workspace roots are local project folders, including ordinary projects inside a home directory', async t => {
+  for (const raw of ['relative', '//server/share', '\\\\server\\share', '\\\\?\\C:\\project', '\\\\.\\C:\\project',
+    'file:///tmp', join(tmpdir(), 'new:stream'), join(tmpdir(), 'name.'), join(tmpdir(), 'bad\u202ename')]) {
+    await assert.rejects(validateWorkspaceDir(raw), error => !error.syscall);
+  }
+  const dataRoots = process.platform === 'win32' ? [process.env.APPDATA, process.env.LOCALAPPDATA, process.env.ProgramData]
+    : process.platform === 'darwin' ? [join(homedir(), 'Library')] : [];
+  for (const dir of [homedir(), parse(tmpdir()).root, ...dataRoots.filter(Boolean)]) {
+    await assert.rejects(validateWorkspaceDir(dir), /home folder|system directory/);
+  }
+  const temp = await mkdtemp(join(tmpdir(), 'harness-root-'));
+  t.after(() => rm(temp, { recursive: true, force: true }));
+  const project = join(temp, 'Scripts', 'reader');
+  await mkdir(project, { recursive: true });
+  assert.equal(await validateWorkspaceDir(project), await realpath(project));
+  assert.equal(isControlPlanePath(join(project, 'notes.txt'), project), false);
+  assert.equal(isControlPlanePath(join(project, 'scripts', 'notes.txt'), project), true);
+  await assert.rejects(validateWorkspaceDir(temp, [project]), /internal data/);
+  await assert.rejects(validateWorkspaceDir(project, [temp]), /internal data/);
+  for (const protectedDir of ['.SSH', '.aws', '.gnupg', '.kube']) {
+    const descendant = join(temp, protectedDir, 'reader');
+    await mkdir(descendant, { recursive: true });
+    await assert.rejects(validateWorkspaceDir(descendant), /protected credential/);
+  }
+});
+
+test('macOS rejects a mounted volume root but accepts projects immediately inside it', async t => {
+  const temp = await mkdtemp(join(tmpdir(), 'harness-volume-'));
+  t.after(() => rm(temp, { recursive: true, force: true }));
+  const parent = await realpath(temp);
+  const volume = join(parent, 'WorkSSD');
+  const project = join(volume, 'reader');
+  await mkdir(project, { recursive: true });
+  // Simulate only the device boundary. Path resolution and directory reads use the real tree.
+  t.mock.property(process, 'platform', 'darwin');
+  const stat = fs.stat;
+  const stub = t.mock.method(fs, 'stat', async path => {
+    const info = await stat(path);
+    if (path === parent) info.dev += 1;
+    return info;
+  });
+  syncBuiltinESMExports();
+  t.after(() => { stub.mock.restore(); syncBuiltinESMExports(); });
+  await assert.rejects(validateWorkspaceDir(volume), /drive root/);
+  assert.equal(await validateWorkspaceDir(project), project);
+});
+
+test('containment walks existing entries without following links and respects the selected volume', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'harness-link-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const project = join(dir, 'Selected');
+  await mkdir(project);
+  const root = await realpath(project);
+  const variant = join(dir, 'selected');
+  const same = await realpath(variant).then(actual => actual === root, () => false);
+  const candidate = join(variant, 'new', 'readme.txt');
+  assert.equal(await isInsideWorkspace(root, candidate), same);
+  if (same) assert.equal(resolveSafeWorkspacePath(root, candidate).relativePosix, 'new/readme.txt');
+  else assert.throws(() => resolveSafeWorkspacePath(root, candidate));
+  assert.equal(await isInsideWorkspace(root, 'new/readme.txt'), true);
+  const linked = join(project, 'linked');
+  const nested = join(project, 'notes');
+  await mkdir(nested);
+  await symlink(nested, linked, process.platform === 'win32' ? 'junction' : 'dir');
+  await assert.rejects(validateWorkspaceDir(linked));
+  assert.equal(await isInsideWorkspace(linked, 'new.txt'), false);
+  assert.equal(await isInsideWorkspace(root, 'linked/new.txt'), false);
+  await rename(nested, join(project, 'moved'));
+  assert.equal(await isInsideWorkspace(root, 'linked'), false);
+  assert.equal(await isInsideWorkspace(root, 'linked/new.txt'), false);
+});
 
 test('image preview returns only the selected original bytes and keeps larger files accessible in their folder', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'harness-picture-'));

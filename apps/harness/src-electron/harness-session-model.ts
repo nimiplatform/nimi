@@ -40,18 +40,17 @@ export function sessionDatabase(folder: string, id: string): string {
   return join(folder, id === 'main' ? 'session.sqlite' : `session-${id}.sqlite`);
 }
 
-export type PendingMilestone = { ref: string; kind: 'initial_goal' | 'progress'; paths: string[] };
+export type PendingMilestone = { ref: string; kind: 'initial_goal' | 'progress' };
 
 export function readPendingMilestones(value: unknown): PendingMilestone[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new Error('Invalid stored milestone queue.');
   return value.map((item) => {
     if (!isJsonObject(item) || typeof item.ref !== 'string' || !item.ref
-      || (item.kind !== 'initial_goal' && item.kind !== 'progress')
-      || !Array.isArray(item.paths) || !item.paths.every((path) => typeof path === 'string')) {
+      || (item.kind !== 'initial_goal' && item.kind !== 'progress')) {
       throw new Error('Invalid stored milestone.');
     }
-    return { ref: item.ref, kind: item.kind, paths: item.paths as string[] };
+    return { ref: item.ref, kind: item.kind };
   });
 }
 
@@ -107,13 +106,11 @@ export function workspaceLabelOf(workspaceDir?: string): string | undefined {
   return basename(workspaceDir) || workspaceDir;
 }
 
-export function projectMilestone(item: PendingMilestone, title: string) {
+export function projectMilestone(item: PendingMilestone) {
   return {
     milestoneRef: item.ref,
     latestReceiptJson: JSON.stringify({ milestoneRef: item.ref }),
     milestoneKind: item.kind,
-    topicSummary: title,
-    deliverablePaths: item.paths,
   };
 }
 

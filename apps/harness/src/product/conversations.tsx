@@ -170,15 +170,7 @@ export function Conversations({
     await act(async () => {
       if (id) {
         await bridge.select(id);
-      } else {
-        let workspaceDir: string | undefined;
-        if (pickFolder) {
-          const chosen = await bridge.chooseWorkspace();
-          if (!chosen) return;
-          workspaceDir = chosen;
-        }
-        await bridge.create(workspaceDir,agentBinding);
-      }
+      } else if (!await bridge.create(Boolean(pickFolder), agentBinding)) return;
       const next = await bridge.snapshot();
       setNewlyCreated(id ? undefined : next.sessionId);
       setView(next);
@@ -186,14 +178,11 @@ export function Conversations({
     setOpeningSession(false);
   }
 
-  async function bindWorkspaceFolder() {
+  async function changeWorkspace(pickFolder: boolean) {
     if (!view) return;
     await act(async () => {
-      const chosen = await bridge.chooseWorkspace();
-      if (!chosen) return;
-      if (chosen === view.workspaceDir) return;
+      if (!await bridge.setWorkspace(view.sessionId, pickFolder)) return;
       await draftsForScope(appScope).detachForWorkspaceChange(view.sessionId);
-      await bridge.setWorkspace(view.sessionId, chosen);
       setSelectedFile(undefined);
       setWorkspacePopoverOpen(false);
       setView(await bridge.snapshot());
@@ -438,7 +427,7 @@ export function Conversations({
                           type="button"
                           className="harness-popover__item"
                           disabled={view.running}
-                          onClick={() => void bindWorkspaceFolder()}
+                          onClick={() => void changeWorkspace(true)}
                         >
                           <span className="harness-popover__item-lead">
                             <FolderOpen size={14} aria-hidden="true" />
@@ -450,13 +439,7 @@ export function Conversations({
                             type="button"
                             className="harness-popover__item"
                             disabled={view.running}
-                            onClick={() => void act(async () => {
-                              await draftsForScope(appScope).detachForWorkspaceChange(view.sessionId);
-                              await bridge.setWorkspace(view.sessionId, null);
-                              setSelectedFile(undefined);
-                              setWorkspacePopoverOpen(false);
-                              setView(await bridge.snapshot());
-                            })}
+                            onClick={() => void changeWorkspace(false)}
                           >
                             <span className="harness-popover__item-lead">
                               <RotateCcw size={14} aria-hidden="true" />
@@ -552,7 +535,7 @@ export function Conversations({
                   scope={appScope}
                   view={view}
                   openFile={ref => openFileInInspector(ref)}
-                  onBindWorkspace={() => void bindWorkspaceFolder()}
+                  onBindWorkspace={() => void changeWorkspace(true)}
                   onUseStarterPrompt={applyStarterPrompt}
                 />
               </div>

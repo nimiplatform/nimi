@@ -8,6 +8,7 @@ import { dirname } from 'node:path';
 import { defineDoc } from '@earendil-works/pi-durable';
 import { SqliteStorage } from '@earendil-works/pi-durable/storage/sqlite';
 import { openNodeSqliteDatabase, type NodeSqliteDatabase } from '@earendil-works/pi-durable/storage/sqlite/node';
+import type { PermissionMode } from './harness.js';
 
 export type WorkAttachment = { artifactId: string; displayName: string; mimeType: string };
 
@@ -15,6 +16,7 @@ export type OutboxReceiptRecord = {
   requestId: string;
   outboxId?: string;
   localRequestId?: string;
+  localPermission?: PermissionMode;
   remotePermission?: 'strict' | 'plan-readonly';
   workAttachments?: WorkAttachment[];
   displayText?: string;

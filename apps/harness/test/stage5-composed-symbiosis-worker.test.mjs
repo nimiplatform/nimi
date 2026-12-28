@@ -225,10 +225,6 @@ test('Stage 5 composed: utilityProcess engine worker + real pi-durable + native 
   });
 
   try {
-    // Verify ping over utilityProcess RPC
-    const pong = await client.request({ kind: 'ping' });
-    assert.equal(pong.pong, true);
-
     // Activate account session inside worker
     client.activateSession(services, {
       dataRoot,
@@ -505,13 +501,9 @@ test('losing the lease on an outbox ACK revokes readiness until the next registr
     await client.start(ac.signal);
     await waitFor(() => !client.isRunning(), 3000, 'ACK loses first lease');
     assert.deepEqual(lost, ['AGENT_BODY_LEASE_CONFLICT']);
-    let ready = false;
-    const waiting = client.waitUntilReady().then(() => { ready = true; });
     await waitFor(() => purgeStarted, 5000, 'replacement lease starts draining');
-    assert.equal(ready, false);
     assert.equal(client.isReadyForProjections(), false);
     barrier.resolve();
-    await waiting;
     await waitFor(() => acks.includes('intent-1'), 3000, 'intent replay acknowledged');
     assert.deepEqual(acks, ['purge-2', 'intent-1']);
     assert.equal(client.isReadyForProjections(), true);
@@ -544,6 +536,7 @@ test('Stage 5 composed: standalone empty-dir first submit discovers Partner hand
   const appBinding = `agent_binding_${'b'.repeat(43)}`;
   const partnerBinding = 'local-agent-standalone';
   let sessionLookups = 0;
+  const released = [];
   let partner = { agentHandle: partnerHandle, agentBinding: appBinding, displayName: 'Alpha Partner' };
   const allocatedWorkSessionRef = `ws-standalone-${randomUUID()}`;
   const allocatedOutboxId = `ob-${randomUUID()}`;
@@ -568,7 +561,7 @@ test('Stage 5 composed: standalone empty-dir first submit discovers Partner hand
         return { leaseEpoch: '1', effectiveContextBudgetTokens: 64000, pendingTombstones: [] };
       },
       async heartbeatBodyCarrier() { return { alive: true, renewed: true, leaseEpoch: '1' }; },
-      async unregisterBodyCarrier() { return { unregistered: true }; },
+      async unregisterBodyCarrier(request) { released.push(request.leaseEpoch); return { unregistered: true }; },
       subscribeBodyOutbox(_req, opts) {
         return {
           async *[Symbol.asyncIterator]() {
@@ -743,6 +736,8 @@ test('Stage 5 composed: standalone empty-dir first submit discovers Partner hand
       const snap = await client.callEngine('snapshot');
       return !snap.running && !snap.failure && !snap.failureReasonCode && snap.entries.at(-1)?.text === 'Standalone task finished cleanly.';
     }, 5000, 'successful run clears its predecessor’s failure');
+    await client.shutdown();
+    assert.deepEqual(released, ['1'], 'normal quit releases the active lease while the account is bound');
 
   } finally {
     await workerHost.dispose().catch(() => {});

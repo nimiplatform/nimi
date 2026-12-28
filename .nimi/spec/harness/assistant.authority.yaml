@@ -52,7 +52,7 @@ units:
     kind: rule
     title: Validate the actual workspace file handle
     modality: must
-    statement: Perform NTFS handle-level final-path validation against the validated workspace root and enforce precondition_sha256. Allow reading workspace files with multiple hard links inside the validated workspace root, and perform break-on-write via a sibling temporary file and atomic replace when writing to an existing hardlinked file so external link targets are never mutated. Reject symlinks or reparse points and paths with a leading @, file://, the Windows extended path prefix, ADS colons or trailing dots or spaces.
+    statement: Bind a local project only from the workbench host's current folder selection or a confirmed Home handoff. Continuations retain the task's bound scope. Reject unsupported path syntax before filesystem access. Exclude volume roots, the user's home directory itself, system data roots, protected credential trees and Harness storage from user selection. Ordinary projects under the home directory remain eligible. Reject symlinks or reparse points and paths with a leading @, file://, the Windows extended path prefix, ADS colons or trailing dots or spaces. Validate the final NTFS handle path against the selected root and enforce precondition_sha256. Allow reads of hardlinked workspace files and break links on write by atomically replacing from a sibling temporary file so external targets stay unchanged.
     condition: When resolving a workspace path or operating on an NTFS file.
     failure: Reject a path, link, final handle or content precondition that crosses the validated workspace boundary before the side effect.
     relations:

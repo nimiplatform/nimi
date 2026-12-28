@@ -95,9 +95,10 @@ test('a Home task reopens and continues with its own partner even if only the de
   };
   const routes = [];
   const steps = [];
+  let reconciled = false;
   const symbiosis = {
     isRunning: () => true,
-    isReadyForProjections: () => false,
+    isReadyForProjections: () => reconciled,
     getEffectiveContextBudgetTokens: () => 8192,
     getAgentSessionClient: () => ({
       async routeAndSubmitInput(input) {
@@ -183,7 +184,11 @@ test('a Home task reopens and continues with its own partner even if only the de
   assert.equal(JSON.stringify(missing).includes(betaRuntimeBinding), false);
   assert.equal(missing.hasPartner, true);
   assert.equal(missing.partnerDiscoveryFailed, false);
-  await harness.submit(first.sessionId, 'Continue the review', randomUUID());
+  const requestId = randomUUID();
+  await assert.rejects(harness.submit(first.sessionId, 'Continue the review', requestId), /workbench is not ready/i);
+  assert.equal(routes.length, 0);
+  reconciled = true;
+  await harness.submit(first.sessionId, 'Continue the review', requestId);
   const continued = await completed(2);
   assert.equal(continued.partnerName, undefined);
   assert.equal(continued.sessions.find(row => row.id === first.sessionId).agentBinding, missingKey);

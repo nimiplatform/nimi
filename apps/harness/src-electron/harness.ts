@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, join, relative, resolve, sep } from 'node:path';
+import { basename, join } from 'node:path';
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import { createSession, LiveDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable';
 import type { NimiElectronAppBusinessServices } from '@nimiplatform/kit/shell/electron/main';
@@ -9,7 +9,7 @@ import { isTerminalInstruction, type BodyProjectionInput, type HarnessBodySymbio
 import { answerPreview, pendingInstructions, type InstructionChange } from './body-instructions.js';
 import { openDurableFullStorage, OutboxReceiptsDoc, type WorkAttachment } from './durable-sqlite.js';
 import { releaseSource } from './shared/transfer.js';
-import { decision, isPermissionMode, permissionModeStrictness } from './harness-extensions.js';
+import { decision, isPermissionMode } from './harness-extensions.js';
 import { openSession } from './harness-session.js';
 import {
   DEFAULT_NEW_SESSION_TITLE,
@@ -34,13 +34,19 @@ import { formatSessionMarkdown, readAllHistoryEntries } from './harness-transcri
 import { listGrantedIntegrations } from './integration-tools.js';
 import { readPendingDecision, type PendingDecision } from './pending-decision.js';
 import type { PreWriteSnapshotRecord } from './secure-workspace-env.js';
-import { isSensitivePath } from './security-policy.js';
+import { isSensitivePath, resolveSafeWorkspacePath } from './security-policy.js';
 import { sessionFilePath } from './session-files.js';
 import { progressText, textPreview } from './text-preview.js';
 import { isInsideWorkspace, sessionWorkspace, validateWorkspaceDir, workspaceFile } from './workspace-files.js';
 
 export type PermissionMode = 'strict' | 'workspace-edit' | 'plan-readonly';
 export type SessionStatus = 'idle' | 'running' | 'waiting' | 'error';
+
+function instructionPermission(value: string): PermissionMode {
+  if (value === 'readonly' || value === 'companion') return 'plan-readonly';
+  if (!isPermissionMode(value)) throw new Error('Invalid Runtime instruction permissions.');
+  return value;
+}
 
 export type TranscriptToolCall = {
   id: string;
@@ -390,14 +396,11 @@ export async function openHarness(
                   : undefined;
                 let milestone: PendingMilestone | undefined;
                 if (meta.answered) {
-                  const activeSess = await opened.get(id);
-                  const paths = [...(activeSess?.getLatestMilestoneSummary().deliverablePaths ?? [])];
                   milestone = await mutate(async () => {
                     const current = recordOf(id);
                     const event: PendingMilestone = {
                       ref: randomUUID(),
                       kind: current.initialMilestoneQueued ? 'progress' : 'initial_goal',
-                      paths,
                     };
                     await save({
                       ...catalog,
@@ -410,22 +413,22 @@ export async function openHarness(
                     return event;
                   });
                 }
-                if (!symbiosisClient?.isReadyForProjections()) return;
+                if (!symbiosisClient?.isRunning()) return;
                 // A queued run can already be waiting for a different decision while
                 // the previous answer's milestone is being made durable.
                 const superseded = sessionMeta.get(id)?.status !== meta.status;
                 if (superseded && !milestone) return;
-                await symbiosisClient?.reportProjection({
+                const applied = await symbiosisClient.reportProjection({
                   workSessionRef: ref,
                   status: superseded ? '' : mappedStatus,
                   title: currentRecord?.title ?? item.title,
                   workspaceRoot: currentRecord?.workspaceDir,
-                  ...(milestone ? projectMilestone(milestone, currentRecord?.title ?? item.title) : {}),
+                  ...(milestone ? projectMilestone(milestone) : {}),
                   ...(!superseded && pendingAttention ? { pendingAttention } : {}),
                   ...(!superseded && (prevStatus === 'waiting' || pendingAttention || meta.answered || meta.stopped || meta.status === 'error')
                     ? { clearPendingAttention: true } : {}),
                 });
-                if (milestone) await acknowledgeMilestone(ref, milestone.ref);
+                if (applied && milestone) await acknowledgeMilestone(ref, milestone.ref);
               })().catch(() => {});
             }
           },
@@ -478,14 +481,14 @@ export async function openHarness(
   async function reportInstruction(id: string, { answer, ...update }: InstructionChange) {
     const item = recordOf(id);
     const client = symbiosisClient;
-    if (!item.workSessionRef || !client?.isReadyForProjections()) return;
+    if (!item.workSessionRef || !client?.isRunning()) return;
     const resultText = answer !== undefined && !item.contentRestricted
       ? await readSession(id, undefined, reader => reader.commit(tx => answerPreview(tx, answer), context))
       : undefined;
-    await client.reportProjection({
+    const applied = await client.reportProjection({
       workSessionRef: item.workSessionRef, status: '', ...update, ...(resultText ? { resultText } : {}),
     });
-    if (isTerminalInstruction(update.instructionStatus)) await acknowledgeInstruction(item.workSessionRef, update.outboxId);
+    if (applied && isTerminalInstruction(update.instructionStatus)) await acknowledgeInstruction(item.workSessionRef, update.outboxId);
   }
 
   const inputStatus = (id: string, requestId: string) => readSession(id, 'not-found' as const, (reader) => reader.commit(async (tx) => {
@@ -655,11 +658,16 @@ export async function openHarness(
     listFiles: async (id: string, folderName: string, offset: number) => (await session(id)).listWorkspace(folderName, offset),
     previewFile: async (id: string, ref: string, page?: number) => (await session(id)).previewFile(ref, page),
     readWorkAttachment: async (id: string, artifactId: string) => (await session(id)).readWorkAttachment(artifactId),
-    revealFile: async (id: string, ref: string) => (await workspaceFile(workspaceOf(id), ref, signal)).path,
+    revealFile: async (id: string, ref: string) => {
+      const custom = recordOf(id).workspaceDir;
+      const dir = custom ? await validateWorkspaceDir(custom, forbiddenWorkspaceRoots) : workspaceOf(id);
+      return (await workspaceFile(dir, ref, signal)).path;
+    },
     revealWorkspace: async (id: string) => {
       const dir = workspaceOf(id);
       const item = recordOf(id);
-      if (!item.workspaceDir) await mkdir(dir, { recursive: true, mode: 0o700 });
+      if (item.workspaceDir) return validateWorkspaceDir(dir, forbiddenWorkspaceRoots);
+      await mkdir(dir, { recursive: true, mode: 0o700 });
       const info = await lstat(dir);
       if (info.isSymbolicLink() || !info.isDirectory()) {
         throw new Error('Workspace path must be a real non-symlink directory.');
@@ -787,6 +795,7 @@ export async function openHarness(
     setWorkspace: (id: string, dir: string | null) => mutate(async () => {
       const existing = recordOf(id);
       const nextCustom = dir === null ? undefined : await validateWorkspaceDir(dir, forbiddenWorkspaceRoots);
+      if (existing.workspaceDir === nextCustom) return false;
       const nextWorkspace = nextCustom ?? sessionWorkspace(folder, id);
       if (!nextCustom) await mkdir(nextWorkspace, { recursive: true, mode: 0o700 });
       const active = opened.get(id);
@@ -803,6 +812,7 @@ export async function openHarness(
           return updated;
         }),
       });
+      return true;
     }),
     setPermissionMode: (id: string, mode: PermissionMode) => mutate(async () => {
       if (!isPermissionMode(mode)) throw new Error('Invalid permission mode.');
@@ -858,9 +868,6 @@ export async function openHarness(
     }),
     async submit(id: string, text: string, requestId: string, queue = false) {
       const currentRecord = recordOf(id);
-      if (!symbiosisClient?.isRunning()) {
-        throw new Error('Harness PC body symbiosis lease is offline. Reconnect to Nimi Runtime before submitting.');
-      }
       // Hold a route-submit barrier until catalog.sessions persists workSessionRef so
       // an outbox NEW_INTENT arriving concurrently binds to this exact session (no duplicate!).
       let releaseBarrier!: () => void;
@@ -879,6 +886,10 @@ export async function openHarness(
         const selector = persisted.workSessionRef ? persisted.agentBinding ?? persisted.agentHandle : partner?.agentHandle;
         if (!selector) {
           throw new Error('No authorized Nimi Partner is available yet. Open Nimi Home to create or authorize a Partner before submitting.');
+        }
+        // A lease can exist while the workbench is still restoring tasks.
+        if (!symbiosisClient?.isReadyForProjections()) {
+          throw new Error('The workbench is not ready. Check your connection and try again.');
         }
         const boundRef = persisted.initialRequestId === requestId ? '' : persisted.workSessionRef || '';
         routed = await symbiosisClient.getAgentSessionClient().routeAndSubmitInput({
@@ -938,7 +949,8 @@ export async function openHarness(
         // if present (idempotent with handleBodyNewIntent's OutboxReceiptsDoc) so UI updates immediately.
         const outboxId = routed.outboxId?.trim();
         if (!outboxId) throw new Error('Runtime did not confirm delivery to this execution App.');
-        await (await session(id)).submit(text.trim(), outboxId, queue, outboxId, requestId);
+        const localPermission = instructionPermission(routed.effectivePermissionMode ?? persisted.permissionMode ?? 'strict');
+        await (await session(id)).submit(text.trim(), outboxId, queue, outboxId, requestId, { localPermission });
       } finally {
         releaseBarrier();
       }
@@ -1033,12 +1045,10 @@ export async function openHarness(
       const parsed = parseBodyNewIntentPayload(env.payloadJson);
       const targetRef = env.workSessionRef.trim();
       if (!targetRef || !env.outboxId) throw new Error('Missing Runtime instruction identity.');
-      const incomingPerm: PermissionMode | undefined = parsed.permissionMode === 'readonly' || parsed.permissionMode === 'companion'
-        ? 'plan-readonly'
-        : isPermissionMode(parsed.permissionMode) ? parsed.permissionMode : undefined;
-      const remotePermission = parsed.remoteTurn
-        ? incomingPerm === 'plan-readonly' ? 'plan-readonly' : 'strict'
-        : undefined;
+      const incomingPerm = instructionPermission(parsed.permissionMode ?? 'strict');
+      const turn = parsed.remoteTurn
+        ? { remotePermission: incomingPerm === 'workspace-edit' ? 'strict' : incomingPerm } as const
+        : { localPermission: incomingPerm };
       const bound = catalog.sessions.find(item => item.workSessionRef === targetRef || item.id === targetRef);
       const rejected = catalog.rejectedWorkspaceIntents.some(item => item.outboxId === env.outboxId);
       const rejectWorkspace = async () => {
@@ -1074,7 +1084,6 @@ export async function openHarness(
       if (!sessionId) {
         const newId = randomUUID();
         const title = parsed.title?.trim() || (parsed.text ? [...parsed.text.trim()].slice(0, 44).join('') : 'New task');
-        const perm: PermissionMode = remotePermission ?? incomingPerm ?? 'strict';
         await mutate(async () => {
           const existing = catalog.sessions.find((item) => item.workSessionRef === targetRef);
           if (existing) {
@@ -1090,26 +1099,22 @@ export async function openHarness(
             ...(parsed.handoffBriefText?.trim() ? { contentRestricted: true } : {}),
             ...(env.agentBinding ? { agentBinding: env.agentBinding } : {}),
             ...(validatedWorkspace ? { workspaceDir: validatedWorkspace } : {}),
-            permissionMode: perm,
+            permissionMode: turn.remotePermission ?? turn.localPermission,
             updatedAt: Date.now(),
           };
           await save({ ...catalog, selected: newId, sessions: [...catalog.sessions, nextRec] });
           sessionId = newId;
         });
       } else {
-        // Enforce permission downgrade on existing sessions (never silently escalate privileges).
+        // The envelope limits this instruction. It cannot change the saved
+        // task setting or the permission of a different, already active run.
         await mutate(async () => {
           const existing = catalog.sessions.find((item) => item.id === sessionId);
           if (!existing) return;
-          const currentPerm = existing.permissionMode ?? 'strict';
-          const downgradedPerm = !parsed.remoteTurn && incomingPerm && permissionModeStrictness(incomingPerm) > permissionModeStrictness(currentPerm)
-            ? incomingPerm
-            : currentPerm;
           const incomingBinding = !existing.agentBinding && env.agentBinding;
           const restrictContent = !existing.contentRestricted && Boolean(parsed.handoffBriefText?.trim());
-          if (downgradedPerm === currentPerm && !incomingBinding && !restrictContent) return;
+          if (!incomingBinding && !restrictContent) return;
           const active = await opened.get(existing.id);
-          if (downgradedPerm !== currentPerm) active?.setPermissionMode(downgradedPerm);
           if (incomingBinding) {
             partnerReferences = undefined;
             await active?.bindRuntimeSession(targetRef, incomingBinding);
@@ -1118,7 +1123,6 @@ export async function openHarness(
             ...catalog,
             sessions: catalog.sessions.map((item) => item.id === existing.id ? {
               ...item,
-              permissionMode: downgradedPerm,
               ...(restrictContent ? { contentRestricted: true } : {}),
               ...(incomingBinding ? { agentBinding: incomingBinding } : {}),
               updatedAt: Date.now(),
@@ -1132,7 +1136,7 @@ export async function openHarness(
         if (parsed.bodyInputText !== undefined) {
           if (!parsed.bodyInputText) throw new Error('Runtime delivered an empty input.');
           return openedSess.submit(parsed.bodyInputText, env.outboxId, true, env.outboxId, undefined, {
-            ...(remotePermission ? { remotePermission } : {}),
+            ...turn,
             ...(parsed.workAttachments ? {
               workAttachments: parsed.workAttachments,
               displayText: [parsed.handoffBriefText, parsed.text].filter(Boolean).join('\n\n'),
@@ -1150,7 +1154,7 @@ export async function openHarness(
           for (const rawAtt of parsed.attachmentPaths) {
             const inside = await isInsideWorkspace(activeWs, rawAtt).catch(() => false);
             if (inside) {
-              const rel = relative(resolve(activeWs), resolve(activeWs, rawAtt)).split(sep).join('/');
+              const rel = resolveSafeWorkspacePath(activeWs, rawAtt).relativePosix;
               if (rel && !isSensitivePath(rel, activeWs)) {
                 safeAttachments.push(`- ${rel}`);
               }
@@ -1167,7 +1171,7 @@ export async function openHarness(
         }
         const finalText = promptParts.join('\n\n').trim();
         if (!finalText) throw new Error('Runtime delivered an empty input.');
-        return openedSess.submit(finalText, env.outboxId, true, env.outboxId);
+        return openedSess.submit(finalText, env.outboxId, true, env.outboxId, undefined, turn);
       }
     },
     acknowledgeMilestone,
@@ -1197,7 +1201,7 @@ export async function openHarness(
           ...(item.workspaceDir ? { workspaceRoot: item.workspaceDir } : {}),
         };
         if (item.pendingMilestones?.length) {
-          projections.push(...item.pendingMilestones.map((m) => ({ ...base, ...projectMilestone(m, item.title) })));
+          projections.push(...item.pendingMilestones.map((m) => ({ ...base, ...projectMilestone(m) })));
         } else projections.push(base);
         for (const update of pending?.instructions ?? []) projections.push({ workSessionRef: item.workSessionRef, status: '', ...update });
       }

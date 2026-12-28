@@ -496,7 +496,7 @@ test('agent purge waits for a pending first submission before acknowledging its 
   const sessionClient = { async routeAndSubmitInput() { started.resolve(); return reply.promise; } };
   const symbiosis = {
     isRunning: () => true,
-    isReadyForProjections: () => false,
+    isReadyForProjections: () => true,
     getEffectiveContextBudgetTokens: () => 64000,
     getAgentSessionClient: () => sessionClient,
   };

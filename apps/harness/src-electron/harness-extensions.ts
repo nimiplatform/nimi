@@ -64,13 +64,6 @@ export function isPermissionMode(value: unknown): value is PermissionMode {
   return value === 'strict' || value === 'workspace-edit' || value === 'plan-readonly';
 }
 
-export function permissionModeStrictness(mode: PermissionMode | undefined): number {
-  if (mode === 'plan-readonly') return 3;
-  if (mode === 'strict') return 2;
-  if (mode === 'workspace-edit') return 1;
-  return 3;
-}
-
 export function canonicalizeJsonValue(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map((item) => canonicalizeJsonValue(item));
@@ -186,18 +179,7 @@ export function createApprovalsExtension(options: {
         if (AUTO_READ_ONLY_TOOLS.has(call.name)) return;
 
         const isFreeShell = call.name === 'bash' || call.name === 'powershell';
-        const isControlPlane = Boolean(
-          targetPath
-          && (call.name === 'write' || call.name === 'edit')
-          && (() => {
-            try {
-              const safe = resolveSafeWorkspacePath(options.getWorkspace(), targetPath);
-              return isControlPlanePath(safe.relativePosix, options.getWorkspace());
-            } catch {
-              return true;
-            }
-          })(),
-        );
+        const isControlPlane = Boolean(normalizedTargetRel && isControlPlanePath(normalizedTargetRel, options.getWorkspace()));
 
         // Gate 4: Free Shell is ONLY permitted inside an explicitly bound dev workspace.
         if (isFreeShell && !options.isExplicitDevWorkspace()) {

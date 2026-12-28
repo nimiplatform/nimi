@@ -6,6 +6,7 @@ import { join, parse } from 'node:path';
 import test from 'node:test';
 import sharp from 'sharp';
 import { HarnessBodySymbiosisClient } from '../dist-electron/body-symbiosis.js';
+import { answerPreview } from '../dist-electron/body-instructions.js';
 import { attachHarnessEngineWorker, HarnessEngineWorkerClient } from '../dist-electron/engine-worker.js';
 import { openHarness } from '../dist-electron/harness.js';
 import { done, latestBodyInput, toolCall } from './body-session-fixture.mjs';
@@ -131,6 +132,62 @@ test('an unavailable confirmed folder fails only its own handoff and never falls
   assert.doesNotMatch(JSON.stringify((await f.storage.readJson('harness-sessions.json')).value), /missing/);
 });
 
+test('control files are project-relative and restores stay with their original folder', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'harness-selected-'));
+  const scripts = join(root, 'Scripts', 'packaging');
+  const documents = join(root, 'docs');
+  await mkdir(scripts, { recursive: true });
+  await mkdir(documents);
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const f = await fixture(t, function* ({ prompt, results }) {
+    if (!results.length) {
+      yield toolCall('write', { path: prompt === 'control' ? 'Scripts/notes.txt' : 'notes.txt', content: 'sample' }, randomUUID());
+      yield done('tool-calls');
+      return;
+    }
+    yield { kind: 'textDelta', textDelta: 'Done.' };
+    yield done();
+  });
+  await f.send('project', { workspaceRoot: scripts, permissionMode: 'workspace-edit' });
+  await f.wait('project', 'completed');
+  const { sessionId } = await f.harness.snapshot();
+  assert.equal(await readFile(join(scripts, 'notes.txt'), 'utf8'), 'sample');
+  assert.equal(await f.harness.setWorkspace(sessionId, scripts), false);
+  const [snapshot] = await f.harness.listSnapshots(sessionId);
+  await f.send('control', { permissionMode: 'workspace-edit' });
+  await f.wait('control', 'waiting_approval');
+  const decision = await f.harness.pendingDecision(sessionId);
+  assert.equal(decision.isControlPlane, true);
+  assert.equal(decision.remoteApprovalAllowed, false);
+  assert.deepEqual(await readdir(scripts), ['notes.txt']);
+  await f.harness.decide(sessionId, decision.taskId, false, undefined, false, decision.revision);
+  await f.wait('control', 'completed');
+  assert.equal(await f.harness.setWorkspace(sessionId, documents), true);
+  await f.send('documents', { permissionMode: 'workspace-edit' });
+  await f.wait('documents', 'completed');
+  await waitFor(() => f.reports.some(report => report.milestoneKind === 'progress'));
+  for (const report of f.reports.filter(report => report.milestoneKind)) {
+    assert.deepEqual(report.deliverablePaths, []);
+    assert.equal(report.topicSummary, '');
+  }
+  assert.ok(!(await f.harness.listSnapshots(sessionId)).some(item => item.snapshotId === snapshot.snapshotId));
+  await assert.rejects(f.harness.restoreSnapshot(sessionId, snapshot.snapshotId), /not found/);
+  assert.equal(await readFile(join(documents, 'notes.txt'), 'utf8'), 'sample');
+  await f.harness.setWorkspace(sessionId, scripts);
+  await f.harness.restoreSnapshot(sessionId, snapshot.snapshotId);
+  assert.deepEqual(await readdir(scripts), []);
+  assert.equal(await readFile(join(documents, 'notes.txt'), 'utf8'), 'sample');
+  const { value: catalog } = await f.storage.readJson('harness-sessions.json');
+  catalog.sessions.find(item => item.id === sessionId).pendingMilestones = [
+    { ref: 'previous', kind: 'progress', paths: ['old-notes.txt'] },
+  ];
+  await f.storage.writeJson('harness-sessions.json', catalog);
+  await f.reopen();
+  const pending = await f.harness.listBodyProjectionsForReconcile();
+  assert.ok(pending.some(item => item.milestoneRef === 'previous'));
+  assert.doesNotMatch(JSON.stringify(pending), /old-notes/);
+});
+
 test('each queued Home instruction keeps its identity, permission ceiling, approval and answer across restart', async t => {
   const f = await fixture(t, function* ({ prompt, results }) {
     if (prompt !== 'first' && !results.length) {
@@ -194,6 +251,92 @@ test('each queued Home instruction keeps its identity, permission ceiling, appro
   await f.harness.stop(view.sessionId);
   await f.wait('cold-follow-up', 'stopped');
   assert.equal(f.grants.length, 2);
+});
+
+test('a PC route and its redelivery keep the issued mode after a settings change and a restart', async t => {
+  const f = await fixture(t, function* ({ prompt, results }) {
+    if (!results.length) {
+      yield toolCall('write', { path: prompt + '.txt', content: 'example' }, randomUUID());
+      yield done('tool-calls');
+      return;
+    }
+    yield { kind: 'textDelta', textDelta: 'Reviewed' };
+    yield done();
+  });
+  await f.harness.setPermissionMode('main', 'workspace-edit');
+  f.client.getAgentSessionClient().routeAndSubmitInput = async () => ({
+    resolvedWorkSessionRef: 'task', outboxId: 'local', effectivePermissionMode: 'strict',
+  });
+  await f.harness.submit('main', 'local', randomUUID());
+  await f.wait('local', 'waiting_approval');
+  await f.send('local', { permissionMode: 'strict' });
+  await assert.rejects(f.send('local', { permissionMode: 'workspace-edit' }), /already identifies/);
+  await f.send('plan', { permissionMode: 'plan-readonly' });
+  await f.harness.setPermissionMode('main', 'strict');
+  await f.harness.setPermissionMode('main', 'workspace-edit');
+  await f.reopen();
+  const decision = await f.harness.pendingDecision('main');
+  assert.equal(decision.allowSessionPermitted, false);
+  assert.equal((await f.harness.snapshot()).permissionMode, 'workspace-edit');
+  await f.harness.decide('main', decision.taskId, true, undefined, true, decision.revision);
+  await f.wait('plan', 'completed');
+  assert.deepEqual(f.steps.map(step => step.permissionMode), ['strict', 'strict', 'plan-readonly', 'plan-readonly']);
+  assert.deepEqual((await f.harness.snapshot()).sessionAllowlist, []);
+  assert.equal(f.grants.length, 1);
+  assert.deepEqual(await readdir((await f.harness.snapshot()).workspace), ['local.txt']);
+});
+
+test('a remote turn uses the original PC folder and never inherits automatic editing', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'harness-folder-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const f = await fixture(t, function* ({ prompt, results }) {
+    if (!results.length) {
+      yield toolCall('write', { path: prompt + '.txt', content: 'example' }, randomUUID());
+      yield done('tool-calls');
+      return;
+    }
+    yield { kind: 'textDelta', textDelta: 'Reviewed' };
+    yield done();
+  });
+  const remote = { remoteTurn: true, workspaceRoot: root, permissionMode: 'workspace-edit' };
+  await f.send('first', remote);
+  await f.wait('first', 'waiting_approval');
+  const view = await f.harness.snapshot();
+  assert.equal(view.workspaceDir, undefined);
+  assert.equal(view.permissionMode, 'strict');
+  await f.harness.stop(view.sessionId);
+  await f.harness.setPermissionMode(view.sessionId, 'workspace-edit');
+  await f.send('second', remote);
+  await f.wait('second', 'waiting_approval');
+  assert.equal(f.steps.at(-1).permissionMode, 'strict');
+  assert.equal(f.grants.length, 0);
+  assert.deepEqual(await readdir(root), []);
+});
+
+test('a cold stop withdraws admitted follow-ups before independent Runtime delivery resumes', async t => {
+  const f = await fixture(t, function* ({ prompt }) {
+    if (prompt === 'original') {
+      yield toolCall('write', { path: 'notes.txt', content: 'example' }, randomUUID());
+      yield done('tool-calls');
+      return;
+    }
+    yield { kind: 'textDelta', textDelta: 'Done.' };
+    yield done();
+  });
+  await f.send('original');
+  await f.wait('original', 'waiting_approval');
+  await f.send('queued');
+  await f.wait('queued', 'received');
+  await f.reopen();
+  const later = await f.send('later');
+  const delivered = later.resume.then(() => f.send('later'));
+  await f.harness.stop((await f.harness.snapshot()).sessionId);
+  await delivered;
+  await f.wait('original', 'stopped');
+  await f.wait('queued', 'stopped');
+  await f.wait('later', 'completed');
+  assert.deepEqual(f.steps.map(step => latestBodyInput(step).prompt), ['original', 'later']);
+  assert.equal(f.grants.length, 0);
 });
 
 test('reconciliation distinguishes a running instruction from an interrupted one until explicit resume', async t => {
@@ -262,6 +405,17 @@ test('Runtime read-only updates block writes and cannot be overwritten by progre
   assert.deepEqual(f.updates, [{ workSessionRef: 'task', permissionMode: 'strict' }]);
 });
 
+test('only a finished final assistant message can supply an instruction preview', async () => {
+  const message = { role: 'assistant', stopReason: 'stop', content: [{ type: 'text', text: 'Draft' }] };
+  const preview = final => answerPreview({ entry: async () => ({ model: [message, final] }) }, 1);
+  assert.equal(await preview({ ...message, content: [
+    { type: 'thinking', thinking: 'Working' }, { type: 'text', text: 'Ready' },
+  ] }), 'Ready');
+  assert.equal(await preview({ ...message, stopReason: 'length' }), undefined);
+  assert.equal(await preview({ ...message, role: 'toolResult' }), undefined);
+  assert.equal(await preview({ ...message, content: [...message.content, { type: 'toolCall' }] }), undefined);
+});
+
 test('only the final safe answer accompanies completion and a failed input never borrows it', async t => {
   const summary = '已检查 `./README.md`，路由 `/account` 正常，进度 (1 /2)，单价 10 /月，最大输出 `token: 4096`';
   const mixed = [
@@ -288,6 +442,13 @@ test('only the final safe answer accompanies completion and a failed input never
     ['密码：私密文本，已更新', '[redacted]，已更新'],
     ['Cookie: sid=private; other=private', '[redacted]'],
     ['-----BEGIN PRIVATE KEY-----\nprivate material\n-----END PRIVATE KEY-----', '[redacted]'],
+    ['-----BEGIN PGP PRIVATE KEY BLOCK-----\nfixture\n-----END PGP PRIVATE KEY BLOCK-----', '[redacted]'],
+    ['AWS_SECRET_ACCESS_KEY=fixture AWS_ACCESS_KEY_ID=sample', '[redacted] [redacted]'],
+    ['JWT_SECRET_KEY=example GITHUB_PAT=sample STRIPE_API_KEY_LIVE=fixture', '[redacted] [redacted] [redacted]'],
+    ['Found ghp_' + 'x'.repeat(36) + ' and AKIA' + '0'.repeat(16), 'Found [redacted] and [redacted]'],
+    ['Read %APPDATA%\\Nimi\\profile.json and %LOCALAPPDATA%\\Nimi\\cache.db', 'Read [local-path] and [local-path]'],
+    ['Read /Library/Application Support/Nimi/settings.plist', 'Read [local-path]'],
+    ['Saved in C:\\Users\\Alice Smith and ready.', 'Saved in [local-path] and ready.'],
     ['Error: private\n  at run (private.js:23:17)', '[redacted]'],
     ['Traceback (most recent call last):\n  File "private.py", line 1\nValueError: private', '[redacted]'],
     ['$ echo private', '[redacted]'],
@@ -310,6 +471,64 @@ test('only the final safe answer accompanies completion and a failed input never
   await f.send('failure');
   assert.equal(f.steps.length, 3);
   assert.ok(!f.reports.some(report => JSON.stringify(report).includes('private stack trace')));
+});
+
+test('the whole baseline precedes live reports, stale receipts stay unconfirmed and a lost lease revokes readiness', async t => {
+  const reading = Promise.withResolvers(), collected = Promise.withResolvers(), sending = Promise.withResolvers();
+  const reports = [], accepted = [], lost = [];
+  const controller = new AbortController();
+  const task = { workSessionRef: 'task', status: '' };
+  const client = new HarnessBodySymbiosisClient({
+    deviceId: 'pc',
+    client: {
+      async registerBodyCarrier() { return { leaseEpoch: '8' }; },
+      async unregisterBodyCarrier() {},
+      async *subscribeBodyOutbox(_, { signal }) {
+        await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+      },
+      async reportBodySessionProjection(request) {
+        reports.push(request);
+        if (request.status === 'paused') await sending.promise;
+        if (request.outboxId === 'old') return { applied: false, staleIgnored: true, currentProjectionSeq: '7' };
+        if (request.status === 'error') throw Object.assign(new Error('Lease lost'), { reasonCode: 'AGENT_BODY_LEASE_CONFLICT' });
+        return { applied: true };
+      },
+    },
+    handlers: {
+      async onReconcileAfterTombstones() {
+        reading.resolve();
+        await collected.promise;
+        return [
+          { ...task, status: 'paused' },
+          { ...task, outboxId: 'old', instructionStatus: 'stopped' },
+          { ...task, outboxId: 'duplicate', instructionStatus: 'completed' },
+        ];
+      },
+      onInstructionAccepted: async (_, id) => { accepted.push(id); },
+      onLeaseLost: reason => lost.push(reason),
+    },
+  });
+  t.after(async () => { controller.abort(); await client.stop(); });
+  const start = client.start(controller.signal);
+  await reading.promise;
+  const live = client.reportProjection({ ...task, status: 'running' });
+  collected.resolve();
+  await waitFor(() => reports.length);
+  const done = client.reportProjection({ ...task, status: 'idle' });
+  assert.equal(client.isReadyForProjections(), false);
+  assert.deepEqual(reports.map(r => r.status), ['paused']);
+  sending.resolve();
+  await Promise.all([start, live, done]);
+  assert.deepEqual(reports.map(r => [r.projectionSeq, r.status || r.outboxId]), [
+    ['1', 'paused'], ['2', 'old'], ['8', 'duplicate'], ['9', 'running'], ['10', 'idle'],
+  ]);
+  assert.deepEqual(accepted, ['duplicate']);
+  assert.equal(await client.reportProjection({ ...task, outboxId: 'old', instructionStatus: 'completed' }), false);
+  assert.deepEqual(lost, []);
+  assert.equal(client.isReadyForProjections(), true);
+  await assert.rejects(client.reportProjection({ ...task, status: 'error' }), /Lease lost/);
+  assert.deepEqual(lost, ['Lease lost']);
+  assert.equal(client.isReadyForProjections(), false);
 });
 
 test('a lost result is reconciled after restart without executing its instruction again', async t => {

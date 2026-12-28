@@ -22,8 +22,7 @@ contextBridge.exposeInMainWorld('nimiHarness', {
   readWorkAttachment: (id: string, artifactId: string) => ipcRenderer.invoke('harness:read-work-attachment', id, artifactId),
   revealFile: (id: string, ref: string) => ipcRenderer.invoke('harness:reveal-file', id, ref),
   revealWorkspace: (id: string) => ipcRenderer.invoke('harness:reveal-workspace', id),
-  chooseWorkspace: () => ipcRenderer.invoke('harness:choose-workspace'),
-  setWorkspace: (id: string, dir: string | null) => ipcRenderer.invoke('harness:set-workspace', id, dir),
+  setWorkspace: (id: string, pickFolder: boolean) => ipcRenderer.invoke('harness:set-workspace', id, pickFolder),
   snapshot: (options?: { refreshPartners?: boolean }) => ipcRenderer.invoke('harness:snapshot', options),
   onViewChanged: (notify: () => void) => {
     const changed = () => notify();
@@ -39,7 +38,7 @@ contextBridge.exposeInMainWorld('nimiHarness', {
     ipcRenderer.on('harness:focus-session', listener);
     return () => { ipcRenderer.removeListener('harness:focus-session', listener); };
   },
-  create: (workspaceDir?: string, agentBinding?: string) => ipcRenderer.invoke('harness:create', workspaceDir, agentBinding),
+  create: (pickFolder: boolean, agentBinding?: string) => ipcRenderer.invoke('harness:create', pickFolder, agentBinding),
   select: (id: string) => ipcRenderer.invoke('harness:select', id),
   rename: (id: string, title: string) => ipcRenderer.invoke('harness:rename', id, title),
   deleteSession: (id: string) => ipcRenderer.invoke('harness:delete-session', id),

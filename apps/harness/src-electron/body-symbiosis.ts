@@ -92,8 +92,6 @@ export interface BodyProjectionInput {
   readonly workspaceRoot?: string;
   readonly latestReceiptJson?: string;
   readonly milestoneKind?: string;
-  readonly topicSummary?: string;
-  readonly deliverablePaths?: readonly string[];
   readonly pendingAttention?: BodyPendingAttention;
   readonly clearPendingAttention?: boolean;
 }
@@ -203,11 +201,10 @@ export class HarnessBodySymbiosisClient {
   private running = false;
   private stopped = false;
   private tombstonesDrained = false;
+  private reconciled = false;
   private effectiveContextBudgetTokens = 64_000;
   private consecutiveHeartbeatFailures = 0;
   private projectionChain: Promise<void> = Promise.resolve();
-  private readyResolve?: () => void;
-  private readyPromise: Promise<void>;
 
   constructor(options: {
     deviceId: string;
@@ -219,7 +216,6 @@ export class HarnessBodySymbiosisClient {
     this.instanceId = options.instanceId ?? randomUUID();
     this.client = options.client;
     this.handlers = options.handlers;
-    this.readyPromise = new Promise<void>(r => { this.readyResolve = r; });
   }
 
   getAgentSessionClient(): NimiLocalAppAgentSessionClient {
@@ -254,22 +250,11 @@ export class HarnessBodySymbiosisClient {
   }
 
   isReadyForProjections(): boolean {
-    return this.running && this.leaseEpoch > 0 && this.tombstonesDrained;
+    return this.isRunning() && this.reconciled;
   }
 
   getEffectiveContextBudgetTokens(): number {
     return this.effectiveContextBudgetTokens;
-  }
-
-  async waitUntilReady(timeoutMs = 15_000): Promise<void> {
-    if (this.isReadyForProjections()) return;
-    await Promise.race([
-      this.readyPromise,
-      new Promise<void>((_resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error('Harness PC body symbiosis lease did not become ready in time.')), timeoutMs);
-        timer.unref?.();
-      }),
-    ]);
   }
 
   /**
@@ -324,19 +309,27 @@ export class HarnessBodySymbiosisClient {
         signal.throwIfAborted();
         await this.handleEnvelopeAndAck(env);
       }
-      this.tombstonesDrained = true;
-      this.readyResolve?.();
-
-      // Step 3: Startup reconciliation via strictly monotonic (lease_epoch, projection_seq).
-      const reconciled = await this.handlers.onReconcileAfterTombstones();
-      for (const item of reconciled) {
-        signal.throwIfAborted();
-        await this.reportProjection(item);
-        if (item.milestoneRef) await this.handlers.onMilestoneAccepted?.(item.workSessionRef, item.milestoneRef);
-        if (item.outboxId && isTerminalInstruction(item.instructionStatus)) {
-          await this.handlers.onInstructionAccepted?.(item.workSessionRef, item.outboxId);
+      // Reserve the whole baseline before reading it. Commits during the read
+      // or delivery join the same queue behind it, including terminal receipts.
+      const baseline = this.projectionChain.then(async () => {
+        const snapshot = await this.handlers.onReconcileAfterTombstones();
+        for (const item of snapshot) {
+          signal.throwIfAborted();
+          if (!await this.sendProjection(item, nextEpoch)) continue;
+          if (item.milestoneRef) await this.handlers.onMilestoneAccepted?.(item.workSessionRef, item.milestoneRef);
+          if (item.outboxId && isTerminalInstruction(item.instructionStatus)) {
+            await this.handlers.onInstructionAccepted?.(item.workSessionRef, item.outboxId);
+          }
         }
-      }
+      });
+      this.projectionChain = baseline.catch(error => {
+        if (this.leaseEpoch === nextEpoch) this.handleLeaseLost(String(error));
+      });
+      this.tombstonesDrained = true;
+      await baseline;
+      signal.throwIfAborted();
+      if (!this.running || this.leaseEpoch !== nextEpoch) throw new Error('Body lease changed during reconciliation.');
+      this.reconciled = true;
 
       // Step 4: Drain initial pending intents.
       for (const env of reg.pendingIntents ?? []) {
@@ -395,13 +388,11 @@ export class HarnessBodySymbiosisClient {
   }
 
   private clearLeaseState(): void {
-    if (this.tombstonesDrained) {
-      this.readyPromise = new Promise<void>(r => { this.readyResolve = r; });
-    }
     this.leaseStream?.abort();
     this.leaseStream = undefined;
     this.running = false;
     this.tombstonesDrained = false;
+    this.reconciled = false;
     if (this.heartbeatTimer) {
       clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = undefined;
@@ -514,7 +505,7 @@ export class HarnessBodySymbiosisClient {
     actionKind: string;
     payloadHash: string;
   }): Promise<void> {
-    if (!this.running || this.leaseEpoch <= 0) {
+    if (!this.isReadyForProjections()) {
       throw new Error('Side effect denied fail-closed: Harness PC body lease is offline.');
     }
     const resp = await this.client.authorizeBodySideEffect({
@@ -539,41 +530,52 @@ export class HarnessBodySymbiosisClient {
     }
   }
 
-  async reportProjection(input: BodyProjectionInput): Promise<void> {
-    if (!this.isReadyForProjections() || !input.workSessionRef.trim()) throw new Error('Body projection is unavailable.');
+  async reportProjection(input: BodyProjectionInput): Promise<boolean> {
+    if (!this.tombstonesDrained || !input.workSessionRef.trim()) throw new Error('Body projection is unavailable.');
     const epoch = this.leaseEpoch;
-    const run = this.projectionChain.then(async () => {
-      if (!this.isReadyForProjections() || this.leaseEpoch !== epoch) throw new Error('Body lease changed before reporting projection.');
-      this.projectionSeq += 1;
-      const seq = this.projectionSeq;
-      const receipt = await this.client.reportBodySessionProjection({
-        workSessionRef: input.workSessionRef,
-        deviceId: this.deviceId,
-        capabilityNamespace: HARNESS_PC_CAPABILITY_NAMESPACE,
-        leaseEpoch: String(this.leaseEpoch),
-        projectionSeq: String(seq),
-        status: input.status,
-        ...(input.outboxId ? { outboxId: input.outboxId, instructionStatus: input.instructionStatus } : {}),
-        ...(input.resultText ? { resultText: input.resultText } : {}),
-        title: input.title ?? '',
-        workspaceRoot: input.workspaceRoot ?? '',
-        // Runtime owns the saved mode. Only UpdateSession changes it explicitly.
-        permissionMode: '',
-        latestReceiptJson: input.latestReceiptJson ?? '',
-        milestoneKind: input.milestoneKind ?? '',
-        topicSummary: input.topicSummary ?? '',
-        deliverablePaths: [...(input.deliverablePaths ?? [])],
-        pendingAttention: input.pendingAttention ? { ...input.pendingAttention, trustScope: '' } : undefined,
-        clearPendingAttention: input.clearPendingAttention ?? false,
-      });
-      if (receipt?.applied !== true) throw new Error('Runtime did not apply the Body projection.');
-    });
-    this.projectionChain = run.catch(error => {
-      if ((input.milestoneRef || input.outboxId) && this.leaseEpoch === epoch) {
+    const run = this.projectionChain.then(() => this.sendProjection(input, epoch));
+    this.projectionChain = run.then(() => {}, error => {
+      if ((input.milestoneRef || input.outboxId || error?.reasonCode === 'AGENT_BODY_LEASE_CONFLICT') && this.leaseEpoch === epoch) {
         this.handleLeaseLost(error instanceof Error ? error.message : 'Body projection was not confirmed.');
       }
     });
     return run;
+  }
+
+  private async sendProjection(input: BodyProjectionInput, epoch: number): Promise<boolean> {
+    if (!this.tombstonesDrained || this.leaseEpoch !== epoch) throw new Error('Body lease changed before reporting projection.');
+    this.projectionSeq += 1;
+    const seq = this.projectionSeq;
+    const receipt = await this.client.reportBodySessionProjection({
+      workSessionRef: input.workSessionRef,
+      deviceId: this.deviceId,
+      capabilityNamespace: HARNESS_PC_CAPABILITY_NAMESPACE,
+      leaseEpoch: String(this.leaseEpoch),
+      projectionSeq: String(seq),
+      status: input.status,
+      ...(input.outboxId ? { outboxId: input.outboxId, instructionStatus: input.instructionStatus } : {}),
+      ...(input.resultText ? { resultText: input.resultText } : {}),
+      title: input.title ?? '',
+      workspaceRoot: input.workspaceRoot ?? '',
+      // Runtime owns the saved mode. Only UpdateSession changes it explicitly.
+      permissionMode: '',
+      latestReceiptJson: input.latestReceiptJson ?? '',
+      milestoneKind: input.milestoneKind ?? '',
+      // Editing a local file or sharing it with an App grants no permission
+      // to send its name to Memory with the task milestone.
+      topicSummary: '',
+      deliverablePaths: [],
+      pendingAttention: input.pendingAttention ? { ...input.pendingAttention, trustScope: '' } : undefined,
+      clearPendingAttention: input.clearPendingAttention ?? false,
+    });
+    if (!this.tombstonesDrained || this.leaseEpoch !== epoch) throw new Error('Body lease changed during projection.');
+    if (receipt?.staleIgnored) {
+      const cursor = Number(receipt.currentProjectionSeq);
+      if (Number.isSafeInteger(cursor)) this.projectionSeq = Math.max(this.projectionSeq, cursor);
+      return false;
+    }
+    if (receipt?.applied !== true) throw new Error('Runtime did not apply the Body projection.');
+    return true;
   }
 
   /**

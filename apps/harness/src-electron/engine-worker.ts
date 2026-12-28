@@ -2,28 +2,17 @@
 // Isolates openHarness, pi-durable (SQLite WAL+FULL), SecureWorkspaceExecutionEnv,
 // HarnessBodySymbiosisClient, and serveSessions off the Electron main UI thread.
 // @nimi-authority: rule.nimi.harness.assistant.security-gates
-import { createHash, randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import {
   NimiElectronLocalAppHostError,
   type NimiElectronAppBusinessServices,
 } from '@nimiplatform/kit/shell/electron/main';
 import type { NimiLocalAppArtifactStreamInput, NimiLocalAppScenarioJobEvent, NimiLocalAppSubscription } from '@nimiplatform/sdk/app';
-import { openDurableFullStorage } from './durable-sqlite.js';
 import { HarnessBodySymbiosisClient } from './body-symbiosis.js';
 import { HarnessSubmissionError, openHarness } from './harness.js';
 import { serveSessions } from './session-provider.js';
 
 type AssetWrite = Parameters<NimiElectronAppBusinessServices['storage']['assets']['write']>[0];
-
-export type EngineWorkerRequest =
-  | { id: string; kind: 'verify-sqlite-durability'; dbPath: string }
-  | { id: string; kind: 'hash-file'; filePath: string }
-  | { id: string; kind: 'ping' };
-
-export type EngineWorkerResponse =
-  | { id: string; ok: true; result: unknown }
-  | { id: string; ok: false; error: string };
 
 export interface SerializedRpcError {
   readonly message: string;
@@ -39,7 +28,6 @@ export interface SerializedRpcError {
 }
 
 export type MainToWorkerMessage =
-  | { type: 'utility-request'; payload: EngineWorkerRequest }
   | {
     type: 'session-ready';
     generation: number;
@@ -58,7 +46,6 @@ export type MainToWorkerMessage =
   | { type: 'runtime-stream-error'; streamId: string; error: SerializedRpcError };
 
 export type WorkerToMainMessage =
-  | { type: 'utility-response'; payload: EngineWorkerResponse }
   | { type: 'engine-response'; id: string; ok: true; result: unknown }
   | { type: 'engine-response'; id: string; ok: false; error: SerializedRpcError }
   | { type: 'shutdown-ack'; id: string }
@@ -121,28 +108,6 @@ export function deserializeRpcError(serialized: SerializedRpcError): Error {
   if (serialized.traceId !== undefined) rec.traceId = serialized.traceId;
   if (serialized.retryable !== undefined) rec.retryable = serialized.retryable;
   return err;
-}
-
-export async function handleEngineWorkerRequest(req: EngineWorkerRequest): Promise<EngineWorkerResponse> {
-  try {
-    if (req.kind === 'ping') {
-      return { id: req.id, ok: true, result: { pong: true, pid: process.pid } };
-    }
-    if (req.kind === 'verify-sqlite-durability') {
-      const opened = await openDurableFullStorage(req.dbPath);
-      const { journalMode, synchronous } = opened;
-      await opened.db.close();
-      return { id: req.id, ok: true, result: { journalMode, synchronous } };
-    }
-    if (req.kind === 'hash-file') {
-      const bytes = await readFile(req.filePath);
-      const sha256 = createHash('sha256').update(bytes).digest('hex');
-      return { id: req.id, ok: true, result: { sha256, bytes: bytes.byteLength } };
-    }
-    return { id: (req as { id: string }).id, ok: false, error: 'Unsupported worker command.' };
-  } catch (error) {
-    return { id: req.id, ok: false, error: error instanceof Error ? error.message : String(error) };
-  }
 }
 
 export interface WorkerPortLike {
@@ -625,22 +590,11 @@ export function attachHarnessEngineWorker(port: WorkerPortLike): { dispose(): Pr
   }
 
   const onMessage = (rawEvent: { data: unknown } | unknown) => {
-    const msg = (rawEvent && typeof rawEvent === 'object' && 'data' in rawEvent
+    const typed = (rawEvent && typeof rawEvent === 'object' && 'data' in rawEvent
       ? (rawEvent as { data: unknown }).data
-      : rawEvent) as MainToWorkerMessage | EngineWorkerRequest | undefined;
-    if (!msg || typeof msg !== 'object') return;
-
-    // Backward-compatible direct EngineWorkerRequest format (id + kind).
-    if ('kind' in msg && typeof msg.kind === 'string' && 'id' in msg) {
-      void handleEngineWorkerRequest(msg as EngineWorkerRequest).then(res => port.postMessage(res));
-      return;
-    }
-
-    const typed = msg as MainToWorkerMessage;
+      : rawEvent) as MainToWorkerMessage | undefined;
+    if (!typed || typeof typed !== 'object') return;
     switch (typed.type) {
-      case 'utility-request':
-        void handleEngineWorkerRequest(typed.payload).then(payload => send({ type: 'utility-response', payload }));
-        break;
       case 'session-ready':
         latestRequestedGeneration = Math.max(latestRequestedGeneration, typed.generation);
         void enqueueLifecycle(() => startSession(typed));
@@ -654,7 +608,13 @@ export function attachHarnessEngineWorker(port: WorkerPortLike): { dispose(): Pr
         break;
       case 'shutdown':
         latestRequestedGeneration += 1;
-        void enqueueLifecycle(() => closeActiveSession()).finally(() => send({ type: 'shutdown-ack', id: typed.id }));
+        // A normal quit still owns the session. Release its lease before
+        // invalidation closes the bridge. An already lost session cannot do so.
+        void enqueueLifecycle(async () => {
+          await symbiosis?.stop();
+          symbiosis = undefined;
+          await closeActiveSession();
+        }).finally(() => send({ type: 'shutdown-ack', id: typed.id }));
         break;
       case 'engine-call':
         void (async () => {
@@ -742,7 +702,6 @@ export interface HarnessEngineWorkerClientOptions {
  * all Harness IPC commands off the main thread, and handles worker crashes fail-closed.
  */
 export class HarnessEngineWorkerClient {
-  private readonly pendingUtility = new Map<string, { resolve: (val: unknown) => void; reject: (err: Error) => void }>();
   private readonly pendingEngine = new Map<string, { resolve: (val: unknown) => void; reject: (err: Error) => void }>();
   private readonly pendingShutdown = new Map<string, () => void>();
   private readonly activeTransfers = new Map<string, AbortController>();
@@ -771,8 +730,6 @@ export class HarnessEngineWorkerClient {
   }
 
   private rejectAllPending(err: Error): void {
-    for (const entry of this.pendingUtility.values()) entry.reject(err);
-    this.pendingUtility.clear();
     for (const entry of this.pendingEngine.values()) entry.reject(err);
     this.pendingEngine.clear();
     for (const done of this.pendingShutdown.values()) done();
@@ -781,6 +738,10 @@ export class HarnessEngineWorkerClient {
 
   private cancelRuntimeWork(): void {
     this.activeServices = undefined;
+    this.abortTransfersAndStreams();
+  }
+
+  private abortTransfersAndStreams(): void {
     for (const controller of this.activeTransfers.values()) controller.abort();
     this.activeTransfers.clear();
     for (const [streamId, handle] of this.activeStreams.entries()) {
@@ -801,27 +762,8 @@ export class HarnessEngineWorkerClient {
 
   private handleWorkerMessage(raw: unknown): void {
     if (!raw || typeof raw !== 'object') return;
-    // Backward-compatible direct EngineWorkerResponse (id + ok).
-    if ('ok' in raw && 'id' in raw && !('type' in raw)) {
-      const res = raw as EngineWorkerResponse;
-      const entry = this.pendingUtility.get(res.id);
-      if (!entry) return;
-      this.pendingUtility.delete(res.id);
-      if (res.ok) entry.resolve(res.result);
-      else entry.reject(new Error(res.error));
-      return;
-    }
-
     const msg = raw as WorkerToMainMessage;
     switch (msg.type) {
-      case 'utility-response': {
-        const entry = this.pendingUtility.get(msg.payload.id);
-        if (!entry) return;
-        this.pendingUtility.delete(msg.payload.id);
-        if (msg.payload.ok) entry.resolve(msg.payload.result);
-        else entry.reject(new Error(msg.payload.error));
-        break;
-      }
       case 'engine-response': {
         const entry = this.pendingEngine.get(msg.id);
         if (!entry) return;
@@ -851,7 +793,7 @@ export class HarnessEngineWorkerClient {
         this.options.onLog?.(msg.text);
         break;
       case 'runtime-call':
-        void this.handleRuntimeCall(msg);
+        if (!this.pendingShutdown.size || msg.path === 'agentSession.unregisterBodyCarrier') void this.handleRuntimeCall(msg);
         break;
       case 'runtime-call-abort':
         if (msg.generation === this.currentGeneration) {
@@ -860,7 +802,7 @@ export class HarnessEngineWorkerClient {
         }
         break;
       case 'runtime-stream-open':
-        void this.handleRuntimeStreamOpen(msg);
+        if (!this.pendingShutdown.size) void this.handleRuntimeStreamOpen(msg);
         break;
       case 'runtime-stream-close': {
         const handle = this.activeStreams.get(msg.streamId);
@@ -1023,31 +965,9 @@ export class HarnessEngineWorkerClient {
     });
   }
 
-  request<T>(payload: Omit<EngineWorkerRequest, 'id'>, timeoutMs = 15_000): Promise<T> {
-    try {
-      this.assertAlive();
-    } catch (error) {
-      return Promise.reject(error);
-    }
-    const id = randomUUID();
-    return new Promise<T>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        if (this.pendingUtility.delete(id)) {
-          reject(new Error(`Engine utilityProcess request "${payload.kind}" timed out.`));
-        }
-      }, timeoutMs);
-      timer.unref?.();
-      this.pendingUtility.set(id, {
-        resolve: val => { clearTimeout(timer); resolve(val as T); },
-        reject: err => { clearTimeout(timer); reject(err); },
-      });
-      this.proc.postMessage({ type: 'utility-request', payload: { ...payload, id } as EngineWorkerRequest } satisfies MainToWorkerMessage);
-    });
-  }
-
   async shutdown(timeoutMs = 5_000): Promise<void> {
-    this.cancelRuntimeWork();
     if (this.disposed) return;
+    this.abortTransfersAndStreams();
     const id = randomUUID();
     await new Promise<void>(resolve => {
       const timer = setTimeout(() => {
@@ -1078,9 +998,6 @@ export class HarnessEngineWorkerClient {
     try { this.proc.kill(); } catch { /* already terminated */ }
   }
 }
-
-/** Backward-compatible alias for utility-only callers. */
-export const EngineWorkerHostClient = HarnessEngineWorkerClient;
 
 // When spawned inside Electron utilityProcess, automatically attach the full Harness engine host.
 const parentPort = (process as unknown as {

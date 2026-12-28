@@ -42,7 +42,7 @@ use windows_sys::Win32::System::Threading::{
 };
 
 use crate::harness_security::{
-    is_sensitive_relative_path, sha256_hex, validate_relative_workspace_path,
+    is_sensitive_relative_path, sha256_hex, validate_relative_workspace_path, validate_workspace_root,
     HarnessJobOutputBuffer, HarnessJobOutputRead, HarnessJobOutputStream,
     HarnessJobProcessRequest, HarnessJobProcessResult, HarnessJobProcessStatus,
     HarnessSecureDeleteRequest, HarnessSecureDeleteResult, HarnessSecureReadResult,
@@ -986,7 +986,9 @@ fn is_within_workspace_root(canonical_root: &str, candidate_final: &str) -> bool
 }
 
 fn canonicalize_workspace_root(workspace_root: &Path) -> Result<String, HarnessSecurityError> {
-    let wide = wide_extended_path(workspace_root)?;
+    validate_workspace_root(workspace_root)?;
+    let selected = win32_extended_path(workspace_root)?;
+    let wide = wide_null_terminated(selected.as_os_str())?;
     let handle = unsafe {
         CreateFileW(
             wide.as_ptr(),
@@ -994,7 +996,7 @@ fn canonicalize_workspace_root(workspace_root: &Path) -> Result<String, HarnessS
             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
             std::ptr::null(),
             OPEN_EXISTING,
-            FILE_FLAG_BACKUP_SEMANTICS,
+            FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
             std::ptr::null_mut(),
         )
     };
@@ -1007,13 +1009,57 @@ fn canonicalize_workspace_root(workspace_root: &Path) -> Result<String, HarnessS
     }
     let owned = unsafe { OwnedHandle::from_raw_handle(handle.cast()) };
     let info = file_info_from_handle(owned.as_raw_handle().cast())?;
+    if (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+        return Err(HarnessSecurityError::new(
+            "reparse-point-rejected",
+            "workspace root must be a real directory",
+        ));
+    }
     if (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0 {
         return Err(HarnessSecurityError::new(
             "invalid-workspace-root",
             "workspace root is not a directory",
         ));
     }
-    final_path_from_handle(owned.as_raw_handle().cast())
+    // The stored root is already canonical. A changed ancestor must not
+    // redefine the boundary used to validate all subsequent file handles.
+    let actual = final_path_from_handle(owned.as_raw_handle().cast())?;
+    let expected = normalize_dos_final_path(selected.to_string_lossy().into_owned());
+    if !canonical_relative_posix_win(&expected, &actual)?.is_empty() {
+        return Err(HarnessSecurityError::new(
+            "workspace-escape",
+            "workspace root no longer resolves to the chosen directory",
+        ));
+    }
+    let matches_root =
+        |root: &str| canonical_relative_posix_win(root, &actual).is_ok_and(|rel| rel.is_empty());
+    let system_tree = [
+        ("SystemRoot", r"C:\Windows"),
+        ("ProgramFiles", r"C:\Program Files"),
+        ("ProgramFiles(x86)", r"C:\Program Files (x86)"),
+    ]
+    .iter()
+    .any(|(name, default)| {
+        let root = std::env::var(name).unwrap_or_else(|_| default.to_string());
+        canonical_relative_posix_win(&root, &actual).is_ok()
+    });
+    if system_tree
+        || std::env::home_dir().is_some_and(|home| {
+            matches_root(&home.to_string_lossy())
+                || matches_root(&home.join("AppData").to_string_lossy())
+        })
+        || ["APPDATA", "LOCALAPPDATA"]
+            .iter()
+            .any(|name| std::env::var(name).is_ok_and(|root| matches_root(&root)))
+        || matches_root(&std::env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".into()))
+        || is_sensitive_relative_path(&actual)
+    {
+        return Err(HarnessSecurityError::new(
+            "invalid-workspace-root",
+            "choose a local project directory",
+        ));
+    }
+    Ok(actual)
 }
 
 /// Checks every existing path component beneath `canonical_root` with
@@ -1411,7 +1457,11 @@ fn verify_segments_match_case_insensitive(
     for (expected, actual) in expected_segments.iter().zip(actual_segments.iter()) {
         let exp_u16: Vec<u16> = expected.encode_utf16().collect();
         let act_u16: Vec<u16> = actual.encode_utf16().collect();
-        if !utf16_eq_ignore_case(&exp_u16, &act_u16) {
+        // The caller classifies the requested path using Unicode lowercase.
+        // Require the actual name to retain that same policy spelling.
+        if !utf16_eq_ignore_case(&exp_u16, &act_u16)
+            || expected.to_lowercase() != actual.to_lowercase()
+        {
             return Err(HarnessSecurityError::new(
                 "path-alias-rejected",
                 format!(
@@ -1446,7 +1496,7 @@ fn verify_open_file_handle(
     }
     let canonical_rel = canonical_relative_posix_win(canonical_root, &final_path)?;
     verify_segments_match_case_insensitive(expected_segments, &canonical_rel)?;
-    if !expect_directory && is_sensitive_relative_path(&canonical_rel) {
+    if is_sensitive_relative_path(&canonical_rel) {
         return Err(HarnessSecurityError::new(
             "sensitive-path-rejected",
             format!("handle resolved to protected sensitive file '{canonical_rel}'"),
@@ -1608,12 +1658,8 @@ pub fn list_workspace_directory(
                     // `FileAttributes` already excludes reparse points, and hardlinks are admitted
                     // for read/listing (mutation uses break-on-write). Validate lexical path rules
                     // and filter sensitive files in memory without an O(N*depth) re-walk.
-                    let allowed = if directory {
-                        validate_relative_workspace_path(&entry, true).is_ok()
-                    } else {
-                        validate_relative_workspace_path(&entry, false).is_ok()
-                            && !is_sensitive_relative_path(&entry)
-                    };
+                    let allowed = validate_relative_workspace_path(&entry, directory).is_ok()
+                        && !is_sensitive_relative_path(&entry);
                     if allowed {
                         entries.push((
                             name,
@@ -2118,6 +2164,34 @@ mod tests {
         ));
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn workspace_verification_preserves_the_selected_root_and_policy_spelling() {
+        let root = unique_temp_dir("selected");
+        let selected = root.join("Project");
+        std::fs::create_dir(&selected).unwrap();
+        std::fs::write(selected.join("Notes.txt"), b"notes").unwrap();
+        let directory = verify_workspace_path(&selected, ".", true).unwrap();
+        let file = verify_workspace_path(&selected, "notes.txt", false).unwrap();
+        assert_eq!(directory.final_path, file.canonical_workspace_root);
+        assert_eq!(file.relative_path, "Notes.txt");
+        let protected = selected.join(".SSH").join("keys");
+        std::fs::create_dir_all(&protected).unwrap();
+        std::fs::write(protected.join("notes.txt"), b"fixture").unwrap();
+        assert!(verify_workspace_path(&protected, "notes.txt", false).is_err());
+        assert!(secure_read_file(&protected, "notes.txt", 64).is_err());
+        assert!(list_workspace_directory(&selected, ".SSH").is_err());
+        assert_eq!(list_workspace_directory(&selected, ".").unwrap().len(), 1);
+        assert!(verify_workspace_path(
+            &win32_extended_path(&selected).unwrap(),
+            "notes.txt",
+            false
+        )
+        .is_err());
+        assert!(verify_segments_match_case_insensitive(&["Notes.txt".into()], "notes.txt").is_ok());
+        assert!(verify_segments_match_case_insensitive(&["draft.txt".into()], "notes.txt").is_err());
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

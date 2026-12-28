@@ -10,6 +10,7 @@ import { app, dialog, shell, BrowserWindow, ipcMain, Menu, protocol, session, ut
 import { configureNimiElectronAppHostProfile } from '@nimiplatform/kit/shell/electron/host-profile';
 import type { PermissionMode } from './harness.js';
 import { HarnessEngineWorkerClient } from './engine-worker.js';
+import { focusWorkbenchWindow, installWorkbenchPermissions, registerWorkspaceCommands } from './workbench-host.js';
 
 declare const __NIMI_ELECTRON_PRODUCTION__: boolean;
 
@@ -44,18 +45,14 @@ if (!singleInstanceLock) {
 }
 let pendingDeepLinkWorkSessionRef: string | undefined = extractWorkSessionRefArg(process.argv);
 let focusDeepLinkHandler: ((workSessionRef: string) => void) | undefined;
+let activateWorkbench: (() => void) | undefined;
 app.on('second-instance', (_event, commandLine) => {
   const deepLinkRef = extractWorkSessionRefArg(commandLine);
   if (deepLinkRef) {
     pendingDeepLinkWorkSessionRef = deepLinkRef;
     focusDeepLinkHandler?.(deepLinkRef);
   }
-  const existing = BrowserWindow.getAllWindows()[0];
-  if (existing && !existing.isDestroyed()) {
-    if (existing.isMinimized()) existing.restore();
-    existing.show();
-    existing.focus();
-  }
+  activateWorkbench?.();
 });
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const appRoot = path.resolve(currentDir, '..');
@@ -87,7 +84,8 @@ const chromeHost = createNimiElectronAppChromeHost({
 registerNimiElectronAppAssetProtocolScheme(protocol);
 
 void app.whenReady().then(async () => {
-  if (process.platform === 'darwin' && !IS_PRODUCTION_BUNDLE && windowIcon) app.dock?.setIcon(windowIcon);
+  installWorkbenchPermissions(session.defaultSession, url => isAllowedElectronRendererUrl(url, allowedRendererUrls));
+  if (process.platform === 'darwin' && windowIcon) app.dock?.setIcon(windowIcon);
   const harnessDataRoot = path.join(app.getPath('userData'), 'harness');
 
   const notifyRendererViewChanged = () => {
@@ -170,7 +168,6 @@ void app.whenReady().then(async () => {
         process.stderr.write(`${text}\n`);
       },
     });
-    void worker.request({ kind: 'ping' }).catch(() => {});
     return worker;
   };
   engineWorker = spawnEngineWorker();
@@ -194,14 +191,15 @@ void app.whenReady().then(async () => {
   };
 
   let activityOpenRegistration: { stop(): Promise<void> } | undefined;
-  const focusMainWindow = () => {
-    const existing = BrowserWindow.getAllWindows()[0];
-    if (existing && !existing.isDestroyed()) {
-      if (existing.isMinimized()) existing.restore();
-      existing.show();
-      existing.focus();
-    }
-  };
+  const focusMainWindow = () => focusWorkbenchWindow({
+    canActivate: () => !quitting && !resettingRenderer,
+    current: () => BrowserWindow.getAllWindows()[0],
+    create: createMainWindow,
+  });
+  activateWorkbench = () => { void focusMainWindow().catch(reportActivationFailure); };
+  app.on('activate', activateWorkbench);
+  // Home focuses the running macOS process without a Dock reopen event.
+  app.on('did-become-active', activateWorkbench);
 
   registerNimiElectronAppBridge({
     chromeHost,
@@ -237,10 +235,10 @@ void app.whenReady().then(async () => {
             ? refRaw.slice('session:'.length).trim()
             : refRaw;
         if (!targetRef) return 'object-unavailable';
+        const generation = accountGeneration;
         const selected = await callEngine<boolean>('selectByWorkSessionRef', [targetRef]).catch(() => false);
-        if (!selected) return 'object-unavailable';
-        if (BrowserWindow.getAllWindows().length === 0) await createMainWindow();
-        focusMainWindow();
+        if (!selected || generation !== accountGeneration || !await focusMainWindow()
+          || generation !== accountGeneration) return 'object-unavailable';
         notifyRendererFocusSession(targetRef);
         notifyRendererViewChanged();
         return 'opened';
@@ -323,30 +321,16 @@ void app.whenReady().then(async () => {
     if (quitting || generation !== accountGeneration) return;
     await shell.openPath(dir);
   });
-  ipcMain.handle('harness:choose-workspace', async event => {
-    assertHarnessSender(event);
-    const ownerWindow = BrowserWindow.fromWebContents(event.sender);
-    const result = ownerWindow
-      ? await dialog.showOpenDialog(ownerWindow, { properties: ['openDirectory', 'createDirectory'] })
-      : await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] });
-    if (result.canceled || !result.filePaths.length) return null;
-    return result.filePaths[0];
-  });
-  ipcMain.handle('harness:set-workspace', async (event, id: unknown, dir: unknown) => {
-    assertHarnessSender(event);
-    if (typeof id !== 'string') throw new Error('Invalid session.');
-    if (dir !== null && (typeof dir !== 'string' || !path.isAbsolute(dir) || /[\x00-\x1f]/u.test(dir))) {
-      throw new Error('Choose an absolute directory path for the workspace.');
-    }
-    await callEngine('setWorkspace', [id, dir]);
-  });
-  ipcMain.handle('harness:create', async (event, workspaceDir?: unknown, agentBinding?: unknown) => {
-    assertHarnessSender(event);
-    if (workspaceDir !== undefined && (typeof workspaceDir !== 'string' || !path.isAbsolute(workspaceDir) || /[\x00-\x1f]/u.test(workspaceDir))) {
-      throw new Error('Invalid workspace directory.');
-    }
-    if (agentBinding !== undefined && (typeof agentBinding !== 'string' || !agentBinding.trim())) throw Error('Invalid partner.');
-    await callEngine('create', [workspaceDir,agentBinding]);
+  registerWorkspaceCommands(ipcMain, {
+    assertSender: assertHarnessSender,
+    generation: () => accountGeneration,
+    async pickFolder(event) {
+      const owner = BrowserWindow.fromWebContents(event.sender);
+      if (!owner) return;
+      const result = await dialog.showOpenDialog(owner, { properties: ['openDirectory', 'createDirectory'] });
+      if (!result.canceled) return result.filePaths[0];
+    },
+    callEngine,
   });
   ipcMain.handle('harness:select', async (event, id: unknown) => {
     assertHarnessSender(event);
@@ -449,9 +433,6 @@ void app.whenReady().then(async () => {
     await callEngine('resume', [sessionId]);
   });
   await createMainWindow();
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) void createMainWindow();
-  });
 });
 
 app.on('window-all-closed', () => {
@@ -475,12 +456,9 @@ function shutdownWorker(): Promise<void> {
 }
 
 function readPackageVersion(root: string): string {
-  try {
-    const raw = readFileSync(path.join(root, 'package.json'), 'utf8');
-    const parsed = JSON.parse(raw) as { version?: unknown };
-    if (typeof parsed.version === 'string' && parsed.version.trim()) return parsed.version.trim();
-  } catch { /* fall through */ }
-  return '0.2.0';
+  const { version } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+  if (!version) throw new Error('Missing workbench package version.');
+  return version;
 }
 
 function assertHarnessSender(event: Electron.IpcMainInvokeEvent): void {
@@ -505,6 +483,10 @@ function extractWorkSessionRefArg(argv: readonly string[]): string | undefined {
 
 function reportHarnessCloseFailure(error: unknown): void {
   process.stderr.write(`[nimi-harness-close] ${error instanceof Error ? error.message : String(error)}\n`);
+}
+
+function reportActivationFailure(error: unknown): void {
+  process.stderr.write('[nimi-harness-window] ' + String(error) + '\n');
 }
 
 // A revoked/account-changed scope must not leave renderer timers or queued

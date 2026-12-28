@@ -556,10 +556,6 @@ export async function openSession(opts: OpenSessionOptions) {
       revokeGrants() {
         authorizedGrants.clear();
       },
-      getLatestMilestoneSummary() {
-        const deliverablePaths = secureEnv.getRecentAiEditedFiles().slice(0, 12).map((f) => f.relativePath);
-        return { deliverablePaths };
-      },
       pendingFetchDecision(taskId?: number): PendingDecision | undefined {
         const pending = taskId !== undefined
           ? pendingFetchAuthorizations.get(taskId)
@@ -797,9 +793,12 @@ export async function openSession(opts: OpenSessionOptions) {
         return 'requested' as const;
       },
       async submit(text: string, requestId: string, queue: boolean, outboxId?: string, localRequestId?: string,
-        turn: Pick<OutboxReceiptRecord, 'remotePermission' | 'workAttachments' | 'displayText'> = {}) {
+        turn: Pick<OutboxReceiptRecord, 'localPermission' | 'remotePermission' | 'workAttachments' | 'displayText'> = {}) {
         signal.throwIfAborted();
-        const payloadHash = hashOutboxPayload(turn.remotePermission || turn.workAttachments ? JSON.stringify([text, turn]) : text);
+        // Preserve the durable input identity across upgrades. The local mode
+        // is recorded and compared independently of the content digest.
+        const { localPermission, ...payload } = turn;
+        const payloadHash = hashOutboxPayload(payload.remotePermission || payload.workAttachments ? JSON.stringify([text, payload]) : text);
         return harness.commit(async (tx) => {
           signal.throwIfAborted();
           // v2.1 idempotency invariant: inspect durable OutboxReceiptsDoc first so
@@ -808,9 +807,11 @@ export async function openSession(opts: OpenSessionOptions) {
           const receipts = await tx.doc(OutboxReceiptsDoc, conversation.id);
           const existingReceipt = receipts.byRequestId[requestId];
           if (existingReceipt) {
-            if (existingReceipt.payloadHash !== payloadHash) {
+            if (existingReceipt.payloadHash !== payloadHash
+              || (existingReceipt.localPermission && existingReceipt.localPermission !== localPermission)) {
               throw createSubmissionError('HARNESS_REQUEST_CONFLICT', 'This request ID already identifies another input.');
             }
+            if (localPermission && !existingReceipt.localPermission) existingReceipt.localPermission = localPermission;
             if (localRequestId) existingReceipt.localRequestId = localRequestId;
             if (outboxId && !existingReceipt.outboxId) {
               existingReceipt.outboxId = outboxId;
@@ -971,8 +972,10 @@ export async function openSession(opts: OpenSessionOptions) {
         if (!live?.run) return;
         await harness.abortTask(live.run.taskId, context);
         signal.throwIfAborted();
-        clearResumeRequirement();
         await conversation.abort(context);
+        // Withdraw the admitted queue before releasing any deferred Runtime
+        // instructions. A later delivery is independent of this local stop.
+        clearResumeRequirement();
       },
     };
   } catch (error) {

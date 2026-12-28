@@ -835,7 +835,12 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
   }
 
   getSnapshots(): readonly PreWriteSnapshotRecord[] {
-    return [...this.snapshots];
+    return this.snapshots.filter(record => this.inCurrentWorkspace(record));
+  }
+
+  private inCurrentWorkspace(record: PreWriteSnapshotRecord): boolean {
+    return record.sessionId === this.sessionId
+      && relative(this.workspaceRoot, record.absolutePath).split(sep).join('/') === record.relativePath;
   }
 
   getRecentAiEditedFiles(): readonly RecentAiEditRecord[] {
@@ -907,7 +912,7 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
   }
 
   async restorePreWriteSnapshot(snapshotId: string): Promise<{ restored: boolean; relativePath: string }> {
-    const index = this.snapshots.findIndex(item => item.snapshotId === snapshotId);
+    const index = this.snapshots.findIndex(item => item.snapshotId === snapshotId && this.inCurrentWorkspace(item));
     if (index < 0) {
       throw new FileError('not_found', `Pre-write snapshot "${snapshotId}" not found.`);
     }

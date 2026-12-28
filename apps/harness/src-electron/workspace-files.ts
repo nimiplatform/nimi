@@ -2,8 +2,9 @@ import type { NimiElectronHarnessSecurityHost } from '@nimiplatform/kit/shell/el
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, mkdir, mkdtemp, open, readdir, realpath, rmdir, stat, unlink, type FileHandle } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { isSensitivePath, validateRawWorkspacePathInput } from './security-policy.js';
+import { isSensitivePath, resolveSafeWorkspacePath, validateRawWorkspacePathInput } from './security-policy.js';
 
 const importLimit = 32 * 1024 * 1024;
 const previewLimit = 128 * 1024;
@@ -28,106 +29,78 @@ function isPreviewableText(filePath: string): boolean {
   return textBasenames.has(basename(filePath).toLowerCase());
 }
 
-function pathsOverlapCaseAware(a: string, b: string): boolean {
-  const normA = process.platform === 'win32' || process.platform === 'darwin'
-    ? resolve(a).toLowerCase()
-    : resolve(a);
-  const normB = process.platform === 'win32' || process.platform === 'darwin'
-    ? resolve(b).toLowerCase()
-    : resolve(b);
-  if (normA === normB) return true;
-  const prefA = normA.endsWith(sep) ? normA : normA + sep;
-  const prefB = normB.endsWith(sep) ? normB : normB + sep;
-  return normA.startsWith(prefB) || normB.startsWith(prefA);
+function containsPath(root: string, target: string): boolean {
+  const rel = relative(root, target);
+  return rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel);
 }
 
-function isForbiddenSystemWorkspaceRoot(realDir: string): boolean {
-  // Reject filesystem roots such as "/" or "C:\".
-  if (dirname(realDir) === realDir) return true;
+function isForbiddenSystemWorkspaceRoot(dir: string): boolean {
+  const home = homedir();
+  if (dirname(dir) === dir || relative(home, dir) === '') return true;
   if (process.platform === 'win32') {
-    const lower = realDir.toLowerCase().replace(/\\+$/, '');
-    const sysRoot = (process.env.SystemRoot || process.env.SYSTEMROOT || 'C:\\Windows').toLowerCase().replace(/\\+$/, '');
-    const programFiles = (process.env.ProgramFiles || 'C:\\Program Files').toLowerCase().replace(/\\+$/, '');
-    const programFilesX86 = (process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)').toLowerCase().replace(/\\+$/, '');
-    for (const blocked of [sysRoot, programFiles, programFilesX86]) {
-      if (lower === blocked || lower.startsWith(`${blocked}\\`)) return true;
-    }
-    return false;
+    const { SystemRoot, ProgramFiles, ProgramData, APPDATA, LOCALAPPDATA } = process.env;
+    const data = [join(home, 'AppData'), APPDATA, LOCALAPPDATA, ProgramData || 'C:\\ProgramData'];
+    if (data.some(root => root && relative(root, dir) === '')) return true;
+    return [SystemRoot || 'C:\\Windows', ProgramFiles || 'C:\\Program Files',
+      process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)'].some(root => containsPath(root, dir));
   }
-  const normalized = realDir.replace(/\/+$/, '');
-  for (const blocked of ['/system', '/etc', '/usr', '/bin', '/sbin', '/dev', '/proc', '/sys', '/library']) {
-    if (normalized.toLowerCase() === blocked || normalized.toLowerCase().startsWith(`${blocked}/`)) {
-      return true;
-    }
-  }
-  return false;
+  if (process.platform === 'darwin' && dir === join(home, 'Library')) return true;
+  return ['/System', '/etc', '/private/etc', '/usr', '/bin', '/sbin', '/dev', '/proc', '/sys', '/Library']
+    .some(root => containsPath(root, dir));
 }
 
 export async function validateWorkspaceDir(dir: string, forbiddenRoots: readonly string[] = []): Promise<string> {
-  if (typeof dir !== 'string' || !dir.trim() || !isAbsolute(dir) || /[\x00-\x1f]/u.test(dir)) {
-    throw new Error('Choose an absolute directory path for the workspace.');
+  validateRawWorkspacePathInput(dir);
+  if (!isAbsolute(dir) || dir.split(/[\\/]/).includes('..')) {
+    throw new Error('Choose an absolute local directory path for the workspace.');
   }
-  const linfo = await lstat(dir);
-  if (linfo.isSymbolicLink()) {
-    throw new Error('Workspace path must be a real directory, not a symbolic link.');
+  const selected = process.platform === 'darwin'
+    ? resolve(dir).replace(/^\/(var|tmp|etc)(?=\/|$)/, '/private/$1')
+    : resolve(dir);
+  if (isSensitivePath(selected)) {
+    throw new Error('Choose a project folder outside protected credential directories.');
   }
-  if (!linfo.isDirectory()) throw new Error('The chosen workspace path is not a directory.');
-  const real = await realpath(dir);
-  if (isForbiddenSystemWorkspaceRoot(real)) {
-    throw new Error('System roots and OS directories cannot be bound as a Harness workspace.');
+  const info = await lstat(selected);
+  if (info.isSymbolicLink() || !info.isDirectory()) throw new Error('Choose a real directory, not a symbolic link.');
+  const real = await realpath(selected);
+  if (relative(selected, real) !== '' && !(process.platform === 'darwin'
+    && selected.normalize().toLowerCase() === real.normalize().toLowerCase())) {
+    throw new Error('Choose the workspace directory directly, without a linked parent folder.');
+  }
+  // A mounted volume can have an ordinary-looking parent, even outside /Volumes.
+  if (isForbiddenSystemWorkspaceRoot(real)
+    || (process.platform === 'darwin' && info.dev !== (await stat(dirname(real))).dev)) {
+    throw new Error('Choose a project folder instead of your home folder, a drive root or a system directory.');
   }
   for (const forbidden of forbiddenRoots) {
-    if (!forbidden) continue;
-    let resolvedForbidden = resolve(forbidden);
-    try {
-      resolvedForbidden = await realpath(forbidden);
-    } catch {
-      // Directory may not exist yet; compare resolved absolute path.
-    }
-    if (pathsOverlapCaseAware(real, resolvedForbidden)) {
+    const internal = await realpath(forbidden).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return resolve(forbidden);
+      throw error;
+    });
+    if (containsPath(real, internal) || containsPath(internal, real)) {
       throw new Error('Harness internal data directory cannot be bound as a user workspace.');
     }
   }
   return real;
 }
 
-/** Verify whether a candidate path (existing or to-be-created) resolves strictly inside the workspace root. */
+/** Walk from the root so an existing link, including a dangling link, is never treated as a new file. */
 export async function isInsideWorkspace(workspace: string, targetPath: string): Promise<boolean> {
-  if (typeof targetPath !== 'string' || !targetPath.trim() || /[\x00-\x1f]/u.test(targetPath)) return false;
-  let root: string;
   try {
-    root = await realpath(workspace);
+    const root = await validateWorkspaceDir(workspace);
+    const { relativePosix } = resolveSafeWorkspacePath(root, targetPath);
+    let probe = root;
+    for (const segment of relativePosix.split('/')) {
+      probe = join(probe, segment);
+      const info = await lstat(probe).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+      if (!info) return true;
+      if (info.isSymbolicLink()) return false;
+    }
+    return containsPath(root, await realpath(probe));
   } catch {
     return false;
-  }
-  const candidate = resolve(root, targetPath);
-  const rootPrefix = root.endsWith(sep) ? root : root + sep;
-  if (candidate !== root && !candidate.startsWith(rootPrefix)) return false;
-
-  // Walk up from candidate until an existing entry is found, verifying no symlink escapes root.
-  const trailing: string[] = [];
-  let probe = candidate;
-  for (;;) {
-    try {
-      const info = await lstat(probe);
-      if (info.isSymbolicLink()) {
-        // Resolve the symlink target and confirm it stays within root.
-        const resolvedLink = await realpath(probe);
-        if (resolvedLink !== root && !resolvedLink.startsWith(rootPrefix)) return false;
-        const reconstructed = trailing.length ? join(resolvedLink, ...trailing.reverse()) : resolvedLink;
-        return reconstructed === root || reconstructed.startsWith(rootPrefix);
-      }
-      const resolvedProbe = await realpath(probe);
-      if (resolvedProbe !== root && !resolvedProbe.startsWith(rootPrefix)) return false;
-      const reconstructed = trailing.length ? join(resolvedProbe, ...trailing.reverse()) : resolvedProbe;
-      return reconstructed === root || reconstructed.startsWith(rootPrefix);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return false;
-      const parent = dirname(probe);
-      if (parent === probe) return false;
-      trailing.push(basename(probe));
-      probe = parent;
-    }
   }
 }
 
@@ -156,7 +129,7 @@ export function resultReference(workspace: string, path: unknown): string | unde
   return rel.split(/[\\/]/).join('/');
 }
 
-async function resolveItem(workspace: string, ref: string, allowSensitiveRoot = false) {
+async function resolveItem(workspace: string, ref: string) {
   if (typeof ref !== 'string' || isAbsolute(ref) || ref.includes('\\') || /[\x00-\x1f]/u.test(ref)
     || (ref !== '' && ref.split('/').some(part => !part || part === '.' || part === '..' || part.includes(':')))) {
     throw new Error('Invalid session file reference.');
@@ -166,7 +139,7 @@ async function resolveItem(workspace: string, ref: string, allowSensitiveRoot = 
   }
   if (!(await lstat(workspace)).isDirectory()) throw new Error('Session workspace unavailable.');
   const root = await realpath(workspace);
-  if (ref !== '' && !allowSensitiveRoot && isSensitivePath(ref, root)) {
+  if (ref !== '' && isSensitivePath(ref, root)) {
     throw new Error(`Access to sensitive file "${ref}" is blocked by Harness security policy.`);
   }
   let probe = root;
@@ -177,10 +150,12 @@ async function resolveItem(workspace: string, ref: string, allowSensitiveRoot = 
       if (segInfo.isSymbolicLink()) throw new Error('Choose a file inside this workspace.');
     }
   }
-  const path = join(root, ref);
-  if (await realpath(path) !== path) throw new Error('Choose a file inside this workspace.');
+  const path = await realpath(probe);
+  if (!containsPath(root, path) || (process.platform !== 'darwin' && relative(probe, path) !== '')) {
+    throw new Error('Choose a file inside this workspace.');
+  }
   const relPosix = relative(root, path).split(sep).join('/');
-  if (relPosix && !allowSensitiveRoot && isSensitivePath(relPosix, root)) {
+  if (relPosix && isSensitivePath(relPosix, root)) {
     throw new Error(`Access to sensitive file "${relPosix}" is blocked by Harness security policy.`);
   }
   return path;
@@ -227,7 +202,7 @@ export async function listWorkspace(workspace: string, folder: string, offset: n
     signal.throwIfAborted();
     return { items: entries.slice(offset, offset + 100), next: offset + 100 < entries.length ? offset + 100 : null };
   }
-  const path = await resolveItem(workspace, folder, true);
+  const path = await resolveItem(workspace, folder);
   const root = await realpath(workspace);
   const entries = (await readdir(path, { withFileTypes: true })).filter(item => {
     if (item.isSymbolicLink()) return false;
