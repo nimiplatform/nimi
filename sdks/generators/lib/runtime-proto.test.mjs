@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { validateRuntimeAuthPostures } from './runtime-auth-posture.mjs';
 
 import {
   HOST_PRIVATE_RUNTIME_MESSAGE_NAMES,
@@ -7,6 +8,18 @@ import {
   extractRuntimeProto,
   projectRuntimeForNonHostPublicSdks,
 } from './runtime-proto.mjs';
+
+test('auth posture covers each declared RPC exactly once and rejects undeclared postures', () => {
+  const methodId = '/nimi.runtime.v1.RuntimeAppService/RebindLocalAppProcess';
+  const posture = 'protected_origin_required';
+  const row = { methodId, posture };
+  const validate = rows => validateRuntimeAuthPostures([methodId], [{ value: posture }], rows);
+  assert.doesNotThrow(() => validate([row]));
+  assert.throws(() => validate([]), /missing .*RebindLocalAppProcess/u);
+  assert.throws(() => validate([row, row]), /duplicate .*RebindLocalAppProcess/u);
+  assert.throws(() => validate([{ ...row, methodId: 'unknownMethod' }]), /unknown .*unknownMethod/u);
+  assert.throws(() => validate([{ ...row, posture: 'unknownPosture' }]), /unknown .*unknownPosture/u);
+});
 
 test('non-Host public SDK projection omits Host-private Runtime methods and messages', () => {
   const runtime = extractRuntimeProto();

@@ -1,10 +1,7 @@
 import { CoreClient, type CoreClientOptions, type CoreTransport } from '../core-client';
 import { RUNTIME_METHODS } from '../core-generated/runtime-client';
 import { RuntimeHealthStatus } from '../core-generated/runtime-protobuf/runtime/v1/audit';
-import {
-  runtimeRpcAuthPosture,
-  type RuntimeRpcAuthPosture,
-} from '../core-generated/runtime-rpc-auth-posture';
+import { runtimeRpcAuthPosture } from '../core-generated/runtime-rpc-auth-posture';
 import {
   RealmSourceMaterializationReasonCode,
   RuntimeTypedClient,
@@ -630,15 +627,11 @@ function createPublicRuntimeGeneratedClient(
   return Object.freeze(publicClient) as unknown as RuntimePublicGeneratedClient;
 }
 
-const RUNTIME_PUBLIC_GENERATED_BLOCKED_POSTURES = new Set<RuntimeRpcAuthPosture>([
-  'protected_origin_required',
-]);
-
 const RUNTIME_PUBLIC_GENERATED_BLOCKED_METHODS = new Map(
   RUNTIME_METHODS
     .filter(({ methodId }) => {
       const posture = runtimeRpcAuthPosture(methodId);
-      return posture !== null && RUNTIME_PUBLIC_GENERATED_BLOCKED_POSTURES.has(posture);
+      return posture === null || posture === 'protected_origin_required';
     })
     .map(({ method, kind }) => [`${method.slice(0, 1).toLowerCase()}${method.slice(1)}`, kind] as const),
 );

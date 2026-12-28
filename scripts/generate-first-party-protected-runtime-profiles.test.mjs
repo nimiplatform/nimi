@@ -6,12 +6,10 @@ import YAML from 'yaml';
 import {
   compileFirstPartyProtectedRuntimeProfiles,
   SOURCE_RELATIVE,
-  RPC_SOURCE_RELATIVE,
 } from './lib/first-party-protected-runtime-profile-compiler.mjs';
 
 const repoRoot = path.resolve(import.meta.dirname, '..');
 const sourceText = fs.readFileSync(path.join(repoRoot, SOURCE_RELATIVE), 'utf8');
-const rpcSourceText = fs.readFileSync(path.join(repoRoot, RPC_SOURCE_RELATIVE), 'utf8');
 
 function mutate(mutator) {
   const value = YAML.parse(sourceText);
@@ -20,7 +18,7 @@ function mutate(mutator) {
 }
 
 function compile(source = sourceText) {
-  return compileFirstPartyProtectedRuntimeProfiles({ repoRoot, sourceText: source, rpcSourceText });
+  return compileFirstPartyProtectedRuntimeProfiles({ repoRoot, sourceText: source });
 }
 
 function rejectsMutation(mutator, pattern) {
@@ -103,6 +101,21 @@ test('rejects duplicate and wildcard methods', () => {
 test('rejects unknown fields and RPCs', () => {
   rejectsMutation((value) => { value.profiles[0].unexpected = true; }, /unknown field/u);
   rejectsMutation((value) => { value.profiles[0].methods[0].method_id = '/nimi.runtime.v1.RuntimeLocalService/DoesNotExist'; }, /unknown RPC method/u);
+  rejectsMutation((value) => { value.profiles[0].methods[0].method_id = '/nimi.runtime.v1.RuntimeRemoteAccessService/ServeLocalAppTunnel'; }, /unsupported protected RPC shape: .*bidi_stream/u);
+});
+
+test('Proto supplies the stream direction while each native profile retains explicit membership', () => {
+  const { model } = compile();
+  const methods = id => model.profiles.find(p => p.profileId === id).methods;
+  const machine = methods('desktop_machine_product_v1');
+  const account = methods('desktop_account_product_v1');
+  for (const profile of [machine, account]) {
+    assert.equal(profile.find(m => m.rpc === 'ListConnectors')?.kind, 'unary');
+  }
+  assert.equal(machine.find(m => m.rpc === 'ImportSelectedModelFile')?.kind, 'client_stream');
+  assert.equal(account.find(m => m.rpc === 'StreamScenario')?.kind, 'server_stream');
+  assert.equal(account.find(m => m.rpc === 'RebindLocalAppSession')?.kind, 'unary');
+  assert.equal(machine.some(m => m.rpc === 'RebindLocalAppSession'), false);
 });
 
 test('rejects malformed required profiles and private capability claims', () => {

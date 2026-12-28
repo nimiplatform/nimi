@@ -202,6 +202,14 @@ methods:
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAgentService/SubscribeLocalAppAgentWorkEvents
     posture: protected_origin_required
+  - method_id: /nimi.runtime.v1.AgentSessionService/GetPartnerChatReceiver
+    posture: protected_origin_required
+  - method_id: /nimi.runtime.v1.AgentSessionService/SetPartnerChatReceiver
+    posture: protected_origin_required
+  - method_id: /nimi.runtime.v1.AgentSessionService/GetPcWorkHandoffReceiver
+    posture: protected_origin_required
+  - method_id: /nimi.runtime.v1.AgentSessionService/SetPcWorkHandoffReceiver
+    posture: protected_origin_required
   - method_id: /nimi.runtime.v1.AgentSessionService/GetSelectedPcWorkHandoffReceiver
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.AgentSessionService/RouteAndSubmitInput

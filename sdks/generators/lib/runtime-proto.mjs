@@ -1,6 +1,6 @@
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { generatedBy, readText, repoRoot } from './context.mjs';
+import { generatedBy, repoRoot } from './context.mjs';
 
 // These RPCs exist only for verified native Host mechanics. TypeScript keeps
 // the raw core-generated transport for the explicit runtime/host entrypoint;
@@ -30,8 +30,8 @@ export const HOST_PRIVATE_RUNTIME_MESSAGE_NAMES = Object.freeze([
 const hostPrivateRuntimeMethodIds = new Set(HOST_PRIVATE_RUNTIME_METHOD_IDS);
 const hostPrivateRuntimeMessageNames = new Set(HOST_PRIVATE_RUNTIME_MESSAGE_NAMES);
 
-function runtimeProtoFiles() {
-  const dir = path.join(repoRoot, 'proto/runtime/v1');
+function runtimeProtoFiles(root) {
+  const dir = path.join(root, 'proto/runtime/v1');
   return readdirSync(dir)
     .filter((name) => name.endsWith('.proto'))
     .sort()
@@ -120,14 +120,14 @@ function parseProtoEnumValues(body) {
   return [...body.matchAll(/^\s*([A-Z][A-Z0-9_]*)\s*=\s*\d+/gm)].map((match) => match[1]);
 }
 
-export function extractRuntimeProto() {
-  const protoFiles = runtimeProtoFiles();
+export function extractRuntimeProto(root = repoRoot) {
+  const protoFiles = runtimeProtoFiles(root);
   const services = [];
   const messages = new Map();
   const enums = new Map();
 
   for (const file of protoFiles) {
-    const source = stripProtoComments(readText(file));
+    const source = stripProtoComments(readFileSync(path.join(root, file), 'utf8'));
     const protoPackage = extractProtoPackage(source, file);
     for (const block of collectNamedBlocks(source, 'message')) {
       messages.set(block.name, {

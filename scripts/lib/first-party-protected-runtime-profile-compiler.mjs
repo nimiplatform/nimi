@@ -2,9 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import YAML from 'yaml';
+import { extractRuntimeProto, HOST_PRIVATE_RUNTIME_METHOD_IDS } from '../../sdks/generators/lib/runtime-proto.mjs';
 
 export const SOURCE_RELATIVE = 'config/runtime-first-party-protected-runtime-profiles.yaml';
-export const RPC_SOURCE_RELATIVE = 'config/runtime-rpc-methods.yaml';
 export const COMPILER_RELATIVE = 'scripts/generate-first-party-protected-runtime-profiles.mjs';
 
 const OUTPUT_PATHS = Object.freeze([
@@ -26,17 +26,12 @@ const REQUIRED_PROFILE_IDENTITIES = Object.freeze({
   desktop_machine_product_v1: 'machine',
   desktop_account_product_v1: 'account',
 });
-const SDK_RAW_HOST_METHOD_IDS = new Set([
-  '/nimi.runtime.v1.RuntimeLocalService/ImportSelectedModelFile',
-]);
 
-export function compileFirstPartyProtectedRuntimeProfiles({ repoRoot, sourceText, rpcSourceText } = {}) {
+export function compileFirstPartyProtectedRuntimeProfiles({ repoRoot, sourceText } = {}) {
   if (!repoRoot) throw new Error('repoRoot is required');
   const source = sourceText ?? fs.readFileSync(path.join(repoRoot, SOURCE_RELATIVE), 'utf8');
-  const rpcSource = rpcSourceText ?? fs.readFileSync(path.join(repoRoot, RPC_SOURCE_RELATIVE), 'utf8');
   const registry = parseYaml(source, SOURCE_RELATIVE);
-  const rpcRegistry = parseYaml(rpcSource, RPC_SOURCE_RELATIVE);
-  const model = validateAndBuildModel(registry, rpcRegistry);
+  const model = validateAndBuildModel(registry, extractRuntimeProto(repoRoot));
   const outputs = renderOutputs(model);
   return { model, outputs };
 }
@@ -68,11 +63,11 @@ function parseYaml(source, label) {
   }
 }
 
-function validateAndBuildModel(registry, rpcRegistry) {
+function validateAndBuildModel(registry, runtime) {
   requirePlainObject(registry, 'registry');
   rejectUnknownFields(registry, TOP_LEVEL_FIELDS, 'registry');
   if (registry.version !== 1) throw new Error('first-party profile registry version must be 1');
-  const rpcKinds = buildRpcKindMap(rpcRegistry);
+  const methodsById = new Map(runtime.codec_maps.map(row => [row.method_id, row]));
   if (!Array.isArray(registry.profiles) || registry.profiles.length === 0) throw new Error('profiles must be non-empty');
   const profileIds = new Set();
   const profiles = registry.profiles.map((profile, profileIndex) => {
@@ -94,13 +89,15 @@ function validateAndBuildModel(registry, rpcRegistry) {
       requirePlainObject(method, `${profileId} method[${methodIndex}]`);
       if (Object.hasOwn(method, 'capability')) throw new Error(`${profileId} must not duplicate capability authority`);
       rejectUnknownFields(method, METHOD_FIELDS, `${profileId} method[${methodIndex}]`);
-      const normalized = normalizeMethod(method, `${profileId} method[${methodIndex}]`);
-      if (seenMethods.has(normalized.methodId)) throw new Error(`duplicate method in ${profileId}: ${normalized.methodId}`);
-      seenMethods.add(normalized.methodId);
-      const rpcKind = rpcKinds.get(normalized.methodId);
-      if (!rpcKind) throw new Error(`unknown RPC method in ${profileId}: ${normalized.methodId}`);
-      if (!Object.hasOwn(nativeKind, rpcKind)) throw new Error(`unsupported protected RPC shape: ${normalized.methodId} ${rpcKind}`);
-      return { ...normalized, kind: rpcKind };
+      const methodId = requireString(method.method_id, `${profileId} method[${methodIndex}] method_id`);
+      if (!METHOD_ID_PATTERN.test(methodId)) throw new Error(`invalid or wildcard method id: ${methodId}`);
+      if (seenMethods.has(methodId)) throw new Error(`duplicate method in ${profileId}: ${methodId}`);
+      seenMethods.add(methodId);
+      const descriptor = methodsById.get(methodId);
+      if (!descriptor) throw new Error(`unknown RPC method in ${profileId}: ${methodId}`);
+      const { service, method: rpc, kind } = descriptor;
+      if (!Object.hasOwn(nativeKind, kind)) throw new Error(`unsupported protected RPC shape: ${methodId} ${kind}`);
+      return { methodId, service, rpc, methodName: `${rpc[0].toLowerCase()}${rpc.slice(1)}`, kind };
     });
     return {
       profileId,
@@ -116,32 +113,6 @@ function validateAndBuildModel(registry, rpcRegistry) {
     if (profile.identityClass !== identityClass) throw new Error(`${required} identity_class must be ${identityClass}`);
   }
   return { profiles };
-}
-
-function buildRpcKindMap(rpcRegistry) {
-  if (!Array.isArray(rpcRegistry?.services)) throw new Error('RPC method authority requires services');
-  const out = new Map();
-  for (const service of rpcRegistry.services) {
-    requireString(service?.name, 'RPC service name');
-    if (!Array.isArray(service.methods)) throw new Error(`RPC service ${service.name} requires methods`);
-    const wireService = service.name === 'AIService' ? 'RuntimeAiService'
-      : service.name === 'ConnectorService' ? 'RuntimeConnectorService' : service.name;
-    for (const method of service.methods) {
-      const name = requireString(method?.name, `${service.name} RPC name`);
-      const kind = requireString(method?.type, `${service.name}/${name} RPC type`);
-      out.set(`/nimi.runtime.v1.${wireService}/${name}`, kind);
-    }
-  }
-  return out;
-}
-
-function normalizeMethod(method, label) {
-  const methodId = requireString(method.method_id, `${label} method_id`);
-  if (methodId.includes('*') || !METHOD_ID_PATTERN.test(methodId)) throw new Error(`invalid or wildcard method id: ${methodId}`);
-  const match = METHOD_ID_PATTERN.exec(methodId);
-  const service = match[1];
-  const rpc = match[2];
-  return { methodId, service, rpc, methodName: `${rpc[0].toLowerCase()}${rpc.slice(1)}` };
 }
 
 const nativeKind = { unary: 'Unary', server_stream: 'ServerStream', client_stream: 'ClientStream' };
@@ -205,7 +176,7 @@ function renderElectronProfiles(model) {
 function renderSdkProfiles(model) {
   const sdkProfiles = model.profiles.map((profile) => ({
     ...profile,
-    methods: profile.methods.filter((method) => !SDK_RAW_HOST_METHOD_IDS.has(method.methodId)),
+    methods: profile.methods.filter((method) => !HOST_PRIVATE_RUNTIME_METHOD_IDS.includes(method.methodId)),
   }));
   const profiles = sdkProfiles.map((profile) => `  ${JSON.stringify(profile.profileId)}: {\n    identityClass: ${JSON.stringify(profile.identityClass)},\n    methods: {\n${profile.methods.map((method) => `      ${JSON.stringify(method.methodId)}: { typedMethod: ${JSON.stringify(method.methodName)}, kind: ${JSON.stringify(method.kind)} },`).join('\n')}\n    },\n  },`).join('\n');
   const groups = sdkProfiles.map((profile) => `  ${JSON.stringify(profile.profileId)}: ${JSON.stringify(profile.methods.map((method) => method.methodName))},`).join('\n');

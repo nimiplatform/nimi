@@ -29,6 +29,19 @@ export function runtimeRpcAuthPosture(methodId: string): RuntimeRpcAuthPosture |
 `;
 }
 
+export function validateRuntimeAuthPostures(methodIds, postures, rows) {
+  const missing = new Set(methodIds);
+  const allowed = new Set(postures.map(entry => entry.value));
+  for (const { methodId, posture } of rows) {
+    if (!missing.delete(methodId)) {
+      const issue = methodIds.includes(methodId) ? 'duplicate' : 'unknown';
+      throw new Error(`${issue} Runtime RPC auth posture method: ${methodId}`);
+    }
+    if (!allowed.has(posture)) throw new Error(`unknown Runtime RPC auth posture for ${methodId}: ${posture}`);
+  }
+  if (missing.size) throw new Error(`missing Runtime RPC auth posture: ${[...missing].join(', ')}`);
+}
+
 export function writeTypescriptRuntimeAuthPostureProjection(runtime, publicRuntime) {
   const index = readYaml(AUTH_POSTURE_INDEX);
   const rows = [];
@@ -44,12 +57,7 @@ export function writeTypescriptRuntimeAuthPostureProjection(runtime, publicRunti
       rows.push({ methodId, posture });
     }
   }
-  const methodIds = new Set(runtime.method_ids);
-  const duplicateIds = rows.filter((row, index) => rows.findIndex((candidate) => candidate.methodId === row.methodId) !== index);
-  const unknownIds = rows.filter((row) => !methodIds.has(row.methodId));
-  if (duplicateIds.length || unknownIds.length) {
-    throw new Error(`Runtime RPC auth posture projection mismatch: duplicates=${duplicateIds.length} unknown=${unknownIds.length}`);
-  }
+  validateRuntimeAuthPostures(runtime.method_ids, index.posture_enum, rows);
   const publicMethodIds = new Set(publicRuntime.method_ids);
   writeText(
     'sdks/typescript/core-generated/runtime-rpc-auth-posture.ts',
