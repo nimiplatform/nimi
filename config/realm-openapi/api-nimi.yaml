@@ -1857,6 +1857,21 @@ components:
         - sizeBytes
         - mimeType
       type: object
+    CreatePersonaCharacterConflictDto:
+      oneOf:
+        - $ref: '#/components/schemas/AuthErrorDto'
+        - additionalProperties: false
+          properties:
+            code:
+              enum:
+                - persona_id_conflict
+              type: string
+            message:
+              type: string
+          required:
+            - code
+            - message
+          type: object
     CreatePersonaCharacterCoreDto:
       additionalProperties: false
       properties:
@@ -2100,6 +2115,26 @@ components:
         - nextCursor
         - hasNext
       type: object
+    DeletePersonaCharacterConflictDto:
+      oneOf:
+        - $ref: '#/components/schemas/AuthErrorDto'
+        - additionalProperties: false
+          properties:
+            error:
+              enum:
+                - Conflict
+              type: string
+            message:
+              type: string
+            statusCode:
+              enum:
+                - 409
+              type: integer
+          required:
+            - statusCode
+            - message
+            - error
+          type: object
     EditMessageInputDto:
       properties:
         payload:
@@ -2298,6 +2333,21 @@ components:
         - cancel
         - remove
       type: string
+    FriendshipActionConflictDto:
+      oneOf:
+        - $ref: '#/components/schemas/AuthErrorDto'
+        - additionalProperties: false
+          properties:
+            code:
+              enum:
+                - FRIENDSHIP_STATE_CHANGED
+              type: string
+            message:
+              type: string
+          required:
+            - code
+            - message
+          type: object
     FriendshipActionDto:
       properties:
         action:
@@ -4480,6 +4530,21 @@ components:
       required:
         - items
       type: object
+    ReplacePersonaCharacterConflictDto:
+      oneOf:
+        - $ref: '#/components/schemas/AuthErrorDto'
+        - additionalProperties: false
+          properties:
+            code:
+              enum:
+                - persona_version_conflict
+              type: string
+            message:
+              type: string
+          required:
+            - code
+            - message
+          type: object
     ReplacePersonaCharacterCoreDto:
       additionalProperties: false
       properties:
@@ -5604,6 +5669,134 @@ components:
         - canonicalByteLength
         - canonicalBytes
       type: object
+    SourceMaterializationConflictDto:
+      oneOf:
+        - $ref: '#/components/schemas/AuthErrorDto'
+        - additionalProperties: false
+          properties:
+            error:
+              enum:
+                - Conflict
+              type: string
+            message:
+              type: string
+            statusCode:
+              enum:
+                - 409
+              type: integer
+          required:
+            - statusCode
+            - message
+            - error
+          type: object
+        - additionalProperties: false
+          properties:
+            code:
+              enum:
+                - source_materialization_invalid
+              type: string
+            message:
+              type: string
+          required:
+            - code
+            - message
+          type: object
+        - additionalProperties: false
+          properties:
+            code:
+              enum:
+                - source_materialization_profile_incomplete
+              type: string
+            profileCoverage:
+              $ref: '#/components/schemas/ProfileCoverageManifestV1Dto'
+          required:
+            - code
+            - profileCoverage
+          type: object
+        - additionalProperties: false
+          properties:
+            code:
+              enum:
+                - source_materialization_not_ready
+              type: string
+            readiness:
+              $ref: '#/components/schemas/ReadinessResultDto'
+          required:
+            - code
+            - readiness
+          type: object
+        - additionalProperties: false
+          properties:
+            code:
+              enum:
+                - source_materialization_media_unavailable
+              type: string
+            message:
+              type: string
+          required:
+            - code
+            - message
+          type: object
+        - additionalProperties: false
+          properties:
+            code:
+              enum:
+                - source_materialization_media_unavailable
+              type: string
+            issues:
+              items:
+                $ref: '#/components/schemas/PersonaMediaIssueDto'
+              type: array
+            message:
+              type: string
+          required:
+            - code
+            - message
+            - issues
+          type: object
+        - additionalProperties: false
+          properties:
+            code:
+              enum:
+                - unstable_external_reference
+              type: string
+            issues:
+              items:
+                type: string
+              type: array
+            label:
+              type: string
+          required:
+            - code
+            - label
+            - issues
+          type: object
+        - additionalProperties: false
+          properties:
+            code:
+              enum:
+                - source_materialization_source_projection_invalid
+              type: string
+            component:
+              type: string
+            issues:
+              items:
+                additionalProperties: false
+                properties:
+                  message:
+                    type: string
+                  path:
+                    type: string
+                required:
+                  - path
+                  - message
+                type: object
+              type: array
+          required:
+            - code
+            - component
+            - issues
+          type: object
     SourceMaterializationJwkDto:
       additionalProperties: false
       properties:
@@ -6104,9 +6297,6 @@ components:
       type: object
     UpdateUserSettingsDto:
       properties:
-        accountVisibility:
-          allOf:
-            - $ref: '#/components/schemas/Visibility'
         dmVisibility:
           allOf:
             - $ref: '#/components/schemas/Visibility'
@@ -6116,12 +6306,6 @@ components:
         friendRequestVisibility:
           allOf:
             - $ref: '#/components/schemas/FriendRequestVisibility'
-        mentionVisibility:
-          allOf:
-            - $ref: '#/components/schemas/Visibility'
-        nsfwChatEnabled:
-          description: Allow NSFW interactions with admitted runtime sources
-          type: boolean
         onlineStatusVisibility:
           allOf:
             - $ref: '#/components/schemas/Visibility'
@@ -6135,9 +6319,6 @@ components:
         profileVisibility:
           allOf:
             - $ref: '#/components/schemas/Visibility'
-        showSensitiveContent:
-          description: Allow viewing of R18/Sensitive content
-          type: boolean
         socialVisibility:
           allOf:
             - $ref: '#/components/schemas/Visibility'
@@ -10578,6 +10759,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/RuntimeClientAppAuthorizationResultDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication state conflict
       summary: >-
         Confirm my current sign-in inline for Nimi Home without approving host
         access
@@ -10600,6 +10787,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/RuntimeClientOwnerAuthorizationResultDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication state conflict
       summary: >-
         Confirm my identity inline for an official Runtime manager on its
         verified origin
@@ -10795,6 +10988,10 @@ paths:
                 $ref: '#/components/schemas/FriendshipActionResultDto'
           description: ''
         '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FriendshipActionConflictDto'
           description: The request or relationship no longer matches the action.
       security:
         - bearer: []
@@ -11922,6 +12119,10 @@ paths:
             Invalid source fields or media. Media errors include issues with
             path, refId and code.
         '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatePersonaCharacterConflictDto'
           description: >-
             persona_id_conflict. Read the existing source before deciding
             whether to retry.
@@ -11955,6 +12156,10 @@ paths:
         '404':
           description: PersonaCharacterCore not found
         '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeletePersonaCharacterConflictDto'
           description: PersonaCharacterCore is public, published, or referenced
       security:
         - bearer: []
@@ -12017,6 +12222,10 @@ paths:
         '403':
           description: Source or selected World not writable by this account.
         '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReplacePersonaCharacterConflictDto'
           description: persona_version_conflict. Re-read before merging and resubmitting.
       security:
         - bearer: []
@@ -12086,6 +12295,10 @@ paths:
             Authenticated account or source visibility does not permit
             materialization
         '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SourceMaterializationConflictDto'
           description: Canonical source or dependency is stale or not ready
       security:
         - bearer: []
