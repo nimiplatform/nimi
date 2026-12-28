@@ -185,6 +185,7 @@ func readFormalAppManifest(releaseRoot string, manifestPath string) (FormalAppRe
 		return FormalAppRelease{}, nil, errFormalAppReleaseUnavailable
 	}
 	return FormalAppRelease{
+		DeclaredAISlotIDs:    nimiapppackage.DeclaredAISlotIDs(parsed.AISlots),
 		EmbodimentFormats:    parsed.EmbodimentFormats,
 		AcceptsPCWorkHandoff: parsed.AcceptsPCWorkHandoff,
 		AcceptsPartnerChat:   parsed.AcceptsPartnerChat,

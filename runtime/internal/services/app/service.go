@@ -154,6 +154,7 @@ type Service struct {
 	approvedAppCatalog          ApprovedAppCatalogProvider
 	appInstallCoordinator       *nimiappinstall.Coordinator
 	managedWebCarrierResolver   protectedlocal.ManagedWebCarrierResolver
+	homeHarness                 *nimiappinstall.InstalledLaunch
 	formalAppReleaseResolver    FormalAppReleaseResolver
 	formalAppSourceDevelopment  bool
 	sourceDevelopmentHosts      map[string]protectedlocal.Identifier // guarded by installedAppRegistrationMu

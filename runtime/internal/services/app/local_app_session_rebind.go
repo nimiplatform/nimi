@@ -231,7 +231,7 @@ func (s *Service) revalidateLocalAppRebindSource(ctx context.Context, connection
 		}
 		return registration, err
 	}
-	if connection.TrustClass() == protectedlocal.LocalAppTrustBuiltIn && registration.BindingSlot != "" {
+	if connection.TrustClass() == protectedlocal.LocalAppTrustBuiltIn && registration.BindingSlot != "" && !IsHomeHarness(registration) {
 		if err := protectedlocal.RevalidateDesktopConnectionProcess(ctx, previous.desktopOwner); err != nil {
 			return localappkernel.Registration{}, err
 		}
@@ -242,10 +242,10 @@ func (s *Service) revalidateLocalAppRebindSource(ctx context.Context, connection
 		return s.registerFormalAppRelease(ctx, previous.appID, registration.BindingSlot, process)
 	}
 	lease := s.installedLaunch(previous.launchCorrelation[:])
-	if lease == nil || s.appInstallCoordinator == nil {
+	if lease == nil {
 		return localappkernel.Registration{}, errLocalDevelopmentLaunchMismatch
 	}
-	err = s.appInstallCoordinator.WithInstalledLaunch(ctx, previous.registrationHandle, func(current nimiappinstall.InstalledLaunch) error {
+	err = s.withInstalledLaunch(ctx, previous.registrationHandle, false, func(current nimiappinstall.InstalledLaunch) error {
 		if current.RuntimeEntry != lease.verified.RuntimeEntry || current.WorkingDirectory != lease.verified.WorkingDirectory ||
 			current.ExecutableDigest != lease.verified.ExecutableDigest ||
 			current.CarrierExecutablePath != lease.policy.HostExecutablePath || current.CarrierExecutableDigest != lease.policy.HostExecutableDigest ||

@@ -57,7 +57,7 @@ func (s *Service) PrepareInstalledAppLaunch(ctx context.Context, req *runtimev1.
 	if err := requireInstalledAppControl(ctx); err != nil {
 		return nil, err
 	}
-	if s == nil || s.appInstallCoordinator == nil || s.localAppKernel == nil || req == nil {
+	if s == nil || s.localAppKernel == nil || req == nil {
 		return nil, installedLaunchUnavailable()
 	}
 	selector := req.GetLaunchSelector()
@@ -86,8 +86,11 @@ func (s *Service) PrepareInstalledAppLaunch(ctx context.Context, req *runtimev1.
 			s.logger.Info("installed App prepare completed", "duration_ms", time.Since(started).Milliseconds())
 		}
 	}()
-	err := s.appInstallCoordinator.PrepareInstalledLaunch(ctx, string(selector), func(verified nimiappinstall.InstalledLaunch) error {
+	err := s.withInstalledLaunch(ctx, string(selector), true, func(verified nimiappinstall.InstalledLaunch) error {
 		trustClass, supportedSource := installedPackageTrustClass(verified.Registration.SourceClass)
+		if IsHomeHarness(verified.Registration) {
+			trustClass = protectedlocal.LocalAppTrustBuiltIn
+		}
 		if !supportedSource {
 			return installedLaunchMismatch()
 		}
@@ -269,7 +272,7 @@ func (s *Service) bindInstalledAppProcess(ctx context.Context, req *runtimev1.Bi
 		}
 	}()
 	var deadline time.Time
-	err = s.appInstallCoordinator.WithInstalledLaunch(ctx, lease.policy.RegistrationHandle, func(current nimiappinstall.InstalledLaunch) error {
+	err = s.withInstalledLaunch(ctx, lease.policy.RegistrationHandle, false, func(current nimiappinstall.InstalledLaunch) error {
 		if current.Registration.SourceClass == localappkernel.SourceClassVerified {
 			account, generation, accountOK := s.authenticatedRuntimeAccount(ctx)
 			if !accountOK {

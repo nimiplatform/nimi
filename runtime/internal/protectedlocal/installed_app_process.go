@@ -1,5 +1,7 @@
 package protectedlocal
 
+const HomeHarnessExecutionProfile = "nimi-home-harness-v1"
+
 // InstalledAppProcessPolicy comes only from Runtime's committed package
 // verification and the current protected Desktop connection.
 type InstalledAppProcessPolicy struct {
@@ -19,5 +21,6 @@ func (policy InstalledAppProcessPolicy) valid() bool {
 		policy.SupervisorProcess.validate() == nil &&
 		((policy.ExecutionProfileRef == "windows-user-mode-as-invoker-v1" && policy.SupervisorProcess.OS == OSWindows) ||
 			(policy.ExecutionProfileRef == "macos-user-mode-same-session-v1" && policy.SupervisorProcess.OS == OSMacOS) ||
-			(policy.ExecutionProfileRef == ManagedWebExecutionProfileRef && (policy.SupervisorProcess.OS == OSWindows || policy.SupervisorProcess.OS == OSMacOS)))
+			(policy.ExecutionProfileRef == ManagedWebExecutionProfileRef && (policy.SupervisorProcess.OS == OSWindows || policy.SupervisorProcess.OS == OSMacOS)) ||
+			(policy.ExecutionProfileRef == HomeHarnessExecutionProfile && policy.TrustClass == LocalAppTrustBuiltIn && (policy.SupervisorProcess.OS == OSWindows || policy.SupervisorProcess.OS == OSMacOS)))
 }

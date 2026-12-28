@@ -20,6 +20,10 @@ func (s *Service) registerSourceDevelopmentPlatformApp(ctx context.Context, appI
 	if err != nil {
 		return localappkernel.Registration{}, fmt.Errorf("resolve platform source manifest: %w", err)
 	}
+	return s.registerPlatformSourceLocked(ctx, appID, bindingSlot, source, process.ExecutableDigest)
+}
+
+func (s *Service) registerPlatformSourceLocked(ctx context.Context, appID, bindingSlot string, source FormalAppRelease, host protectedlocal.Identifier) (localappkernel.Registration, error) {
 	if source.AppID != appID || source.SourceRef != "platform-app:"+appID ||
 		!filepath.IsAbs(source.InstallRoot) || source.ManifestRef != filepath.Join(source.InstallRoot, "nimi.app.yaml") ||
 		source.ImmutableLineageID != "" || len(source.ProvenanceAttestationRefs) != 0 || source.ProvenanceRevision != 0 ||
@@ -29,14 +33,14 @@ func (s *Service) registerSourceDevelopmentPlatformApp(ctx context.Context, appI
 	// The first verified peer binds this Runtime composition to the native
 	// Host bytes. An older connection cannot overwrite a newer witness. Native
 	// Host upgrades are re-evaluated by the next source Runtime composition.
-	if digest, bound := s.sourceDevelopmentHosts[bindingSlot]; bound && digest != process.ExecutableDigest {
+	if digest, bound := s.sourceDevelopmentHosts[bindingSlot]; bound && digest != host {
 		return localappkernel.Registration{}, errLocalDevelopmentSessionRevoked
 	}
 	current, currentErr := s.localAppKernel.Registrations().GetActiveByBindingSlot(ctx, bindingSlot)
 	if currentErr != nil && !errors.Is(currentErr, localappkernel.ErrNotFound) {
 		return localappkernel.Registration{}, currentErr
 	}
-	hostDigest := protectedExecutableDigestRef(process.ExecutableDigest)
+	hostDigest := protectedExecutableDigestRef(host)
 	unchanged := currentErr == nil && current.IsPlatformSourceDevelopment() && current.AppID == appID &&
 		current.DisplayName == source.DisplayName && current.ProjectRoot == source.InstallRoot &&
 		current.ManifestPath == source.ManifestRef && current.HostExecutableDigest == hostDigest &&
@@ -61,6 +65,6 @@ func (s *Service) registerSourceDevelopmentPlatformApp(ctx context.Context, appI
 	if s.sourceDevelopmentHosts == nil {
 		s.sourceDevelopmentHosts = make(map[string]protectedlocal.Identifier)
 	}
-	s.sourceDevelopmentHosts[bindingSlot] = process.ExecutableDigest
+	s.sourceDevelopmentHosts[bindingSlot] = host
 	return registration, nil
 }

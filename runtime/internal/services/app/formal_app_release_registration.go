@@ -19,6 +19,7 @@ var errFormalAppReleaseUnavailable = errors.New("formal App release registration
 // facts. Protected transport contributes the exact executable witness, not
 // declaration coverage.
 type FormalAppRelease struct {
+	DeclaredAISlotIDs         []string
 	EmbodimentFormats         []string
 	AcceptsPCWorkHandoff      bool
 	AcceptsPartnerChat        bool
@@ -64,7 +65,11 @@ func (s *Service) registerFormalAppRelease(
 	if release.DesktopExecutableDigest != (protectedlocal.Identifier{}) && process.ExecutableDigest != release.DesktopExecutableDigest {
 		return localappkernel.Registration{}, errLocalDevelopmentSessionRevoked
 	}
-	input, err := formalAppInstalledRegistrationInput(appID, release, process.ExecutableDigest)
+	return s.registerPlatformRelease(ctx, appID, bindingSlot, release, process.ExecutableDigest)
+}
+
+func (s *Service) registerPlatformRelease(ctx context.Context, appID, bindingSlot string, release FormalAppRelease, digest protectedlocal.Identifier) (localappkernel.Registration, error) {
+	input, err := formalAppInstalledRegistrationInput(appID, release, digest)
 	if err != nil {
 		return localappkernel.Registration{}, err
 	}
