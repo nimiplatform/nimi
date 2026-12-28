@@ -1,4 +1,4 @@
-import { copyFile, mkdir } from 'node:fs/promises';
+import { copyFile, cp, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { assertNoCompilerSourceMaps } from './release-source-maps.mjs';
 
@@ -22,6 +22,12 @@ const WINDOWS_ELECTRON_BUNDLES = [
 export const REQUIRED_WINDOWS_ELECTRON_ASAR_ENTRIES = Object.freeze([
   'dist/index.html',
   'dist/system-entry.html',
+  'dist-electron/harness/package.json',
+  'dist-electron/harness/dist-electron/app-icon.ico',
+  'dist-electron/harness/dist/index.html',
+  'dist-electron/harness/dist-electron/main.js',
+  'dist-electron/harness/dist-electron/engine-worker.js',
+  'dist-electron/harness/dist-electron/preload.cjs',
   ...WINDOWS_ELECTRON_BUNDLES.map(name => `dist-electron/${name}`),
   'node_modules/@img/sharp-win32-x64/index.cjs',
   'node_modules/@nimiplatform/kit-protected-local-win32-x64/index.cjs',
@@ -33,6 +39,7 @@ export const REQUIRED_WINDOWS_ELECTRON_ASAR_ENTRIES = Object.freeze([
 export async function stageWindowsElectronBundles({ sourceRoot, electronBundleRoot }) {
   const destination = path.join(sourceRoot, 'dist-electron');
   await mkdir(destination, { recursive: true });
+  await cp(path.join(electronBundleRoot, 'harness'), path.join(destination, 'harness'), { recursive: true, errorOnExist: true, force: false });
   await Promise.all(WINDOWS_ELECTRON_BUNDLES.map(name => (
     copyFile(path.join(electronBundleRoot, name), path.join(destination, name))
   )));

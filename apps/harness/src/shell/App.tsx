@@ -3,13 +3,13 @@ import type { NimiDeclaredAiSlot, NimiShellBootstrap, NimiShellElement } from '@
 import { registerNimiShellElements } from '@nimiplatform/app-shell/runtime';
 import { NimiToaster } from '@nimiplatform/kit/ui';
 import { NimiAppChrome } from '@nimiplatform/kit/ui/app-chrome';
-import appPackage from '../../package.json';
 import { useI18n } from '../i18n.js';
 import { useAppTheme } from '../theme.js';
 import { AppNavigationProvider, useAppNavigation } from './routes/app-navigation.js';
 import { AuthenticatedShell } from './authenticated-shell.js';
 import { useTargetAppSession } from './workbench-target-adapter.js';
 
+declare const __NIMI_HARNESS_VERSION__: string;
 declare const __NIMI_APP_SHELL_BOOTSTRAP__: NimiShellBootstrap & {
   appId: string;
   displayName: string;
@@ -83,7 +83,7 @@ function AppFrame() {
   return (
     <div ref={windowRef} className="harness-window">
       <NimiAppChrome
-        metadata={{ name: __NIMI_APP_SHELL_BOOTSTRAP__.displayName, version: appPackage.version }}
+        metadata={{ name: __NIMI_APP_SHELL_BOOTSTRAP__.displayName, version: __NIMI_HARNESS_VERSION__ }}
         locale={locale}
         navigation={owner.navigation}
         navigationEnabled={owner.ready}

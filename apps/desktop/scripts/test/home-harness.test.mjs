@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { buildHomeHarness } from '../lib/home-harness.mjs';
+
+test('incremental workbench builds retire only their own obsolete split chunks', async t => {
+  const out = await mkdtemp(path.join(tmpdir(), 'nimi-home-harness-'));
+  t.after(() => rm(out, { recursive: true, force: true }));
+  await buildHomeHarness(out, '0.1.0');
+  const root = path.join(out, 'harness');
+  const main = path.join(root, 'dist-electron');
+  const assets = path.join(root, 'dist', 'assets');
+  const previousApp = (await readdir(assets)).find(file => /^App-.*\.js$/u.test(file));
+  assert.ok(previousApp);
+  const files = await readdir(main);
+  const chunk = files.find(file => file.startsWith('chunk-'));
+  assert.ok(chunk);
+  const stale = path.join(main, 'old-entry-ABCDEFGH.js');
+  await copyFile(path.join(main, chunk), stale);
+  const unrelated = path.join(main, 'notes-ABCDEFGH.js');
+  await writeFile(unrelated, 'keep');
+  await mkdir(path.join(main, 'folder-ABCDEFGH.js'));
+  await buildHomeHarness(out, '0.2.0');
+  const renderer = await readdir(assets);
+  assert.ok(!renderer.includes(previousApp));
+  assert.ok(renderer.some(file => /^App-.*\.js$/u.test(file)));
+  const rebuilt = await readdir(main);
+  assert.ok(!rebuilt.includes(path.basename(stale)));
+  assert.ok(files.every(file => rebuilt.includes(file)));
+  assert.ok(rebuilt.includes('folder-ABCDEFGH.js'));
+  assert.equal(await readFile(unrelated, 'utf8'), 'keep');
+  assert.equal(JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')).version, '0.2.0');
+  assert.match(await readFile(path.join(root, 'dist', 'index.html'), 'utf8'), /<script/u);
+});

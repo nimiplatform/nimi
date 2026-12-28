@@ -1,4 +1,6 @@
 import { build } from 'esbuild';
+import { readFile } from 'node:fs/promises';
+import { buildHomeHarness } from './lib/home-harness.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -101,3 +103,4 @@ stageManagedWebPlatformShell({
   outDir,
   allowAutoBuild: !releaseBuild,
 });
+await buildHomeHarness(outDir, JSON.parse(await readFile(path.join(appRoot, 'package.json'), 'utf8')).version);

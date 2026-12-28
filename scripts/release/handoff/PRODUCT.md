@@ -35,7 +35,7 @@ Nimi is a user-controlled AI foundation for multiple devices. Today it ships as 
 - “聊天与联系人”中的好友私聊与个人 AI 伙伴对话分开。Local Agent 是伙伴在本机的执行主体。Conversation 保留已提交的对话。中断或网络恢复时先检查已提交状态，避免重复提交。Memory 由 Cognition 管理，伙伴之间有边界。选择云模型时，相关记忆片段可能作为上下文发送给服务商。
 - 在 Home 可以快速交流。若有支持接收伙伴会话且已安装获准的聊天 App，可设为默认并清除选择。织羽是独立聊天应用，发布和兼容状态另查。独立 Nimi Avatar 是可选呈现，聊天不以浮窗为前提。
 - 开启自主生活后，Runtime 可以在其正常运行和资源可用时推进伙伴日常，无须安装 Utopia。主动联系受用户开关、通知与可用条件约束，不能承诺固定联系频率或关机后持续。Utopia 用于查看和编辑生活空间，发布状态另查对应发行记录与目录。
-- Agent Work 将目标和执行分开。为新任务选择一个获准的 PC 工作区接收应用，例如支持该契约的 Harness。用户检查并确认简报，接收方按授权处理任务，文件操作在接收方审阅。不要暗示完整私聊自动转发。改选接收方不转移执行中的任务。Harness 在工程中声明了任务接收及提供和消费 Integration。它与第三方 DeepSeek Harness 分开识别。
+- 当前源码中的 Nimi Harness 是随桌面版 Home 安装和更新的电脑工作台。用户核对并确认交办内容后，新任务默认交给工作台。改选其他接收应用只影响后续新任务。已有任务保留原接收方，文件修改在电脑上审阅。交办只传递已确认的内容。介绍可下载版本前，先核对该版的产品清单。Nimi Harness 和第三方 DeepSeek Harness 是两个产品。
 - 核对 `inventory.installers[].bundledApps` 后再说明预装情况。未出现在公开目录的产品不提供安装 CTA。Lab 供本地开发调试。hello-nimi-app、pc-app-tunnel 是示例。仓库路径或演示截图也不能作上架证明。平台自有应用以详情 origin、publisher、repository 为准，按当前目录筛选核对。已适配的开源软件还应保留原作者、上游与各自许可证。
 
 ## 模型、权限和执行位置

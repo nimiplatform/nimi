@@ -112,7 +112,7 @@ test('Electron main receives the declared slots in development, managed host and
     await createPackage(managed, archive);
     for (const launch of [path.join(dev, 'main.cjs'), managed, archive]) {
       const { stdout } = await run(electron, ['--user-data-dir=' + path.join(root, 'profile'), launch], {
-        cwd: root, env: { ...process.env, NIMI_APP_DECLARED_AI_SLOTS: slots.join(',') }, timeout: 30_000,
+        env: { ...process.env, NIMI_APP_DECLARED_AI_SLOTS: slots.join(',') }, timeout: 30_000,
       });
       const report = JSON.parse(stdout.trim().split(/\r?\n/).find(line => line.startsWith('{')));
       assert.equal(report.admittedModel, 'slot:main');

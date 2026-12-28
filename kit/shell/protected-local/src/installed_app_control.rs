@@ -10,7 +10,7 @@ use crate::{
     InstalledAppLaunchOutcome, InstalledAppRunAccess, NimiHostError, NimiHostErrorReasonCode,
 };
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tonic::{transport::Channel, Code, Status};
@@ -23,6 +23,8 @@ const EXECUTION_PROFILE: &str = "macos-user-mode-same-session-v1";
 const MANAGED_WEB_EXECUTION_PROFILE: &str = "nimi-managed-web-v1";
 const MANAGED_WEB_LAUNCH_ARGUMENT: &str = "--nimi-managed-web-app";
 const MANAGED_WEB_PAYLOAD_DIGEST_PREFIX: &str = "--nimi-payload-digest=";
+const HOME_HARNESS_EXECUTION_PROFILE: &str = "nimi-home-harness-v1";
+const HOME_HARNESS_LAUNCH_ARGUMENT: &str = "--nimi-home-harness";
 fn runs() -> &'static Mutex<Runs> {
     static RUNS: OnceLock<Mutex<Runs>> = OnceLock::new();
     RUNS.get_or_init(|| Mutex::new(HashMap::new()))
@@ -65,11 +67,7 @@ pub(crate) async fn launch(
         .await
         .map_err(runtime_error)?
         .into_inner();
-    let is_managed_web = prepared.execution_profile_ref == MANAGED_WEB_EXECUTION_PROFILE;
-    if prepared.reason_code != ReasonCode::ActionExecuted as i32
-        || (!is_managed_web && prepared.execution_profile_ref != EXECUTION_PROFILE)
-        || (!is_managed_web && !prepared.arguments.is_empty())
-    {
+    if prepared.reason_code != ReasonCode::ActionExecuted as i32 {
         return Err(invalid());
     }
     let id: [u8; 32] = prepared.launch_id.try_into().map_err(|_| invalid())?;
@@ -96,10 +94,19 @@ pub(crate) async fn launch(
         if expected == [0; 32] {
             return Err(invalid());
         }
+        let role = installed_role(
+            &prepared.execution_profile_ref,
+            &prepared.app_id,
+            &executable,
+            &prepared.arguments,
+            &cwd,
+        )?;
+        if role != InstalledRole::Native {
+            validate_shared_carrier(&executable, &prepared.arguments, &cwd, role)?;
+        }
         let profile = crate::host_profile::prepare(host_storage)?
             .with_declared_ai_slots(prepared.declared_ai_slot_ids);
-        let mut process = if is_managed_web {
-            validate_managed_web_installed_launch(&executable, &prepared.arguments, &cwd)?;
+        let mut process = if role != InstalledRole::Native {
             SupervisedDevelopmentProcess::create_verified_managed_web(
                 &executable,
                 &prepared.arguments,
@@ -107,9 +114,6 @@ pub(crate) async fn launch(
                 &profile,
             )?
         } else {
-            if !executable.is_absolute() || executable.parent() != Some(cwd.as_path()) {
-                return Err(invalid());
-            }
             // Runtime checks the committed Host before preparation and independently
             // hashes the actual suspended child image during bind. Rehashing here
             // would neither pin the file nor add a stronger process identity.
@@ -321,26 +325,84 @@ pub(crate) fn valid_managed_web_payload_digest_arg(value: &str) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-fn validate_managed_web_installed_launch(
-    executable: &std::path::Path,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum InstalledRole {
+    Native,
+    ManagedWeb,
+    HomeHarness,
+}
+
+// Only the two fixed carrier roles may supply arguments to an installed Host.
+fn installed_role(
+    profile: &str,
+    app_id: &str,
+    executable: &Path,
     arguments: &[String],
-    cwd: &std::path::Path,
+    cwd: &Path,
+) -> Result<InstalledRole, NimiHostError> {
+    if !executable.is_absolute()
+        || (profile != MANAGED_WEB_EXECUTION_PROFILE && executable.parent() != Some(cwd))
+    {
+        return Err(invalid());
+    }
+    if profile == EXECUTION_PROFILE && arguments.is_empty() {
+        return Ok(InstalledRole::Native);
+    }
+    let role_arguments = if cfg!(any(
+        all(
+            target_os = "windows",
+            feature = "windows-source-local-development"
+        ),
+        all(
+            target_os = "macos",
+            feature = "macos-source-local-development"
+        )
+    )) {
+        arguments.get(1..).ok_or_else(invalid)?
+    } else {
+        arguments
+    };
+    match (profile, role_arguments) {
+        (HOME_HARNESS_EXECUTION_PROFILE, [flag])
+            if app_id == "nimi.harness" && flag == HOME_HARNESS_LAUNCH_ARGUMENT =>
+        {
+            Ok(InstalledRole::HomeHarness)
+        }
+        (MANAGED_WEB_EXECUTION_PROFILE, [flag, digest])
+            if flag == MANAGED_WEB_LAUNCH_ARGUMENT
+                && valid_managed_web_payload_digest_arg(digest) =>
+        {
+            Ok(InstalledRole::ManagedWeb)
+        }
+        _ => Err(invalid()),
+    }
+}
+
+fn validate_shared_carrier(
+    executable: &Path,
+    _arguments: &[String],
+    cwd: &Path,
+    role: InstalledRole,
 ) -> Result<(), NimiHostError> {
-    if !executable.is_absolute() || !cwd.is_absolute() || !cwd.is_dir() {
+    if !cwd.is_absolute() || !cwd.is_dir() {
         return Err(invalid());
     }
     let canonical_exe = std::fs::canonicalize(executable).map_err(|_| invalid())?;
     if !canonical_exe.is_file() {
         return Err(invalid());
     }
-    #[cfg(all(target_os = "windows", not(feature = "windows-source-local-development")))]
+    let harness = role == InstalledRole::HomeHarness;
+    if harness
+        && canonical_exe.parent()
+            != Some(std::fs::canonicalize(cwd).map_err(|_| invalid())?.as_path())
     {
-        if arguments.len() != 2
-            || arguments[0] != MANAGED_WEB_LAUNCH_ARGUMENT
-            || !valid_managed_web_payload_digest_arg(&arguments[1])
-        {
-            return Err(invalid());
-        }
+        return Err(invalid());
+    }
+    #[cfg(all(
+        target_os = "windows",
+        not(feature = "windows-source-local-development")
+    ))]
+    {
         let current_exe = std::env::current_exe()
             .and_then(std::fs::canonicalize)
             .map_err(|_| invalid())?;
@@ -356,14 +418,14 @@ fn validate_managed_web_installed_launch(
     }
     #[cfg(all(target_os = "windows", feature = "windows-source-local-development"))]
     {
-        if arguments.len() != 3
-            || arguments[1] != MANAGED_WEB_LAUNCH_ARGUMENT
-            || !valid_managed_web_payload_digest_arg(&arguments[2])
+        let entry = Path::new(&_arguments[0]);
+        if harness
+            && (!entry.is_absolute()
+                || !entry.ends_with("apps/desktop/dist-electron/managed-web-carrier.js"))
         {
             return Err(invalid());
         }
-        let entry_path = std::fs::canonicalize(std::path::Path::new(&arguments[0]))
-            .map_err(|_| invalid())?;
+        let entry_path = std::fs::canonicalize(entry).map_err(|_| invalid())?;
         if !entry_path.is_file() {
             return Err(invalid());
         }
@@ -396,12 +458,6 @@ fn validate_managed_web_installed_launch(
     }
     #[cfg(all(target_os = "macos", not(feature = "macos-source-local-development")))]
     {
-        if arguments.len() != 2
-            || arguments[0] != MANAGED_WEB_LAUNCH_ARGUMENT
-            || !valid_managed_web_payload_digest_arg(&arguments[1])
-        {
-            return Err(invalid());
-        }
         let expected_carrier =
             std::path::Path::new(crate::macos_supervised_process::MACOS_LOCAL_APP_HOST_PATH);
         let canonical_expected = std::fs::canonicalize(expected_carrier).map_err(|_| invalid())?;
@@ -412,14 +468,14 @@ fn validate_managed_web_installed_launch(
     }
     #[cfg(all(target_os = "macos", feature = "macos-source-local-development"))]
     {
-        if arguments.len() != 3
-            || arguments[1] != MANAGED_WEB_LAUNCH_ARGUMENT
-            || !valid_managed_web_payload_digest_arg(&arguments[2])
+        let entry = Path::new(&_arguments[0]);
+        if harness
+            && (!entry.is_absolute()
+                || !entry.ends_with("apps/desktop/macos/local-app-host/main.mjs"))
         {
             return Err(invalid());
         }
-        let entry_path = std::fs::canonicalize(std::path::Path::new(&arguments[0]))
-            .map_err(|_| invalid())?;
+        let entry_path = std::fs::canonicalize(entry).map_err(|_| invalid())?;
         if !entry_path.is_file() || entry_path.file_name() != Some(std::ffi::OsStr::new("main.mjs"))
         {
             return Err(invalid());
@@ -482,6 +538,89 @@ fn runtime_error(status: Status) -> NimiHostError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn installed_roles_accept_only_their_own_arguments_and_working_directory() {
+        let root = std::env::temp_dir();
+        let cwd = root.join("host");
+        let exe = cwd.join("carrier");
+        let mut args = Vec::new();
+        #[cfg(all(target_os = "windows", feature = "windows-source-local-development"))]
+        args.push(
+            root.join("apps/desktop/dist-electron/managed-web-carrier.js")
+                .to_string_lossy()
+                .into_owned(),
+        );
+        #[cfg(all(target_os = "macos", feature = "macos-source-local-development"))]
+        args.push(
+            root.join("apps/desktop/macos/local-app-host/main.mjs")
+                .to_string_lossy()
+                .into_owned(),
+        );
+        let mut web = args.clone();
+        web.push(MANAGED_WEB_LAUNCH_ARGUMENT.into());
+        web.push(format!("--nimi-payload-digest=sha256:{}", "a".repeat(64)));
+        args.push(HOME_HARNESS_LAUNCH_ARGUMENT.into());
+        let harness = |id: &str, args: &[String], dir: &Path| {
+            installed_role(HOME_HARNESS_EXECUTION_PROFILE, id, &exe, args, dir)
+        };
+        assert_eq!(
+            harness("nimi.harness", &args, &cwd).unwrap(),
+            InstalledRole::HomeHarness
+        );
+        assert!(harness("nimi.other", &args, &cwd).is_err());
+        assert!(harness("nimi.harness", &args, &root).is_err());
+        assert!(harness("nimi.harness", &web, &cwd).is_err());
+        assert!(harness("nimi.harness", &[], &cwd).is_err());
+        assert!(installed_role(EXECUTION_PROFILE, "app", &exe, &args, &cwd).is_err());
+        assert_eq!(
+            installed_role(EXECUTION_PROFILE, "app", &exe, &[], &cwd).unwrap(),
+            InstalledRole::Native
+        );
+        assert!(installed_role(MANAGED_WEB_EXECUTION_PROFILE, "app", &exe, &args, &root).is_err());
+        assert_eq!(
+            installed_role(MANAGED_WEB_EXECUTION_PROFILE, "app", &exe, &web, &root).unwrap(),
+            InstalledRole::ManagedWeb
+        );
+        args.push("--extra".into());
+        assert!(harness("nimi.harness", &args, &cwd).is_err());
+    }
+
+    #[cfg(all(target_os = "windows", feature = "windows-source-local-development"))]
+    #[test]
+    fn harness_requires_the_fixed_source_carrier_and_entry() {
+        let root = std::env::temp_dir().join(format!(
+            "nimi-host-role-{}-{}",
+            std::process::id(),
+            now_ms().unwrap()
+        ));
+        let exe = root.join(".nimi/local/dev-carrier/win32-x64/NimiAppHost.exe");
+        let cwd = exe.parent().unwrap();
+        let entry = root.join("apps/desktop/dist-electron/managed-web-carrier.js");
+        std::fs::create_dir(&root).unwrap();
+        std::fs::create_dir_all(cwd).unwrap();
+        std::fs::create_dir_all(entry.parent().unwrap()).unwrap();
+        std::fs::write(&exe, []).unwrap();
+        std::fs::write(&entry, []).unwrap();
+        let mut args = [
+            entry.to_string_lossy().into_owned(),
+            HOME_HARNESS_LAUNCH_ARGUMENT.into(),
+        ];
+        assert!(validate_shared_carrier(&exe, &args, cwd, InstalledRole::HomeHarness).is_ok());
+        assert!(validate_shared_carrier(
+            &std::env::current_exe().unwrap(),
+            &args,
+            cwd,
+            InstalledRole::HomeHarness
+        )
+        .is_err());
+        args[0] = entry
+            .with_file_name("other.js")
+            .to_string_lossy()
+            .into_owned();
+        assert!(validate_shared_carrier(&exe, &args, cwd, InstalledRole::HomeHarness).is_err());
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn launch_deadline_or_cancellation_does_not_invalidate_healthy_runtime_transport() {

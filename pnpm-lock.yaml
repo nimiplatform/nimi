@@ -272,9 +272,6 @@ importers:
         specifier: 0.35.6
         version: 0.35.6(@types/node@24.19.5)
     devDependencies:
-      '@electron/packager':
-        specifier: ^20.3.1
-        version: 20.3.1
       '@nimiplatform/app-tools':
         specifier: workspace:*
         version: link:../../app-tools
@@ -305,9 +302,6 @@ importers:
       node-forge:
         specifier: 1.4.4
         version: 1.4.4
-      pngjs:
-        specifier: ^7.0.0
-        version: 7.0.0
       tailwindcss:
         specifier: ^4.3.5
         version: 4.3.5

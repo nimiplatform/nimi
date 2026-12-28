@@ -86,7 +86,7 @@ On 23 December 2026 the [public directory](https://nimi.ai/en/apps/) listed **51
 
 - **Source examples** include [Home](apps/desktop/), [Harness tool discovery](apps/harness/src-electron/integration-tools.ts) and its [session provider](apps/harness/src-electron/session-provider.ts), alongside [Lab](apps/lab/) for local development.
 - **Directory examples** include [NoteGen](https://github.com/nimiplatform/note-gen) for both integration roles and [Overtone](https://github.com/nimiplatform/nimiapp-overtone) for music workflows.
-- **Separate releases** exist for [Harness](https://github.com/nimiplatform/nimiapp-harness/releases) (PC work) and [Nimi 2D Studio](https://github.com/nimiplatform/nimi2d/releases) (character authoring). Neither appeared in that directory snapshot. Check compatibility before using a release with a newer Home.
+- **PC work** in the current source build uses the [Harness workbench](apps/harness/), installed and updated with Home. [Nimi 2D Studio](https://github.com/nimiplatform/nimi2d/releases) for character authoring has a separate release and did not appear in that directory snapshot.
 - **Independent development** continues on [Zhiyu](https://github.com/nimiplatform/nimiapp-zhiyu) (chat), [Nimi Avatar](https://github.com/nimiplatform/nimiapp-avatar) (desktop display) and [Utopia](https://github.com/nimiplatform/nimiapp-utopia) (life spaces).
 
 ## Build an app

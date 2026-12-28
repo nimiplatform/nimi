@@ -36,7 +36,7 @@ Use this checkout to change Nimi itself or run a matching development host on Ap
 | Application | Directory | Carriers / Target | Role |
 | :--- | :--- | :--- | :--- |
 | **Desktop Home** | `apps/desktop/` | Electron (macOS arm64, Windows x64) | Installed PC Nimi Home host, shared `managed-web` App carrier host, and local native App supervisor. |
-| **Harness** | `apps/harness/` | `native` (Electron + `utilityProcess`) | Standalone replaceable PC workspace execution and approval console (`agent.body.pc`; never bundled inside Desktop). |
+| **Harness** | `apps/harness/` | `native` (Electron + `utilityProcess`) | Built-in PC workbench and approval console. Select **Open workbench** in Desktop Home. |
 | **Nimi Lab** | `apps/lab/` | `native`, `web` | Local development workbench for testing multimodal capabilities. |
 | **Account Web & Portal Edge** | `apps/web/` | Cloudflare Pages (`nimi.ai`) | Trusted Nimi Home Web (`/account`), browser auth/OAuth confirmation, edge routing (`_worker.js`), `APP_HOST` catalog bindings, and composition with `nimi-creative` public Web artifacts. |
 | **Hosted Web** | `apps/hosted-web/` | Cloudflare Worker (`*.nimi.xyz`) | Immutable ZIP32 Hosted Web App delivery, HTMLRewriter shell injection, preview sandbox (`sandbox.nimi.xyz`), and storefront media (`media.nimi.ai`). |
@@ -122,7 +122,7 @@ The command can return a nonzero exit code before Home or Runtime starts. Read t
 | `pnpm dev:desktop` | Launch Desktop Home + source Runtime against official Realm | Equivalent to `pnpm dev:desktop -- --realm official` on a fresh workspace. |
 | `pnpm dev:desktop -- --realm local` | Launch Desktop Home + source Runtime against local Realm | Reuses or starts local API (`3002`), Realtime (`3003`), and Web (`3000`). |
 | `pnpm dev:runtime` | Run Go Runtime supervisor in the foreground | Useful for reading Go logs directly; start Home with the matching `--realm` to reuse it. |
-| `pnpm dev:harness` | Launch Harness supervised by active Desktop Home | Requires a running, signed-in Desktop Home with Developer Mode enabled. |
+| `pnpm dev:harness` | Launch a separate Harness development registration for renderer iteration | Requires a running, signed-in Desktop Home with Developer Mode enabled. |
 | `pnpm dev:lab` | Launch Nimi Lab supervised by active Desktop Home | Requires a running, signed-in Desktop Home with Developer Mode enabled. |
 | `pnpm dev:web` | Launch `apps/web` (Nimi Home Web & auth dev server) | Serves `/login` and `/account` at `http://127.0.0.1:3000`. To preview the public site as well, [compose the portal with the pinned Creative artifact](apps/web/DEPLOYMENT.md#composing--previewing-locally) before running `pnpm --filter @nimiplatform/web preview:composed`. |
 | `pnpm kit:preview` | Launch `@nimiplatform/kit` component preview | Visual inspection for shared React 19 UI primitives. |
@@ -152,7 +152,7 @@ The three Electron launchers below enable Chrome DevTools Protocol (CDP) on `127
 | :--- | :---: |
 | **Desktop Home** (`pnpm dev:desktop`) | `9333` |
 | **Nimi Lab** (`pnpm dev:lab`) | `9335` |
-| **Harness** (`pnpm dev:harness`) | `9337` |
+| **Harness development registration** (`pnpm dev:harness`) | `9337` |
 
 - Override port: `pnpm dev:lab --cdp-port 19468`
 - Disable CDP: `pnpm dev:desktop --no-cdp`

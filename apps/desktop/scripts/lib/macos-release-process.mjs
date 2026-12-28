@@ -120,6 +120,7 @@ export async function stageMacOSBuiltInputs({ sourceRoot, desktopRoot, rendererR
   await mkdir(hostBuild, { recursive: true });
   await Promise.all([
     cp(supervisorPath, path.join(sourceRoot, 'nimi-app-supervisor')),
+    cp(path.join(electronBundleRoot, 'harness'), path.join(sourceRoot, 'local-app-host', 'harness'), { recursive: true }),
     ...['managed-web-carrier-runtime.js', 'managed-web-preload.cjs', 'nimi-app-shell.js', 'nimi-agent-center.js', 'nimi-app-shell.meta.json'].map(name => (
       cp(path.join(electronBundleRoot, name), path.join(hostBuild, name))
     )),

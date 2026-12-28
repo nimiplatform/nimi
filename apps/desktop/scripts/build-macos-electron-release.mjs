@@ -159,6 +159,7 @@ try {
   ));
   await prepareElectronZip(electronVersion, electronZipRoot);
   const localHostApp = await packageLocalAppHost({ electronVersion, electronZipRoot, packageRoot, sourceRoot, version });
+  assertNoCompilerSourceMaps(listPackage(path.join(localHostApp, 'Contents', 'Resources', 'app.asar'), { isPack: false }));
   await stageNativeCarrier(localHostApp, sourceRoot);
   if (release) {
     await signMacOSApplication(localHostApp, release, { ignore: undefined });
@@ -395,7 +396,7 @@ async function buildReleaseInputs({
     { deploymentTarget: minimumMacOSVersion, env: nativeBuildEnvironment },
   );
   verifyMacOSMachOMinOS(updaterBinary, minimumMacOSVersion, { exact: true });
-  await stageSharpRuntime(desktopSource);
+  await stageSharpRuntime(sourceRoot);
   await writeManifest(path.join(desktopSource, 'package.json'), {
     main: 'dist-electron/main.js',
     name: 'nimi-desktop',
@@ -530,9 +531,11 @@ async function stageSharpRuntime(sourceRoot) {
     ['@img/sharp-libvips-darwin-arm64', await realpath(path.join(sharpNodeModules, '@img', 'sharp-libvips-darwin-arm64'))],
   ];
   for (const [packageName, source] of packages) {
-    const destination = path.join(sourceRoot, 'node_modules', ...packageName.split('/'));
+    const relative = path.join('node_modules', ...packageName.split('/'));
+    const destination = path.join(sourceRoot, 'desktop-app', relative);
     await mkdir(path.dirname(destination), { recursive: true });
-    await stageReleaseTree(source, destination, path.join(transactionRoot, 'source-maps', 'node_modules', ...packageName.split('/')), { dereference: true });
+    await stageReleaseTree(source, destination, path.join(transactionRoot, 'source-maps', relative), { dereference: true });
+    await cp(destination, path.join(sourceRoot, 'local-app-host', relative), { recursive: true });
   }
 }
 
@@ -583,11 +586,15 @@ async function stageDesktopNativeAssets(desktopApp, sourceRoot) {
   await stageNativeCarrier(desktopApp, sourceRoot);
   // @nimi-authority: rule.nimi.platform.app-ecosystem.p-appacc-001
   // Runtime reads Home's declaration from this fixed signed resource root.
-  const releaseRoot = path.join(desktopApp, 'Contents', 'Resources', 'nimi-apps', 'desktop');
-  await mkdir(releaseRoot, { recursive: true, mode: 0o755 });
-  const manifest = path.join(releaseRoot, 'nimi.app.yaml');
-  await cp(path.join(desktopRoot, 'nimi.app.yaml'), manifest, { force: false });
-  await chmod(manifest, 0o644);
+  const platformRoot = path.join(desktopApp, 'Contents', 'Resources', 'nimi-apps');
+  for (const component of ['desktop', 'harness']) {
+    const root = path.join(platformRoot, component);
+    await mkdir(root, { recursive: true, mode: 0o755 });
+    const manifest = path.join(root, 'nimi.app.yaml');
+    await cp(path.join(repoRoot, 'apps', component, 'nimi.app.yaml'), manifest, { force: false });
+    await chmod(manifest, 0o644);
+  }
+  const releaseRoot = path.join(platformRoot, 'desktop');
   // Include the packager's existing build version and ASAR integrity in the
   // release input. An unchanged declaration must not make an updated signed
   // Home executable look like a mutation of the previous immutable release.

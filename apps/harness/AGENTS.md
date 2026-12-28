@@ -1,6 +1,6 @@
 # Nimi Harness
 
-Harness is a separate, replaceable native Electron App maintained in the Nimi workspace. Use the [root guidance](../../AGENTS.md), [Harness manifest](nimi.app.yaml) and [workspace scripts](README.md#workspace-development). For changes to App integration or release, use the [App lifecycle guide](../../app-tools/skills/nimi-app-lifecycle/SKILL.md) for the relevant scenario.
+Harness is the built-in PC workbench installed and updated with Nimi Home. Use the [root guidance](../../AGENTS.md), [Harness manifest](nimi.app.yaml) and [workspace scripts](README.md#workspace-development). For changes to App integration or release, use the [App lifecycle guide](../../app-tools/skills/nimi-app-lifecycle/SKILL.md) for the relevant scenario.
 
 ## Work in this checkout
 
@@ -11,6 +11,6 @@ Harness is a separate, replaceable native Electron App maintained in the Nimi wo
 
 ## Verify
 
-Run the affected tests and `pnpm --filter @nimiplatform/harness typecheck`. For host or shared task behavior run `pnpm --filter @nimiplatform/harness test`. For interaction changes, use [Desktop-supervised acceptance](../../.agents/skills/nimi-app-acceptance/references/desktop.md) through `pnpm dev:harness`. Report unrun paths as `NOT-VERIFIED`.
+Run the affected tests and `pnpm --filter @nimiplatform/harness typecheck`. For host or shared task behavior run `pnpm --filter @nimiplatform/harness test`. For interaction changes, use [Desktop-supervised acceptance](../../.agents/skills/nimi-app-acceptance/references/desktop.md) and choose **Open workbench** in Home. The `pnpm dev:harness` registration is for separate renderer development. Report unrun paths as `NOT-VERIFIED`.
 
-For a local installation candidate or public submission, follow [native packaging and preflight](README.md#native-packaging--release-preflight). A local archive supplies no Registry approval.
+For a local installation candidate, follow [Home product delivery](README.md#product-delivery).

@@ -4,9 +4,9 @@ Ask a Nimi partner to work on code, documents or files. Review proposed changes 
 
 ## Try a first task
 
-1. Keep Nimi Home and Runtime running on an Apple Silicon Mac or Windows x64 PC. Sign in, add a partner and open Harness from Home. Harness is a separate desktop App.
+1. Harness comes with Nimi Home on Windows x64 and Apple Silicon Macs. Sign in to Home, choose a partner and select **Open workbench** on the home page.
 2. In **Nimi Center → Local agents**, choose the text model shared by your local partners. It handles tasks and summarizes long sessions.
-3. Choose a workspace, select **Plan Only** and ask your partner to review a document and suggest changes. You can also send a task from Home to your chosen PC work App.
+3. Choose a workspace, select **Plan Only** and ask your partner to review a document and suggest changes. You can also assign work from Home. Harness receives new tasks by default. Existing tasks stay with their original receiver.
 4. Check the conversation for progress, decisions and results. Open **Project workspace** to inspect files, differences and execution details. The sidebar groups sessions by partner. Opening another partner's settings leaves the current task with its assigned partner.
 
 ## Decide what your partner can change
@@ -16,6 +16,8 @@ Ask a Nimi partner to work on code, documents or files. Review proposed changes 
 - **Auto-Edit** lets ordinary workspace edits proceed. Configuration files and scripts still need initial approval, which you can remember for this session. Approve each shell command separately.
 
 When you send an instruction from Home Web, **Plan Only** stays read-only. **Auto-Edit** requires approval on this computer for that instruction. Your saved session setting stays the same.
+
+Choose a local project folder, including one inside your home folder. Your home folder itself, drive roots, system data roots and credential directories are unavailable as projects.
 
 Shell commands are available only in a development workspace you explicitly bind. **Approved commands run with your computer account's privileges.** Check the target and arguments carefully.
 

@@ -91,7 +91,7 @@ apps:
     source_rule: P-NAPP-012
 
   - source_root: apps/harness
-    product_surface: harness-formal-pc-body-app
+    product_surface: home-pc-workbench
     canonical_app_id: nimi.harness
     sdk_app_id: nimi.harness
     runtime_app_id: nimi.harness
@@ -105,5 +105,5 @@ apps:
     native_bundle_identifier: null
     native_bundle_identifier_required: false
     npm_package: "@nimiplatform/harness"
-    product_status: independent-formal-app
+    product_status: first-party-home-component
     source_rule: P-NAPP-012

@@ -15,7 +15,7 @@ export function describeMacOSLocalAppHostFailure(error, stage, argumentCount, re
   ]);
   const candidate = error?.reasonCode ?? error?.code;
   const code = knownCodes.has(candidate) ? candidate : 'unclassified';
-  const phase = stage === 'app-import' || stage === 'managed-web-carrier' ? stage : 'launch-contract';
+  const phase = ['app-import', 'managed-web-carrier', 'home-harness'].includes(stage) ? stage : 'launch-contract';
   const count = Number.isSafeInteger(argumentCount) && argumentCount >= 0 && argumentCount <= 16 ? argumentCount : 'invalid';
   const names = new Set(['Error', 'TypeError', 'SyntaxError', 'ReferenceError', 'NimiElectronShellHostError']);
   const name = names.has(error?.name) ? error.name : 'Error';
@@ -36,7 +36,8 @@ export function resolveMacOSLocalAppHostLaunch(input) {
   const hasNativeMain = rest.some((arg) => arg.startsWith('--nimi-local-app-main='));
   const hasManagedDev = rest.includes('--nimi-managed-web-dev');
   const hasManagedInstalled = rest.includes('--nimi-managed-web-app');
-  const modeCount = Number(hasNativeMain) + Number(hasManagedDev) + Number(hasManagedInstalled);
+  const harness = rest.includes('--nimi-home-harness');
+  const modeCount = Number(hasNativeMain) + Number(hasManagedDev) + Number(hasManagedInstalled) + Number(harness);
   if (modeCount !== 1) fail();
 
   const cdpPort = optionalCdpPort(argv);
@@ -59,6 +60,11 @@ export function resolveMacOSLocalAppHostLaunch(input) {
   }
   const workingDirectory = canonicalDirectory(exactAbsolute(input?.workingDirectory));
   const hostProfileDirectory = exactAbsolute(input?.hostProfileDirectory);
+  if (harness) {
+    if (rest.length !== 1 || workingDirectory !== path.dirname(executable)) fail();
+    canonicalHostProfileDirectory(hostProfileDirectory, input?.uid);
+    return Object.freeze({ mode: 'home-harness' });
+  }
 
   // Mode C: managed-web installed (never permits dev/CDP/--nimi-local-app-main).
   if (hasManagedInstalled) {

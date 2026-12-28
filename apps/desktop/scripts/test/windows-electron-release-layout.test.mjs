@@ -43,9 +43,13 @@ test('Windows staging takes only the release bundles for its ASAR from this tran
   for (const file of [...files, 'managed-web-carrier-runtime.js']) {
     await writeFile(path.join(release.outDir, file), `release:${file}`);
   }
+  const worker = path.join('harness', 'dist-electron', 'engine-worker.js');
+  await mkdir(path.dirname(path.join(release.outDir, worker)), { recursive: true });
+  await writeFile(path.join(release.outDir, worker), 'release:worker');
   await stageWindowsElectronBundles({ sourceRoot, electronBundleRoot });
   const staged = path.join(sourceRoot, 'dist-electron');
-  assert.deepEqual((await readdir(staged)).sort(), files);
+  assert.deepEqual((await readdir(staged)).sort(), [...files, 'harness'].sort());
+  assert.equal(await readFile(path.join(staged, worker), 'utf8'), 'release:worker');
   for (const file of files) {
     assert.equal(await readFile(path.join(staged, file), 'utf8'), `release:${file}`);
   }

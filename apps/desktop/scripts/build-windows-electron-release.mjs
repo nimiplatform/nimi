@@ -331,9 +331,11 @@ async function buildFormalProduct(packagedRoot, version, sourceRevision, transac
   const runtimeRoot = path.join(packagedRoot, 'runtime'); await mkdir(runtimeRoot);
   await cp(path.join(repoRoot, 'runtime', 'licenses', 'basic-pitch'),
     path.join(runtimeRoot, 'licenses', 'basic-pitch'), { recursive: true, force: false, errorOnExist: true });
-  const resource = path.join(runtimeRoot, 'resources/nimi-apps/desktop');
-  await mkdir(resource, { recursive: true });
-  await cp(path.join(desktopRoot, 'nimi.app.yaml'), path.join(resource, 'nimi.app.yaml'));
+  for (const component of ['desktop', 'harness']) {
+    const resource = path.join(runtimeRoot, 'resources/nimi-apps', component);
+    await mkdir(resource, { recursive: true });
+    await cp(path.join(repoRoot, 'apps', component, 'nimi.app.yaml'), path.join(resource, 'nimi.app.yaml'));
+  }
   const overlaySource = path.join(transactionRoot, 'product-policy.go');
   await writeFile(overlaySource, `package productrelease\nconst PublicKey = ${JSON.stringify(PRODUCT_UPDATE_POLICY.publicKey)}\n`);
   const overlayPath = path.join(transactionRoot, 'go-overlay.json');

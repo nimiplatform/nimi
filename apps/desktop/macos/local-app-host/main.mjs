@@ -22,7 +22,10 @@ try {
     workingDirectory: process.cwd(),
     allowLeadingScriptArgument: !app.isPackaged,
   });
-  if (launch.mode === 'native-dev') {
+  if (launch.mode === 'home-harness') {
+    stage = 'home-harness';
+    await import(pathToFileURL(path.join(path.dirname(preloadPath), 'harness/dist-electron/main.js')).href);
+  } else if (launch.mode === 'native-dev') {
     stage = 'app-import';
     await import(pathToFileURL(launch.mainEntry).href);
   } else if (launch.mode === 'managed-web-dev') {

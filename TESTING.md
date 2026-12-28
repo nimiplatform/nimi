@@ -17,7 +17,7 @@ For a tutorial, follow the published steps from a clean project. For an app, rec
 | **Kit (UI & Shell)** | `pnpm --filter @nimiplatform/kit test` | `pnpm check:nimi-kit`, `pnpm test:kit:native` (Rust/NAPI crates) |
 | **Shared Home / Storefront UI** | `pnpm --filter @nimiplatform/home-shell-ui test` & `pnpm --filter @nimiplatform/storefront-ui test` | `pnpm --filter @nimiplatform/home-shell-ui typecheck` & `pnpm --filter @nimiplatform/storefront-ui typecheck` |
 | **Desktop Host** | `pnpm --filter @nimiplatform/desktop i18n:check` | `pnpm --filter @nimiplatform/desktop test` & `pnpm --filter @nimiplatform/desktop typecheck` |
-| **Harness** | `pnpm --filter @nimiplatform/harness test` | `pnpm --filter @nimiplatform/harness typecheck` & [native packaging](apps/harness/README.md#native-packaging--release-preflight) |
+| **Harness** | `pnpm --filter @nimiplatform/harness test` | `pnpm --filter @nimiplatform/harness typecheck` & [Home workbench delivery](apps/harness/README.md#product-delivery) |
 | **Lab** | `pnpm --filter @nimiplatform/lab check` | `pnpm --filter @nimiplatform/lab typecheck` & `pnpm --filter @nimiplatform/lab build` |
 | **Account Web & Portal (`apps/web`)** | `pnpm --filter @nimiplatform/web typecheck` | `pnpm --filter @nimiplatform/web test` & `pnpm --filter @nimiplatform/web build` |
 | **Hosted Web (`apps/hosted-web`)** | `pnpm --filter @nimiplatform/hosted-web test` | Review Cloudflare Worker policy and bundle validation |

@@ -4,8 +4,8 @@ scope: harness.assistant
 units:
   - id: definition.nimi.harness.assistant.core-app
     kind: definition
-    title: Nimi Harness PC Body and activity console App
-    meaning: Nimi Harness (apps/harness, canonical App identity nimi.harness) is an independent supervised Electron PC Body and multi-session activity console App consuming the non-privileged agent.local, agent.session.manage, and agent.body.pc domains (never bundled inside Desktop and replaceable by any authorized PC Body App), using an internal Electron utilityProcess to host its durable SQLite execution store and SecureWorkspaceExecutionEnv; Runtime remains the sole LocalAgent Brain and persona/context authority while Harness owns local PC tool execution, approvals, crash non-replay, file snapshots, and two fixed views (Tasks & Deliverables and Project Workspace).
+    title: Nimi Home PC workbench and execution component
+    meaning: Nimi Harness is the first-party PC workbench installed, upgraded and removed with Nimi Home. It needs no independent package, catalog entry or user selection. The platform declares the App ID nimi.harness. Runtime binds a separate Registered App Subject to the verified product workbench. The supervised Electron process and its isolated utilityProcess own PC tools, approvals, durable task execution, file snapshots and the workbench views. Runtime owns partner identity, inference, task routing and instruction receipts. Product installation grants no additional access to files, integrations or personal sessions.
   - id: rule.nimi.harness.assistant.symbiosis-and-durability
     kind: rule
     title: Harness maintains durable transactional persistence, tombstone-first reconciliation, and official beforeCompact hook

@@ -86,7 +86,7 @@
 
 - **主仓源码**可从 [Home](apps/desktop/)、[Harness 的工具发现](apps/harness/src-electron/integration-tools.ts)和[会话服务](apps/harness/src-electron/session-provider.ts)读起。也可使用 [Lab](apps/lab/) 做本地开发验证。
 - **目录中的实例**包括同时提供与调用集成操作的 [NoteGen](https://github.com/nimiplatform/note-gen)，以及面向音乐创作的 [Overtone](https://github.com/nimiplatform/nimiapp-overtone)。
-- **已有独立发行包**的 [Harness](https://github.com/nimiplatform/nimiapp-harness/releases) 用于电脑工作委托，[Nimi 2D Studio](https://github.com/nimiplatform/nimi2d/releases) 用于角色创作。两者均未出现在上述目录快照中。使用前请核对发行包与新版 Home 的兼容性。
+- **电脑工作**在当前源码构建中由随 Home 安装和更新的 [Harness 工作台](apps/harness/) 默认接收。角色创作工具 [Nimi 2D Studio](https://github.com/nimiplatform/nimi2d/releases) 独立发行，未出现在上述目录快照中。
 - **独立开发中**的项目包括聊天应用[织羽](https://github.com/nimiplatform/nimiapp-zhiyu)、桌面形象应用 [Nimi Avatar](https://github.com/nimiplatform/nimiapp-avatar) 和伙伴生活空间应用 [Utopia](https://github.com/nimiplatform/nimiapp-utopia)。
 
 ## 开发应用

@@ -49,6 +49,10 @@ test('macOS local-app host accepts only the exact supervised production launch s
       uid: process.getuid?.() ?? 0,
       workingDirectory: project,
     };
+    const workbench = { ...launchInput, workingDirectory: path.dirname(executable), argv: [executable, '--nimi-home-harness'] };
+    assert.equal(resolveMacOSLocalAppHostLaunch(workbench).mode, 'home-harness');
+    assert.throws(() => resolveMacOSLocalAppHostLaunch({ ...workbench, workingDirectory: project }));
+    assert.throws(() => resolveMacOSLocalAppHostLaunch({ ...workbench, argv: [...workbench.argv, mainEntry] }));
     const baseArguments = [
       executable,
       `--user-data-dir=${profile}`,

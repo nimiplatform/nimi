@@ -37,19 +37,8 @@ app_access:
   - integration.provide
   - integration.consume
   - app.activity
-build:
-  test_command: pnpm run test:app
-  build_command: pnpm run build:electron:production
-  targets:
-    macos-aarch64:
-      payload_path: dist-electron-package/nimiplatform-harness-shell-darwin-arm64
-      runtime_entry: payload/nimiplatform-harness-shell.app/Contents/MacOS/nimiplatform-harness-shell
-    windows-x86_64:
-      payload_path: dist-electron-package/nimiplatform-harness-shell-win32-x64
-      runtime_entry: payload/nimiplatform-harness-shell.exe
 metadata:
   icon: assets/app-icon.png
-  release_notes: RELEASE_NOTES.md
 local_development:
   electron:
     renderer_origin: http://127.0.0.1:1509

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import process from 'node:process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { app } from 'electron';
 import {
   parseManagedWebCarrierArguments,
@@ -20,12 +20,17 @@ const allowLeadingScriptArgument = typeof __NIMI_ELECTRON_DEVELOPMENT_BUILD__ ==
   : !app.isPackaged;
 
 try {
-  const launch = parseManagedWebCarrierArguments({
-    argv: process.argv,
-    workingDirectory: process.cwd(),
-    allowLeadingScriptArgument,
-  });
-  startManagedWebCarrier({ launch, preloadPath });
+  const args = process.argv.slice(allowLeadingScriptArgument ? 2 : 1);
+  if (args.length === 1 && args[0] === '--nimi-home-harness') {
+    await import(pathToFileURL(path.join(currentDir, 'harness/dist-electron/main.js')).href);
+  } else {
+    const launch = parseManagedWebCarrierArguments({
+      argv: process.argv,
+      workingDirectory: process.cwd(),
+      allowLeadingScriptArgument,
+    });
+    startManagedWebCarrier({ launch, preloadPath });
+  }
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
   process.stderr.write(`[nimi-managed-web-carrier] launch rejected: ${message}\n`);

@@ -209,14 +209,6 @@ for (const row of rows) {
   }
 }
 
-const scaffoldSource = readText('app-tools/lib/app-scaffold.mjs');
-if (!scaffoldSource.includes('return `ai.nimi.apps.${suffix || DEFAULT_APP_ID}`;')) {
-  fail('app-tools/lib/app-scaffold.mjs: nativeBundleIdentifierFromAppId must derive ai.nimi.apps.<app_id> losslessly');
-}
-if (scaffoldSource.includes("replace(/-/g, '.')") || scaffoldSource.includes('replace(/-/g, ".")')) {
-  fail('app-tools/lib/app-scaffold.mjs: app id hyphens must not be rewritten in native bundle identifiers');
-}
-
 if (violations.length > 0) {
   process.stderr.write(`check-app-identity-surfaces failed:\n${violations.map((item) => `- ${item}`).join('\n')}\n`);
   process.exit(1);

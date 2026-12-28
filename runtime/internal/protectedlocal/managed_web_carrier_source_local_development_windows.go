@@ -29,10 +29,9 @@ func ResolveManagedWebCarrier(ctx context.Context) (ManagedWebCarrier, error) {
 	if err != nil {
 		return ManagedWebCarrier{}, fmt.Errorf("resolve Windows dev-carrier executable: %w", err)
 	}
-	carrierEntry, err := canonicalWindowsSourceRegularFile(filepath.Join(repoRoot, "apps", "desktop", "dist-electron", "managed-web-carrier.js"))
-	if err != nil {
-		return ManagedWebCarrier{}, fmt.Errorf("resolve Windows dev-carrier entry: %w", err)
-	}
+	// The source supervisor can start before Desktop builds its JS bundle.
+	// The native launcher checks this fixed entry on disk before spawning.
+	carrierEntry := filepath.Join(repoRoot, "apps", "desktop", "dist-electron", "managed-web-carrier.js")
 	if homeExe, homeErr := windowsSourceExpectedExecutable(windowsSourceDesktopExecutableEnvironment); homeErr == nil {
 		if sameWindowsSourceExecutable(carrierExe, homeExe) {
 			return ManagedWebCarrier{}, fmt.Errorf("Windows dev-carrier executable must be distinct from Home executable")
