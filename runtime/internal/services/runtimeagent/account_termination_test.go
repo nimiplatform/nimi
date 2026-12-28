@@ -296,8 +296,16 @@ func TestRealmAccountDeletionWithoutAgentsClearsAccountData(t *testing.T) {
 		}
 	}
 	result := observedRealmAccountDeletedResult(t, "deleted", "delete-empty", time.Now().UTC())
+	var purged string
+	svc.SetAccountWorkUploadPurger(func(_ context.Context, account string) error {
+		purged = account
+		return nil
+	})
 	if err := svc.ConsumeRealmAccountDeletedResult(ctx, result); err != nil {
 		t.Fatal(err)
+	}
+	if purged != "deleted" {
+		t.Fatalf("wrong upload cleanup account: %q", purged)
 	}
 	for _, table := range []string{"runtime_agent_utopia_settings", "runtime_app_activity_account"} {
 		if runtimeAgentRowCount(t, svc, table, "account_id", "deleted") != 0 || runtimeAgentRowCount(t, svc, table, "account_id", "retained") != 1 {

@@ -74,6 +74,7 @@ type Service struct {
 	chatAppEmit                              publicChatAppMessageEmitter
 	runtimeAccountProjection                 runtimeAccountProjectionProvider
 	accountTerminationMu                     sync.Mutex
+	purgeAccountWorkUploads                  func(context.Context, string) error
 	accountTerminationRetryMu                sync.Mutex
 	accountTerminationRetrying               bool
 	accountTerminationRetryRequested         bool

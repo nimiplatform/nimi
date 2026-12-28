@@ -281,6 +281,13 @@ func (s *Service) resumeRealmAccountTerminations(ctx context.Context) error {
 	return nil
 }
 
+// SetAccountWorkUploadPurger attaches the session store before termination replay.
+func (s *Service) SetAccountWorkUploadPurger(purge func(context.Context, string) error) {
+	s.accountTerminationMu.Lock()
+	defer s.accountTerminationMu.Unlock()
+	s.purgeAccountWorkUploads = purge
+}
+
 func (s *Service) resumeRealmAccountTerminationItems(ctx context.Context, termination realmAccountTerminationRow) error {
 	items, err := s.listPendingRealmAccountTerminationItems(ctx, termination.OperationID)
 	if err != nil {
@@ -306,6 +313,11 @@ func (s *Service) resumeRealmAccountTerminationItems(ctx context.Context, termin
 			return nil
 		}); err != nil {
 			return fmt.Errorf("complete Realm Account termination child: %w", err)
+		}
+	}
+	if s.purgeAccountWorkUploads != nil {
+		if err := s.purgeAccountWorkUploads(ctx, termination.AccountID); err != nil {
+			return fmt.Errorf("remove deleted account work uploads: %w", err)
 		}
 	}
 	return s.backend.WriteTx(ctx, func(tx *sql.Tx) error {

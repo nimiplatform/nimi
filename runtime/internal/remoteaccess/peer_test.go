@@ -44,9 +44,16 @@ func TestRemoteErrorFramePreservesOwnerReasonAndPublicMessage(t *testing.T) {
 	if denied.ErrorInfo.GetReasonCode() != runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN || denied.ErrorInfo.GetMessage() != "APP_SCOPE_FORBIDDEN" {
 		t.Fatalf("reason-only owner failure was lost: %v", denied)
 	}
-	plain := remoteErrorFrame(9, status.Error(codes.Unavailable, "transport closed"))
-	if plain.ErrorInfo != nil || plain.GrpcCode != uint32(codes.Unavailable) || plain.Message != "transport closed" {
-		t.Fatalf("invented owner reason for plain status: %v", plain)
+	for err, code := range map[error]codes.Code{
+		status.Error(codes.Unavailable, "private storage path"): codes.Unavailable,
+		errors.New("private storage path"):                      codes.Unknown,
+		context.Canceled:                                        codes.Canceled,
+		context.DeadlineExceeded:                                codes.DeadlineExceeded,
+	} {
+		plain := remoteErrorFrame(9, err)
+		if plain.ErrorInfo != nil || plain.GrpcCode != uint32(code) || plain.Message != code.String() {
+			t.Fatalf("unexpected untyped error frame: %v", plain)
+		}
 	}
 }
 

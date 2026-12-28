@@ -289,6 +289,9 @@ func openProductionAgentSessionService(
 	}
 
 	if agentSvc != nil {
+		if artifacts != nil {
+			agentSvc.SetAccountWorkUploadPurger(svc.PurgeAccountWorkUploads)
+		}
 		agentSvc.SetAgentTerminatedHook(func(ctx context.Context, accountID, localAgentRef string) {
 			purgeTerminatedAgentSessions(ctx, svc, logger, accountID, localAgentRef)
 		})

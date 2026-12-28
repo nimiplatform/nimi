@@ -588,11 +588,16 @@ func (p *Peer) sendError(id uint32, err error) {
 
 // @nimi-authority: rule.nimi.runtime.remote-access.direct-transport
 func remoteErrorFrame(id uint32, err error) *runtimev1.RemoteTransportFrame {
-	state := status.Convert(err)
-	frame := &runtimev1.RemoteTransportFrame{Kind: runtimev1.RemoteTransportFrameKind_REMOTE_TRANSPORT_FRAME_KIND_ERROR, RequestId: id, GrpcCode: uint32(state.Code()), Message: state.Message(), ChunkEnd: true}
-	if frame.GrpcCode == uint32(codes.OK) {
-		frame.GrpcCode = uint32(codes.Unknown)
+	state, ok := status.FromError(err)
+	if !ok {
+		state = status.FromContextError(err)
 	}
+	code := state.Code()
+	if code == codes.OK {
+		code = codes.Unknown
+	}
+	// Only an explicit public projection may cross the device boundary.
+	frame := &runtimev1.RemoteTransportFrame{Kind: runtimev1.RemoteTransportFrameKind_REMOTE_TRANSPORT_FRAME_KIND_ERROR, RequestId: id, GrpcCode: uint32(code), Message: code.String(), ChunkEnd: true}
 	// grpcerr attaches google.rpc.ErrorInfo. The direct wire uses Runtime's
 	// typed ErrorInfo projection; it is not the gRPC detail message itself.
 	if reason, ok := grpcerr.ExtractReasonCode(err); ok {

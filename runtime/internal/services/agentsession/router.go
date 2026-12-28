@@ -348,6 +348,9 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 	}
 	// Only explicit personal work may carry uploaded artifacts. Validate the
 	// entire envelope before a receipt lookup, external routing or Body selection.
+	if len(req.WorkArtifactIds) > maxWorkAttachments {
+		return nil, grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
+	}
 	if (personalOnly && !validPersonalInput(req, decision)) || (!personalOnly && (len(req.WorkArtifactIds) != 0 || len(req.CardSourceTurnRefs) != 0)) {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
@@ -877,6 +880,9 @@ func (s *Service) SplitOrRedirectInput(ctx context.Context, req *runtimev1.Split
 	}
 	if req.GetTargetWorkSessionRef() != "" {
 		return nil, grpcerr.WithReasonCodeOptions(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID, grpcerr.ReasonOptions{Message: "Splitting creates a new session. Leave target_work_session_ref empty."})
+	}
+	if len(req.WorkArtifactIds) > maxWorkAttachments {
+		return nil, grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
 	}
 	sourceRef := strings.TrimSpace(req.GetSourceWorkSessionRef())
 	reqID := strings.TrimSpace(req.GetRequestId())

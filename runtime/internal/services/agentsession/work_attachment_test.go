@@ -1,9 +1,13 @@
 package agentsession
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -30,6 +34,31 @@ func uploadTestWorkFile(t *testing.T, svc *Service) string {
 		t.Fatal(err)
 	}
 	return result.Attachment.ArtifactId
+}
+
+func TestWorkAttachmentAccountDeletionRemovesOnlyItsStaging(t *testing.T) {
+	svc := newPersonalWorkService(t)
+	svc.workArtifacts = runtimeartifact.NewMemoryStore()
+	bound := uploadTestWorkFile(t, svc)
+	req := personalWorkInput("web", "queued", "read the plan")
+	req.WorkArtifactIds = []string{bound}
+	submitPersonalWork(t, svc, req)
+	pending, other := uploadTestWorkFile(t, svc), uploadTestWorkFile(t, svc)
+	if _, err := svc.store.writeDB.Exec("UPDATE runtime_work_attachment SET account_id='other' WHERE artifact_id=?", other); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.PurgeAccountWorkUploads(t.Context(), "acct-1"); err != nil {
+		t.Fatal(err)
+	}
+	for id, keep := range map[string]bool{bound: true, pending: false, other: true} {
+		var exists bool
+		if err := svc.store.readDB.QueryRow("SELECT EXISTS(SELECT 1 FROM runtime_work_attachment WHERE artifact_id=?)", id).Scan(&exists); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := svc.workArtifacts.Stat(id); ok != keep || exists != keep {
+			t.Errorf("unexpected account cleanup for %s: body=%v row=%v", id, ok, exists)
+		}
+	}
 }
 
 func TestWorkAttachmentSweepAfterRestart(t *testing.T) {
@@ -220,7 +249,7 @@ func TestWorkAttachmentSweepRacingSubmission(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer conn.Close()
+			defer func() { _ = conn.Close() }()
 			waits := blocked.Stats().WaitCount
 			submit := func() (*runtimev1.RouteAndSubmitInputResponse, error) {
 				return svc.RouteAndSubmitInput(personalWeb(localappop.OperationAgentSessionRouteSubmit), input)
@@ -238,7 +267,9 @@ func TestWorkAttachmentSweepRacingSubmission(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				conn.Close()
+				if err := conn.Close(); err != nil {
+					t.Fatal(err)
+				}
 				if err := <-done; err != nil {
 					t.Fatal(err)
 				}
@@ -251,7 +282,9 @@ func TestWorkAttachmentSweepRacingSubmission(t *testing.T) {
 				if err := sweep(); err != nil {
 					t.Fatal(err)
 				}
-				conn.Close()
+				if err := conn.Close(); err != nil {
+					t.Fatal(err)
+				}
 				err := <-done
 				if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_ARTIFACT_NOT_FOUND {
 					t.Fatalf("stale upload accepted or misreported: %v", err)
@@ -353,9 +386,31 @@ func TestWorkAttachmentRequiresAuthorizedPublication(t *testing.T) {
 	if _, err := svc.UploadWorkAttachment(ctx, input); status.Code(err) != codes.FailedPrecondition {
 		t.Fatal(err)
 	}
-	ctx = runtimeartifact.WithAppUploadCommit(ctx, func(context.Context, func() error) error { return status.Error(codes.PermissionDenied, "revoked") })
+	ctx = runtimeartifact.WithAppUploadCommit(ctx, func(context.Context, func() error) error {
+		var count int
+		if err := svc.store.readDB.QueryRow("SELECT count(*) FROM runtime_work_attachment WHERE work_session_ref=''").Scan(&count); err != nil || count != 1 {
+			t.Fatalf("missing reservation at publication: %d %v", count, err)
+		}
+		return status.Error(codes.PermissionDenied, "revoked")
+	})
 	if _, err := svc.UploadWorkAttachment(ctx, input); status.Code(err) != codes.PermissionDenied {
 		t.Fatal(err)
+	}
+	broken := runtimeartifact.WithAppUploadCommit(ctx, func(context.Context, func() error) error {
+		return &os.PathError{Op: "create", Path: "private-volume/temporary-marker", Err: os.ErrPermission}
+	})
+	_, err := svc.UploadWorkAttachment(broken, input)
+	if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE || status.Code(err) != codes.Internal || strings.Contains(err.Error(), "temporary-marker") {
+		t.Fatalf("unexpected public storage error: %v", err)
+	}
+	upload, cancel := context.WithCancel(personalWeb(localappop.OperationAgentSessionAttachmentUpload))
+	defer cancel()
+	upload = runtimeartifact.WithAppUploadCommit(upload, func(ctx context.Context, _ func() error) error {
+		cancel()
+		return ctx.Err()
+	})
+	if _, err := svc.UploadWorkAttachment(upload, input); !errors.Is(err, context.Canceled) {
+		t.Errorf("canceled publication returned %v", err)
 	}
 	input.DisplayName = "../a.pdf"
 	if _, err := svc.UploadWorkAttachment(ctx, input); status.Code(err) != codes.InvalidArgument {
@@ -364,5 +419,73 @@ func TestWorkAttachmentRequiresAuthorizedPublication(t *testing.T) {
 	var count int
 	if err := svc.store.readDB.QueryRow("SELECT count(*) FROM runtime_work_attachment").Scan(&count); err != nil || count != 0 {
 		t.Fatalf("failed upload retained: %d %v", count, err)
+	}
+}
+
+func TestWorkAttachmentDeliveryAndStagingLimits(t *testing.T) {
+	svc := newPersonalWorkService(t)
+	svc.workArtifacts = runtimeartifact.NewMemoryStore()
+	ids := make([]string, 64)
+	for i := range ids {
+		ids[i] = uploadTestWorkFile(t, svc)
+	}
+	upload := runtimeartifact.WithAppUploadCommit(personalDesktop(localappop.OperationAgentSessionAttachmentUpload),
+		func(_ context.Context, commit func() error) error { return commit() })
+	file := &runtimev1.UploadWorkAttachmentRequest{DisplayName: "plan.txt", MimeType: "text/plain", Content: []byte("notes")}
+	assertLimit := func(err error, want runtimev1.ReasonCode) {
+		t.Helper()
+		if reason, _ := grpcerr.ExtractReasonCode(err); reason != want || status.Code(err) != codes.ResourceExhausted {
+			t.Fatalf("expected %v, got %v", want, err)
+		}
+	}
+	_, err := svc.UploadWorkAttachment(upload, file)
+	assertLimit(err, runtimev1.ReasonCode_APP_STORAGE_QUOTA_EXCEEDED)
+	if svc.workArtifacts.Len() != len(ids) {
+		t.Fatal("over-quota upload was published")
+	}
+	req := personalWorkInput("web", "first", "Review these notes")
+	req.WorkArtifactIds = ids[:9]
+	_, err = svc.RouteAndSubmitInput(personalWeb(localappop.OperationAgentSessionRouteSubmit), req)
+	assertLimit(err, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
+	req.WorkArtifactIds = ids[:8]
+	task := submitPersonalWork(t, svc, req)
+	_, err = svc.SplitOrRedirectInput(personalWeb(localappop.OperationAgentSessionSplitRedirect), &runtimev1.SplitOrRedirectInputRequest{
+		SourceWorkSessionRef: task.ResolvedWorkSessionRef, SourceOutboxId: proto.String(task.OutboxId), RequestId: "split",
+		PersonalOnly: proto.Bool(true), AgentHandle: req.AgentHandle, ConfirmedHandoffReceiverRef: req.ConfirmedHandoffReceiverRef, WorkArtifactIds: ids[8:17],
+	})
+	assertLimit(err, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
+	if _, err := svc.UploadWorkAttachment(upload, file); err != nil {
+		t.Fatalf("binding files did not release staging quota: %v", err)
+	}
+	// Only metadata is needed to account for these pending reservations.
+	if _, err := svc.store.writeDB.Exec("UPDATE runtime_work_attachment SET size_bytes=? WHERE work_session_ref=''", 5<<20); err != nil {
+		t.Fatal(err)
+	}
+	_, err = svc.UploadWorkAttachment(upload, file)
+	assertLimit(err, runtimev1.ReasonCode_APP_STORAGE_QUOTA_EXCEEDED)
+}
+
+func TestWorkAttachmentRejectsOversizedStoredContent(t *testing.T) {
+	svc := newPersonalWorkService(t)
+	disk, err := runtimeartifact.NewDiskStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.workArtifacts = disk
+	id := uploadTestWorkFile(t, svc)
+	req := personalWorkInput("web", "stored-content", "Read the notes")
+	req.WorkArtifactIds = []string{id}
+	task := submitPersonalWork(t, svc, req)
+	if err := disk.Delete(id); err != nil {
+		t.Fatal(err)
+	}
+	payload := bytes.NewReader(make([]byte, runtimeartifact.MaxInlineBytes+1))
+	if err := disk.PutStream(t.Context(), id, runtimeartifact.ArtifactRecord{MimeType: "text/plain"}, io.NopCloser(payload)); err != nil {
+		t.Fatal(err)
+	}
+	_, err = svc.ReadWorkAttachment(personalWeb(localappop.OperationAgentSessionAttachmentRead),
+		&runtimev1.ReadWorkAttachmentRequest{WorkSessionRef: task.ResolvedWorkSessionRef, ArtifactId: id})
+	if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_ARTIFACT_TOO_LARGE {
+		t.Fatalf("oversized attachment read: %v", err)
 	}
 }

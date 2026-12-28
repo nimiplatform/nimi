@@ -1,6 +1,7 @@
 package agentsession
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -17,11 +18,17 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
+	"github.com/oklog/ulid/v2"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
 
-const workUploadGrace = 24 * time.Hour
+const (
+	workUploadGrace       = 24 * time.Hour
+	maxWorkAttachments    = 8
+	maxPendingWorkUploads = 64
+	maxPendingWorkBytes   = 256 << 20
+)
 
 var errWorkAttachmentNotFound = errors.New("work attachment not found")
 
@@ -36,7 +43,9 @@ const workAttachmentSchema = `CREATE TABLE IF NOT EXISTS runtime_work_attachment
 	size_bytes INTEGER NOT NULL,
 	work_session_ref TEXT NOT NULL DEFAULT '',
 	outbox_id TEXT NOT NULL DEFAULT ''
-);`
+);
+CREATE INDEX IF NOT EXISTS idx_work_attachment_pending ON runtime_work_attachment(account_id)
+	WHERE work_session_ref='' AND outbox_id='';`
 
 func (s *Service) UploadWorkAttachment(ctx context.Context, req *runtimev1.UploadWorkAttachmentRequest) (*runtimev1.UploadWorkAttachmentResponse, error) {
 	decision, err := s.authorizeSessionView(ctx, localappop.OperationAgentSessionAttachmentUpload, true)
@@ -55,16 +64,45 @@ func (s *Service) UploadWorkAttachment(ctx context.Context, req *runtimev1.Uploa
 	if s.workArtifacts == nil || !runtimeartifact.HasAppUploadCommit(ctx) {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_OWNER_UNAVAILABLE)
 	}
-	// No generic App read grant: the task membership below is the only owner.
-	stored, err := runtimeartifact.CommitUpload(ctx, s.workArtifacts, nil, kind, req.Content)
+	// Reserve the account's space and the artifact ID in one SQLite write.
+	// On interruption the normal sweep can now find either a missing body or
+	// a committed, unbound one. Exclude this ID from sweeps during publication.
+	id := "artifact_" + ulid.Make().String()
+	release, err := s.lockSessionStepContext(ctx, "upload:"+id)
 	if err != nil {
 		return nil, err
 	}
-	_, err = s.store.writeDB.ExecContext(ctx, `INSERT INTO runtime_work_attachment
-		(artifact_id, account_id, uploader_subject, display_name, mime_type, size_bytes) VALUES (?,?,?,?,?,?)`,
-		stored.ArtifactId, decision.AccountID, decision.RegisteredAppSubject, name, kind, stored.SizeBytes)
+	defer release()
+	size := int64(len(req.Content))
+	result, err := s.store.writeDB.ExecContext(ctx, `INSERT INTO runtime_work_attachment
+		(artifact_id, account_id, uploader_subject, display_name, mime_type, size_bytes)
+		SELECT ?,?,?,?,?,? WHERE (SELECT COUNT(*) < ? AND COALESCE(SUM(size_bytes),0) <= ?
+			FROM runtime_work_attachment WHERE account_id=? AND work_session_ref='' AND outbox_id='')`,
+		id, decision.AccountID, decision.RegisteredAppSubject, name, kind, size,
+		maxPendingWorkUploads, maxPendingWorkBytes-size, decision.AccountID)
 	if err != nil {
-		_ = s.workArtifacts.Delete(stored.ArtifactId)
+		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+	}
+	if n, _ := result.RowsAffected(); n == 0 {
+		return nil, grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_APP_STORAGE_QUOTA_EXCEEDED)
+	}
+	// PutStream uses the original App commit fence. No generic App read grant.
+	record := runtimeartifact.ArtifactRecord{MimeType: kind, SizeBytes: size}
+	err = s.workArtifacts.PutStream(ctx, id, record, io.NopCloser(bytes.NewReader(req.Content)))
+	if err == nil {
+		if _, ok := s.workArtifacts.Stat(id); !ok {
+			err = grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+		}
+	}
+	if err != nil {
+		if cleanupErr := s.discardPendingWorkUpload(ctx, id); cleanupErr != nil {
+			return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+		}
+		// The commit fence can reject an otherwise valid upload. Only the
+		// storage backend's unclassified failure is private to this machine.
+		if _, ok := status.FromError(err); ok || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return nil, err
+		}
 		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
 	}
 	s.mu.Lock()
@@ -74,7 +112,7 @@ func (s *Service) UploadWorkAttachment(ctx context.Context, req *runtimev1.Uploa
 	}
 	s.mu.Unlock()
 	return &runtimev1.UploadWorkAttachmentResponse{Attachment: &runtimev1.WorkAttachment{
-		ArtifactId: stored.ArtifactId, DisplayName: name, MimeType: kind, SizeBytes: stored.SizeBytes,
+		ArtifactId: id, DisplayName: name, MimeType: kind, SizeBytes: size,
 	}}, nil
 }
 
@@ -100,7 +138,7 @@ func (s *Service) workAttachments(ctx context.Context, caller accountservice.Loc
 		}
 		// A crash after file removal but before SQLite commit can leave a
 		// candidate row behind. Never submit that reference to the receiver.
-		source, err := s.openWorkAttachment(ctx, id)
+		source, err := s.openWorkAttachment(ctx, item)
 		if err != nil {
 			return nil, err
 		}
@@ -112,14 +150,24 @@ func (s *Service) workAttachments(ctx context.Context, caller accountservice.Loc
 
 // Stat alone cannot tell whether the disk payload still exists and matches
 // its metadata. Verify the same body before admission and when reading it.
-func (s *Service) openWorkAttachment(ctx context.Context, id string) (*runtimeartifact.ArtifactSource, error) {
+func (s *Service) openWorkAttachment(ctx context.Context, item *runtimev1.WorkAttachment) (*runtimeartifact.ArtifactSource, error) {
 	if s.workArtifacts == nil {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_OWNER_UNAVAILABLE)
 	}
-	source, err := s.workArtifacts.OpenChecked(ctx, id, nil)
+	source, err := s.workArtifacts.OpenChecked(ctx, item.ArtifactId, func(record runtimeartifact.ArtifactRecord) error {
+		if record.SizeBytes > runtimeartifact.MaxInlineBytes {
+			return grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
+		}
+		if record.SizeBytes != item.SizeBytes || record.MimeType != item.MimeType {
+			return runtimeartifact.ErrInvalidArtifactRecord
+		}
+		return nil
+	})
 	switch {
 	case err == nil:
 		return source, nil
+	case status.Code(err) == codes.ResourceExhausted:
+		return nil, err
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return nil, status.FromContextError(err).Err()
 	case errors.Is(err, runtimeartifact.ErrInvalidArtifactRecord):
@@ -145,7 +193,7 @@ func bindWorkAttachments(ctx context.Context, tx *sql.Tx, account, uploader, ref
 	return nil
 }
 
-func (s *Service) sweepWorkUploads(ctx context.Context, startup bool) (err error) {
+func (s *Service) sweepWorkUploads(ctx context.Context, startup bool) error {
 	if s.workArtifacts == nil {
 		return nil
 	}
@@ -158,64 +206,74 @@ func (s *Service) sweepWorkUploads(ctx context.Context, startup bool) (err error
 	// A concurrent upload can request an earlier wake during this scan.
 	s.nextWorkUploadSweep = time.Time{}
 	s.mu.Unlock()
-	var next time.Time
-	defer func() {
-		if err != nil {
-			next = now
-		}
-		s.mu.Lock()
-		if s.nextWorkUploadSweep.IsZero() {
-			s.nextWorkUploadSweep = next
-		}
-		s.mu.Unlock()
-	}()
-
-	rows, err := s.store.readDB.QueryContext(ctx, `SELECT artifact_id FROM runtime_work_attachment
-		WHERE work_session_ref='' AND outbox_id=''`)
+	next, err := s.reclaimPendingWorkUploads(ctx, "", now)
 	if err != nil {
-		return err
+		next = now
 	}
-	defer rows.Close()
+	s.mu.Lock()
+	if s.nextWorkUploadSweep.IsZero() {
+		s.nextWorkUploadSweep = next
+	}
+	s.mu.Unlock()
+	return err
+}
+
+// PurgeAccountWorkUploads runs under the durable Realm account deletion fence.
+// Bound files follow the existing task deletion path.
+func (s *Service) PurgeAccountWorkUploads(ctx context.Context, accountID string) error {
+	if accountID == "" {
+		return errors.New("missing deleted account")
+	}
+	_, err := s.reclaimPendingWorkUploads(ctx, accountID, time.Time{})
+	return err
+}
+
+func (s *Service) reclaimPendingWorkUploads(ctx context.Context, deletedAccount string, now time.Time) (next time.Time, err error) {
+	rows, err := s.store.readDB.QueryContext(ctx, `SELECT artifact_id FROM runtime_work_attachment
+		WHERE work_session_ref='' AND outbox_id='' AND (?='' OR account_id=?)`, deletedAccount, deletedAccount)
+	if err != nil {
+		return next, err
+	}
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
-			return err
+			return next, err
+		}
+		release, err := s.lockSessionStepContext(ctx, "upload:"+id)
+		if err != nil {
+			return next, err
 		}
 		record, ok := s.workArtifacts.Stat(id)
-		if !ok {
-			// File removal may have succeeded just before a crash rolled
-			// back the metadata deletion. Never touch adopted membership.
-			if _, err := s.store.writeDB.ExecContext(ctx, `DELETE FROM runtime_work_attachment
-				WHERE artifact_id=? AND work_session_ref='' AND outbox_id=''`, id); err != nil {
-				return err
+		release()
+		if deletedAccount == "" && ok {
+			if record.CreatedAt.IsZero() {
+				continue
 			}
-			continue
-		}
-		if record.CreatedAt.IsZero() {
-			continue
-		}
-		expires := record.CreatedAt.Add(workUploadGrace)
-		if expires.After(now) {
-			if next.IsZero() || expires.Before(next) {
-				next = expires
+			expires := record.CreatedAt.Add(workUploadGrace)
+			if expires.After(now) {
+				if next.IsZero() || expires.Before(next) {
+					next = expires
+				}
+				continue
 			}
-			continue
 		}
-		if err := s.deleteExpiredWorkUpload(ctx, id); err != nil {
-			return err
+		if err := s.discardPendingWorkUpload(ctx, id); err != nil {
+			return next, err
 		}
 	}
-	return rows.Err()
+	return next, rows.Err()
 }
 
-func (s *Service) deleteExpiredWorkUpload(ctx context.Context, id string) error {
-	// Recheck under the same BEGIN IMMEDIATE writer as submission. Once file
-	// deletion starts, cancellation must not release that writer before commit.
-	tx, err := s.store.writeDB.BeginTx(context.WithoutCancel(ctx), nil)
+func (s *Service) discardPendingWorkUpload(ctx context.Context, id string) error {
+	// Canceled uploads still owe the reservation. Keep the same writer as
+	// submission until both the unbound file and its metadata are gone.
+	ctx = context.WithoutCancel(ctx)
+	tx, err := s.store.writeDB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	result, err := tx.ExecContext(ctx, `DELETE FROM runtime_work_attachment
 		WHERE artifact_id=? AND work_session_ref='' AND outbox_id=''`, id)
 	if err != nil {
@@ -225,7 +283,7 @@ func (s *Service) deleteExpiredWorkUpload(ctx context.Context, id string) error 
 		return err
 	}
 	if err := s.workArtifacts.Delete(id); err != nil {
-		return fmt.Errorf("remove expired work upload: %w", err)
+		return fmt.Errorf("remove pending work upload: %w", err)
 	}
 	return tx.Commit()
 }
@@ -278,7 +336,7 @@ func (s *Service) ReadWorkAttachment(ctx context.Context, req *runtimev1.ReadWor
 	if body {
 		device := row.Record.DeviceId
 		if device != "" && device != "local-default" && device != req.DeviceId ||
-			row.HandoffRecipientSubject == "" || !s.verifySessionExecutionRecipient(ctx, decision, row) {
+			row.HandoffRecipientSubject == "" || row.HandoffRecipientAppID != decision.AppID || !s.verifySessionExecutionRecipient(ctx, decision, row) {
 			return nil, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
 		}
 		ok, err := s.store.VerifyActiveLease(ctx, decision.AccountID, req.DeviceId, req.CapabilityNamespace, decision.RegisteredAppSubject, req.LeaseEpoch, s.now().UTC())
@@ -299,14 +357,20 @@ func (s *Service) ReadWorkAttachment(ctx context.Context, req *runtimev1.ReadWor
 	if err != nil {
 		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
 	}
-	source, err := s.openWorkAttachment(ctx, item.ArtifactId)
+	source, err := s.openWorkAttachment(ctx, item)
 	if err != nil {
 		return nil, err
 	}
-	defer source.Body.Close()
-	content, err := io.ReadAll(source.Body)
+	defer func() { _ = source.Body.Close() }()
+	content, err := io.ReadAll(io.LimitReader(source.Body, runtimeartifact.MaxInlineBytes+1))
 	if err != nil {
 		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_ARTIFACT_READ_FAILED)
+	}
+	if len(content) > runtimeartifact.MaxInlineBytes {
+		return nil, grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
+	}
+	if int64(len(content)) != item.SizeBytes {
+		return nil, grpcerr.WithReasonCode(codes.DataLoss, runtimev1.ReasonCode_ARTIFACT_CONTENT_INVALID)
 	}
 	return &runtimev1.ReadWorkAttachmentResponse{Attachment: item, Content: content}, nil
 }
@@ -319,7 +383,7 @@ func (s *Service) deleteWorkAttachments(ctx context.Context, accountID, ref stri
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
