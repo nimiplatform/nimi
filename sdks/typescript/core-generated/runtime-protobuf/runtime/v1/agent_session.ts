@@ -81,7 +81,7 @@ export interface SetPartnerChatReceiverResponse {
     selected?: PartnerChatReceiver;
 }
 /**
- * Projection of an exact installed receiver. The opaque selector and activity
+ * Projection of an exact PC receiver. The opaque selector and activity
  * reference identify an installation and grant no authority.
  *
  * @generated from protobuf message nimi.runtime.v1.PcWorkHandoffReceiver
@@ -103,6 +103,12 @@ export interface PcWorkHandoffReceiver {
      * @generated from protobuf field: string activity_source_ref = 4
      */
     activitySourceRef: string;
+    /**
+     * Desktop presentation only. Runtime selects by registered subject.
+     *
+     * @generated from protobuf field: bool included_with_home = 5
+     */
+    includedWithHome: boolean;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.GetPcWorkHandoffReceiverRequest
@@ -150,7 +156,7 @@ export interface GetSelectedPcWorkHandoffReceiverResponse {
  */
 export interface SetPcWorkHandoffReceiverRequest {
     /**
-     * An empty selector clears the current account's selection.
+     * An empty selector clears the override and restores Home's own receiver.
      *
      * @generated from protobuf field: bytes launch_selector = 1
      */
@@ -2002,7 +2008,8 @@ class PcWorkHandoffReceiver$Type extends MessageType<PcWorkHandoffReceiver> {
             { no: 1, name: "app_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "display_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "launch_selector", kind: "scalar", T: 12 /*ScalarType.BYTES*/ },
-            { no: 4, name: "activity_source_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 4, name: "activity_source_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "included_with_home", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<PcWorkHandoffReceiver>): PcWorkHandoffReceiver {
@@ -2011,6 +2018,7 @@ class PcWorkHandoffReceiver$Type extends MessageType<PcWorkHandoffReceiver> {
         message.displayName = "";
         message.launchSelector = new Uint8Array(0);
         message.activitySourceRef = "";
+        message.includedWithHome = false;
         if (value !== undefined)
             reflectionMergePartial<PcWorkHandoffReceiver>(this, message, value);
         return message;
@@ -2031,6 +2039,9 @@ class PcWorkHandoffReceiver$Type extends MessageType<PcWorkHandoffReceiver> {
                     break;
                 case /* string activity_source_ref */ 4:
                     message.activitySourceRef = reader.string();
+                    break;
+                case /* bool included_with_home */ 5:
+                    message.includedWithHome = reader.bool();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -2056,6 +2067,9 @@ class PcWorkHandoffReceiver$Type extends MessageType<PcWorkHandoffReceiver> {
         /* string activity_source_ref = 4; */
         if (message.activitySourceRef !== "")
             writer.tag(4, WireType.LengthDelimited).string(message.activitySourceRef);
+        /* bool included_with_home = 5; */
+        if (message.includedWithHome !== false)
+            writer.tag(5, WireType.Varint).bool(message.includedWithHome);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

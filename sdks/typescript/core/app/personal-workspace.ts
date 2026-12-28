@@ -26,8 +26,8 @@ type WorkInput = {
   | { split: { workSessionRef: string } & ({ eventSeq: string } | { outboxId: string }) }
 );
 
-function receiver({ appId, displayName, activitySourceRef }: PcWorkHandoffReceiver) {
-  return { appId, displayName, activitySourceRef };
+function receiver({ appId, displayName, activitySourceRef, includedWithHome }: PcWorkHandoffReceiver) {
+  return { appId, displayName, activitySourceRef, includedWithHome };
 }
 
 function session(row: WorkSessionRecord) {

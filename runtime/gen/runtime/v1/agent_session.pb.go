@@ -433,7 +433,7 @@ func (x *SetPartnerChatReceiverResponse) GetSelected() *PartnerChatReceiver {
 	return nil
 }
 
-// Projection of an exact installed receiver. The opaque selector and activity
+// Projection of an exact PC receiver. The opaque selector and activity
 // reference identify an installation and grant no authority.
 type PcWorkHandoffReceiver struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
@@ -441,8 +441,10 @@ type PcWorkHandoffReceiver struct {
 	DisplayName       string                 `protobuf:"bytes,2,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
 	LaunchSelector    []byte                 `protobuf:"bytes,3,opt,name=launch_selector,json=launchSelector,proto3" json:"launch_selector,omitempty"`
 	ActivitySourceRef string                 `protobuf:"bytes,4,opt,name=activity_source_ref,json=activitySourceRef,proto3" json:"activity_source_ref,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Desktop presentation only. Runtime selects by registered subject.
+	IncludedWithHome bool `protobuf:"varint,5,opt,name=included_with_home,json=includedWithHome,proto3" json:"included_with_home,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *PcWorkHandoffReceiver) Reset() {
@@ -501,6 +503,13 @@ func (x *PcWorkHandoffReceiver) GetActivitySourceRef() string {
 		return x.ActivitySourceRef
 	}
 	return ""
+}
+
+func (x *PcWorkHandoffReceiver) GetIncludedWithHome() bool {
+	if x != nil {
+		return x.IncludedWithHome
+	}
+	return false
 }
 
 type GetPcWorkHandoffReceiverRequest struct {
@@ -684,7 +693,7 @@ func (x *GetSelectedPcWorkHandoffReceiverResponse) GetSenderScopeRef() string {
 
 type SetPcWorkHandoffReceiverRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// An empty selector clears the current account's selection.
+	// An empty selector clears the override and restores Home's own receiver.
 	LaunchSelector []byte `protobuf:"bytes,1,opt,name=launch_selector,json=launchSelector,proto3" json:"launch_selector,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
@@ -5165,12 +5174,13 @@ const file_runtime_v1_agent_session_proto_rawDesc = "" +
 	"\n" +
 	"source_ref\x18\x01 \x01(\tR\tsourceRef\"b\n" +
 	"\x1eSetPartnerChatReceiverResponse\x12@\n" +
-	"\bselected\x18\x01 \x01(\v2$.nimi.runtime.v1.PartnerChatReceiverR\bselected\"\xaa\x01\n" +
+	"\bselected\x18\x01 \x01(\v2$.nimi.runtime.v1.PartnerChatReceiverR\bselected\"\xd8\x01\n" +
 	"\x15PcWorkHandoffReceiver\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12'\n" +
 	"\x0flaunch_selector\x18\x03 \x01(\fR\x0elaunchSelector\x12.\n" +
-	"\x13activity_source_ref\x18\x04 \x01(\tR\x11activitySourceRef\"!\n" +
+	"\x13activity_source_ref\x18\x04 \x01(\tR\x11activitySourceRef\x12,\n" +
+	"\x12included_with_home\x18\x05 \x01(\bR\x10includedWithHome\"!\n" +
 	"\x1fGetPcWorkHandoffReceiverRequest\"\xae\x01\n" +
 	" GetPcWorkHandoffReceiverResponse\x12B\n" +
 	"\bselected\x18\x01 \x01(\v2&.nimi.runtime.v1.PcWorkHandoffReceiverR\bselected\x12F\n" +

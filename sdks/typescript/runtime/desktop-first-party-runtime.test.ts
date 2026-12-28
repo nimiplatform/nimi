@@ -7,6 +7,8 @@ import { AppPackageJobPhase } from '../core-generated/runtime-protobuf/runtime/v
 import { RemoteAppWakeOutcome } from '../core-generated/runtime-protobuf/runtime/v1/remote_access';
 import type { CoreStreamRequest, CoreUnaryRequest } from '../types';
 import { createNimiDesktopFirstPartyRuntimeClients } from './desktop-first-party-runtime';
+import { createRuntime } from './index';
+import { NIMI_FIRST_PARTY_PROTECTED_RUNTIME_TYPED_METHOD_GROUPS } from './first-party-protected-runtime-profiles.generated';
 import { createNimiSharedLocalAgentAISurface } from './shared-local-agent-ai-config';
 
 test('Desktop protected Host runtime does not expose an App Product Plane client', () => {
@@ -40,20 +42,57 @@ test('Desktop protected Host runtime does not expose an App Product Plane client
   assert.equal(calls.length, 0);
 });
 
+test('receiver management stays on the Desktop account carrier and Host session mechanics stay private', async () => {
+  const calls: string[] = [];
+  const transport: CoreTransport = {
+    async unary<Response>(request: CoreUnaryRequest): Promise<Response> {
+      calls.push(request.methodId);
+      return {} as Response;
+    },
+    async *serverStream<Response>(): AsyncIterable<Response> { throw new Error('unexpected stream'); },
+  };
+  const ordinary = createRuntime({ appId: 'ordinary.app', transport }).generated;
+  const unavailable = { reasonCode: 'SDK_RUNTIME_METHOD_UNAVAILABLE' };
+  await assert.rejects(ordinary.getPartnerChatReceiver({}), unavailable);
+  await assert.rejects(ordinary.setPartnerChatReceiver({ sourceRef: '' }), unavailable);
+  await assert.rejects(ordinary.getPcWorkHandoffReceiver({}), unavailable);
+  await assert.rejects(ordinary.setPcWorkHandoffReceiver({ launchSelector: new Uint8Array() }), unavailable);
+  const peer = { registrationHandle: new Uint8Array(), supervisorRunId: new Uint8Array() };
+  await assert.rejects(ordinary.connectLocalDevelopmentWebPeer({ ...peer, origin: '', offerSdp: '' }), unavailable);
+  await assert.rejects(ordinary.disconnectLocalDevelopmentWebPeers({ ...peer, connectionIds: [] }), unavailable);
+  assert.deepEqual(calls, []);
+  const { sessions } = createNimiDesktopFirstPartyRuntimeClients({ appId: 'nimi.desktop', transport }).accountProduct;
+  await sessions.getPartnerChatReceiver({});
+  await sessions.getPcWorkHandoffReceiver({});
+  assert.deepEqual(calls, [
+    '/nimi.runtime.v1.AgentSessionService/GetPartnerChatReceiver',
+    '/nimi.runtime.v1.AgentSessionService/GetPcWorkHandoffReceiver',
+  ]);
+  const groups = Object.values(NIMI_FIRST_PARTY_PROTECTED_RUNTIME_TYPED_METHOD_GROUPS).flat();
+  assert.equal(groups.some(name => String(name) === 'rebindLocalAppSession' || String(name) === 'importSelectedModelFile'), false);
+});
+
 test('Desktop personal reads stay separate from the account management view', async () => {
+  const included = { appId: 'nimi.harness', displayName: 'Work', activitySourceRef: 'home', includedWithHome: true };
+  const separate = { appId: 'worker', displayName: 'Worker', activitySourceRef: 'app', includedWithHome: false };
   const transport: CoreTransport = {
     async unary<Response>(request: CoreUnaryRequest): Promise<Response> {
       if (request.methodId.endsWith('/GetSelectedPcWorkHandoffReceiver')) {
-        return { selected: { appId: 'worker', displayName: 'Work', activitySourceRef: 'r', launchSelector: [1] } } as Response;
+        return { selected: { ...included, launchSelector: Uint8Array.of(1) } } as Response;
       }
       assert.deepEqual(request.body, { workSessionRef: 'ws', includeRecentEvents: false, maxEvents: 0, personalOnly: true });
-      return { workSessionRecord: { workSessionRef: 'ws', title: 'trip', deviceId: 'private' }, instructions: [], attentionItems: [] } as Response;
+      return {
+        workSessionRecord: { workSessionRef: 'ws', title: 'trip', deviceId: 'private',
+          handoffReceiver: { ...separate, launchSelector: Uint8Array.of(2) } },
+        instructions: [], attentionItems: [],
+      } as Response;
     },
     async *serverStream<Response>(): AsyncIterable<Response> { throw new Error('unexpected stream'); },
   };
   const { personal } = createNimiDesktopFirstPartyRuntimeClients({ appId: 'nimi.desktop', transport }).accountProduct;
-  assert.deepEqual(await personal.selectedReceiver(), { appId: 'worker', displayName: 'Work', activitySourceRef: 'r' });
+  assert.deepEqual(await personal.selectedReceiver(), included);
   const detail = await personal.get('ws');
+  assert.deepEqual(detail?.handoffReceiver, separate);
   assert.equal(detail?.title, 'trip');
   assert.ok(detail && !('deviceId' in detail));
 });
