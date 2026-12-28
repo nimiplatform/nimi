@@ -1,6 +1,7 @@
-import { cpSync, existsSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 
 const kitRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const outDirIndex = process.argv.indexOf('--out-dir');
@@ -40,3 +41,11 @@ for (const relativeSrcRoot of srcRoots) {
   cpSync(source, target, { recursive: true, force: true });
   rmSync(source, { recursive: true, force: true });
 }
+
+// The sandboxed CommonJS preload must be standalone, just like the ESM entry.
+const preload = path.join(distRoot, 'shell/electron/preload');
+const { outputText } = ts.transpileModule(readFileSync(path.join(preload, 'index.js'), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+});
+writeFileSync(path.join(preload, 'cjs.cjs'), outputText);
+cpSync(path.join(preload, 'index.d.ts'), path.join(preload, 'cjs.d.cts'));

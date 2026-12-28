@@ -137,6 +137,7 @@ describe.each([
             actionHint: 'start_runtime_daemon_outside_electron_or_use_tauri_host_lifecycle',
             source: 'electron',
             retryable: false,
+            traceId: 'desktop-start-1',
             details: { command: STANDARD_COMMANDS.start },
             envelope: {
               code: 'external-daemon-required',
@@ -161,6 +162,7 @@ describe.each([
       actionHint: 'start_runtime_daemon_outside_electron_or_use_tauri_host_lifecycle',
       source: 'electron',
       retryable: false,
+      traceId: 'desktop-start-1',
       envelope: {
         code: 'external-daemon-required',
         reasonCode: 'electron-runtime-daemon-managed-externally',

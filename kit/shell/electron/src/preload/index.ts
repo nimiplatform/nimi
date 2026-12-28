@@ -102,6 +102,7 @@ function createStandardShellHostErrorRecord(value: unknown): Readonly<Record<str
     actionHint,
     source,
     retryable,
+    ...(typeof record.traceId === 'string' && record.traceId ? { traceId: record.traceId } : {}),
     details,
     ...(diagnostic ? { diagnostic } : {}),
     envelope: {
