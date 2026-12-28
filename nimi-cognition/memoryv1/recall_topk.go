@@ -44,9 +44,8 @@ func decodeMemoryVector(raw []byte, scratch []float64, dimension int) ([]float64
 }
 
 type scoredMemory struct {
-	memory       Memory
-	score        float64
-	addressMatch bool
+	memory Memory
+	score  float64
 }
 type memoryTopK []scoredMemory
 
@@ -61,9 +60,6 @@ func (h *memoryTopK) Pop() any {
 	return value
 }
 func betterMemory(a, b scoredMemory) bool {
-	if a.addressMatch != b.addressMatch {
-		return a.addressMatch
-	}
 	if a.score != b.score {
 		return a.score > b.score
 	}

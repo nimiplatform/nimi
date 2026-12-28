@@ -11,7 +11,10 @@ import (
 // The existing operation owns both its outcome and AI disposition. No second
 // outcome record is synchronized across generation changes or owner calls.
 func (c *Core) retainEmbeddingOperation(ctx context.Context, operationID, bankRef, lifecycleRef string) error {
-	result, err := c.db.ExecContext(ctx, `UPDATE memory_operation_routes SET ai_lifecycle_ref = ?, ai_disposition = 'retained', updated_at = ? WHERE operation_id = ? AND bank_ref = ? AND outcome = 'pending' AND (ai_disposition = 'none' OR (ai_disposition = 'retained' AND ai_lifecycle_ref = ?))`, lifecycleRef, formatTime(c.now()), operationID, bankRef, lifecycleRef)
+	result, err := c.db.ExecContext(ctx, `UPDATE memory_operation_routes SET ai_lifecycle_ref = ?, ai_disposition = 'retained', outcome = 'pending', updated_at = ?
+		WHERE operation_id = ? AND bank_ref = ? AND (
+			(outcome = 'pending' AND (ai_disposition = 'none' OR (ai_disposition = 'retained' AND ai_lifecycle_ref = ?)))
+			OR (operation_kind = 'recall' AND outcome = 'unavailable' AND ai_disposition = 'none'))`, lifecycleRef, formatTime(c.now()), operationID, bankRef, lifecycleRef)
 	if err != nil {
 		return err
 	}

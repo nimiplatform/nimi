@@ -148,10 +148,9 @@ func (c *Core) Recall(ctx context.Context, request RecallRequest, port Embedding
 	if !validOpaqueRef(request.OperationID) || !validOpaqueRef(request.BindingRef) || !validOpaqueRef(request.BankRef) || !validOpaqueRef(request.LifecycleRef) || !validTypedRef(request.Subject) || request.Subject.Kind != "account_subject" || !validContent(request.Query) || request.Limit <= 0 || request.Limit > 100 || !validCapabilitySnapshot(request.Capabilities) {
 		return RecallResult{Outcome: OutcomeInvalid}, contractError(OutcomeInvalid, "recall_request")
 	}
-	if len(request.ScopeTags) > 0 {
-		if clause, _ := scopeTagFilterClause("m.scope_tag", request.ScopeTags); clause == "" {
-			return RecallResult{Outcome: OutcomeInvalid}, contractError(OutcomeInvalid, "scope_tags")
-		}
+	filter, err := prepareRecallFilter(request)
+	if err != nil {
+		return RecallResult{Outcome: errorOutcome(err)}, err
 	}
 	var currentLifecycle, bankState, bindingState string
 	if err := c.db.QueryRowContext(ctx, `SELECT b.lifecycle_ref, b.state, x.state FROM memory_bank_bindings x JOIN memory_banks b ON b.bank_ref = x.bank_ref WHERE x.binding_ref = ? AND b.bank_ref = ?`, request.BindingRef, request.BankRef).Scan(&currentLifecycle, &bankState, &bindingState); err != nil {
@@ -175,7 +174,7 @@ func (c *Core) Recall(ctx context.Context, request RecallRequest, port Embedding
 		route.Pipeline = descriptor.Name
 		switch route.Pipeline {
 		case PipelineRecallFTS:
-			route.AlgorithmRevision = "fts-4"
+			route.AlgorithmRevision = "fts-6"
 		case PipelineRecallEmbedding:
 			route.AlgorithmRevision = "embedding-2"
 		}
@@ -186,7 +185,7 @@ func (c *Core) Recall(ctx context.Context, request RecallRequest, port Embedding
 	}
 	var rankAt time.Time
 	switch {
-	case route.Pipeline == PipelineRecallFTS && (route.AlgorithmRevision == "fts-3" || route.AlgorithmRevision == "fts-4"),
+	case route.Pipeline == PipelineRecallFTS && (route.AlgorithmRevision == "fts-3" || route.AlgorithmRevision == "fts-6"),
 		route.Pipeline == PipelineRecallEmbedding && route.AlgorithmRevision == "embedding-2":
 		rankAt = route.BoundAt
 	case route.Pipeline == PipelineRecallFTS && route.AlgorithmRevision == "fts-2",
@@ -195,34 +194,18 @@ func (c *Core) Recall(ctx context.Context, request RecallRequest, port Embedding
 	default:
 		return RecallResult{Outcome: OutcomeUnsupported}, contractError(OutcomeUnsupported, "recall_revision")
 	}
-	var result RecallResult
-	if request.FilterSlotKeys && len(normalizedSlotKeys(request.AllowedSlotKeys)) == 0 {
-		result = RecallResult{Outcome: OutcomeNoHits, Pipeline: route.Pipeline}
-	} else {
-		switch route.Pipeline {
-		case PipelineRecallFTS:
-			result, err = c.recallFTS(ctx, request, rankAt, route.AlgorithmRevision == "fts-4" && asksOwnName(request.Query))
-		case PipelineRecallEmbedding:
-			result, err = c.recallEmbedding(ctx, request, port, rankAt)
-		default:
-			err = contractError(OutcomeUnsupported, "recall_pipeline")
-			result = RecallResult{Outcome: OutcomeUnsupported}
+	result := RecallResult{Outcome: OutcomeNoHits, Pipeline: route.Pipeline}
+	if !filter.noSlots {
+		if route.Pipeline == PipelineRecallEmbedding {
+			// The model disposition records the composed outcome on this route.
+			return c.recallEmbedding(ctx, request, port, rankAt, filter)
 		}
+		result, err = c.recallFTS(ctx, request, rankAt, route.AlgorithmRevision, filter)
 	}
-	if err == nil && request.IncludeRecentLife {
-		result, err = c.includeRecentLife(ctx, request, result)
+	if completeErr := c.completeRoute(context.WithoutCancel(ctx), request.OperationID, result.Outcome); completeErr != nil {
+		return RecallResult{Outcome: OutcomeUnavailable, Pipeline: route.Pipeline}, errors.Join(err, completeErr)
 	}
-	if route.Pipeline == PipelineRecallEmbedding {
-		return result, err
-	}
-	if err != nil {
-		_ = c.completeRoute(ctx, request.OperationID, result.Outcome)
-		return result, err
-	}
-	if err := c.completeRoute(ctx, request.OperationID, result.Outcome); err != nil {
-		return result, err
-	}
-	return result, nil
+	return result, err
 }
 
 func (c *Core) NeedsEmbeddingRebuild(ctx context.Context, bankRef string, snapshot CapabilitySnapshot) (bool, error) {
@@ -283,13 +266,14 @@ func (c *Core) PendingEmbeddingRebuilds(ctx context.Context, bankRef string) ([]
 	return result, nil
 }
 
-func (c *Core) recallFTS(ctx context.Context, request RecallRequest, rankAt time.Time, ownName bool) (RecallResult, error) {
+func (c *Core) recallFTS(ctx context.Context, request RecallRequest, rankAt time.Time, revision string, filter recallFilter) (RecallResult, error) {
 	query := ftsQuery(request.Query)
+	ownName := revision == "fts-6" && asksOwnName(request.Query)
 	if ownName {
 		query = addressCandidateQuery(query)
 	}
 	if query == "" {
-		return RecallResult{Outcome: OutcomeNoHits, Pipeline: PipelineRecallFTS}, nil
+		return c.recallHits(ctx, request, filter, PipelineRecallFTS, nil)
 	}
 	tx, err := c.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -307,23 +291,8 @@ func (c *Core) recallFTS(ctx context.Context, request RecallRequest, rankAt time
 	const memoryColumns = `SELECT m.memory_ref, m.bank_ref, m.content, m.epistemic_status, m.lifecycle, m.occurred_at, m.updated_at, m.source_explanation, m.event_ref, m.scope_tag, m.slot_key`
 	ftsSQL := ` FROM memory_fts JOIN visible_session_memories m ON m.memory_ref = memory_fts.memory_ref WHERE memory_fts.bank_ref = ? AND memory_fts MATCH ? AND m.bank_ref = ? AND m.lifecycle = ?`
 	ftsArgs := []any{request.BankRef, query, request.BankRef, LifecycleCurrent}
-	if scopeClause, scopeArgs := scopeTagFilterClause("m.scope_tag", request.ScopeTags); scopeClause != "" {
-		ftsSQL += ` AND ` + scopeClause
-		ftsArgs = append(ftsArgs, scopeArgs...)
-	}
-	if request.FilterSlotKeys {
-		slotClause, slotArgs, err := slotKeyFilterClause("m.slot_key", request.AllowedSlotKeys)
-		if err != nil {
-			return RecallResult{Outcome: OutcomeFailed, Pipeline: PipelineRecallFTS}, err
-		}
-		if slotClause == "" {
-			return RecallResult{Outcome: OutcomeNoHits, Pipeline: PipelineRecallFTS}, nil
-		}
-		// Match ONLY eligible slots; rank strictly over the eligible set so
-		// excluded legacy rows never influence IDF, order, or result limits.
-		ftsSQL += ` AND ` + slotClause
-		ftsArgs = append(ftsArgs, slotArgs...)
-	}
+	ftsSQL += filter.clause
+	ftsArgs = append(ftsArgs, filter.args...)
 	// FTS5's built-in bm25 uses table-wide document frequencies. A new
 	// revision ranks only matching documents from this eligible bank/scope.
 	// Retain the previous selection and limits for already bound operations.
@@ -347,10 +316,7 @@ func (c *Core) recallFTS(ctx context.Context, request RecallRequest, rankAt time
 	if err := tx.Commit(); err != nil {
 		return RecallResult{Outcome: OutcomeUnavailable, Pipeline: PipelineRecallFTS}, fmt.Errorf("recall memory fts: close snapshot: %w", err)
 	}
-	if len(hits) == 0 {
-		return RecallResult{Outcome: OutcomeNoHits, Pipeline: PipelineRecallFTS}, nil
-	}
-	return RecallResult{Outcome: OutcomeReady, Pipeline: PipelineRecallFTS, Hits: hits}, nil
+	return c.recallHits(ctx, request, filter, PipelineRecallFTS, hits)
 }
 
 // @nimi-authority: rule.nimi.cognition.runtime-bridge.r022
@@ -507,26 +473,34 @@ func (c *Core) completeStaleEmbeddingGeneration(ctx context.Context, bankRef, ge
 	return nil
 }
 
-func (c *Core) recallEmbedding(ctx context.Context, request RecallRequest, port EmbeddingPort, rankAt time.Time) (result RecallResult, resultErr error) {
+func (c *Core) recallEmbedding(ctx context.Context, request RecallRequest, port EmbeddingPort, rankAt time.Time, filter recallFilter) (result RecallResult, resultErr error) {
 	if !c.claimEmbeddingOperation(request.OperationID) {
 		return RecallResult{Outcome: OutcomeConflict}, contractError(OutcomeConflict, "embedding_operation_running")
 	}
 	defer c.releaseEmbeddingOperation(request.OperationID)
+	// With no model job to dispose, a failed attempt must not leave a
+	// pending route or overwrite an earlier attempt's disposition.
+	unavailable := func(cause error) (RecallResult, error) {
+		_, err := c.db.ExecContext(context.WithoutCancel(ctx), `UPDATE memory_operation_routes
+			SET outcome = 'unavailable', updated_at = ? WHERE operation_id = ? AND outcome = 'pending' AND ai_disposition = 'none'`,
+			formatTime(c.now()), request.OperationID)
+		return RecallResult{Outcome: OutcomeUnavailable, Pipeline: PipelineRecallEmbedding}, errors.Join(cause, err)
+	}
 	if port == nil {
-		return RecallResult{Outcome: OutcomeUnavailable, Pipeline: PipelineRecallEmbedding}, contractError(OutcomeUnavailable, "embedding_port")
+		return unavailable(contractError(OutcomeUnavailable, "embedding_port"))
 	}
 	if _, found, err := c.resumeEmbeddingOperation(ctx, request.OperationID, port); found || err != nil {
 		if err != nil {
-			return RecallResult{Outcome: OutcomeUnavailable, Pipeline: PipelineRecallEmbedding}, err
+			return unavailable(err)
 		}
 		return RecallResult{Outcome: OutcomeConflict, Pipeline: PipelineRecallEmbedding}, contractError(OutcomeConflict, "recall_result_disposed")
 	}
 	var lifecycleRef string
 	if err := c.db.QueryRowContext(ctx, `SELECT lifecycle_ref FROM memory_banks WHERE bank_ref = ? AND state = 'active'`, request.BankRef).Scan(&lifecycleRef); err != nil {
-		return RecallResult{Outcome: OutcomeUnavailable}, err
+		return unavailable(err)
 	}
 	if err := c.retainEmbeddingOperation(ctx, request.OperationID, request.BankRef, lifecycleRef); err != nil {
-		return RecallResult{Outcome: OutcomeUnavailable}, err
+		return unavailable(err)
 	}
 	defer func() {
 		if value := recover(); value != nil {
@@ -562,21 +536,8 @@ func (c *Core) recallEmbedding(ctx context.Context, request RecallRequest, port 
 	_ = version
 	vecSQL := `SELECT m.memory_ref, m.bank_ref, m.content, m.epistemic_status, m.lifecycle, m.occurred_at, m.updated_at, m.source_explanation, m.event_ref, m.scope_tag, m.slot_key, v.vector_json FROM memory_vector_items v JOIN visible_session_memories m ON m.memory_ref = v.memory_ref WHERE v.generation_ref = ? AND m.bank_ref = ? AND m.lifecycle = ?`
 	vecArgs := []any{generationRef, request.BankRef, LifecycleCurrent}
-	if scopeClause, scopeArgs := scopeTagFilterClause("m.scope_tag", request.ScopeTags); scopeClause != "" {
-		vecSQL += ` AND ` + scopeClause
-		vecArgs = append(vecArgs, scopeArgs...)
-	}
-	if request.FilterSlotKeys {
-		slotClause, slotArgs, err := slotKeyFilterClause("m.slot_key", request.AllowedSlotKeys)
-		if err != nil {
-			return RecallResult{Outcome: OutcomeFailed, Pipeline: PipelineRecallEmbedding}, err
-		}
-		if slotClause == "" {
-			return RecallResult{Outcome: OutcomeNoHits, Pipeline: PipelineRecallEmbedding}, nil
-		}
-		vecSQL += ` AND ` + slotClause
-		vecArgs = append(vecArgs, slotArgs...)
-	}
+	vecSQL += filter.clause
+	vecArgs = append(vecArgs, filter.args...)
 	rows, err := tx.QueryContext(ctx, vecSQL, vecArgs...)
 	if err != nil {
 		return RecallResult{Outcome: OutcomeFailed, Pipeline: PipelineRecallEmbedding}, fmt.Errorf("recall memory embedding: load vectors: %w", err)
@@ -629,10 +590,7 @@ func (c *Core) recallEmbedding(ctx context.Context, request RecallRequest, port 
 	if err := tx.Commit(); err != nil {
 		return RecallResult{Outcome: OutcomeUnavailable, Pipeline: PipelineRecallEmbedding}, err
 	}
-	if len(hits) == 0 {
-		return RecallResult{Outcome: OutcomeNoHits, Pipeline: PipelineRecallEmbedding}, nil
-	}
-	return RecallResult{Outcome: OutcomeReady, Pipeline: PipelineRecallEmbedding, Hits: hits}, nil
+	return c.recallHits(ctx, request, filter, PipelineRecallEmbedding, hits)
 }
 
 func acknowledgeEmbeddingResult(ctx context.Context, port EmbeddingPort, operationID string) error {
@@ -730,42 +688,45 @@ func compatibleEmbeddingGenerationTx(ctx context.Context, tx *sql.Tx, bankRef st
 	return version, generationRef, nil
 }
 
-func scopeTagFilterClause(column string, scopeTags []string) (string, []any) {
-	if len(scopeTags) == 0 {
-		return "", nil
-	}
-	var cleaned []string
-	seen := make(map[string]struct{}, len(scopeTags))
-	for _, raw := range scopeTags {
-		tag := strings.TrimSpace(raw)
-		if tag == "" {
-			continue
-		}
-		if _, dup := seen[tag]; dup {
-			continue
-		}
-		seen[tag] = struct{}{}
-		cleaned = append(cleaned, tag)
-	}
-	if len(cleaned) == 0 {
-		return "", nil
-	}
-	placeholders := make([]string, len(cleaned))
-	args := make([]any, len(cleaned))
-	for i, tag := range cleaned {
-		placeholders[i] = "?"
-		args[i] = tag
-	}
-	return column + ` IN (` + strings.Join(placeholders, ",") + `)`, args
+// Apply the same eligibility constraints before ranking or limiting any hits.
+type recallFilter struct {
+	clause  string
+	args    []any
+	noSlots bool
 }
 
-func normalizedSlotKeys(slotKeys []string) []string {
-	if len(slotKeys) == 0 {
-		return nil
+func prepareRecallFilter(request RecallRequest) (recallFilter, error) {
+	var filter recallFilter
+	if len(request.ScopeTags) > 0 {
+		tags := normalizedRecallKeys(request.ScopeTags)
+		if len(tags) == 0 {
+			return filter, contractError(OutcomeInvalid, "scope_tags")
+		}
+		filter.clause = " AND m.scope_tag IN (?" + strings.Repeat(",?", len(tags)-1) + ")"
+		for _, tag := range tags {
+			filter.args = append(filter.args, tag)
+		}
 	}
-	cleaned := make([]string, 0, len(slotKeys))
-	seen := make(map[string]struct{}, len(slotKeys))
-	for _, raw := range slotKeys {
+	if request.FilterSlotKeys {
+		keys := normalizedRecallKeys(request.AllowedSlotKeys)
+		if len(keys) == 0 {
+			filter.noSlots = true
+			return filter, nil
+		}
+		encoded, err := json.Marshal(keys)
+		if err != nil {
+			return filter, fmt.Errorf("encode eligible memory slots: %w", err)
+		}
+		filter.clause += " AND m.slot_key IN (SELECT value FROM json_each(?))"
+		filter.args = append(filter.args, string(encoded))
+	}
+	return filter, nil
+}
+
+func normalizedRecallKeys(keys []string) []string {
+	cleaned := make([]string, 0, len(keys))
+	seen := make(map[string]struct{}, len(keys))
+	for _, raw := range keys {
 		key := strings.TrimSpace(raw)
 		if key == "" {
 			continue
@@ -777,18 +738,6 @@ func normalizedSlotKeys(slotKeys []string) []string {
 		cleaned = append(cleaned, key)
 	}
 	return cleaned
-}
-
-func slotKeyFilterClause(column string, slotKeys []string) (string, []any, error) {
-	cleaned := normalizedSlotKeys(slotKeys)
-	if len(cleaned) == 0 {
-		return "", nil, nil
-	}
-	encoded, err := json.Marshal(cleaned)
-	if err != nil {
-		return "", nil, fmt.Errorf("encode eligible memory slots: %w", err)
-	}
-	return column + ` IN (SELECT value FROM json_each(?))`, []any{string(encoded)}, nil
 }
 
 func recallTokens(value string) []string {
@@ -854,7 +803,7 @@ func rankEligibleFTS(ctx context.Context, tx *sql.Tx, from string, args []any, c
 			return nil, err
 		}
 		length, matched := counts(m.Content)
-		if ownName && len(matched) == 0 && !matchesStatedAddress(m) {
+		if ownName && len(matched) == 0 && statedAddress(m) == noAddress {
 			continue
 		}
 		docs++
@@ -889,13 +838,17 @@ func rankEligibleFTS(ctx context.Context, tx *sql.Tx, from string, args []any, c
 			return nil, err
 		}
 		length, matched := counts(m.Content)
-		addressMatch := ownName && matchesStatedAddress(m)
-		if ownName && len(matched) == 0 && !addressMatch {
+		var address addressEvidence
+		if ownName {
+			address = statedAddress(m)
+		}
+		if ownName && len(matched) == 0 && address == noAddress {
 			continue
 		}
 		score := 0.0
-		if addressMatch {
-			score = 1
+		if address == addressStatement {
+			// Count the speaker and the naming phrase as two lexical cues.
+			score = 2
 		}
 		const k1, b = 1.2, 0.75
 		for _, term := range terms {
@@ -904,7 +857,7 @@ func rankEligibleFTS(ctx context.Context, tx *sql.Tx, from string, args []any, c
 				score += idf[term] * tf * (k1 + 1) / (tf + k1*(1-b+b*float64(length)/avg))
 			}
 		}
-		candidates.consider(scoredMemory{memory: m, addressMatch: addressMatch, score: score * recallAgeWeight(rankAt, m.OccurredAt)}, limit)
+		candidates.consider(scoredMemory{memory: m, score: score * recallAgeWeight(rankAt, m.OccurredAt)}, limit)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

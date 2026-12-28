@@ -95,7 +95,7 @@ func TestFTSRecallChineseNaturalQuestionRanksLexicalTopicsWithinExactBank(t *tes
 		t.Fatal("stale lifecycle returned Chinese hits")
 	}
 	var revision string
-	if err := core.db.QueryRowContext(ctx, `SELECT algorithm_revision FROM memory_operation_routes WHERE operation_id = 'chinese-natural-0'`).Scan(&revision); err != nil || revision != "fts-4" {
+	if err := core.db.QueryRowContext(ctx, `SELECT algorithm_revision FROM memory_operation_routes WHERE operation_id = 'chinese-natural-0'`).Scan(&revision); err != nil || revision != "fts-6" {
 		t.Fatalf("query revision not bound: %q %v", revision, err)
 	}
 	var currentGeneration string
@@ -217,11 +217,37 @@ func TestFTSDoesNotConfuseTheSpeakerWithOtherPeople(t *testing.T) {
 	}
 }
 
+func TestFTSAddressExpansionDoesNotDisplaceStrongerLiteralMatch(t *testing.T) {
+	ctx := t.Context()
+	core := openTestCore(t, t.TempDir())
+	bank := ensureTestBank(t, core, "mixed-address")
+	rememberText(t, core, bank, 1, "请记住：叫我明天去取快递。")
+	literal := rememberText(t, core, bank, 2, "请记住：青山计划的集合地点是北门。")
+	caps := CapabilitySnapshot{Available: []Capability{CapabilityFTSIndex}}
+	req := testRecallRequest(bank, "prior-mixed", "怎么称呼我？青山？", 1, caps)
+	_, err := core.bindRoute(ctx, routeBindingRequest{
+		OperationID: req.OperationID, OperationKind: "recall", BankRef: bank.BankRef, Pipeline: PipelineRecallFTS, AlgorithmRevision: "fts-4", Snapshot: caps,
+		OperationRequest: recallRouteRequest{BindingRef: req.BindingRef, LifecycleRef: req.LifecycleRef, Subject: req.Subject, Query: req.Query, Limit: req.Limit},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result, err := core.Recall(ctx, req, nil); !IsOutcome(err, OutcomeUnsupported) || len(result.Hits) != 0 {
+		t.Fatalf("retired name ranking silently changed: %+v %v", result, err)
+	}
+	req.OperationID = "current-mixed"
+	result, err := core.Recall(ctx, req, nil)
+	if err != nil || len(result.Hits) != 1 || result.Hits[0].MemoryRef != literal {
+		t.Fatalf("expected the literal match: %+v %v", result, err)
+	}
+}
+
 func TestPersonalAddressQuestionsDoNotTurnIntoNameStatements(t *testing.T) {
 	core := openTestCore(t, t.TempDir())
 	bank := ensureTestBank(t, core, "address-questions")
 	ctx := context.Background()
 	questions := []string{
+		"你叫我什么？", "叫我啥？", "我叫小禾吗？", "我的名字是小禾？",
 		"我叫什么名字？", "还记得我的名字是什么吗？", "你还记得我叫什么吗？",
 		"我叫什么名字来着？", "你知道我叫啥吗？", "Do you remember what my name is?", "Do you know what my name is ?",
 	}
@@ -238,25 +264,41 @@ func TestPersonalAddressQuestionsDoNotTurnIntoNameStatements(t *testing.T) {
 	rememberText(t, core, bank, uint64(len(questions)+1), "我叫什么名字？请记住：我的名字是林早。")
 }
 
+func TestAddressQuestionRanksAnIntroductionBeforeUnrelatedVerbs(t *testing.T) {
+	core := openTestCore(t, t.TempDir())
+	bank := ensureTestBank(t, core, "speaker-name")
+	wanted := rememberText(t, core, bank, 1, "我叫小禾。")
+	rememberText(t, core, bank, 2, "我叫外卖不加香菜。")
+	rememberText(t, core, bank, 3, "我叫你小鱼。")
+	caps := CapabilitySnapshot{Available: []Capability{CapabilityFTSIndex}}
+	for i, q := range []string{"怎么称呼我？", "你叫我什么？", "我叫什么名字？"} {
+		result, err := core.Recall(t.Context(), testRecallRequest(bank, fmt.Sprintf("speaker-%d", i), q, 1, caps), nil)
+		if err != nil || len(result.Hits) != 1 || result.Hits[0].MemoryRef != wanted {
+			t.Errorf("wrong self-introduction for %q: %+v %v", q, result.Hits, err)
+		}
+	}
+}
+
 func TestAddressQueryOnlyExpandsExplicitCurrentUserFacts(t *testing.T) {
 	for _, fact := range []struct {
 		text string
 		want bool
 	}{
 		{"我叫木棉，住在山脚。", true}, {"我的名字是卢安。", true}, {"请叫我小荷。", true}, {"My name is Ren.", true}, {"Call me Skye.", true},
+		{"我叫小禾吗？", false}, {"我叫小禾吗？我叫小鹿。", true},
 		{"你记得我叫什么吗？", false}, {"请记住：我叫了辆车。", false}, {"请记住，客人叫我周三来。", false}, {"Please call me back tomorrow.", false},
 	} {
 		m := Memory{EpistemicStatus: EpistemicExplicit, ScopeTag: ScopeTagGlobalFact, Content: fact.text}
-		if got := matchesStatedAddress(m); got != fact.want {
+		if got := statedAddress(m) != noAddress; got != fact.want {
 			t.Errorf("address classification for %q: %v", fact.text, got)
 		}
 		m.EpistemicStatus = EpistemicInferred
-		if matchesStatedAddress(m) {
+		if statedAddress(m) != noAddress {
 			t.Fatal("inference promoted to address declaration")
 		}
 		m.EpistemicStatus = EpistemicExplicit
 		m.ScopeTag = ScopeTagSessionPointer
-		if matchesStatedAddress(m) {
+		if statedAddress(m) != noAddress {
 			t.Fatal("session label promoted to name")
 		}
 	}

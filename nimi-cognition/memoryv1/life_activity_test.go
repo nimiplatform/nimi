@@ -131,7 +131,7 @@ func TestLifeChangesRecallThroughFTSAndDoNotReviveAfterForget(t *testing.T) {
 	}
 	// Forget can commit between the topic Recall snapshot and recent-life
 	// composition. The merge must not return those earlier topic hits.
-	merged, err := core.includeRecentLife(ctx, req, result)
+	merged, err := core.recallHits(ctx, req, recallFilter{}, result.Pipeline, result.Hits)
 	if err != nil || len(merged.Hits) != 0 || merged.Outcome != OutcomeNoHits {
 		t.Fatalf("recent-life merge retained forgotten topic hits: %+v %v", merged, err)
 	}
@@ -151,5 +151,73 @@ func TestLifeChangesRecallThroughFTSAndDoNotReviveAfterForget(t *testing.T) {
 	again, err := core.ExecuteRemember(ctx, r.OperationID)
 	if err != nil || again.Outcome != OutcomeNoEffect {
 		t.Fatalf("rewording revived forgotten change: %+v %v", again, err)
+	}
+}
+
+func TestRecallRecentLifeUsesSlotFilterAndCompletesSelectedRoute(t *testing.T) {
+	ctx := t.Context()
+	core := openTestCore(t, t.TempDir())
+	bank := ensureTestBank(t, core, "life-filter")
+	event := testCommit(bank, 1, "life-event", "life-commit", "")
+	activity := &ActivityTerminalFact{
+		Activity: TypedRef{Kind: "life_activity", Value: "painting"}, ChangeRef: TypedRef{Kind: "life_change", Value: "change"},
+		ActivityKind: "life_frame", ActivityState: "completed", Change: ActivityChangeProjectCompleted,
+		SelfAction: "create", SelfObject: "Landscape painting", BoundedOutcome: "Finished the landscape painting",
+		OccurredStart: event.CommittedAt.Add(-time.Hour), OccurredEnd: event.CommittedAt,
+	}
+	event.Fact = CommittedFact{Kind: EventKindActivity, Activity: activity}
+	event.Sources = []TypedRef{activity.Activity, activity.ChangeRef}
+	if _, err := core.ReceiveCommittedEvent(ctx, event); err != nil {
+		t.Fatal(err)
+	}
+	if result, err := core.ExecuteRemember(ctx, event.OperationID); err != nil || result.Outcome != OutcomeAdmitted {
+		t.Fatalf("admit life event: %+v %v", result, err)
+	}
+	port := &semanticEmbeddingPort{}
+	embedding := CapabilitySnapshot{ConfigRevision: 1, EmbeddingSpaceRef: "life-space", Available: []Capability{CapabilityTextEmbed, CapabilityVectorIndex}}
+	if _, err := core.RebuildEmbedding(ctx, "life-build", bank.BankRef, embedding, port); err != nil {
+		t.Fatal(err)
+	}
+	for _, pipeline := range []PipelineName{PipelineRecallFTS, PipelineRecallEmbedding} {
+		caps := CapabilitySnapshot{Available: []Capability{CapabilityFTSIndex}}
+		if pipeline == PipelineRecallEmbedding {
+			caps = embedding
+		}
+		for _, tc := range []struct {
+			name     string
+			filter   bool
+			slots    []string
+			want     Outcome
+			wantHits int
+			query    bool
+		}{
+			{"recent", false, nil, OutcomeReady, 1, true},
+			{"empty", true, nil, OutcomeNoHits, 0, false},
+			{"blank", true, []string{" "}, OutcomeNoHits, 0, false},
+			{"other-slot", true, []string{"session_ref:other"}, OutcomeNoHits, 0, true},
+		} {
+			req := testRecallRequest(bank, fmt.Sprintf("life-%s-%s", pipeline, tc.name), "jasmine", 3, caps)
+			req.IncludeRecentLife, req.FilterSlotKeys, req.AllowedSlotKeys = true, tc.filter, tc.slots
+			calls := port.calls
+			result, err := core.Recall(ctx, req, port)
+			if err != nil || result.Outcome != tc.want || result.Pipeline != pipeline || len(result.Hits) != tc.wantHits {
+				t.Errorf("%s: got %+v, %v", req.OperationID, result, err)
+			}
+			var outcome Outcome
+			var disposition string
+			if err := core.db.QueryRowContext(ctx, `SELECT outcome, ai_disposition FROM memory_operation_routes WHERE operation_id=?`, req.OperationID).Scan(&outcome, &disposition); err != nil {
+				t.Fatal(err)
+			}
+			if outcome != tc.want {
+				t.Errorf("%s: stored %q, want %q", req.OperationID, outcome, tc.want)
+			}
+			if pipeline == PipelineRecallEmbedding && tc.query {
+				if port.calls != calls+1 || disposition != "done" {
+					t.Errorf("%s: unfinished model work (%d calls, %s)", req.OperationID, port.calls-calls, disposition)
+				}
+			} else if port.calls != calls || disposition != "none" {
+				t.Errorf("%s: unexpected model work", req.OperationID)
+			}
+		}
 	}
 }

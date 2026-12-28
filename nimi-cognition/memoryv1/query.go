@@ -149,6 +149,7 @@ func (c *Core) ListMemories(ctx context.Context, bankRef string, includeHistory 
 	if err != nil {
 		return nil, fmt.Errorf("list memories: query: %w", err)
 	}
+	defer func() { _ = rows.Close() }()
 	var result []Memory
 	for rows.Next() {
 		var item Memory
@@ -167,7 +168,6 @@ func (c *Core) ListMemories(ctx context.Context, bankRef string, includeHistory 
 		result = append(result, item)
 	}
 	if err := rows.Err(); err != nil {
-		_ = rows.Close()
 		return nil, fmt.Errorf("list memories: iterate: %w", err)
 	}
 	if err := rows.Close(); err != nil {

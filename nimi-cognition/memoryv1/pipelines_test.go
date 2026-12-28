@@ -285,7 +285,15 @@ func TestFTSAndEmbeddingAreDistinctRealRecallPipelines(t *testing.T) {
 	if outcome, err := core.RebuildEmbedding(ctx, "embedding-build-1", bank.BankRef, embeddingCaps, port); err != nil || outcome != OutcomeReady {
 		t.Fatalf("build real embedding generation: outcome=%s err=%v", outcome, err)
 	}
-	semantic, err := core.Recall(ctx, testRecallRequest(bank, "recall-embedding-1", semanticQuery, 4, embeddingCaps), port)
+	req := testRecallRequest(bank, "recall-embedding-1", semanticQuery, 4, embeddingCaps)
+	if missing, err := core.Recall(ctx, req, nil); err == nil || missing.Outcome != OutcomeUnavailable {
+		t.Fatalf("missing model port: %+v %v", missing, err)
+	}
+	var outcome Outcome
+	if err := core.db.QueryRow("SELECT outcome FROM memory_operation_routes WHERE operation_id=?", req.OperationID).Scan(&outcome); err != nil || outcome != OutcomeUnavailable {
+		t.Fatalf("route without a model job: %s %v", outcome, err)
+	}
+	semantic, err := core.Recall(ctx, req, port)
 	if err != nil || semantic.Outcome != OutcomeReady || semantic.Pipeline != PipelineRecallEmbedding || len(semantic.Hits) != 1 || !strings.Contains(semantic.Hits[0].Content, "jasmine") {
 		t.Fatalf("real Embedding recall failed: result=%+v err=%v", semantic, err)
 	}
@@ -925,7 +933,7 @@ func TestRecallSnapshotRejectsRetiredBindingAfterQueryEmbedding(t *testing.T) {
 	if got.err == nil || len(got.result.Hits) != 0 || got.result.Outcome == OutcomeReady {
 		t.Fatalf("retired Recall returned hits: %+v %v", got.result, got.err)
 	}
-	if result, err := core.recallFTS(ctx, request, time.Time{}, false); err == nil || len(result.Hits) != 0 {
+	if result, err := core.recallFTS(ctx, request, time.Time{}, "fts-2", recallFilter{}); err == nil || len(result.Hits) != 0 {
 		t.Fatalf("FTS snapshot accepted retired binding: %+v %v", result, err)
 	}
 }
