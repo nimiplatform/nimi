@@ -202,7 +202,10 @@ class ElectronDesktopControlHost implements NimiElectronDesktopControlHost {
       writer = await this.binding.desktopAssetWriteOpen(appId, metadata, artifact);
     } catch (error) {
       // N-API rejects the open before a writer exists to return a commit outcome.
-      if (error instanceof Error && ['resource-exhausted', 'runtime-service-unavailable', 'invalid-payload'].includes(error.message)) {
+      if (error instanceof Error && [
+        'resource-exhausted', 'runtime-service-unavailable', 'invalid-payload',
+        'protected-carrier-required', 'runtime-service-repair-required',
+      ].includes(error.message)) {
         throw new NimiElectronDesktopControlHostError(error.message, error.message === 'runtime-service-unavailable');
       }
       throw untrusted();

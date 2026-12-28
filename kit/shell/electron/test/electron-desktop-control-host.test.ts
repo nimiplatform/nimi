@@ -29,14 +29,16 @@ const FORMAL_AGENT_METHOD = '/nimi.runtime.v1.RuntimeAgentService/InspectLocalAp
 const DISPLAY_REQUEST_METHOD = '/nimi.runtime.v1.RuntimeAgentService/RequestLocalAppDisplay';
 const DISPLAY_RECEIVE_METHOD = '/nimi.runtime.v1.RuntimeAgentService/ReceiveLocalAppDisplay';
 
-it('reports the native writer limit before sending a body', async () => {
-  const control = createNimiElectronDesktopControlHostForBinding(binding({
-    desktopAssetWriteOpen: async () => { throw new Error('resource-exhausted'); },
-  }));
-  await expect(control.openAssetWriter('nimi.desktop', Uint8Array.of(1))).rejects.toMatchObject({
-    reasonCode: 'resource-exhausted', retryable: false,
-  });
-});
+it.each(['resource-exhausted', 'protected-carrier-required', 'runtime-service-repair-required'])(
+  'preserves %s when opening an asset writer before sending a body', async reasonCode => {
+    const control = createNimiElectronDesktopControlHostForBinding(binding({
+      desktopAssetWriteOpen: async () => { throw new Error(reasonCode); },
+    }));
+    await expect(control.openAssetWriter('nimi.desktop', Uint8Array.of(1))).rejects.toMatchObject({
+      reasonCode, retryable: false,
+    });
+  },
+);
 
 it('returns the native upload rejection when the second chunk finds the receiver closed', async () => {
   const push = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('stream-closed'));
@@ -735,7 +737,7 @@ describe('Electron verified Desktop control host', () => {
     });
     await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
     expect(send.mock.calls[0]?.[1]).toMatchObject({
-      eventType: 'error', error: { code: 'upstream-failed', reasonCode: 'RUNTIME_GRPC_DEADLINE_EXCEEDED' },
+      eventType: 'error', error: { code: 'upstream-failed', reasonCode: 'RUNTIME_GRPC_DEADLINE_EXCEEDED', retryable: true },
     });
   });
 

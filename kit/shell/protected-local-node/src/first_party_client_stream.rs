@@ -95,32 +95,42 @@ fn validated_input(
 
 use napi::bindgen_prelude::Buffer;
 use std::sync::{Arc, Mutex};
-use tokio::sync::mpsc;
-use tokio::task::{AbortHandle, Id, JoinHandle};
+use tokio::sync::{mpsc, oneshot};
+use tokio::task::{Id, JoinHandle};
 
 // Registration and retirement both hold DESKTOP_CONTROL, so the registry
 // belongs to exactly one verified connection, including commits in progress.
-static DESKTOP_WRITERS: Mutex<Vec<AbortHandle>> = Mutex::new(Vec::new());
+static DESKTOP_WRITERS: Mutex<Vec<(Id, oneshot::Sender<()>)>> = Mutex::new(Vec::new());
 
 fn start_desktop_writer(
     operation: impl std::future::Future<Output = NativeBytesOutcome> + Send + 'static,
 ) -> napi::Result<JoinHandle<NativeBytesOutcome>> {
     let mut writers = DESKTOP_WRITERS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    writers.retain(|writer| !writer.is_finished());
+    writers.retain(|(_, retire)| !retire.is_closed());
     if writers.len() >= super::MAX_ASSET_STREAMS {
         return Err(napi::Error::from_reason("resource-exhausted"));
     }
-    let task = tokio::spawn(operation);
-    writers.push(task.abort_handle());
+    let (retire, retired) = oneshot::channel();
+    let task = tokio::spawn(async move {
+        tokio::select! {
+            biased;
+            // A peer lost its transport, possibly after the write took effect.
+            // Only an explicit signal retires it. The triggering writer keeps
+            // its original result when its sender is dropped.
+            Ok(()) = retired => NativeBytesOutcome::error("runtime-service-unavailable", false),
+            outcome = operation => outcome,
+        }
+    });
+    writers.push((task.id(), retire));
     Ok(task)
 }
 
 pub(super) fn abort_desktop_writers(caller: Option<Id>) {
     let mut writers = DESKTOP_WRITERS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    for writer in writers.drain(..) {
+    for (id, retire) in writers.drain(..) {
         // The triggering write still owes its original typed error to commit.
-        if Some(writer.id()) != caller {
-            writer.abort();
+        if Some(id) != caller {
+            let _ = retire.send(());
         }
     }
 }
@@ -253,15 +263,35 @@ mod asset_writer_tests {
         }
         let trigger = start_desktop_writer(async {
             abort_desktop_writers(Some(tokio::task::id()));
-            NativeBytesOutcome::error("runtime-service-unavailable", true)
+            tokio::task::yield_now().await;
+            NativeBytesOutcome::error("process-replaced", true)
         }).unwrap();
         assert!(matches!(start_desktop_writer(std::future::pending()), Err(err) if err.reason == "resource-exhausted"));
-        assert_eq!(trigger.await.unwrap().reason_code.as_deref(), Some("runtime-service-unavailable"));
-        for writer in writers {
-            assert!(matches!(writer.await, Err(err) if err.is_cancelled()));
+        let result = trigger.await.unwrap();
+        assert_eq!(result.reason_code.as_deref(), Some("process-replaced"));
+        assert_eq!(result.retryable, Some(true));
+        for task in writers {
+            let writer = DesktopAssetWriter {
+                sender: Mutex::new(None),
+                cancel: task.abort_handle(),
+                task: Mutex::new(Some(task)),
+            };
+            let result = writer.commit().await;
+            assert_eq!(result.reason_code.as_deref(), Some("runtime-service-unavailable"));
+            assert_eq!(result.retryable, Some(false));
         }
         let fresh = start_desktop_writer(async { NativeBytesOutcome::success(vec![1]) }).unwrap();
         assert_eq!(fresh.await.unwrap().status, "ok");
+
+        let task = start_desktop_writer(std::future::pending()).unwrap();
+        let writer = DesktopAssetWriter {
+            sender: Mutex::new(None),
+            cancel: task.abort_handle(),
+            task: Mutex::new(Some(task)),
+        };
+        let (result, ()) = tokio::join!(biased; writer.commit(), writer.abort());
+        assert_eq!(result.reason_code.as_deref(), Some("canceled"));
+        assert_eq!(result.retryable, Some(false));
     }
 
     #[tokio::test]

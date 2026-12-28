@@ -304,19 +304,29 @@ where
             );
         }
     };
-    let (close_tx, _) = watch::channel(false);
-    let stream = Arc::new(FirstPartyProductStream {
-        receiver: Mutex::new(Some(receiver)),
-        close_tx,
-        control: Arc::downgrade(&control),
-    });
     let mut registry = streams();
-    let Some(slot @ StreamSlot::Opening(..)) = registry.get_mut(stream_id.as_str()) else {
-        slot_guard.disarm();
+    slot_guard.disarm();
+    install_stream(&mut registry, &stream_id, receiver)
+}
+
+fn install_stream(
+    registry: &mut Registry,
+    stream_id: &str,
+    receiver: DesktopFirstPartyProductStreamReceiver,
+) -> NativeJsonOutcome {
+    // Match the pending-open retirement result even if headers won the select.
+    let Some(slot) = registry.get_mut(stream_id) else {
+        return NativeJsonOutcome::host_error(super::desktop_control_unavailable());
+    };
+    let StreamSlot::Opening(control, is_agent_session, _) = slot else {
         return NativeJsonOutcome::host_reason("runtime-service-untrusted", false);
     };
-    *slot = StreamSlot::Open(stream, is_agent_session);
-    slot_guard.disarm();
+    let stream = Arc::new(FirstPartyProductStream {
+        receiver: Mutex::new(Some(receiver)),
+        close_tx: watch::channel(false).0,
+        control: control.clone(),
+    });
+    *slot = StreamSlot::Open(stream, *is_agent_session);
     NativeJsonOutcome::success(json!({ "streamId": stream_id }))
 }
 
@@ -428,6 +438,22 @@ fn next_error_with_details(
 mod tests {
     use super::*;
     use std::{future::Future, task::Poll, time::Duration};
+
+    #[tokio::test]
+    async fn retirement_after_headers_discards_the_product_receiver_as_unavailable() {
+        let (cancel, mut canceled) = oneshot::channel();
+        let (sender, receiver) = tokio::sync::mpsc::channel(1);
+        let Ok(receiver) = crate::await_stream_open(async { receiver }, true, &mut canceled).await else {
+            panic!("headers arrive before retirement");
+        };
+        drop(cancel);
+        let mut registry = Registry::new();
+        let outcome = install_stream(&mut registry, "first-party-product-1", receiver);
+        assert_eq!(outcome.reason_code.as_deref(), Some("runtime-service-unavailable"));
+        assert_eq!(outcome.retryable, Some(true));
+        assert!(sender.is_closed());
+        assert!(registry.is_empty());
+    }
 
     #[tokio::test]
     async fn dropping_the_control_slot_interrupts_both_classes_of_pending_opens() {

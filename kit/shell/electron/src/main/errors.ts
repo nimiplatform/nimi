@@ -465,8 +465,9 @@ export function createElectronExternalDaemonRequiredError(command: string): Nimi
 export function toElectronRuntimeBridgeError(error: unknown): Record<string, unknown> {
   if (error && typeof error === 'object') {
     const record = error as Record<string, unknown>;
+    const details = asOptionalRecord(record.details);
     const diagnostic = readNimiExecutionDiagnostic(record.diagnostic)
-      ?? readNimiExecutionDiagnostic(asOptionalRecord(record.details)?.diagnostic)
+      ?? readNimiExecutionDiagnostic(details?.diagnostic)
       ?? readNimiExecutionDiagnostic(asOptionalRecord(record.envelope)?.diagnostic);
     return {
       message: normalizeErrorText(record.message) || 'Runtime stream failed',
@@ -475,7 +476,8 @@ export function toElectronRuntimeBridgeError(error: unknown): Record<string, unk
       actionHint: normalizeErrorText(record.actionHint) || 'check_runtime_daemon',
       source: normalizeErrorText(record.source) || 'electron',
       traceId: normalizeErrorText(record.traceId) || undefined,
-      retryable: typeof record.retryable === 'boolean' ? record.retryable : undefined,
+      retryable: typeof record.retryable === 'boolean' ? record.retryable
+        : typeof details?.retryable === 'boolean' ? details.retryable : undefined,
       ...(diagnostic ? { diagnostic } : {}),
     };
   }
@@ -505,11 +507,7 @@ export function toSerializedElectronShellError(
   const originalDetails = error && typeof error === 'object'
     ? asOptionalRecord((error as Record<string, unknown>).details)
     : undefined;
-  const retryable = typeof streamError.retryable === 'boolean'
-    ? streamError.retryable
-    : typeof originalDetails?.retryable === 'boolean'
-      ? originalDetails.retryable
-      : undefined;
+  const { retryable } = streamError;
   const sourceLocalDevelopmentFailure = runtimeLifecycleProfile === 'source'
     && SOURCE_LOCAL_DEVELOPMENT_RUNTIME_TRANSPORT_REASONS.has(reasonCode);
   const message = sourceLocalDevelopmentFailure

@@ -204,19 +204,27 @@ pub async fn desktop_account_session_events_open(
             return NativeJsonOutcome::host_error(error);
         }
     };
-    let (close_tx, _) = watch::channel(false);
-    let stream = Arc::new(AccountEventStream {
-        receiver: Mutex::new(Some(receiver)),
-        close_tx,
-        control: Some(Arc::downgrade(&control)),
-    });
     let mut registry = account_event_streams().lock().await;
-    let Some(slot @ AccountEventStreamSlot::Opening(_)) = registry.get_mut(stream_id.as_str())
-    else {
+    install_account_event_stream(&mut registry, &stream_id, receiver)
+}
+
+fn install_account_event_stream(
+    registry: &mut AccountEventStreamRegistry,
+    stream_id: &str,
+    receiver: DesktopAccountSessionEventReceiver,
+) -> NativeJsonOutcome {
+    // Retirement can remove our reservation while the RPC returns its receiver.
+    let Some(slot) = registry.get_mut(stream_id) else {
+        return NativeJsonOutcome::host_error(super::desktop_control_unavailable());
+    };
+    let AccountEventStreamSlot::Opening(control) = slot else {
         return NativeJsonOutcome::host_reason("runtime-service-untrusted", false);
     };
-    *slot = AccountEventStreamSlot::Open(stream);
-    drop(registry);
+    *slot = AccountEventStreamSlot::Open(Arc::new(AccountEventStream {
+        receiver: Mutex::new(Some(receiver)),
+        close_tx: watch::channel(false).0,
+        control: control.clone(),
+    }));
     NativeJsonOutcome::success(json!({ "streamId": stream_id }))
 }
 
@@ -306,6 +314,20 @@ mod tests {
     use super::*;
 
     static ACCOUNT_EVENT_STREAM_TEST_LOCK: Mutex<()> = Mutex::const_new(());
+
+    #[test]
+    fn retirement_before_install_drops_the_account_receiver_without_a_trust_failure() {
+        let mut registry = AccountEventStreamRegistry::new();
+        let id = "account-session-retired";
+        assert!(reserve_stream_slot(&mut registry, id.into(), None));
+        let (sender, receiver) = tokio::sync::mpsc::channel(1);
+        registry.remove(id);
+        let outcome = install_account_event_stream(&mut registry, id, receiver);
+        assert_eq!(outcome.reason_code.as_deref(), Some("runtime-service-unavailable"));
+        assert_eq!(outcome.retryable, Some(true));
+        assert!(sender.is_closed());
+        assert!(registry.is_empty());
+    }
 
     #[tokio::test]
     async fn an_error_next_does_not_hold_the_receiver_while_waiting_for_retirement() {
