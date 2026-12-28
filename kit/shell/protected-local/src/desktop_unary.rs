@@ -255,9 +255,12 @@ mod tests {
                 .values()
                 .any(|value| value.contains("private")));
         }
-        for code in [tonic::Code::Unavailable, tonic::Code::DeadlineExceeded] {
+        for (code, expected) in [
+            (tonic::Code::Unavailable, "runtime-service-unavailable"),
+            (tonic::Code::DeadlineExceeded, "RUNTIME_GRPC_DEADLINE_EXCEEDED"),
+        ] {
             let error = runtime_status_error(tonic::Status::new(code, "private failure"));
-            assert_eq!(error.reason_code(), "runtime-service-unavailable");
+            assert_eq!(error.reason_code(), expected);
             assert!(error.retryable());
         }
     }

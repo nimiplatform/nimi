@@ -21,6 +21,11 @@ describe('Electron protected local-app host', () => {
     ['local-app-access-denied', 'LOCAL_APP_ACCESS_DENIED', 'runtime-permission-denied'],
     ['revoked', 'LOCAL_APP_SESSION_REVOKED', 'runtime-permission-denied'],
     ['content-conflict', 'APP_STORAGE_CONTENT_CONFLICT', 'content-conflict'],
+    ['upstream-failed', 'APP_STORAGE_UNAVAILABLE', 'upstream-failed'],
+    ['artifact-read-failed', 'ARTIFACT_READ_FAILED', 'upstream-failed'],
+    ['ai-config-invalid', 'AGENT_AI_CONFIG_CAPABILITY_MISMATCH', 'invalid-payload'],
+    ['local-app-operation-unavailable', 'LOCAL_APP_OPERATION_UNAVAILABLE', 'capability-unavailable'],
+    ['local-app-owner-unavailable', 'LOCAL_APP_OWNER_UNAVAILABLE', 'upstream-failed'],
   ])('keeps the Runtime reason for %s while retaining the native disposition', async (reasonCode, runtimeReasonCode, code) => {
     const read = vi.fn(async () => ({ status: 'error' as const, reasonCode, runtimeReasonCode, retryable: false }));
     const invalidated = vi.fn();
@@ -386,9 +391,11 @@ describe('Electron protected local-app host', () => {
 
   it.each([
     ['ai-stream-broken', false], ['canceled', false], ['ai-local-execution-canceled', false],
+    ['timeout', false], ['content-conflict', false], ['contract-invalid', false],
+    ['realm-unavailable', false], ['ai-config-revision-conflict', false],
     ['ai-tool-call-invalid', false], ['ai-output-invalid', false], ['ai-provider-endpoint-forbidden', false],
     ['revoked', true], ['account-changed', true], ['process-replaced', true],
-    ['runtime-restarted', true], ['runtime-service-unavailable', true], ['runtime-service-error-unclassified', true],
+    ['runtime-restarted', true], ['runtime-service-unavailable', true], ['runtime-service-error-unclassified', false],
   ] as const)('separates %s from the lifetime of a protected text turn', async (reasonCode, invalidates) => {
     const calls: Array<{ method: string }> = [];
     const changed = vi.fn();

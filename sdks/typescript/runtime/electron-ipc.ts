@@ -559,8 +559,8 @@ export function createRuntimeElectronIpcTransport(
     methodId: string,
     body: Uint8Array,
     request: CoreStreamRequest,
-    onSubmitted?: () => void,
-  ): Promise<AsyncIterable<Uint8Array>> => {
+    beginSubmission: () => boolean,
+  ): Promise<AsyncIterable<Uint8Array> | undefined> => {
     const invoke = ensureInvoke();
     const listen = ensureListen();
     const { metadata } = splitRuntimeMetadata(request.metadata);
@@ -677,7 +677,11 @@ export function createRuntimeElectronIpcTransport(
           flush();
         }
       }));
-      onSubmitted?.();
+      // Registering the listener can yield to AbortSignal or iterator.return().
+      if (!beginSubmission()) {
+        unsubscribe();
+        return;
+      }
       const opened = asObject(await invoke(createCommandName('stream_open'), {
         payload: {
           methodId,
@@ -797,15 +801,18 @@ export function createRuntimeElectronIpcTransport(
     ): AsyncIterable<Response> {
       let ended = false;
       let submitted = false;
-      let source: Promise<{ codec: ReturnType<typeof getRuntimeWireCodec>; iterator: AsyncIterator<Uint8Array> }> | undefined;
+      let source: Promise<{ codec: ReturnType<typeof getRuntimeWireCodec>; iterator: AsyncIterator<Uint8Array> } | undefined> | undefined;
       const open = () => source ??= (async () => {
+        if (request.signal?.aborted) return;
         try {
           const codec = getRuntimeWireCodec(request.methodId);
           assertMethodKind(request.methodId, codec.kind, 'server_stream');
           const stream = await openStreamBytes(request.methodId, codec.encodeRequest(request.body), request, () => {
+            if (ended || request.signal?.aborted) return false;
             submitted = true;
+            return true;
           });
-          return { codec, iterator: stream[Symbol.asyncIterator]() };
+          return stream && { codec, iterator: stream[Symbol.asyncIterator]() };
         } catch (error) {
           if (isImmediateExecutionMethod(request.methodId)) {
             throw projectImmediateExecutionFailure(error, {
@@ -830,7 +837,7 @@ export function createRuntimeElectronIpcTransport(
         async next() {
           if (ended) return { done: true, value: undefined };
           const current = await open();
-          if (ended) return { done: true, value: undefined };
+          if (ended || !current) return { done: true, value: undefined };
           try {
             const item = await current.iterator.next();
             if (ended || item.done) { ended = true; return { done: true, value: undefined }; }
@@ -858,7 +865,7 @@ export function createRuntimeElectronIpcTransport(
         async return() {
           ended = true;
           if (source) {
-            try { await (await source).iterator.return?.(); } catch { /* The pending next owns an opening failure. */ }
+            try { await (await source)?.iterator.return?.(); } catch { /* The pending next owns an opening failure. */ }
           }
           return { done: true, value: undefined };
         },

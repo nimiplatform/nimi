@@ -39,6 +39,7 @@ import {
   type NimiElectronLocalAppRecord,
 } from './local-app-host.js';
 import { NimiElectronShellHostError } from './types.js';
+import { protectedRuntimeCode } from './errors.js';
 
 const AIC_COMMANDS = {
   textTurnStream: NIMI_STANDARD_SHELL_COMMANDS['local-app.textTurnStream'],
@@ -2453,29 +2454,34 @@ function standardCode(reasonCode: string) {
     case 'session-invalid': return 'session-invalid' as const;
     case 'access-denied': return 'access-denied' as const;
     case 'owner-authority-missing': return 'owner-authority-missing' as const;
-    case 'APP_STORAGE_CONTENT_CONFLICT':
-    case 'AI_CONFIG_REVISION_CONFLICT':
+    case 'already-exists':
     case 'content-conflict': return 'content-conflict' as const;
     case 'agent-autonomy-revision-conflict':
     case 'agent-presentation-revision-conflict':
     case 'agent-life-space-revision-conflict':
     case 'agent-conversation-context-revision-conflict': return 'content-conflict' as const;
     case 'ai-config-revision-conflict': return 'content-conflict' as const;
+    case 'artifact-content-invalid':
+    case 'invalid-cursor':
+    case 'invalid-range':
     case 'artifact-mime-mismatch': return 'invalid-payload' as const;
     case 'realm-unavailable': return 'realm-unavailable' as const;
     case 'rate-limited': return 'rate-limited' as const;
+    case 'timeout':
+    case 'canceled':
+    case 'ai-local-execution-canceled':
+    case 'ai-provider-timeout':
     case 'ai-stream-broken':
+    case 'local-app-owner-unavailable':
+    case 'ai-model-not-ready':
+    case 'ai-local-model-unavailable':
+    case 'artifact-unavailable':
+    case 'artifact-read-failed':
+    case 'integrity-failure':
     case 'upstream-failed': return 'upstream-failed' as const;
     case 'contract-invalid': return 'contract-invalid' as const;
     case 'request-too-large': return 'request-too-large' as const;
     case 'response-too-large': return 'response-too-large' as const;
-    case 'protected-carrier-required': return 'protected-carrier-required' as const;
-    case 'runtime-service-unavailable':
-    case 'local-app-owner-unavailable': return 'runtime-service-unavailable' as const;
-    case 'runtime-service-untrusted': return 'runtime-service-untrusted' as const;
-    case 'runtime-service-error-unclassified': return 'runtime-service-error-unclassified' as const;
-    case 'runtime-service-repair-required': return 'runtime-service-repair-required' as const;
-    case 'runtime-unauthenticated': return 'runtime-unauthenticated' as const;
     case 'invalid-payload':
     case 'agent-presentation-asset-type-invalid':
     case 'agent-presentation-asset-structure-invalid':
@@ -2493,7 +2499,6 @@ function standardCode(reasonCode: string) {
     case 'ai-media-job-not-cancellable':
     case 'ai-voice-job-not-cancellable': return 'invalid-payload' as const;
     case 'invalid-path': return 'invalid-path' as const;
-    case 'APP_STORAGE_ENTRY_NOT_FOUND':
     case 'not-found':
     case 'external-executor-not-found':
     case 'ai-config-not-found':
@@ -2508,8 +2513,9 @@ function standardCode(reasonCode: string) {
     case 'ai-audio-input-too-large':
     case 'ai-job-capacity-exceeded':
     case 'ai-provider-rate-limited':
+    case 'object-too-large':
     case 'resource-exhausted': return 'resource-exhausted' as const;
-    default: return 'runtime-permission-denied' as const;
+    default: return protectedRuntimeCode(reasonCode);
   }
 }
 
@@ -2552,6 +2558,9 @@ function actionHint(reasonCode: string): string {
     case 'runtime-service-error-unclassified': return 'inspect_runtime_service_error';
     case 'runtime-service-repair-required': return 'repair_fixed_runtime_service';
     case 'runtime-unauthenticated': return 'open_request_empty_local_app_session';
+    case 'timeout':
+    case 'canceled':
+    case 'ai-local-execution-canceled': return 'check_request_outcome';
     case 'ai-stream-broken': return 'retry_or_reopen_stream';
     case 'ai-provider-endpoint-forbidden': return 'use_supported_provider_region_or_connector';
     // The App acted on a session, App Access or owner projection that no

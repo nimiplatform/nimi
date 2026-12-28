@@ -13,7 +13,7 @@ use std::{
         Arc, OnceLock, Weak,
     },
 };
-use tokio::sync::{watch, Mutex};
+use tokio::sync::{oneshot, watch, Mutex};
 
 use super::{
     clear_desktop_control_on_transport_reason, current_or_open_desktop_control,
@@ -29,7 +29,8 @@ struct FirstPartyProductStream {
 
 type SharedStream = Arc<FirstPartyProductStream>;
 enum StreamSlot {
-    Opening(Weak<dyn NimiDesktopControl>, bool),
+    // Removing this slot drops the sender and cancels the pending header read.
+    Opening(Weak<dyn NimiDesktopControl>, bool, oneshot::Sender<()>),
     Open(SharedStream, bool),
 }
 type Registry = HashMap<String, StreamSlot>;
@@ -47,7 +48,7 @@ fn streams() -> std::sync::MutexGuard<'static, Registry> {
 
 fn slot_belongs_to_control(slot: &StreamSlot, control: &Arc<dyn NimiDesktopControl>) -> bool {
     let candidate = match slot {
-        StreamSlot::Opening(control, _) => control,
+        StreamSlot::Opening(control, ..) => control,
         StreamSlot::Open(stream, _) => &stream.control,
     };
     candidate
@@ -57,7 +58,7 @@ fn slot_belongs_to_control(slot: &StreamSlot, control: &Arc<dyn NimiDesktopContr
 
 fn slot_is_agent_session(slot: &StreamSlot) -> bool {
     match slot {
-        StreamSlot::Opening(_, is_agent_session) | StreamSlot::Open(_, is_agent_session) => {
+        StreamSlot::Opening(_, is_agent_session, _) | StreamSlot::Open(_, is_agent_session) => {
             *is_agent_session
         }
     }
@@ -65,7 +66,10 @@ fn slot_is_agent_session(slot: &StreamSlot) -> bool {
 
 fn opened_stream(slot: StreamSlot) -> Option<SharedStream> {
     match slot {
-        StreamSlot::Opening(_, _) => None,
+        StreamSlot::Opening(_, _, cancel) => {
+            let _ = cancel.send(());
+            None
+        }
         StreamSlot::Open(stream, _) => Some(stream),
     }
 }
@@ -75,7 +79,7 @@ async fn close_stream(stream: SharedStream) {
     stream.receiver.lock().await.take();
 }
 
-async fn next_stream_item<T>(
+pub(super) async fn next_stream_item<T>(
     receiver: &Mutex<Option<tokio::sync::mpsc::Receiver<T>>>,
     close_tx: &watch::Sender<bool>,
 ) -> Result<Option<T>, ()> {
@@ -227,6 +231,7 @@ where
         COUNTER.fetch_add(1, Ordering::Relaxed)
     );
     let is_agent_session = method_id.starts_with("/nimi.runtime.v1.AgentSessionService/");
+    let (cancel, mut canceled) = oneshot::channel();
     {
         let current = super::DESKTOP_CONTROL.lock().await;
         if !current
@@ -250,7 +255,7 @@ where
         }
         registry.insert(
             stream_id.clone(),
-            StreamSlot::Opening(Arc::downgrade(&control), is_agent_session),
+            StreamSlot::Opening(Arc::downgrade(&control), is_agent_session, cancel),
         );
     }
     struct FirstPartySlotGuard {
@@ -269,7 +274,7 @@ where
             let mut registry = streams();
             if matches!(
                 registry.get(stream_id.as_str()),
-                Some(StreamSlot::Opening(_, _))
+                Some(StreamSlot::Opening(..))
             ) {
                 registry.remove(stream_id.as_str());
             }
@@ -279,7 +284,7 @@ where
         stream_id: Some(stream_id.clone()),
     };
     let opening = open(control.clone(), input.request_bytes.to_vec(), timeout);
-    let Ok(opened) = crate::await_stream_open(opening, is_agent_session).await else {
+    let Ok(opened) = crate::await_stream_open(opening, is_agent_session, &mut canceled).await else {
         return NativeJsonOutcome::host_reason("runtime-service-unavailable", true);
     };
     let receiver = match opened {
@@ -306,7 +311,7 @@ where
         control: Arc::downgrade(&control),
     });
     let mut registry = streams();
-    let Some(slot @ StreamSlot::Opening(_, _)) = registry.get_mut(stream_id.as_str()) else {
+    let Some(slot @ StreamSlot::Opening(..)) = registry.get_mut(stream_id.as_str()) else {
         slot_guard.disarm();
         return NativeJsonOutcome::host_reason("runtime-service-untrusted", false);
     };
@@ -323,7 +328,7 @@ pub async fn desktop_first_party_product_stream_next(
     let stream = streams()
         .get(stream_id.as_str())
         .and_then(|slot| match slot {
-            StreamSlot::Opening(_, _) => None,
+            StreamSlot::Opening(..) => None,
             StreamSlot::Open(stream, _) => Some(stream.clone()),
         });
     let Some(stream) = stream else {
@@ -423,6 +428,24 @@ fn next_error_with_details(
 mod tests {
     use super::*;
     use std::{future::Future, task::Poll, time::Duration};
+
+    #[tokio::test]
+    async fn dropping_the_control_slot_interrupts_both_classes_of_pending_opens() {
+        for agent_session in [false, true] {
+            let (cancel, mut canceled) = oneshot::channel();
+            let (request, mut released) = oneshot::channel::<()>();
+            let pending = async move {
+                let _request = request;
+                std::future::pending::<()>().await;
+            };
+            let open = crate::await_stream_open(pending, agent_session, &mut canceled);
+            let (result, ()) = tokio::time::timeout(Duration::from_secs(1), async {
+                tokio::join!(biased; open, async { drop(cancel) })
+            }).await.expect("control retirement must interrupt a pending open");
+            assert!(matches!(result, Err(crate::StreamOpenError::Retired)));
+            assert_eq!(released.try_recv(), Err(oneshot::error::TryRecvError::Closed));
+        }
+    }
 
     #[tokio::test]
     async fn close_before_next_subscribes_does_not_wait_for_another_signal() {

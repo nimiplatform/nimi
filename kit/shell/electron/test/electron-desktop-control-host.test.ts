@@ -8,7 +8,7 @@ import {
   isElectronDesktopMachineProductMethod,
   type NimiElectronDesktopControlBinding,
 } from '../src/main/desktop-control-host.js';
-import { invokeElectronRuntimeUnary } from '../src/main/runtime.js';
+import { invokeElectronRuntimeUnary, openElectronRuntimeStream } from '../src/main/runtime.js';
 import type { RuntimeGrpcBridgeClient } from '../src/main/types.js';
 import { createNimiElectronFormalAppLocalHost } from '../src/main/formal-app-local-host.js';
 import { dispatchElectronLocalAppCommand } from '../src/main/local-app-commands.js';
@@ -28,6 +28,15 @@ const SCENARIO_STREAM_METHOD = '/nimi.runtime.v1.RuntimeAiService/StreamScenario
 const FORMAL_AGENT_METHOD = '/nimi.runtime.v1.RuntimeAgentService/InspectLocalAppAgentMemory';
 const DISPLAY_REQUEST_METHOD = '/nimi.runtime.v1.RuntimeAgentService/RequestLocalAppDisplay';
 const DISPLAY_RECEIVE_METHOD = '/nimi.runtime.v1.RuntimeAgentService/ReceiveLocalAppDisplay';
+
+it('reports the native writer limit before sending a body', async () => {
+  const control = createNimiElectronDesktopControlHostForBinding(binding({
+    desktopAssetWriteOpen: async () => { throw new Error('resource-exhausted'); },
+  }));
+  await expect(control.openAssetWriter('nimi.desktop', Uint8Array.of(1))).rejects.toMatchObject({
+    reasonCode: 'resource-exhausted', retryable: false,
+  });
+});
 
 it('returns the native upload rejection when the second chunk finds the receiver closed', async () => {
   const push = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('stream-closed'));
@@ -678,11 +687,22 @@ describe('Electron verified Desktop control host', () => {
     expect(nativeCalls).toBe(0);
   });
 
-  it('projects typed Runtime reasons without fallback', async () => {
+  it.each([
+    [ReasonCode.PRINCIPAL_UNAUTHORIZED, 'runtime-permission-denied'],
+    ['runtime-request-canceled', 'upstream-failed'],
+    ['RUNTIME_GRPC_DEADLINE_EXCEEDED', 'upstream-failed'],
+    ['AGENT_AI_CONFIG_REVISION_CONFLICT', 'content-conflict'],
+    ['AGENT_AI_CONFIG_CAPABILITY_MISMATCH', 'invalid-payload'],
+    ['APP_STORAGE_UNAVAILABLE', 'upstream-failed'],
+    ['ARTIFACT_UPLOAD_TOO_LARGE', 'resource-exhausted'],
+    ['UNKNOWN_BUSINESS_ERROR', 'runtime-service-error-unclassified'],
+    ['REALM_CONTRACT_INVALID', 'contract-invalid'],
+    ['REALM_UNAVAILABLE', 'realm-unavailable'],
+  ])('projects protected Runtime reason %s without fallback', async (reasonCode, code) => {
     const desktopControlHost = createNimiElectronDesktopControlHostForBinding(binding({
       desktopAccountProductUnary: async () => ({
         status: 'error',
-        reasonCode: ReasonCode.PRINCIPAL_UNAUTHORIZED,
+        reasonCode,
         retryable: false,
       }),
     }));
@@ -695,9 +715,27 @@ describe('Electron verified Desktop control host', () => {
       desktopControlHost,
       desktopSenderAuthorized: true,
     })).rejects.toMatchObject({
-      code: 'runtime-permission-denied',
-      reasonCode: ReasonCode.PRINCIPAL_UNAUTHORIZED,
+      code, reasonCode,
       details: { retryable: false },
+    });
+  });
+
+  it('keeps a protected stream deadline scoped to its request', async () => {
+    const send = vi.fn();
+    const desktopControlHost = createNimiElectronDesktopControlHostForBinding(binding({
+      desktopAccountProductStreamOpen: async () => ({
+        status: 'error', reasonCode: 'RUNTIME_GRPC_DEADLINE_EXCEEDED', retryable: true,
+      }),
+    }));
+    await openElectronRuntimeStream({
+      payload: { methodId: SCENARIO_STREAM_METHOD, requestBytesBase64: '', streamId: 'deadline' },
+      appId: 'nimi.desktop', event: { sender: { send } }, runtimeEndpoint: 'protected-desktop-control',
+      command: 'runtime_bridge_stream_open', eventNamespace: 'test', eventChannelPrefix: 'stream:',
+      streams: new Map(), desktopControlHost, desktopSenderAuthorized: true,
+    });
+    await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
+    expect(send.mock.calls[0]?.[1]).toMatchObject({
+      eventType: 'error', error: { code: 'upstream-failed', reasonCode: 'RUNTIME_GRPC_DEADLINE_EXCEEDED' },
     });
   });
 

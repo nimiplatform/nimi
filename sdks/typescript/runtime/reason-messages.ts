@@ -182,18 +182,7 @@ export function extractNimiRuntimeReasonCodeFromError(error: unknown): string | 
   }
 
   const message = normalizeRuntimeErrorText(typeof error === 'string' ? error : record.message);
-  const explicit = message.match(RUNTIME_REASON_IN_MESSAGE);
-  if (explicit) return explicit[0];
-  if (direct) return direct;
-  if (typeof error === 'string') return null;
-  const numeric = message.match(/\b(\d{3})\b/u);
-  if (numeric?.[1]) {
-    const mapped = normalizeNimiRuntimeReasonCode(numeric[1]);
-    if (mapped) {
-      return mapped;
-    }
-  }
-  return null;
+  return message.match(RUNTIME_REASON_IN_MESSAGE)?.[0] || direct || null;
 }
 
 function resolveRuntimeErrorReasonCodeMessage(

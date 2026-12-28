@@ -197,7 +197,16 @@ class ElectronDesktopControlHost implements NimiElectronDesktopControlHost {
   }
 
   async openAssetWriter(appId: string, metadata: Uint8Array, artifact?: boolean): Promise<DesktopAssetWriteStream> {
-    const writer = await this.binding.desktopAssetWriteOpen(appId, metadata, artifact);
+    let writer: NativeAssetWriter;
+    try {
+      writer = await this.binding.desktopAssetWriteOpen(appId, metadata, artifact);
+    } catch (error) {
+      // N-API rejects the open before a writer exists to return a commit outcome.
+      if (error instanceof Error && ['resource-exhausted', 'runtime-service-unavailable', 'invalid-payload'].includes(error.message)) {
+        throw new NimiElectronDesktopControlHostError(error.message, error.message === 'runtime-service-unavailable');
+      }
+      throw untrusted();
+    }
     const commit = () => this.invokeNative(() => writer.commit());
     return {
       async push(frame) {

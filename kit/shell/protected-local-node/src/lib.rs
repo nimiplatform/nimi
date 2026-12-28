@@ -105,6 +105,7 @@ static DESKTOP_CONTROL: LazyLock<Arc<Mutex<Option<Arc<dyn NimiDesktopControl>>>>
 static PRODUCT_LIFECYCLE_GATE: Mutex<()> = Mutex::const_new(());
 static PRODUCT_STOPPING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 const FIRST_PARTY_UNARY_MAX_DURATION: Duration = Duration::from_secs(300);
+const MAX_ASSET_STREAMS: usize = 8;
 const DESKTOP_CONTROL_CACHE_WAIT_TIMEOUT: Duration = Duration::from_secs(5);
 #[cfg(any(
     feature = "macos-source-local-development",
@@ -144,15 +145,23 @@ type PlatformLocalAppCarrier = WindowsLocalAppCarrier;
 mod account_events;
 mod first_party_client_stream;
 mod first_party_streams;
+
+enum StreamOpenError {
+    Retired,
+    Deadline,
+}
+
 // Only the protected handshake is bounded. An admitted stream keeps its RPC lifetime.
 async fn await_stream_open<F: std::future::Future>(
     future: F,
     agent_session: bool,
-) -> Result<F::Output, tokio::time::error::Elapsed> {
-    if agent_session {
-        tokio::time::timeout(std::time::Duration::from_secs(30), future).await
-    } else {
-        Ok(future.await)
+    canceled: &mut tokio::sync::oneshot::Receiver<()>,
+) -> Result<F::Output, StreamOpenError> {
+    tokio::select! {
+        biased;
+        _ = canceled => Err(StreamOpenError::Retired),
+        _ = tokio::time::sleep(Duration::from_secs(30)), if agent_session => Err(StreamOpenError::Deadline),
+        result = future => Ok(result),
     }
 }
 
@@ -1027,6 +1036,7 @@ pub async fn fixed_runtime_service_stop() -> NativeJsonOutcome {
             return NativeJsonOutcome::protected_error(result.unwrap_err());
         }
         *current = None;
+        first_party_client_stream::abort_desktop_writers(None);
         drop(current);
         cancel_active_and_clear_completed_first_party_unaries().await;
         account_events::close_all_account_event_streams().await;
@@ -1080,6 +1090,7 @@ pub async fn fixed_runtime_service_restart() -> NativeJsonOutcome {
             .is_some_and(|candidate| Arc::ptr_eq(candidate, &control))
         {
             *current = None;
+            first_party_client_stream::abort_desktop_writers(None);
         }
         drop(current);
         cancel_active_and_clear_completed_first_party_unaries().await;
@@ -1824,20 +1835,28 @@ fn invalidates_desktop_transport(reason_code: &str) -> bool {
     matches!(
         reason_code,
         "runtime-service-unavailable"
-            | "runtime-service-error-unclassified"
             | "runtime-service-untrusted"
             | "runtime-service-repair-required"
             | "runtime-restarted"
             | "process-replaced"
+            | "DESKTOP_CONTROL_TRANSPORT_REQUIRED"
+            | "DESKTOP_EXECUTABLE_TRUST_FAILED"
+            | "DESKTOP_PROCESS_VERIFICATION_UNAVAILABLE"
+            | "PROTECTED_LOCAL_LEDGER_ROLLBACK_DETECTED"
+            | "PROTECTED_LOCAL_BOOT_EPOCH_MISMATCH"
+            | "PROTECTED_LOCAL_TRANSPORT_UNSUPPORTED"
+            | "PROTECTED_LOCAL_RUNTIME_PRINCIPAL_REQUIRED"
             | "PROTECTED_ORIGIN_ROLE_MISMATCH"
     )
 }
 
 async fn clear_desktop_control(control: &Arc<dyn NimiDesktopControl>) {
+    let caller = tokio::task::try_id();
     retire_cached_desktop_control(
         Arc::clone(&DESKTOP_CONTROL),
         Arc::clone(control),
-        |control| async move {
+        move |control| async move {
+            first_party_client_stream::abort_desktop_writers(caller);
             control.invalidate_cached_transport().await;
             cancel_active_and_clear_completed_first_party_unaries().await;
             account_events::close_account_event_streams_for_control(&control).await;
@@ -1986,11 +2005,11 @@ mod desktop_transport_invalidation_tests {
     fn invalidates_only_transport_or_verified_origin_failures() {
         for reason in [
             "runtime-service-unavailable",
-            "runtime-service-error-unclassified",
             "runtime-service-untrusted",
             "runtime-service-repair-required",
             "runtime-restarted",
             "process-replaced",
+            "PROTECTED_LOCAL_BOOT_EPOCH_MISMATCH",
             "PROTECTED_ORIGIN_ROLE_MISMATCH",
         ] {
             assert!(invalidates_desktop_transport(reason), "{reason}");
@@ -2001,6 +2020,8 @@ mod desktop_transport_invalidation_tests {
     fn account_and_local_development_results_never_poison_the_verified_channel() {
         for reason in [
             "principal-unauthorized",
+            "runtime-service-error-unclassified",
+            "RUNTIME_GRPC_DEADLINE_EXCEEDED",
             "runtime-request-canceled",
             "resource-exhausted",
             "account-changed",

@@ -87,7 +87,7 @@ describe('registerNimiElectronRuntimeBridge', () => {
       },
     });
     const firstRejected = expect(first).rejects.toMatchObject({
-      reasonCode: 'electron-runtime-endpoint-unavailable',
+      code: 'upstream-failed', reasonCode: 'runtime-request-canceled',
     });
     await clientResolutionRequested;
     const cancellation = invokeBridge(ipcMain, event, {
@@ -111,7 +111,7 @@ describe('registerNimiElectronRuntimeBridge', () => {
       },
     });
     const secondRejected = expect(second).rejects.toMatchObject({
-      reasonCode: 'electron-runtime-endpoint-unavailable',
+      code: 'upstream-failed', reasonCode: 'runtime-request-canceled',
     });
     await secondStarted;
     registered.unregister();

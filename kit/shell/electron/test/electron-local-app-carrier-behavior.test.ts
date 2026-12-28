@@ -451,7 +451,7 @@ describe('Electron local-app carrier behavior', () => {
     }).catch((caught) => caught);
 
     expect(error).toMatchObject({
-      code: 'runtime-permission-denied',
+      code: 'upstream-failed',
       reasonCode: 'ai-local-model-unavailable',
     });
     const operation = NIMI_STANDARD_SHELL_CAPABILITIES

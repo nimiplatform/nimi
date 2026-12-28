@@ -161,6 +161,43 @@ test('electron-ipc Runtime unary abort requests bottom transport cancellation be
   }
 });
 
+for (const when of ['before-listen', 'during-listen', 'return-during-listen'] as const) {
+  test(`electron-ipc skips a stream canceled ${when}`, async () => {
+    const control = new AbortController();
+    const commands: string[] = [];
+    let active = 0;
+    let registrations = 0;
+    const restore = installElectronTestHook({
+      listen: () => {
+        registrations++;
+        active++;
+        return () => { active--; };
+      },
+      invoke: async (command, payload) => {
+        commands.push(command);
+        return { streamId: unwrapPayload(payload).streamId };
+      },
+    });
+    try {
+      const stream = createRuntimeElectronIpcTransport().serverStream({
+        methodId: '/nimi.runtime.v1.RuntimeAppService/SubscribeAppMessages',
+        body: SubscribeAppMessagesRequest.create({ appId: 'nimi.electron.test' }),
+        signal: control.signal,
+      })[Symbol.asyncIterator]();
+      if (when === 'before-listen') control.abort();
+      const next = stream.next();
+      if (when === 'during-listen') control.abort();
+      if (when === 'return-during-listen') await stream.return?.();
+      assert.equal((await next).done, true);
+      assert.deepEqual(commands, []);
+      assert.equal(registrations, when === 'before-listen' ? 0 : 1);
+      assert.equal(active, 0);
+    } finally {
+      restore();
+    }
+  });
+}
+
 test('electron-ipc Runtime transport decodes protobuf server streams', async () => {
   const listeners = new Map<string, (event: { payload: unknown }) => void>();
   let capturedPayload: Record<string, unknown> = {};

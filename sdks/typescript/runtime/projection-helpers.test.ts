@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
   asNimiRuntimeCallError,
+  extractNimiRuntimeReasonCodeFromError,
   formatNimiRuntimeErrorDetail,
   getNimiRuntimeScenarioJobTerminalStatusFromError,
   getNimiRuntimeReasonCodeMessage,
@@ -120,6 +121,17 @@ test('Runtime reason message projection normalizes generated enum values and SDK
     formatNimiRuntimeErrorDetail({ reasonCode: ReasonCode.RUNTIME_UNAVAILABLE, message: 'down', traceId: 'trace-1' }),
     'down (reasonCode=RUNTIME_UNAVAILABLE, traceId=trace-1)',
   );
+});
+
+test('Runtime error projection never interprets numbers in prose as reason codes', () => {
+  for (const text of ['HTTP 503', 'Received 503 bytes', 'HTTP 404 Not Found']) {
+    const error = new Error(text);
+    assert.equal(extractNimiRuntimeReasonCodeFromError(error), null);
+    assert.equal(toNimiRuntimeUserFacingError(error, { fallbackMessage: 'Request failed.' }).code, 'RUNTIME_CALL_FAILED');
+  }
+  assert.equal(extractNimiRuntimeReasonCodeFromError({
+    reasonCode: RuntimeGeneratedReasonCode.APP_SCOPE_FORBIDDEN, message: 'HTTP 503',
+  }), 'APP_SCOPE_FORBIDDEN');
 });
 
 test('Runtime audit projections cover generated enum names', () => {

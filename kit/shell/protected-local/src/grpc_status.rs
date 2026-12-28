@@ -23,6 +23,7 @@ pub(crate) const RESOURCE_EXHAUSTED: &str = "resource-exhausted";
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum BareGrpcStatusClass {
     Canceled,
+    DeadlineExceeded,
     Unavailable,
     ResourceExhausted,
     Unclassified,
@@ -34,6 +35,27 @@ pub(crate) struct BareGrpcStatusClassification {
     pub(crate) metadata: BTreeMap<String, String>,
 }
 
+// Tonic can wrap a broken pipe as Unknown. Only a local I/O cause can
+// distinguish that case from a server returning the same gRPC status.
+fn connection_lost(status: &Status) -> bool {
+    use std::io::ErrorKind;
+    if status.code() == Code::Unavailable {
+        return runtime_error_info(status).is_none();
+    }
+    if !matches!(status.code(), Code::Unknown | Code::Internal) {
+        return false;
+    }
+    let mut source = std::error::Error::source(status);
+    while let Some(error) = source {
+        if let Some(io) = error.downcast_ref::<std::io::Error>() {
+            return matches!(io.kind(), ErrorKind::BrokenPipe | ErrorKind::ConnectionAborted
+                | ErrorKind::ConnectionReset | ErrorKind::NotConnected | ErrorKind::UnexpectedEof);
+        }
+        source = error.source();
+    }
+    false
+}
+
 pub(crate) fn classify_bare_grpc_status(status: &Status) -> BareGrpcStatusClassification {
     match status.code() {
         Code::Cancelled => BareGrpcStatusClassification {
@@ -41,7 +63,12 @@ pub(crate) fn classify_bare_grpc_status(status: &Status) -> BareGrpcStatusClassi
             retryable: true,
             metadata: BTreeMap::new(),
         },
-        Code::Unavailable | Code::DeadlineExceeded => BareGrpcStatusClassification {
+        Code::DeadlineExceeded => BareGrpcStatusClassification {
+            class: BareGrpcStatusClass::DeadlineExceeded,
+            retryable: true,
+            metadata: BTreeMap::new(),
+        },
+        _ if connection_lost(status) => BareGrpcStatusClassification {
             class: BareGrpcStatusClass::Unavailable,
             retryable: true,
             metadata: BTreeMap::new(),
@@ -65,6 +92,7 @@ pub(crate) fn desktop_bare_status_parts(
     let classified = classify_bare_grpc_status(status);
     let reason = match classified.class {
         BareGrpcStatusClass::Canceled => "runtime-request-canceled",
+        BareGrpcStatusClass::DeadlineExceeded => "RUNTIME_GRPC_DEADLINE_EXCEEDED",
         BareGrpcStatusClass::Unavailable => "runtime-service-unavailable",
         BareGrpcStatusClass::ResourceExhausted => RESOURCE_EXHAUSTED,
         BareGrpcStatusClass::Unclassified => RUNTIME_SERVICE_ERROR_UNCLASSIFIED,
@@ -108,7 +136,8 @@ struct GoogleRpcErrorInfo {
 }
 
 pub(crate) fn runtime_reason(status: &Status) -> Option<String> {
-    runtime_error_info(status).map(|info| info.reason)
+    let info = runtime_error_info(status)?;
+    public_runtime_reason(Some(&info)).map(str::to_owned)
 }
 
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-040b
@@ -309,7 +338,10 @@ pub(crate) fn host_error_from_status(status: Status) -> NimiHostError {
             metadata.extend(classified.metadata);
             let reason = match classified.class {
                 BareGrpcStatusClass::Canceled => NimiHostErrorReasonCode::RuntimeRequestCanceled,
-                BareGrpcStatusClass::Unavailable => NimiHostErrorReasonCode::RuntimeServiceUnavailable,
+                BareGrpcStatusClass::Unavailable => {
+                    NimiHostErrorReasonCode::RuntimeServiceUnavailable
+                }
+                BareGrpcStatusClass::DeadlineExceeded => NimiHostErrorReasonCode::RuntimeRequestDeadlineExceeded,
                 BareGrpcStatusClass::ResourceExhausted => {
                     NimiHostErrorReasonCode::ResourceExhausted
                 }
@@ -338,7 +370,8 @@ pub(crate) fn local_app_error_from_status(status: Status) -> LocalAppOperationEr
         Code::NotFound => LocalAppReasonCode::NotFound,
         Code::ResourceExhausted => LocalAppReasonCode::ResourceExhausted,
         Code::Cancelled => LocalAppReasonCode::Canceled,
-        Code::Unavailable | Code::DeadlineExceeded => LocalAppReasonCode::RuntimeServiceUnavailable,
+        Code::DeadlineExceeded => LocalAppReasonCode::Timeout,
+        _ if connection_lost(&status) => LocalAppReasonCode::RuntimeServiceUnavailable,
         _ => LocalAppReasonCode::RuntimeServiceErrorUnclassified,
     };
     let unclassified =
@@ -354,12 +387,12 @@ pub(crate) fn local_app_error_from_status(status: Status) -> LocalAppOperationEr
         metadata.extend(unclassified_status_metadata(&status));
     }
     LocalAppOperationError::new(reason, retryable)
-        .with_runtime_reason(local_app_runtime_reason(info.as_ref()))
+        .with_runtime_reason(public_runtime_reason(info.as_ref()))
         .with_reason_metadata(metadata)
         .with_diagnostic(diagnostic)
 }
 
-fn local_app_runtime_reason(info: Option<&GoogleRpcErrorInfo>) -> Option<&'static str> {
+fn public_runtime_reason(info: Option<&GoogleRpcErrorInfo>) -> Option<&'static str> {
     let reason = ReasonCode::from_str_name(&info?.reason)?;
     match reason {
         ReasonCode::Unspecified | ReasonCode::ActionExecuted => None,
@@ -383,7 +416,7 @@ pub(crate) fn local_app_execute_error_from_status(
     let deadline_code = matches!(status.code(), Code::Cancelled | Code::DeadlineExceeded);
     if (status.code() == Code::DeadlineExceeded && typed.is_none()) || (deadline_code && deadline_elapsed) {
         return LocalAppOperationError::new(LocalAppReasonCode::Timeout, true)
-            .with_runtime_reason(local_app_runtime_reason(info.as_ref()));
+            .with_runtime_reason(public_runtime_reason(info.as_ref()));
     }
     local_app_error_from_status(status)
 }
@@ -439,6 +472,8 @@ fn local_app_reason_from_runtime_reason(value: &str) -> Option<LocalAppReasonCod
         "LOCAL_APP_PROCESS_MISMATCH" => LocalAppReasonCode::ProcessReplaced,
         "LOCAL_APP_ACCOUNT_CHANGED" => LocalAppReasonCode::AccountChanged,
         "REALM_CONFLICT" => LocalAppReasonCode::ContentConflict,
+        "REALM_CONTRACT_INVALID" => LocalAppReasonCode::ContractInvalid,
+        "REALM_UNAVAILABLE" => LocalAppReasonCode::RealmUnavailable,
         "LOCAL_APP_SESSION_REVOKED" => LocalAppReasonCode::Revoked,
         "LOCAL_APP_OPERATION_UNAVAILABLE" => LocalAppReasonCode::OperationUnavailable,
         "LOCAL_APP_SNAPSHOT_UNAVAILABLE" => LocalAppReasonCode::SnapshotUnavailable,
@@ -534,8 +569,14 @@ fn local_app_reason_from_runtime_reason(value: &str) -> Option<LocalAppReasonCod
         "AI_VOICE_ASSET_EXPIRED" => LocalAppReasonCode::AiVoiceAssetExpired,
         "AI_VOICE_ASSET_SCOPE_FORBIDDEN" => LocalAppReasonCode::AiVoiceAssetScopeForbidden,
         "AI_VOICE_TARGET_MODEL_MISMATCH" => LocalAppReasonCode::AiVoiceTargetModelMismatch,
-        "AI_CONFIG_INVALID" => LocalAppReasonCode::AiConfigInvalid,
-        "AI_CONFIG_REVISION_CONFLICT" => LocalAppReasonCode::AiConfigRevisionConflict,
+        "AI_CONFIG_INVALID" | "AGENT_AI_CONFIG_INVALID"
+        | "AGENT_AI_CONFIG_TARGET_INVALID" | "AGENT_AI_CONFIG_CAPABILITY_MISMATCH"
+        | "AGENT_AI_CONFIG_MODEL_TARGET_MISMATCH" => LocalAppReasonCode::AiConfigInvalid,
+        "AGENT_AI_CONFIG_TARGET_REQUIRED" => LocalAppReasonCode::AiConfigNotFound,
+        "AGENT_AI_CONFIG_TARGET_UNAVAILABLE" => LocalAppReasonCode::AiModelNotReady,
+        "AI_CONFIG_REVISION_CONFLICT" | "AGENT_AI_CONFIG_REVISION_CONFLICT" => {
+            LocalAppReasonCode::AiConfigRevisionConflict
+        }
         "CAPABILITY_CATALOG_MISMATCH" => LocalAppReasonCode::CapabilityCatalogMismatch,
         "AI_CONFIG_NOT_FOUND" => LocalAppReasonCode::AiConfigNotFound,
         "AI_CONNECTOR_NOT_FOUND" => LocalAppReasonCode::AiConnectorNotFound,
@@ -574,14 +615,16 @@ fn local_app_reason_from_runtime_reason(value: &str) -> Option<LocalAppReasonCod
         "APP_STORAGE_CURSOR_INVALID" => LocalAppReasonCode::InvalidCursor,
         "APP_STORAGE_INTEGRITY_FAILURE" => LocalAppReasonCode::IntegrityFailure,
         "ARTIFACT_READ_FAILED" => LocalAppReasonCode::ArtifactReadFailed,
-        "ARTIFACT_CONTENT_INVALID" => LocalAppReasonCode::ArtifactContentInvalid,
+        "ARTIFACT_CONTENT_INVALID" | "ARTIFACT_UPLOAD_CONTENT_MISMATCH" => LocalAppReasonCode::ArtifactContentInvalid,
+        "ARTIFACT_INVALID_INPUT" | "AI_ARTIFACT_UPLOAD_INVALID" => LocalAppReasonCode::InvalidPayload,
+        "ARTIFACT_FORBIDDEN" => LocalAppReasonCode::RuntimeAccessDenied,
         "EXTERNAL_EXECUTOR_NOT_FOUND" => LocalAppReasonCode::ExternalExecutorNotFound,
         "EXTERNAL_EXECUTOR_DISABLED" => LocalAppReasonCode::ExternalExecutorDisabled,
         "EXTERNAL_EXECUTOR_INVALID" => LocalAppReasonCode::ExternalExecutorInvalid,
         "EXTERNAL_EXECUTOR_CREDENTIAL_MISSING" => LocalAppReasonCode::ExternalExecutorCredentialMissing,
         "EXTERNAL_EXECUTOR_LIMIT_EXCEEDED" => LocalAppReasonCode::ExternalExecutorLimitExceeded,
         "APP_STORAGE_ARTIFACT_UNAVAILABLE" => LocalAppReasonCode::ArtifactUnavailable,
-        "ARTIFACT_MIME_MISMATCH" => LocalAppReasonCode::ArtifactMimeMismatch,
+        "ARTIFACT_MIME_MISMATCH" | "ARTIFACT_UPLOAD_MIME_UNSUPPORTED" => LocalAppReasonCode::ArtifactMimeMismatch,
         "OPERATION_CANCELED" | "CANCELED" => LocalAppReasonCode::Canceled,
         "APP_STORAGE_ENTRY_NOT_FOUND" | "ARTIFACT_NOT_FOUND" => LocalAppReasonCode::NotFound,
         "APP_ACTIVITY_INPUT_INVALID" => LocalAppReasonCode::InvalidPayload,
@@ -598,12 +641,12 @@ fn local_app_reason_from_runtime_reason(value: &str) -> Option<LocalAppReasonCod
         "APP_ACTIVITY_PAGE_TOKEN_INVALID" | "APP_ACTIVITY_CURSOR_EXPIRED" => {
             LocalAppReasonCode::InvalidCursor
         }
-        "APP_ACTIVITY_UNAVAILABLE" => LocalAppReasonCode::RuntimeServiceUnavailable,
-        "APP_STORAGE_QUOTA_EXCEEDED" | "RESOURCE_EXHAUSTED" | "ARTIFACT_TOO_LARGE" => {
+        "APP_ACTIVITY_UNAVAILABLE" | "APP_STORAGE_UNAVAILABLE" => LocalAppReasonCode::UpstreamFailed,
+        "APP_STORAGE_QUOTA_EXCEEDED" | "RESOURCE_EXHAUSTED" | "ARTIFACT_TOO_LARGE"
+        | "ARTIFACT_UPLOAD_TOO_LARGE" | "AI_ARTIFACT_UPLOAD_TOO_LARGE" => {
             LocalAppReasonCode::ResourceExhausted
         }
-        "APP_STORAGE_UNAVAILABLE"
-        | "PROTECTED_LOCAL_TRANSPORT_UNSUPPORTED"
+        "PROTECTED_LOCAL_TRANSPORT_UNSUPPORTED"
         | "PROTECTED_LOCAL_LEDGER_UNAVAILABLE" => LocalAppReasonCode::RuntimeServiceUnavailable,
         "LOCAL_APP_RECORD_NOT_FOUND"
         | "LOCAL_APP_RECORD_TOMBSTONED"
@@ -621,6 +664,11 @@ fn host_reason_from_runtime_reason(value: &str) -> Option<NimiHostErrorReasonCod
             NimiHostErrorReasonCode::PrincipalUnauthorized
         }
         "PROTECTED_LOCAL_BOOT_EPOCH_MISMATCH" => NimiHostErrorReasonCode::RuntimeRestarted,
+        "DESKTOP_CONTROL_TRANSPORT_REQUIRED" | "DESKTOP_EXECUTABLE_TRUST_FAILED"
+        | "DESKTOP_PROCESS_VERIFICATION_UNAVAILABLE" | "PROTECTED_ORIGIN_ROLE_MISMATCH"
+        | "PROTECTED_LOCAL_RUNTIME_PRINCIPAL_REQUIRED" | "PROTECTED_LOCAL_LEDGER_ROLLBACK_DETECTED" => {
+            NimiHostErrorReasonCode::RuntimeServiceUntrusted
+        }
         "RUNTIME_STORED_DATA_UNSUPPORTED" => NimiHostErrorReasonCode::RuntimeStoredDataUnsupported,
         "LOCAL_APP_RECORD_NOT_FOUND"
         | "LOCAL_APP_RECORD_TOMBSTONED"
@@ -1199,6 +1247,12 @@ mod tests {
 
     #[test]
     fn a_broken_turn_is_distinct_from_losing_the_protected_connection() {
+        let pipe = Status::from_error(Box::new(std::io::Error::from(std::io::ErrorKind::BrokenPipe)));
+        let remote = Status::unknown(pipe.message());
+        assert_eq!(desktop_bare_status_parts(&pipe).0, "runtime-service-unavailable");
+        assert_eq!(local_app_error_from_status(pipe).reason_code(), LocalAppReasonCode::RuntimeServiceUnavailable);
+        assert_eq!(desktop_bare_status_parts(&remote).0, RUNTIME_SERVICE_ERROR_UNCLASSIFIED);
+        assert_eq!(local_app_error_from_status(remote).reason_code(), LocalAppReasonCode::RuntimeServiceErrorUnclassified);
         for code in [Code::Internal, Code::Unavailable] {
             let status = integration_status(ERROR_INFO_DOMAIN, "AI_STREAM_BROKEN", "ignored", code);
             let error = local_app_error_from_status(status);
@@ -1291,6 +1345,28 @@ mod tests {
     }
 
     #[test]
+    fn business_failures_keep_the_owner_reason_without_retiring_the_transport() {
+        for (reason, code, expected) in [
+            ("AGENT_AI_CONFIG_CAPABILITY_MISMATCH", Code::FailedPrecondition, LocalAppReasonCode::AiConfigInvalid),
+            ("LOCAL_APP_OPERATION_UNAVAILABLE", Code::FailedPrecondition, LocalAppReasonCode::OperationUnavailable),
+            ("LOCAL_APP_OWNER_UNAVAILABLE", Code::Unavailable, LocalAppReasonCode::OwnerUnavailable),
+            ("APP_STORAGE_UNAVAILABLE", Code::FailedPrecondition, LocalAppReasonCode::UpstreamFailed),
+            ("ARTIFACT_UPLOAD_CONTENT_MISMATCH", Code::FailedPrecondition, LocalAppReasonCode::ArtifactContentInvalid),
+            ("ARTIFACT_UPLOAD_TOO_LARGE", Code::ResourceExhausted, LocalAppReasonCode::ResourceExhausted),
+            ("APP_STORAGE_CONTENT_CONFLICT", Code::Aborted, LocalAppReasonCode::ContentConflict),
+            ("REALM_CONFLICT", Code::FailedPrecondition, LocalAppReasonCode::ContentConflict),
+            ("REALM_CONTRACT_INVALID", Code::Internal, LocalAppReasonCode::ContractInvalid),
+            ("REALM_UNAVAILABLE", Code::Unavailable, LocalAppReasonCode::RealmUnavailable),
+            ("AGENT_AI_CONFIG_REVISION_CONFLICT", Code::Aborted, LocalAppReasonCode::AiConfigRevisionConflict),
+        ] {
+            let error = local_app_error_from_status(integration_status(ERROR_INFO_DOMAIN, reason, "private", code));
+            assert_eq!(error.reason_code(), expected);
+            assert_eq!(error.runtime_reason_code(), Some(reason));
+            assert!(error.reason_metadata().is_empty());
+        }
+    }
+
+    #[test]
     fn execute_deadline_is_a_typed_timeout_that_keeps_the_channel() {
         let elapsed = local_app_execute_error_from_status(Status::deadline_exceeded("deadline"), false);
         assert_eq!(elapsed.reason_code(), LocalAppReasonCode::Timeout);
@@ -1305,10 +1381,10 @@ mod tests {
             local_app_execute_error_from_status(Status::cancelled("canceled"), false).reason_code(),
             LocalAppReasonCode::Canceled
         );
-        // Other operations keep the transport-loss classification.
+        // An ordinary operation's deadline also belongs to the request.
         assert_eq!(
             local_app_error_from_status(Status::deadline_exceeded("deadline")).reason_code(),
-            LocalAppReasonCode::RuntimeServiceUnavailable
+            LocalAppReasonCode::Timeout
         );
         assert_eq!(
             local_app_execute_error_from_status(Status::unavailable("gone"), true).reason_code(),
@@ -1470,7 +1546,7 @@ mod tests {
             ("APP_ACTIVITY_PAGE_TOKEN_INVALID", LocalAppReasonCode::InvalidCursor),
             ("APP_ACTIVITY_CURSOR_EXPIRED", LocalAppReasonCode::InvalidCursor),
             ("APP_ACTIVITY_AGENT_UNAVAILABLE", LocalAppReasonCode::NotFound),
-            ("APP_ACTIVITY_UNAVAILABLE", LocalAppReasonCode::RuntimeServiceUnavailable),
+            ("APP_ACTIVITY_UNAVAILABLE", LocalAppReasonCode::UpstreamFailed),
             ("APP_ACTIVITY_OPEN_REQUEST_UNAVAILABLE", LocalAppReasonCode::NotFound),
         ] {
             // Each name must stay a generated Runtime reason, not a local alias.
@@ -1835,8 +1911,8 @@ mod tests {
     fn host_cancellation_preserves_the_same_control_owner_as_desktop_cancellation() {
         for (status, expected) in [
             (Status::cancelled("one call"), "runtime-request-canceled"),
+            (Status::deadline_exceeded("one call"), "RUNTIME_GRPC_DEADLINE_EXCEEDED"),
             (Status::unavailable("pipe closed"), "runtime-service-unavailable"),
-            (Status::deadline_exceeded("readiness"), "runtime-service-unavailable"),
         ] {
             let (reason, retryable, _) = desktop_bare_status_parts(&status);
             let host = host_error_from_status(status);
@@ -1851,6 +1927,9 @@ mod tests {
 
     #[test]
     fn arbitrary_status_detail_is_not_projected() {
+        let unknown = integration_status(ERROR_INFO_DOMAIN, "PRIVATE_VALUE", "private", Code::Unavailable);
+        assert_eq!(local_app_error_from_status(unknown.clone()).reason_code(), LocalAppReasonCode::RuntimeServiceErrorUnclassified);
+        assert_eq!(crate::desktop_unary::runtime_status_error(unknown).reason_code(), RUNTIME_SERVICE_ERROR_UNCLASSIFIED);
         let error = host_error_from_status(Status::internal("secret token"));
         assert_eq!(
             error.reason_code(),

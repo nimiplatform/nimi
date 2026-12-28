@@ -161,6 +161,7 @@ pub struct LocalDevelopmentWebPeersDisconnectOutcome {
 pub enum NimiHostErrorReasonCode {
     ProtectedCarrierRequired,
     RuntimeRequestCanceled,
+    RuntimeRequestDeadlineExceeded,
     RuntimeServiceUnavailable,
     RuntimeServiceUntrusted,
     RuntimeServiceErrorUnclassified,
@@ -210,6 +211,7 @@ impl NimiHostErrorReasonCode {
         match self {
             Self::ProtectedCarrierRequired => "protected-carrier-required",
             Self::RuntimeRequestCanceled => "runtime-request-canceled",
+            Self::RuntimeRequestDeadlineExceeded => "RUNTIME_GRPC_DEADLINE_EXCEEDED",
             Self::RuntimeServiceUnavailable => "runtime-service-unavailable",
             Self::RuntimeServiceUntrusted => "runtime-service-untrusted",
             Self::RuntimeServiceErrorUnclassified => "runtime-service-error-unclassified",

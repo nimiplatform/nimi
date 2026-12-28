@@ -3,6 +3,7 @@ import path from 'node:path';
 import { resolveNimiElectronProtectedLocalBindingPackage } from './local-app-host.js';
 import { loadNimiElectronProtectedLocalPackage } from './protected-local-binding-loader.js';
 import { NimiElectronShellHostError } from './types.js';
+import { protectedRuntimeCode } from './errors.js';
 
 type NativeJsonOutcome =
   | { readonly status: 'ok'; readonly value: unknown }
@@ -446,24 +447,13 @@ function loadPlatformBinding(): NimiElectronLocalDevelopmentBinding {
 }
 
 function controlError(reasonCode: string, retryable: boolean, operation: string): NimiElectronShellHostError {
-  const code = reasonCode === 'protected-carrier-required'
-    ? 'protected-carrier-required'
-    : reasonCode === 'runtime-service-unavailable'
-      ? 'runtime-service-unavailable'
-      : reasonCode === 'runtime-service-repair-required'
-        ? 'runtime-service-repair-required'
-        : reasonCode === 'runtime-service-untrusted'
-          ? 'runtime-service-untrusted'
-          : reasonCode === 'runtime-service-error-unclassified'
-            ? 'runtime-service-error-unclassified'
-            : reasonCode === 'resource-exhausted'
-              ? 'resource-exhausted'
-              : 'runtime-permission-denied';
+  const code = protectedRuntimeCode(reasonCode);
   return new NimiElectronShellHostError({
     code,
     message: reasonCode,
     reasonCode,
-    actionHint: retryable ? 'retry_local_development_operation' : 'refresh_local_development_projection',
+    actionHint: code === 'upstream-failed' ? 'check_request_outcome'
+      : retryable ? 'retry_local_development_operation' : 'refresh_local_development_projection',
     source: reasonCode === 'protected-carrier-required' ? 'electron' : 'runtime',
     details: { operation, retryable },
   });

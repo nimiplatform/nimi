@@ -94,9 +94,36 @@ fn validated_input(
 }
 
 use napi::bindgen_prelude::Buffer;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
-use tokio::task::JoinHandle;
+use tokio::task::{AbortHandle, Id, JoinHandle};
+
+// Registration and retirement both hold DESKTOP_CONTROL, so the registry
+// belongs to exactly one verified connection, including commits in progress.
+static DESKTOP_WRITERS: Mutex<Vec<AbortHandle>> = Mutex::new(Vec::new());
+
+fn start_desktop_writer(
+    operation: impl std::future::Future<Output = NativeBytesOutcome> + Send + 'static,
+) -> napi::Result<JoinHandle<NativeBytesOutcome>> {
+    let mut writers = DESKTOP_WRITERS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    writers.retain(|writer| !writer.is_finished());
+    if writers.len() >= super::MAX_ASSET_STREAMS {
+        return Err(napi::Error::from_reason("resource-exhausted"));
+    }
+    let task = tokio::spawn(operation);
+    writers.push(task.abort_handle());
+    Ok(task)
+}
+
+pub(super) fn abort_desktop_writers(caller: Option<Id>) {
+    let mut writers = DESKTOP_WRITERS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    for writer in writers.drain(..) {
+        // The triggering write still owes its original typed error to commit.
+        if Some(writer.id()) != caller {
+            writer.abort();
+        }
+    }
+}
 
 #[napi]
 pub struct DesktopAssetWriter {
@@ -172,7 +199,11 @@ pub async fn desktop_asset_write_open(
     sender
         .try_send(metadata.to_vec())
         .map_err(|_| napi::Error::from_reason("stream-closed"))?;
-    let task = tokio::spawn(async move {
+    let current = super::DESKTOP_CONTROL.lock().await;
+    if !current.as_ref().is_some_and(|owner| Arc::ptr_eq(owner, &control)) {
+        return Err(napi::Error::from_reason("runtime-service-unavailable"));
+    }
+    let task = start_desktop_writer(async move {
         let method = if artifact == Some(true) {
             DesktopAccountProductStreamMethod::UploadLocalAppArtifactStream
         } else {
@@ -202,7 +233,7 @@ pub async fn desktop_asset_write_open(
                 )
             }
         }
-    });
+    })?;
     Ok(DesktopAssetWriter {
         sender: Mutex::new(Some(sender)),
         cancel: task.abort_handle(),
@@ -213,6 +244,25 @@ pub async fn desktop_asset_write_open(
 #[cfg(test)]
 mod asset_writer_tests {
     use super::*;
+
+    #[tokio::test]
+    async fn writer_limit_and_retirement_cover_commits_without_losing_the_triggering_error() {
+        let mut writers = Vec::new();
+        for _ in 1..crate::MAX_ASSET_STREAMS {
+            writers.push(start_desktop_writer(std::future::pending()).unwrap());
+        }
+        let trigger = start_desktop_writer(async {
+            abort_desktop_writers(Some(tokio::task::id()));
+            NativeBytesOutcome::error("runtime-service-unavailable", true)
+        }).unwrap();
+        assert!(matches!(start_desktop_writer(std::future::pending()), Err(err) if err.reason == "resource-exhausted"));
+        assert_eq!(trigger.await.unwrap().reason_code.as_deref(), Some("runtime-service-unavailable"));
+        for writer in writers {
+            assert!(matches!(writer.await, Err(err) if err.is_cancelled()));
+        }
+        let fresh = start_desktop_writer(async { NativeBytesOutcome::success(vec![1]) }).unwrap();
+        assert_eq!(fresh.await.unwrap().status, "ok");
+    }
 
     #[tokio::test]
     async fn closed_push_leaves_the_runtime_rejection_available_to_the_host() {

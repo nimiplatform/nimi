@@ -15,23 +15,33 @@ use std::{
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
-type ConversationStreamRegistry = HashMap<String, Arc<ConversationStream>>;
-struct ConversationStream {
-    receiver: Mutex<Option<LocalAppConversationSubscriptionReceiver>>,
+struct LocalRead<R> {
+    session: std::sync::Weak<CachedLocalAppSession>,
+    receiver: Mutex<Option<R>>,
     close_tx: watch::Sender<bool>,
 }
-static CONVERSATION_STREAMS: OnceLock<Mutex<ConversationStreamRegistry>> = OnceLock::new();
-static CONVERSATION_STREAM_COUNTER: AtomicU64 = AtomicU64::new(1);
-const MAX_CONVERSATION_STREAMS: usize = 8;
 
-type RealtimeStreamRegistry = HashMap<String, Arc<RealtimeStream>>;
-struct RealtimeStream {
-    receiver: Mutex<Option<LocalAppRealtimeSubscriptionReceiver>>,
-    close_tx: watch::Sender<bool>,
+enum LocalReadSlot<R> {
+    Opening(tokio::sync::oneshot::Sender<()>),
+    Open(Arc<LocalRead<R>>),
 }
-static REALTIME_STREAMS: OnceLock<Mutex<RealtimeStreamRegistry>> = OnceLock::new();
-static REALTIME_STREAM_COUNTER: AtomicU64 = AtomicU64::new(1);
+type LocalReads<R> = std::sync::Mutex<HashMap<String, LocalReadSlot<R>>>;
+static CONVERSATION_STREAMS: LazyLock<LocalReads<LocalAppConversationSubscriptionReceiver>> =
+    LazyLock::new(Default::default);
+static REALTIME_STREAMS: LazyLock<LocalReads<LocalAppRealtimeSubscriptionReceiver>> =
+    LazyLock::new(Default::default);
+static SCENARIO_JOB_STREAMS: LazyLock<LocalReads<LocalAppScenarioStreamReceiver>> =
+    LazyLock::new(Default::default);
+static TEXT_TURN_STREAMS: LazyLock<LocalReads<LocalAppScenarioStreamReceiver>> =
+    LazyLock::new(Default::default);
+static ASSET_READ_STREAMS: LazyLock<LocalReads<LocalAppAssetReadReceiver>> =
+    LazyLock::new(Default::default);
+static AGENT_SESSION_STREAMS: LazyLock<LocalReads<LocalAppAgentSessionStreamReceiver>> =
+    LazyLock::new(Default::default);
+static LOCAL_READ_COUNTER: AtomicU64 = AtomicU64::new(1);
+const MAX_CONVERSATION_STREAMS: usize = 8;
 const MAX_REALTIME_STREAMS: usize = 16;
+const MAX_AGENT_SESSION_STREAMS: usize = 16;
 
 enum ConversationVoiceCancellation {
     Pending,
@@ -46,16 +56,6 @@ fn conversation_voice_cancellations(
 ) -> &'static Mutex<HashMap<String, ConversationVoiceCancellation>> {
     CONVERSATION_VOICE_CANCELLATIONS.get_or_init(|| Mutex::new(HashMap::new()))
 }
-
-type ScenarioStreamRegistry = HashMap<String, Arc<ScenarioStream>>;
-struct ScenarioStream {
-    session: std::sync::Weak<CachedLocalAppSession>,
-    receiver: Mutex<Option<LocalAppScenarioStreamReceiver>>,
-    close_tx: watch::Sender<bool>,
-}
-static SCENARIO_JOB_STREAMS: OnceLock<Mutex<ScenarioStreamRegistry>> = OnceLock::new();
-static TEXT_TURN_STREAMS: OnceLock<Mutex<ScenarioStreamRegistry>> = OnceLock::new();
-static SCENARIO_STREAM_COUNTER: AtomicU64 = AtomicU64::new(1);
 
 #[napi(js_name = "localAppVisualSessionOpen")]
 pub async fn local_app_visual_session_open(input: NativeVisualSessionOpenInput) -> NativeJsonOutcome {
@@ -206,7 +206,6 @@ pub async fn local_app_video_session_close(
     .await
 }
 const MAX_SCENARIO_STREAMS: usize = 8;
-const MAX_ASSET_STREAMS: usize = 8;
 const MAX_ASSET_CHUNK_BYTES: usize = 1024 * 1024;
 
 type AssetWriteTask = JoinHandle<Result<serde_json::Value, LocalAppOperationError>>;
@@ -223,9 +222,7 @@ impl AssetWriteStream {
     }
 }
 type AssetWriteRegistry = HashMap<String, AssetWriteStream>;
-type AssetReadRegistry = HashMap<String, Arc<Mutex<LocalAppAssetReadReceiver>>>;
 static ASSET_WRITE_STREAMS: OnceLock<Mutex<AssetWriteRegistry>> = OnceLock::new();
-static ASSET_READ_STREAMS: OnceLock<Mutex<AssetReadRegistry>> = OnceLock::new();
 static ASSET_STREAM_COUNTER: AtomicU64 = AtomicU64::new(1);
 
 fn asset_write_streams() -> &'static Mutex<AssetWriteRegistry> {
@@ -238,24 +235,170 @@ fn abort_asset_writes(streams: &mut AssetWriteRegistry) {
     }
 }
 
-fn asset_read_streams() -> &'static Mutex<AssetReadRegistry> {
-    ASSET_READ_STREAMS.get_or_init(|| Mutex::new(HashMap::new()))
+struct LocalReadOpening<'a, R> {
+    registry: &'a LocalReads<R>,
+    id: String,
+    canceled: tokio::sync::oneshot::Receiver<()>,
 }
 
-fn conversation_streams() -> &'static Mutex<ConversationStreamRegistry> {
-    CONVERSATION_STREAMS.get_or_init(|| Mutex::new(HashMap::new()))
+impl<'a, R> LocalReadOpening<'a, R> {
+    fn reserve(registry: &'a LocalReads<R>, prefix: &str, limit: usize) -> Result<Self, LocalAppOperationError> {
+        let mut streams = registry.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if streams.len() >= limit {
+            return Err(LocalAppOperationError::new(LocalAppReasonCode::ResourceExhausted, false));
+        }
+        let id = format!("{prefix}-{}", LOCAL_READ_COUNTER.fetch_add(1, Ordering::Relaxed));
+        let (cancel, canceled) = tokio::sync::oneshot::channel();
+        streams.insert(id.clone(), LocalReadSlot::Opening(cancel));
+        Ok(Self { registry, id, canceled })
+    }
+
+    fn install(&self, stream: LocalRead<R>) -> Result<(), LocalAppOperationError> {
+        let mut streams = self.registry.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(slot @ LocalReadSlot::Opening(_)) = streams.get_mut(&self.id) else {
+            return Err(LocalAppOperationError::new(LocalAppReasonCode::SessionInvalid, true));
+        };
+        *slot = LocalReadSlot::Open(Arc::new(stream));
+        Ok(())
+    }
 }
 
-fn realtime_streams() -> &'static Mutex<RealtimeStreamRegistry> {
-    REALTIME_STREAMS.get_or_init(|| Mutex::new(HashMap::new()))
+impl<R> Drop for LocalReadOpening<'_, R> {
+    fn drop(&mut self) {
+        let mut streams = self.registry.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if matches!(streams.get(&self.id), Some(LocalReadSlot::Opening(_))) {
+            streams.remove(&self.id);
+        }
+    }
 }
 
-fn scenario_job_streams() -> &'static Mutex<ScenarioStreamRegistry> {
-    SCENARIO_JOB_STREAMS.get_or_init(|| Mutex::new(HashMap::new()))
+// Reserve under the session gate before polling the RPC. Retirement takes
+// the slot, interrupts a pending open and prevents late registration.
+async fn open_local_read<R, T>(
+    registry: &LocalReads<R>,
+    session: &Arc<CachedLocalAppSession>,
+    prefix: &str,
+    limit: usize,
+    agent_session: bool,
+    operation: impl Future<Output = Result<T, LocalAppOperationError>>,
+    project: impl FnOnce(T) -> (R, JsonValue),
+) -> NativeJsonOutcome {
+    let mut opening = {
+        let cache = LOCAL_APP_SESSION.lock().await;
+        if cache.invalidated.is_some() || !cache.session.as_ref().is_some_and(|owner| Arc::ptr_eq(owner, session)) {
+            return NativeJsonOutcome::error(LocalAppOperationError::new(LocalAppReasonCode::SessionInvalid, true));
+        }
+        match LocalReadOpening::reserve(registry, prefix, limit) {
+            Ok(slot) => slot,
+            Err(error) => return NativeJsonOutcome::error(error),
+        }
+    };
+    let result = match crate::await_stream_open(operation, agent_session, &mut opening.canceled).await {
+        Ok(result) => result,
+        Err(StreamOpenError::Retired) => return NativeJsonOutcome::error(
+            LocalAppOperationError::new(LocalAppReasonCode::SessionInvalid, true),
+        ),
+        Err(StreamOpenError::Deadline) => return NativeJsonOutcome::error(
+            LocalAppOperationError::new(LocalAppReasonCode::RuntimeServiceUnavailable, true),
+        ),
+    };
+    let (receiver, mut response) = match result {
+        Ok(value) => project(value),
+        Err(error) => {
+            clear_session_on_transport_failure(session, &error).await;
+            return NativeJsonOutcome::error(error);
+        }
+    };
+    if let Err(error) = opening.install(LocalRead {
+        session: Arc::downgrade(session),
+        receiver: Mutex::new(Some(receiver)),
+        close_tx: watch::channel(false).0,
+    }) {
+        return NativeJsonOutcome::error(error);
+    }
+    response["streamId"] = json!(opening.id);
+    NativeJsonOutcome::success(response)
 }
 
-fn text_turn_streams() -> &'static Mutex<ScenarioStreamRegistry> {
-    TEXT_TURN_STREAMS.get_or_init(|| Mutex::new(HashMap::new()))
+async fn open_local_stream<R>(
+    registry: &LocalReads<R>,
+    session: &Arc<CachedLocalAppSession>,
+    prefix: &str,
+    limit: usize,
+    operation: impl Future<Output = Result<R, LocalAppOperationError>>,
+) -> NativeJsonOutcome {
+    open_local_read(registry, session, prefix, limit, false, operation, |receiver| (receiver, json!({}))).await
+}
+
+async fn next_local_read<T>(
+    registry: &LocalReads<tokio::sync::mpsc::Receiver<Result<T, LocalAppOperationError>>>,
+    id: &str,
+    concurrent_read: LocalAppReasonCode,
+) -> Result<Option<T>, LocalAppOperationError> {
+    let stream = match registry.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(id) {
+        Some(LocalReadSlot::Open(stream)) => stream.clone(),
+        _ => return Err(LocalAppOperationError::new(LocalAppReasonCode::NotFound, false)),
+    };
+    let next = super::first_party_streams::next_stream_item(&stream.receiver, &stream.close_tx)
+        .await.map_err(|_| LocalAppOperationError::new(concurrent_read, false))?;
+    match next {
+        Some(Ok(event)) => Ok(Some(event)),
+        terminal => {
+            registry.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(id);
+            if let (Some(Err(error)), Some(owner)) = (&terminal, stream.session.upgrade()) {
+                clear_session_on_transport_failure(&owner, error).await;
+            }
+            terminal.transpose()
+        }
+    }
+}
+
+async fn next_local_event<T>(
+    registry: &LocalReads<tokio::sync::mpsc::Receiver<Result<T, LocalAppOperationError>>>,
+    id: &str,
+    project: impl FnOnce(T) -> JsonValue,
+) -> NativeJsonOutcome {
+    match next_local_read(registry, id, LocalAppReasonCode::InvalidPayload).await {
+        Ok(Some(event)) => NativeJsonOutcome::success(json!({ "completed": false, "event": project(event) })),
+        Ok(None) => NativeJsonOutcome::success(json!({ "completed": true })),
+        Err(error) => NativeJsonOutcome::error(error),
+    }
+}
+
+impl<R> LocalReadSlot<R> {
+    fn close(self) {
+        match self {
+            Self::Opening(cancel) => { let _ = cancel.send(()); }
+            // Pending readers hold the only remaining references and observe
+            // this signal before consuming another item.
+            Self::Open(stream) => { stream.close_tx.send_replace(true); }
+        }
+    }
+}
+
+async fn close_local_read<R>(registry: &LocalReads<R>, id: &str) -> NativeJsonOutcome {
+    let stream = registry.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(id);
+    let closed = stream.is_some();
+    if let Some(stream) = stream {
+        stream.close();
+    }
+    NativeJsonOutcome::success(json!({ "closed": closed }))
+}
+
+fn drain_local_reads<R>(registry: &LocalReads<R>) {
+    let streams = std::mem::take(&mut *registry.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
+    for stream in streams.into_values() {
+        stream.close();
+    }
+}
+
+fn close_session_reads() {
+    drain_local_reads(&AGENT_SESSION_STREAMS);
+    drain_local_reads(&CONVERSATION_STREAMS);
+    drain_local_reads(&REALTIME_STREAMS);
+    drain_local_reads(&SCENARIO_JOB_STREAMS);
+    drain_local_reads(&TEXT_TURN_STREAMS);
+    drain_local_reads(&ASSET_READ_STREAMS);
 }
 
 #[napi(js_name = "localAppSessionStatus")]
@@ -311,10 +454,16 @@ impl LocalAppSessionObservation {
         };
         match result {
             None => NativeJsonOutcome::error(LocalAppOperationError::new(LocalAppReasonCode::Revoked, false)),
-            Some((_, Ok(()))) => NativeJsonOutcome::success(json!({})),
+            Some((session, Ok(()))) => {
+                invalidate(&session, &LocalAppOperationError::new(LocalAppReasonCode::Revoked, false)).await;
+                NativeJsonOutcome::success(json!({}))
+            }
             Some((session, Err(error))) => {
-                // Finish invalidating the exact observed transport before the Host can rebind.
-                if lost_local_app_transport(error.reason_code()) {
+                // A broken passive wait loses the one-shot channel. An unclassified
+                // business response alone is not evidence that this wait ended.
+                if error.reason_code() == LocalAppReasonCode::RuntimeServiceErrorUnclassified {
+                    invalidate(&session, &LocalAppOperationError::new(LocalAppReasonCode::RuntimeServiceUnavailable, true)).await;
+                } else if invalidates_local_app_session(error.reason_code()) {
                     invalidate(&session, &error).await;
                 }
                 NativeJsonOutcome::error(error)
@@ -375,16 +524,11 @@ pub async fn local_app_session_rebind() -> NativeJsonOutcome {
     }
     let _rebinding = LocalAppRebindGuard;
     let mut cache = LOCAL_APP_SESSION.lock().await;
-    close_all_agent_session_streams().await;
+    close_session_reads();
+    abort_asset_writes(&mut *asset_write_streams().lock().await);
     close_all_local_app_tunnels().await;
     if !cache.transport_lost() {
         if let Some(session) = cache.session.as_ref() {
-            // Input producers may otherwise hold the native client-write
-            // guard forever. Drop only these local receivers/tasks; none of
-            // this cleanup acquires the session-cache lock or sends an RPC.
-            abort_asset_writes(&mut *asset_write_streams().lock().await);
-            close_all_agent_session_streams().await;
-            close_all_local_app_tunnels().await;
             let status = if session.can_retry_initial_bootstrap() {
                 session
                     .renew_technical_session()
@@ -985,101 +1129,41 @@ pub async fn local_app_asset_read_open(input: NativeAssetReadInput) -> NativeJso
         Ok(session) => session,
         Err(error) => return NativeJsonOutcome::error(error),
     };
-    if asset_read_streams().lock().await.len() >= MAX_ASSET_STREAMS {
-        return NativeJsonOutcome::error(LocalAppOperationError::new(
-            LocalAppReasonCode::ResourceExhausted,
-            false,
-        ));
-    }
-    match session
-        .storage_asset_read(LocalAppAssetReadRequest {
+    open_local_read(
+        &ASSET_READ_STREAMS, &session, "asset-read", MAX_ASSET_STREAMS, false,
+        session.storage_asset_read(LocalAppAssetReadRequest {
             relative_path: input.relative_path,
             offset,
             length,
-        })
-        .await
-    {
-        Ok(result) => {
-            let stream_id = format!(
-                "asset-read-{}",
-                ASSET_STREAM_COUNTER.fetch_add(1, Ordering::Relaxed)
-            );
-            asset_read_streams()
-                .lock()
-                .await
-                .insert(stream_id.clone(), Arc::new(Mutex::new(result.body)));
-            NativeJsonOutcome::success(json!({
-                "streamId": stream_id,
-                "asset": project_asset_record(result.asset),
-                "range": { "offset": result.range.offset, "length": result.range.length, "totalSize": result.range.total_size },
-            }))
-        }
-        Err(error) => {
-            clear_session_on_transport_failure(&session, &error).await;
-            NativeJsonOutcome::error(error)
-        }
-    }
+        }),
+        |result| (result.body, json!({
+            "asset": project_asset_record(result.asset),
+            "range": { "offset": result.range.offset, "length": result.range.length, "totalSize": result.range.total_size },
+        })),
+    ).await
 }
 
 #[napi(js_name = "localAppAssetReadNext")]
 pub async fn local_app_asset_read_next(
     input: NativeScenarioStreamInput,
 ) -> NativeAssetReadNextOutcome {
-    let receiver = asset_read_streams()
-        .lock()
-        .await
-        .get(input.stream_id.as_str())
-        .cloned();
-    let Some(receiver) = receiver else {
-        return asset_read_error(LocalAppOperationError::new(
-            LocalAppReasonCode::NotFound,
-            false,
-        ));
-    };
-    let next = receiver.lock().await.recv().await;
-    match next {
-        Some(Ok(chunk)) => NativeAssetReadNextOutcome {
+    match next_local_read(&ASSET_READ_STREAMS, &input.stream_id, LocalAppReasonCode::InvalidPayload).await {
+        Ok(chunk) => NativeAssetReadNextOutcome {
             status: "ok".into(),
-            value: Some(chunk.into()),
-            completed: Some(false),
+            completed: Some(chunk.is_none()),
+            value: chunk.map(Into::into),
             reason_code: None,
             runtime_reason_code: None,
             retryable: None,
             reason_metadata: None,
         },
-        Some(Err(error)) => {
-            asset_read_streams()
-                .lock()
-                .await
-                .remove(input.stream_id.as_str());
-            asset_read_error(error)
-        }
-        None => {
-            asset_read_streams()
-                .lock()
-                .await
-                .remove(input.stream_id.as_str());
-            NativeAssetReadNextOutcome {
-                status: "ok".into(),
-                value: None,
-                completed: Some(true),
-                reason_code: None,
-                runtime_reason_code: None,
-                retryable: None,
-                reason_metadata: None,
-            }
-        }
+        Err(error) => asset_read_error(error),
     }
 }
 
 #[napi(js_name = "localAppAssetReadClose")]
 pub async fn local_app_asset_read_close(input: NativeScenarioStreamInput) -> NativeJsonOutcome {
-    let closed = asset_read_streams()
-        .lock()
-        .await
-        .remove(input.stream_id.as_str())
-        .is_some();
-    NativeJsonOutcome::success(json!({ "closed": closed }))
+    close_local_read(&ASSET_READ_STREAMS, &input.stream_id).await
 }
 
 #[napi(js_name = "localAppAssetRemove")]
@@ -1095,7 +1179,10 @@ pub async fn local_app_asset_remove(input: NativeStorageRemoveInput) -> NativeJs
         .await
     {
         Ok(result) => NativeJsonOutcome::success(json!({ "removed": result.removed })),
-        Err(error) => NativeJsonOutcome::error(error),
+        Err(error) => {
+            clear_session_on_transport_failure(&session, &error).await;
+            NativeJsonOutcome::error(error)
+        }
     }
 }
 
@@ -1232,28 +1319,24 @@ pub async fn local_app_text_turn_subscribe(input: NativeTextTurnInput) -> Native
         Ok(session) => session,
         Err(error) => return NativeJsonOutcome::error(error),
     };
-    let receiver = match session.stream_text_turn(request).await {
-        Ok(receiver) => receiver,
-        Err(error) => {
-            clear_session_on_transport_failure(&session, &error).await;
-            return NativeJsonOutcome::error(error);
-        }
-    };
-    open_scenario_stream(text_turn_streams(), "text-turn", Arc::downgrade(&session), receiver).await
+    open_local_stream(
+        &TEXT_TURN_STREAMS, &session, "text-turn", MAX_SCENARIO_STREAMS,
+        session.stream_text_turn(request),
+    ).await
 }
 
 #[napi(js_name = "localAppTextTurnStreamNext")]
 pub async fn local_app_text_turn_stream_next(
     input: NativeScenarioStreamInput,
 ) -> NativeJsonOutcome {
-    scenario_stream_next(text_turn_streams(), input.stream_id).await
+    next_local_event(&TEXT_TURN_STREAMS, &input.stream_id, std::convert::identity).await
 }
 
 #[napi(js_name = "localAppTextTurnStreamClose")]
 pub async fn local_app_text_turn_stream_close(
     input: NativeScenarioStreamInput,
 ) -> NativeJsonOutcome {
-    scenario_stream_close(text_turn_streams(), input.stream_id).await
+    close_local_read(&TEXT_TURN_STREAMS, &input.stream_id).await
 }
 
 #[napi(js_name = "localAppScenarioJobSubscribe")]
@@ -1262,33 +1345,24 @@ pub async fn local_app_scenario_job_subscribe(input: NativeScenarioJobInput) -> 
         Ok(session) => session,
         Err(error) => return NativeJsonOutcome::error(error),
     };
-    let receiver = match session
-        .subscribe_scenario_job(LocalAppScenarioJobSubscribeRequest {
-            job_id: input.job_id,
-        })
-        .await
-    {
-        Ok(receiver) => receiver,
-        Err(error) => {
-            clear_session_on_transport_failure(&session, &error).await;
-            return NativeJsonOutcome::error(error);
-        }
-    };
-    open_scenario_stream(scenario_job_streams(), "scenario-job", Arc::downgrade(&session), receiver).await
+    open_local_stream(
+        &SCENARIO_JOB_STREAMS, &session, "scenario-job", MAX_SCENARIO_STREAMS,
+        session.subscribe_scenario_job(LocalAppScenarioJobSubscribeRequest { job_id: input.job_id }),
+    ).await
 }
 
 #[napi(js_name = "localAppScenarioJobStreamNext")]
 pub async fn local_app_scenario_job_stream_next(
     input: NativeScenarioStreamInput,
 ) -> NativeJsonOutcome {
-    scenario_stream_next(scenario_job_streams(), input.stream_id).await
+    next_local_event(&SCENARIO_JOB_STREAMS, &input.stream_id, std::convert::identity).await
 }
 
 #[napi(js_name = "localAppScenarioJobStreamClose")]
 pub async fn local_app_scenario_job_stream_close(
     input: NativeScenarioStreamInput,
 ) -> NativeJsonOutcome {
-    scenario_stream_close(scenario_job_streams(), input.stream_id).await
+    close_local_read(&SCENARIO_JOB_STREAMS, &input.stream_id).await
 }
 
 fn native_text_turn_request(
@@ -1354,95 +1428,6 @@ fn optional_native_i64(value: Option<f64>) -> Result<Option<i64>, LocalAppOperat
             Ok(entry as i64)
         })
         .transpose()
-}
-
-async fn open_scenario_stream(
-    registry: &'static Mutex<ScenarioStreamRegistry>,
-    prefix: &str,
-    session: std::sync::Weak<CachedLocalAppSession>,
-    receiver: LocalAppScenarioStreamReceiver,
-) -> NativeJsonOutcome {
-    let mut streams = registry.lock().await;
-    if streams.len() >= MAX_SCENARIO_STREAMS {
-        return NativeJsonOutcome::error(LocalAppOperationError::new(
-            LocalAppReasonCode::ResourceExhausted,
-            false,
-        ));
-    }
-    let stream_id = format!(
-        "{}-{}",
-        prefix,
-        SCENARIO_STREAM_COUNTER.fetch_add(1, Ordering::Relaxed)
-    );
-    let (close_tx, _) = watch::channel(false);
-    streams.insert(
-        stream_id.clone(),
-        Arc::new(ScenarioStream {
-            session,
-            receiver: Mutex::new(Some(receiver)),
-            close_tx,
-        }),
-    );
-    NativeJsonOutcome::success(json!({ "streamId": stream_id }))
-}
-
-async fn scenario_stream_next(
-    registry: &'static Mutex<ScenarioStreamRegistry>,
-    stream_id: String,
-) -> NativeJsonOutcome {
-    let stream = registry.lock().await.get(stream_id.as_str()).cloned();
-    let Some(stream) = stream else {
-        return NativeJsonOutcome::error(LocalAppOperationError::new(
-            LocalAppReasonCode::NotFound,
-            false,
-        ));
-    };
-    let mut close_rx = stream.close_tx.subscribe();
-    let Ok(mut receiver_slot) = stream.receiver.try_lock() else {
-        return NativeJsonOutcome::error(LocalAppOperationError::new(
-            LocalAppReasonCode::InvalidPayload,
-            false,
-        ));
-    };
-    let Some(receiver) = receiver_slot.as_mut() else {
-        return NativeJsonOutcome::success(json!({ "completed": true }));
-    };
-    let next = tokio::select! {
-        biased;
-        _ = close_rx.changed() => None,
-        next = receiver.recv() => next,
-    };
-    match next {
-        Some(Ok(event)) => {
-            NativeJsonOutcome::success(json!({ "completed": false, "event": event }))
-        }
-        Some(Err(error)) => {
-            registry.lock().await.remove(stream_id.as_str());
-            drop(receiver_slot);
-            // The reader can observe a lost channel before the passive wait.
-            // Retire only the owner that opened this stream, before Host rebind.
-            if let Some(session) = stream.session.upgrade() {
-                clear_session_on_transport_failure(&session, &error).await;
-            }
-            NativeJsonOutcome::error(error)
-        }
-        None => {
-            registry.lock().await.remove(stream_id.as_str());
-            NativeJsonOutcome::success(json!({ "completed": true }))
-        }
-    }
-}
-
-async fn scenario_stream_close(
-    registry: &'static Mutex<ScenarioStreamRegistry>,
-    stream_id: String,
-) -> NativeJsonOutcome {
-    let stream = registry.lock().await.remove(stream_id.as_str());
-    if let Some(stream) = stream.as_ref() {
-        stream.close_tx.send_replace(true);
-        stream.receiver.lock().await.take();
-    }
-    NativeJsonOutcome::success(json!({ "closed": stream.is_some() }))
 }
 
 #[napi(js_name = "localAppRealmWorldCoreList")]
@@ -2590,107 +2575,27 @@ pub async fn local_app_conversation_subscribe(
         Ok(session) => session,
         Err(error) => return NativeJsonOutcome::error(error),
     };
-    let stream_id = format!(
-        "conversation-{}",
-        CONVERSATION_STREAM_COUNTER.fetch_add(1, Ordering::Relaxed)
-    );
-    {
-        let registry = conversation_streams().lock().await;
-        if registry.len() >= MAX_CONVERSATION_STREAMS {
-            return NativeJsonOutcome::error(LocalAppOperationError::new(
-                LocalAppReasonCode::ResourceExhausted,
-                false,
-            ));
-        }
-    }
-    let receiver = match session
-        .conversation_subscribe(LocalAppConversationSubscribeRequest {
+    open_local_stream(
+        &CONVERSATION_STREAMS, &session, "conversation", MAX_CONVERSATION_STREAMS,
+        session.conversation_subscribe(LocalAppConversationSubscribeRequest {
             agent_handle: input.agent_handle,
             conversation_anchor_id: input.conversation_anchor_id,
-        })
-        .await
-    {
-        Ok(receiver) => receiver,
-        Err(error) => {
-            clear_session_on_transport_failure(&session, &error).await;
-            return NativeJsonOutcome::error(error);
-        }
-    };
-    let (close_tx, _) = watch::channel(false);
-    conversation_streams().lock().await.insert(
-        stream_id.clone(),
-        Arc::new(ConversationStream {
-            receiver: Mutex::new(Some(receiver)),
-            close_tx,
         }),
-    );
-    NativeJsonOutcome::success(json!({ "streamId": stream_id }))
+    ).await
 }
 
 #[napi(js_name = "localAppConversationStreamNext")]
 pub async fn local_app_conversation_stream_next(
     input: NativeConversationStreamInput,
 ) -> NativeJsonOutcome {
-    let stream = conversation_streams()
-        .lock()
-        .await
-        .get(input.stream_id.as_str())
-        .cloned();
-    let Some(stream) = stream else {
-        return NativeJsonOutcome::error(LocalAppOperationError::new(
-            LocalAppReasonCode::NotFound,
-            false,
-        ));
-    };
-    let mut close_rx = stream.close_tx.subscribe();
-    let Ok(mut receiver_slot) = stream.receiver.try_lock() else {
-        return NativeJsonOutcome::error(LocalAppOperationError::new(
-            LocalAppReasonCode::InvalidPayload,
-            false,
-        ));
-    };
-    let Some(receiver) = receiver_slot.as_mut() else {
-        return NativeJsonOutcome::success(json!({ "completed": true }));
-    };
-    let next = tokio::select! {
-        biased;
-        _ = close_rx.changed() => None,
-        next = receiver.recv() => next,
-    };
-    match next {
-        Some(Ok(event)) => NativeJsonOutcome::success(
-            json!({ "completed": false, "event": project_conversation_event(event) }),
-        ),
-        Some(Err(error)) => {
-            conversation_streams()
-                .lock()
-                .await
-                .remove(input.stream_id.as_str());
-            NativeJsonOutcome::error(error)
-        }
-        None => {
-            conversation_streams()
-                .lock()
-                .await
-                .remove(input.stream_id.as_str());
-            NativeJsonOutcome::success(json!({ "completed": true }))
-        }
-    }
+    next_local_event(&CONVERSATION_STREAMS, &input.stream_id, project_conversation_event).await
 }
 
 #[napi(js_name = "localAppConversationStreamClose")]
 pub async fn local_app_conversation_stream_close(
     input: NativeConversationStreamInput,
 ) -> NativeJsonOutcome {
-    let stream = conversation_streams()
-        .lock()
-        .await
-        .remove(input.stream_id.as_str());
-    if let Some(stream) = stream.as_ref() {
-        stream.close_tx.send_replace(true);
-        stream.receiver.lock().await.take();
-    }
-    NativeJsonOutcome::success(json!({ "closed": stream.is_some() }))
+    close_local_read(&CONVERSATION_STREAMS, &input.stream_id).await
 }
 
 #[napi(js_name = "localAppAiRealtimeOpen")]
@@ -3024,94 +2929,22 @@ where
         Ok(session) => session,
         Err(error) => return NativeJsonOutcome::error(error),
     };
-    if realtime_streams().lock().await.len() >= MAX_REALTIME_STREAMS {
-        return NativeJsonOutcome::error(LocalAppOperationError::new(
-            LocalAppReasonCode::ResourceExhausted,
-            false,
-        ));
-    }
-    let receiver = match operation(Arc::clone(&session)).await {
-        Ok(receiver) => receiver,
-        Err(error) => {
-            clear_session_on_transport_failure(&session, &error).await;
-            return NativeJsonOutcome::error(error);
-        }
-    };
-    let stream_id = format!(
-        "realtime-{kind}-{}",
-        REALTIME_STREAM_COUNTER.fetch_add(1, Ordering::Relaxed)
-    );
-    let (close_tx, _) = watch::channel(false);
-    realtime_streams().lock().await.insert(
-        stream_id.clone(),
-        Arc::new(RealtimeStream {
-            receiver: Mutex::new(Some(receiver)),
-            close_tx,
-        }),
-    );
-    NativeJsonOutcome::success(json!({"streamId":stream_id}))
+    open_local_stream(
+        &REALTIME_STREAMS, &session, &format!("realtime-{kind}"), MAX_REALTIME_STREAMS,
+        operation(Arc::clone(&session)),
+    ).await
 }
 
 #[napi(js_name = "localAppRealtimeStreamNext")]
 pub async fn local_app_realtime_stream_next(input: NativeRealtimeStreamInput) -> NativeJsonOutcome {
-    let stream = realtime_streams()
-        .lock()
-        .await
-        .get(input.stream_id.as_str())
-        .cloned();
-    let Some(stream) = stream else {
-        return NativeJsonOutcome::error(LocalAppOperationError::new(
-            LocalAppReasonCode::NotFound,
-            false,
-        ));
-    };
-    let mut close_rx = stream.close_tx.subscribe();
-    let Ok(mut receiver_slot) = stream.receiver.try_lock() else {
-        return NativeJsonOutcome::error(LocalAppOperationError::new(
-            LocalAppReasonCode::InvalidPayload,
-            false,
-        ));
-    };
-    let Some(receiver) = receiver_slot.as_mut() else {
-        return NativeJsonOutcome::success(json!({"completed":true}));
-    };
-    let next = tokio::select! {
-        biased;
-        _ = close_rx.changed() => None,
-        next = receiver.recv() => next,
-    };
-    match next {
-        Some(Ok(event)) => NativeJsonOutcome::success(json!({"completed":false,"event":event})),
-        Some(Err(error)) => {
-            realtime_streams()
-                .lock()
-                .await
-                .remove(input.stream_id.as_str());
-            NativeJsonOutcome::error(error)
-        }
-        None => {
-            realtime_streams()
-                .lock()
-                .await
-                .remove(input.stream_id.as_str());
-            NativeJsonOutcome::success(json!({"completed":true}))
-        }
-    }
+    next_local_event(&REALTIME_STREAMS, &input.stream_id, std::convert::identity).await
 }
 
 #[napi(js_name = "localAppRealtimeStreamClose")]
 pub async fn local_app_realtime_stream_close(
     input: NativeRealtimeStreamInput,
 ) -> NativeJsonOutcome {
-    let stream = realtime_streams()
-        .lock()
-        .await
-        .remove(input.stream_id.as_str());
-    if let Some(stream) = stream.as_ref() {
-        stream.close_tx.send_replace(true);
-        stream.receiver.lock().await.take();
-    }
-    NativeJsonOutcome::success(json!({"closed":stream.is_some()}))
+    close_local_read(&REALTIME_STREAMS, &input.stream_id).await
 }
 
 fn native_realtime_generation(value: &str) -> Result<u64, LocalAppOperationError> {
@@ -3291,7 +3124,6 @@ fn lost_local_app_transport(reason: LocalAppReasonCode) -> bool {
         reason,
         LocalAppReasonCode::RuntimeServiceUnavailable
             | LocalAppReasonCode::RuntimeServiceUntrusted
-            | LocalAppReasonCode::RuntimeServiceErrorUnclassified
             | LocalAppReasonCode::ProcessReplaced
             | LocalAppReasonCode::RuntimeRestarted
     )
@@ -3333,9 +3165,9 @@ async fn clear_session_on_transport_failure(
     {
         return;
     }
-    let (drained, tunnel_entry) = {
+    let tunnel_entry = {
         let mut current = LOCAL_APP_SESSION.lock().await;
-        if !current
+        if current.transport_lost() || !current
             .session
             .as_ref()
             .is_some_and(|candidate| Arc::ptr_eq(candidate, session))
@@ -3343,19 +3175,15 @@ async fn clear_session_on_transport_failure(
             return;
         }
         current.invalidate_writes(error, &mut *asset_write_streams().lock().await);
-        let drained = std::mem::take(&mut *agent_session_streams());
-        let tunnel_entry = {
-            let mut slot = local_app_tunnel_slot();
-            slot.generation = slot.generation.wrapping_add(1);
-            slot.active.take()
-        };
-        (drained, tunnel_entry)
+        close_session_reads();
+        let mut slot = local_app_tunnel_slot();
+        slot.generation = slot.generation.wrapping_add(1);
+        slot.active.take()
     };
     let _ = session.tunnel_close().await;
     if let Some(entry) = tunnel_entry {
         close_local_app_tunnel_entry(entry).await;
     }
-    close_drained_agent_session_streams(drained).await;
 }
 
 #[cfg(test)]
@@ -3640,9 +3468,84 @@ mod scenario_execute_cancellation_tests {
 mod session_rebind_tests {
     use super::*;
 
+    fn test_read<R>(receiver: R) -> LocalRead<R> {
+        LocalRead {
+            session: std::sync::Weak::new(),
+            receiver: Mutex::new(Some(receiver)),
+            close_tx: watch::channel(false).0,
+        }
+    }
+
+    #[tokio::test]
+    async fn closing_or_retiring_reads_wakes_next_and_drops_the_sender() {
+        for retire in [false, true] {
+            let (tx, rx) = tokio::sync::mpsc::channel::<Result<Vec<u8>, LocalAppOperationError>>(1);
+            let stream = Arc::new(test_read(rx));
+            let reads = std::sync::Mutex::new(HashMap::from([("stream".to_owned(), LocalReadSlot::Open(stream.clone()))]));
+            let next = next_local_read(&reads, "stream", LocalAppReasonCode::InvalidPayload);
+            let close = async {
+                assert!(stream.receiver.try_lock().is_err());
+                if retire {
+                    drain_local_reads(&reads);
+                } else {
+                    assert_eq!(close_local_read(&reads, "stream").await.value.unwrap()["closed"], true);
+                }
+            };
+            let (outcome, ()) = tokio::time::timeout(Duration::from_secs(1), async {
+                tokio::join!(biased; next, close)
+            }).await.expect("close must interrupt the pending read");
+            assert!(outcome.unwrap().is_none());
+            assert!(reads.lock().unwrap().is_empty());
+            // A second reader may have cloned the handle before the close.
+            assert!(super::super::first_party_streams::next_stream_item(&stream.receiver, &stream.close_tx)
+                .await.unwrap().is_none());
+            drop(stream);
+            assert!(tx.is_closed());
+        }
+    }
+
+    #[tokio::test]
+    async fn opening_reserves_capacity_and_retirement_blocks_late_registration() {
+        let reads = LocalReads::<LocalAppScenarioStreamReceiver>::default();
+        let failed = LocalReadOpening::reserve(&reads, "turn", 1).unwrap();
+        assert_eq!(LocalReadOpening::reserve(&reads, "turn", 1).err().unwrap().reason_code(),
+            LocalAppReasonCode::ResourceExhausted);
+        drop(failed);
+        let mut opening = LocalReadOpening::reserve(&reads, "turn", 1).unwrap();
+        drain_local_reads(&reads);
+        opening.canceled.try_recv().unwrap();
+        let (tx, rx) = tokio::sync::mpsc::channel(1);
+        let error = opening.install(test_read(rx)).unwrap_err();
+        assert_eq!(error.reason_code(), LocalAppReasonCode::SessionInvalid);
+        assert!(reads.lock().unwrap().is_empty());
+        assert!(tx.is_closed());
+    }
+
+    #[tokio::test]
+    async fn retiring_an_agent_session_releases_the_open_handshake_gate() {
+        let mut opening = LocalReadOpening::reserve(
+            &AGENT_SESSION_STREAMS, "agent-session", MAX_AGENT_SESSION_STREAMS,
+        ).unwrap();
+        let gate = tokio::sync::RwLock::new(());
+        let wait_for_headers = async {
+            let _read = gate.read().await;
+            std::future::pending::<()>().await;
+        };
+        let open = crate::await_stream_open(wait_for_headers, true, &mut opening.canceled);
+        let retire = async {
+            assert!(gate.try_write().is_err());
+            close_session_reads();
+            drop(gate.write().await);
+        };
+        let (result, ()) = tokio::time::timeout(Duration::from_secs(1), async {
+            tokio::join!(biased; open, retire)
+        }).await.expect("rebind must not wait for the 30-second header deadline");
+        assert!(matches!(result, Err(StreamOpenError::Retired)));
+    }
+
     #[tokio::test]
     async fn late_text_stream_failures_end_only_their_original_receiver() {
-        let streams = text_turn_streams();
+        let streams = LocalReads::<LocalAppScenarioStreamReceiver>::default();
         for reason in [
             LocalAppReasonCode::AiStreamBroken,
             LocalAppReasonCode::Canceled,
@@ -3650,15 +3553,15 @@ mod session_rebind_tests {
             LocalAppReasonCode::Revoked,
         ] {
             let (tx, rx) = tokio::sync::mpsc::channel(2);
-            let opened = open_scenario_stream(streams, "text-turn", std::sync::Weak::new(), rx).await;
-            let id = opened.value.unwrap()["streamId"].as_str().unwrap().to_owned();
+            let id = "text-turn";
+            streams.lock().unwrap().insert(id.to_owned(), LocalReadSlot::Open(Arc::new(test_read(rx))));
             tx.send(Ok(json!({"type": "delta", "text": "partial"}))).await.unwrap();
             tx.send(Err(LocalAppOperationError::new(reason, false))).await.unwrap();
-            let first = scenario_stream_next(streams, id.clone()).await;
+            let first = next_local_event(&streams, id, std::convert::identity).await;
             assert_eq!(first.value.unwrap()["event"]["text"], "partial");
-            let failure = scenario_stream_next(streams, id.clone()).await;
+            let failure = next_local_event(&streams, id, std::convert::identity).await;
             assert_eq!(failure.reason_code.as_deref(), Some(reason.as_str()));
-            assert!(!streams.lock().await.contains_key(&id));
+            assert!(!streams.lock().unwrap().contains_key(id));
         }
     }
 
@@ -3706,11 +3609,14 @@ mod session_rebind_tests {
             Some(LocalAppReasonCode::Canceled),
         ] {
             let ended = reason.map_or(Ok(()), |code| Err(LocalAppOperationError::new(code, false)));
+            let mut cache = LocalAppSessionCache { session: None, invalidated: None };
             let outcome = local_app_observe_session_end()
-                .wait_on(std::future::ready(Some((Arc::new(()), ended))), async |_, _| {
-                    panic!("lost transport reported for {reason:?}");
+                .wait_on(std::future::ready(Some((Arc::new(()), ended))), async |_, error| {
+                    cache.invalidate_writes(error, &mut AssetWriteRegistry::new());
                 })
                 .await;
+            assert!(!cache.transport_lost());
+            assert_eq!(cache.invalidated.is_some(), reason != Some(LocalAppReasonCode::Canceled));
             assert_eq!(outcome.reason_code.as_deref(), reason.map(|code| code.as_str()));
         }
     }
@@ -3722,6 +3628,12 @@ mod session_rebind_tests {
             LocalAppReasonCode::AiOutputInvalid,
             LocalAppReasonCode::AiToolCallInvalid,
             LocalAppReasonCode::Canceled,
+            LocalAppReasonCode::Timeout,
+            LocalAppReasonCode::ContentConflict,
+            LocalAppReasonCode::AiConfigRevisionConflict,
+            LocalAppReasonCode::RealmUnavailable,
+            LocalAppReasonCode::RuntimeServiceErrorUnclassified,
+            LocalAppReasonCode::ContractInvalid,
         ] {
             assert!(!invalidates_local_app_session(reason), "{reason:?}");
         }
@@ -3736,13 +3648,6 @@ mod session_rebind_tests {
         }
         assert!(invalidates_local_app_session(
             LocalAppReasonCode::RuntimeServiceUnavailable
-        ));
-    }
-
-    #[test]
-    fn abrupt_loss_unclassified_failure_invalidates_one_shot_channel_session() {
-        assert!(invalidates_local_app_session(
-            LocalAppReasonCode::RuntimeServiceErrorUnclassified
         ));
     }
 
@@ -4293,42 +4198,6 @@ pub async fn local_app_conversation_follow_up_cancel(
     .await
 }
 
-type AgentSessionStreamRegistry = HashMap<String, AgentSessionStreamEntry>;
-enum AgentSessionStreamEntry {
-    Reserved,
-    Active(Arc<AgentSessionStream>),
-}
-struct AgentSessionStream {
-    session: Arc<CachedLocalAppSession>,
-    receiver: Mutex<Option<LocalAppAgentSessionStreamReceiver>>,
-    close_tx: watch::Sender<bool>,
-}
-static AGENT_SESSION_STREAMS: OnceLock<std::sync::Mutex<AgentSessionStreamRegistry>> =
-    OnceLock::new();
-static AGENT_SESSION_STREAM_COUNTER: AtomicU64 = AtomicU64::new(1);
-const MAX_AGENT_SESSION_STREAMS: usize = 16;
-
-fn agent_session_streams() -> std::sync::MutexGuard<'static, AgentSessionStreamRegistry> {
-    AGENT_SESSION_STREAMS
-        .get_or_init(Default::default)
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-async fn close_all_agent_session_streams() {
-    let drained = std::mem::take(&mut *agent_session_streams());
-    close_drained_agent_session_streams(drained).await;
-}
-
-async fn close_drained_agent_session_streams(drained: AgentSessionStreamRegistry) {
-    for (_, entry) in drained {
-        if let AgentSessionStreamEntry::Active(stream) = entry {
-            stream.close_tx.send_replace(true);
-            stream.receiver.lock().await.take();
-        }
-    }
-}
-
 #[napi(js_name = "localAppAgentSessionUnary")]
 pub async fn local_app_agent_session_unary(
     input: NativeLocalAppAgentSessionInput,
@@ -4357,219 +4226,59 @@ pub async fn local_app_agent_session_unary(
     }
 }
 
-struct AgentSessionSlotGuard {
-    stream_id: Option<String>,
-}
-
-impl AgentSessionSlotGuard {
-    fn disarm(&mut self) {
-        self.stream_id = None;
-    }
-}
-
-impl Drop for AgentSessionSlotGuard {
-    fn drop(&mut self) {
-        let Some(stream_id) = self.stream_id.take() else {
-            return;
-        };
-        let mut registry = agent_session_streams();
-        if matches!(
-            registry.get(stream_id.as_str()),
-            Some(AgentSessionStreamEntry::Reserved)
-        ) {
-            registry.remove(stream_id.as_str());
-        }
-    }
-}
-
 #[napi(js_name = "localAppAgentSessionStreamOpen")]
 pub async fn local_app_agent_session_stream_open(
     input: NativeLocalAppAgentSessionInput,
 ) -> NativeJsonOutcome {
     let session = match current_or_open_session().await {
         Ok(session) => session,
-        Err(error) => {
-            return NativeJsonOutcome::error(error);
-        }
+        Err(error) => return NativeJsonOutcome::error(error),
     };
-    let stream_id = format!(
-        "agent-session-{}",
-        AGENT_SESSION_STREAM_COUNTER.fetch_add(1, Ordering::Relaxed)
-    );
-    {
-        let cache = LOCAL_APP_SESSION.lock().await;
-        if cache.invalidated.is_some()
-            || !cache
-                .session
-                .as_ref()
-                .is_some_and(|candidate| Arc::ptr_eq(candidate, &session))
-        {
-            return NativeJsonOutcome::error(LocalAppOperationError::new(
-                LocalAppReasonCode::SessionInvalid,
-                true,
-            ));
-        }
-        let mut registry = agent_session_streams();
-        if registry.len() >= MAX_AGENT_SESSION_STREAMS {
-            return NativeJsonOutcome::error(LocalAppOperationError::new(
-                LocalAppReasonCode::ResourceExhausted,
-                false,
-            ));
-        }
-        registry.insert(stream_id.clone(), AgentSessionStreamEntry::Reserved);
-    }
-    let mut slot_guard = AgentSessionSlotGuard {
-        stream_id: Some(stream_id.clone()),
-    };
-    let timeout = input
-        .timeout_ms
-        .map(u64::from)
-        .map(std::time::Duration::from_millis);
-    let opening = session.agent_session_stream(LocalAppAgentSessionRequest {
-        method_id: input.method_id,
-        request_bytes: input.request_bytes.to_vec(),
-        timeout,
-    });
-    let Ok(opened) = crate::await_stream_open(opening, true).await else {
-        return NativeJsonOutcome::error(LocalAppOperationError::new(
-            LocalAppReasonCode::RuntimeServiceUnavailable,
-            true,
-        ));
-    };
-    let receiver = match opened {
-        Ok(receiver) => receiver,
-        Err(error) => {
-            clear_session_on_transport_failure(&session, &error).await;
-            return NativeJsonOutcome::error(error);
-        }
-    };
-    let (close_tx, _) = watch::channel(false);
-    let stream = Arc::new(AgentSessionStream {
-        session,
-        receiver: Mutex::new(Some(receiver)),
-        close_tx,
-    });
-    let mut registry = agent_session_streams();
-    if !matches!(
-        registry.get(stream_id.as_str()),
-        Some(AgentSessionStreamEntry::Reserved)
-    ) {
-        slot_guard.disarm();
-        return NativeJsonOutcome::error(LocalAppOperationError::new(
-            LocalAppReasonCode::SessionInvalid,
-            true,
-        ));
-    }
-    registry.insert(stream_id.clone(), AgentSessionStreamEntry::Active(stream));
-    slot_guard.disarm();
-    NativeJsonOutcome::success(json!({ "streamId": stream_id }))
+    open_local_read(
+        &AGENT_SESSION_STREAMS,
+        &session,
+        "agent-session",
+        MAX_AGENT_SESSION_STREAMS,
+        true,
+        session.agent_session_stream(LocalAppAgentSessionRequest {
+            method_id: input.method_id,
+            request_bytes: input.request_bytes.to_vec(),
+            timeout: input.timeout_ms.map(u64::from).map(Duration::from_millis),
+        }),
+        |receiver| (receiver, json!({})),
+    ).await
 }
 
 #[napi(js_name = "localAppAgentSessionStreamNext")]
 pub async fn local_app_agent_session_stream_next(
     input: NativeLocalAppAgentSessionStreamInput,
 ) -> NativeStreamNextOutcome {
-    let stream_id = input.stream_id;
-    let stream = match agent_session_streams().get(stream_id.as_str()) {
-        Some(AgentSessionStreamEntry::Active(stream)) => Some(stream.clone()),
-        _ => None,
-    };
-    let Some(stream) = stream else {
-        return NativeStreamNextOutcome {
-            status: "error".to_string(),
-            value: None,
-            completed: None,
-            reason_code: Some("not-found".to_string()),
-            runtime_reason_code: None,
-            retryable: Some(false),
-            reason_metadata: None,
-            diagnostic: None,
-        };
-    };
-    let mut close_rx = stream.close_tx.subscribe();
-    if *close_rx.borrow() {
-        agent_session_streams().remove(stream_id.as_str());
-        return NativeStreamNextOutcome {
+    match next_local_read(
+        &AGENT_SESSION_STREAMS,
+        &input.stream_id,
+        LocalAppReasonCode::RuntimeServiceUntrusted,
+    ).await {
+        Ok(bytes) => NativeStreamNextOutcome {
             status: "ok".to_string(),
-            value: None,
-            completed: Some(true),
-            reason_code: None,
-            runtime_reason_code: None,
-            retryable: None,
-            reason_metadata: None,
-            diagnostic: None,
-        };
-    }
-    let Ok(mut receiver_slot) = stream.receiver.try_lock() else {
-        return NativeStreamNextOutcome {
-            status: "error".to_string(),
-            value: None,
-            completed: None,
-            reason_code: Some("runtime-service-untrusted".to_string()),
-            runtime_reason_code: None,
-            retryable: Some(false),
-            reason_metadata: None,
-            diagnostic: None,
-        };
-    };
-    let Some(receiver) = receiver_slot.as_mut() else {
-        agent_session_streams().remove(stream_id.as_str());
-        return NativeStreamNextOutcome {
-            status: "ok".to_string(),
-            value: None,
-            completed: Some(true),
-            reason_code: None,
-            runtime_reason_code: None,
-            retryable: None,
-            reason_metadata: None,
-            diagnostic: None,
-        };
-    };
-    let next = tokio::select! {
-        biased;
-        changed = close_rx.changed() => { let _ = changed; None }
-        item = receiver.recv() => item,
-    };
-    drop(receiver_slot);
-    match next {
-        Some(Ok(bytes)) => NativeStreamNextOutcome {
-            status: "ok".to_string(),
-            value: Some(napi::bindgen_prelude::Buffer::from(bytes)),
-            completed: Some(false),
+            completed: Some(bytes.is_none()),
+            value: bytes.map(Into::into),
             reason_code: None,
             runtime_reason_code: None,
             retryable: None,
             reason_metadata: None,
             diagnostic: None,
         },
-        Some(Err(error)) => {
-            agent_session_streams().remove(stream_id.as_str());
-            clear_session_on_transport_failure(&stream.session, &error).await;
-            NativeStreamNextOutcome {
-                status: "error".to_string(),
-                value: None,
-                completed: None,
-                reason_code: Some(error.reason_code().as_str().to_string()),
-                runtime_reason_code: error.runtime_reason_code().map(str::to_owned),
-                retryable: Some(error.retryable()),
-                reason_metadata: (!error.reason_metadata().is_empty())
-                    .then(|| json!(error.reason_metadata())),
-                diagnostic: crate::projection::project_execution_diagnostic(error.diagnostic()),
-            }
-        }
-        None => {
-            agent_session_streams().remove(stream_id.as_str());
-            NativeStreamNextOutcome {
-                status: "ok".to_string(),
-                value: None,
-                completed: Some(true),
-                reason_code: None,
-                runtime_reason_code: None,
-                retryable: None,
-                reason_metadata: None,
-                diagnostic: None,
-            }
-        }
+        Err(error) => NativeStreamNextOutcome {
+            status: "error".to_string(),
+            value: None,
+            completed: None,
+            reason_code: Some(error.reason_code().as_str().to_string()),
+            runtime_reason_code: error.runtime_reason_code().map(str::to_owned),
+            retryable: Some(error.retryable()),
+            reason_metadata: (!error.reason_metadata().is_empty())
+                .then(|| json!(error.reason_metadata())),
+            diagnostic: crate::projection::project_execution_diagnostic(error.diagnostic()),
+        },
     }
 }
 
@@ -4577,13 +4286,7 @@ pub async fn local_app_agent_session_stream_next(
 pub async fn local_app_agent_session_stream_close(
     input: NativeLocalAppAgentSessionStreamInput,
 ) -> NativeJsonOutcome {
-    let entry = agent_session_streams().remove(input.stream_id.as_str());
-    let closed = entry.is_some();
-    if let Some(AgentSessionStreamEntry::Active(stream)) = entry {
-        stream.close_tx.send_replace(true);
-        stream.receiver.lock().await.take();
-    }
-    NativeJsonOutcome::success(json!({ "closed": closed }))
+    close_local_read(&AGENT_SESSION_STREAMS, &input.stream_id).await
 }
 
 #[derive(Default)]

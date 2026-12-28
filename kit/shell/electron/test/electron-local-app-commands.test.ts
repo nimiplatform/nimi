@@ -469,7 +469,7 @@ describe('Electron local-app standard-shell operations', () => {
     }
   });
 
-  it('maps unavailable Manager owner state to the standard Runtime-unavailable code', async () => {
+  it('reports an unavailable Manager owner without declaring the Runtime offline', async () => {
     const host = {
       agentManagerSnapshot: async () => {
         throw new NimiElectronLocalAppHostError('local-app-owner-unavailable', true);
@@ -480,7 +480,7 @@ describe('Electron local-app standard-shell operations', () => {
       command: NIMI_STANDARD_SHELL_COMMANDS['local-app.agentManagerSnapshot'],
       payload: { agentHandle: 'agent_ref_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' },
     })).rejects.toMatchObject({
-      code: 'runtime-service-unavailable',
+      code: 'upstream-failed',
       reasonCode: 'local-app-owner-unavailable',
     });
   });
@@ -1332,7 +1332,7 @@ describe('Electron local-app standard-shell operations', () => {
         command: NIMI_STANDARD_SHELL_COMMANDS[operation],
         payload: { payload },
       })).rejects.toMatchObject({
-        code: 'runtime-permission-denied',
+        code: 'capability-unavailable',
         reasonCode: 'local-app-operation-unavailable',
       });
       expect(calls).toHaveLength(1);
@@ -1879,7 +1879,7 @@ describe('Electron synchronous Scenario call control', () => {
       host, command, sender: senderA, payload: { action: 'cancel', callId: 'call-1' },
     })).resolves.toEqual({ callId: 'call-1', canceled: true });
     expect(seen[0]?.signal?.aborted).toBe(true);
-    await expect(pending).rejects.toMatchObject({ reasonCode: 'canceled' });
+    await expect(pending).rejects.toMatchObject({ code: 'upstream-failed', reasonCode: 'canceled' });
     await expect(dispatchElectronLocalAppCommand({
       host, command, sender: senderA, payload: { action: 'cancel', callId: 'call-1' },
     })).resolves.toEqual({ callId: 'call-1', canceled: false });

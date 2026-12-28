@@ -884,7 +884,6 @@ const LOCAL_APP_SESSION_INVALID_REASONS: ReadonlySet<string> = new Set([
   // Native gates these scopes until Kit explicitly rebinds after invalidation.
   'runtime-service-unavailable',
   'runtime-service-untrusted',
-  'runtime-service-error-unclassified',
   'runtime-unauthenticated',
   'process-replaced',
   'account-changed',

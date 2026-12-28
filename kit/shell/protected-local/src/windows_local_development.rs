@@ -74,7 +74,13 @@ where
         })?
         .map_err(|status| {
             diagnose_developer_mode_status("grpc-status", Some(status.code()));
-            host_error_from_status(status)
+            let error = host_error_from_status(status);
+            // A missed readiness probe cannot leave its one-shot channel pinned.
+            if matches!(error.reason_code(), NimiHostErrorReasonCode::RuntimeRequestDeadlineExceeded
+                | NimiHostErrorReasonCode::RuntimeServiceErrorUnclassified) {
+                return NimiHostError::new(NimiHostErrorReasonCode::RuntimeServiceUnavailable, true);
+            }
+            error
         })
 }
 

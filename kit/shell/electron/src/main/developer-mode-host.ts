@@ -2,6 +2,7 @@ import { resolveNimiElectronProtectedLocalBindingPackage } from './local-app-hos
 import { asRecord } from './paths.js';
 import { loadNimiElectronProtectedLocalPackage } from './protected-local-binding-loader.js';
 import { NimiElectronShellHostError } from './types.js';
+import { protectedRuntimeCode } from './errors.js';
 
 type DeveloperModeCommand = 'developer_mode_status' | 'developer_mode_set';
 type NativeJsonOutcome =
@@ -123,24 +124,13 @@ function validateBinding(value: unknown): NimiElectronDeveloperModeBinding {
 }
 
 function developerModeError(reasonCode: string, retryable: boolean, command: string): NimiElectronShellHostError {
-  const code = reasonCode === 'protected-carrier-required'
-    ? 'protected-carrier-required'
-    : reasonCode === 'runtime-service-unavailable' || reasonCode === 'runtime-stored-data-unsupported'
-      ? 'runtime-service-unavailable'
-      : reasonCode === 'runtime-service-repair-required'
-        ? 'runtime-service-repair-required'
-        : reasonCode === 'runtime-service-untrusted'
-          ? 'runtime-service-untrusted'
-          : reasonCode === 'runtime-service-error-unclassified'
-            ? 'runtime-service-error-unclassified'
-            : reasonCode === 'resource-exhausted'
-              ? 'resource-exhausted'
-              : 'runtime-permission-denied';
+  const code = protectedRuntimeCode(reasonCode);
   return new NimiElectronShellHostError({
     code,
     message: reasonCode,
     reasonCode,
-    actionHint: retryable ? 'retry_developer_mode_operation' : 'refresh_developer_mode_projection',
+    actionHint: code === 'upstream-failed' ? 'check_request_outcome'
+      : retryable ? 'retry_developer_mode_operation' : 'refresh_developer_mode_projection',
     source: reasonCode === 'protected-carrier-required' ? 'electron' : 'runtime',
     details: { command, retryable },
   });

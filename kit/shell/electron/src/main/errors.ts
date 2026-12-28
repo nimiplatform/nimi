@@ -10,6 +10,100 @@ export function isRuntimeFailureReason(value: unknown): value is string {
   return typeof code === 'number' && code !== RuntimeReasonCode.REASON_CODE_UNSPECIFIED && code !== RuntimeReasonCode.ACTION_EXECUTED;
 }
 
+// Both first-party calls and formal Apps receive Runtime's wire reasons.
+// Preserve those reasons separately from the coarse shell error category.
+export function protectedRuntimeCode(reason: string): NimiElectronShellHostError['code'] {
+  switch (reason) {
+    case 'protected-carrier-required':
+    case 'runtime-service-unavailable':
+    case 'runtime-service-repair-required':
+    case 'runtime-service-untrusted':
+    case 'runtime-unauthenticated':
+    case 'resource-exhausted':
+      return reason;
+    case 'runtime-stored-data-unsupported':
+      return 'runtime-service-unavailable';
+    case 'PRINCIPAL_UNAUTHORIZED':
+    case 'PROTECTED_ORIGIN_ROLE_MISMATCH':
+    case 'LOCAL_APP_ACCESS_DENIED':
+    case 'LOCAL_APP_SESSION_REVOKED':
+    case 'APP_AUTHORIZATION_DENIED':
+    case 'APP_SCOPE_FORBIDDEN':
+    case 'APP_SCOPE_REVOKED':
+    case 'ARTIFACT_FORBIDDEN':
+    case 'principal-unauthorized':
+    case 'session-revoked':
+    case 'local-development-session-revoked':
+    case 'local-development-operation-forbidden':
+    case 'local-app-developer-mode-disabled':
+    case 'local-app-presence-required':
+    case 'local-app-presence-expired':
+    case 'local-app-access-denied':
+    case 'runtime-access-denied':
+    case 'ai-voice-asset-scope-forbidden':
+    case 'revoked':
+    case 'presence-expired':
+      return 'runtime-permission-denied';
+    case 'AUTH_TOKEN_INVALID':
+    case 'AUTH_TOKEN_EXPIRED':
+    case 'PROTECTED_LOCAL_RUNTIME_PRINCIPAL_REQUIRED':
+      return 'runtime-unauthenticated';
+    case 'LOCAL_APP_OPERATION_UNAVAILABLE':
+    case 'LOCAL_APP_OPERATION_UNSUPPORTED':
+    case 'local-app-operation-unavailable':
+    case 'local-app-operation-unsupported':
+      return 'capability-unavailable';
+    case 'runtime-request-canceled':
+    case 'RUNTIME_GRPC_DEADLINE_EXCEEDED':
+    case 'AI_PROVIDER_TIMEOUT':
+    case 'AGENT_AI_CONFIG_TARGET_UNAVAILABLE':
+    case 'LOCAL_APP_OWNER_UNAVAILABLE':
+    case 'APP_STORAGE_UNAVAILABLE':
+    case 'APP_STORAGE_ARTIFACT_UNAVAILABLE':
+    case 'APP_STORAGE_INTEGRITY_FAILURE':
+    case 'APP_ACTIVITY_UNAVAILABLE':
+    case 'ARTIFACT_READ_FAILED':
+      return 'upstream-failed';
+    case 'REALM_CONFLICT':
+    case 'APP_STORAGE_CONTENT_CONFLICT':
+    case 'APP_STORAGE_ENTRY_ALREADY_EXISTS':
+    case 'AGENT_AI_CONFIG_REVISION_CONFLICT':
+    case 'AI_CONFIG_REVISION_CONFLICT':
+      return 'content-conflict';
+    case 'AGENT_AI_CONFIG_INVALID':
+    case 'AGENT_AI_CONFIG_TARGET_INVALID':
+    case 'AGENT_AI_CONFIG_CAPABILITY_MISMATCH':
+    case 'AGENT_AI_CONFIG_MODEL_TARGET_MISMATCH':
+    case 'ARTIFACT_UPLOAD_CONTENT_MISMATCH':
+    case 'ARTIFACT_UPLOAD_MIME_UNSUPPORTED':
+    case 'ARTIFACT_MIME_MISMATCH':
+    case 'ARTIFACT_CONTENT_INVALID':
+    case 'ARTIFACT_INVALID_INPUT':
+    case 'APP_STORAGE_RANGE_INVALID':
+    case 'APP_STORAGE_CURSOR_INVALID':
+    case 'PROTOCOL_ENVELOPE_INVALID':
+      return 'invalid-payload';
+    case 'APP_STORAGE_PATH_INVALID':
+      return 'invalid-path';
+    case 'APP_STORAGE_ENTRY_NOT_FOUND':
+    case 'ARTIFACT_NOT_FOUND':
+    case 'AGENT_AI_CONFIG_TARGET_REQUIRED':
+      return 'not-found';
+    case 'RESOURCE_EXHAUSTED':
+    case 'ARTIFACT_TOO_LARGE':
+    case 'ARTIFACT_UPLOAD_TOO_LARGE':
+    case 'APP_STORAGE_OBJECT_TOO_LARGE':
+    case 'APP_STORAGE_QUOTA_EXCEEDED':
+      return 'resource-exhausted';
+    case 'REALM_CONTRACT_INVALID':
+      return 'contract-invalid';
+    case 'REALM_UNAVAILABLE':
+      return 'realm-unavailable';
+    default:
+      return 'runtime-service-error-unclassified';
+  }
+}
+
 const RUNTIME_ENDPOINT_UNAVAILABLE_REASON_CODES: ReadonlySet<string> = new Set([
   'RUNTIME_GRPC_UNAVAILABLE',
   'RUNTIME_GRPC_DEADLINE_EXCEEDED',
@@ -145,6 +239,18 @@ function classifyRuntimeEndpointError(
     ?? record.action_hint,
   );
   const normalized = `${grpcCode} ${reasonCode} ${message}`.toLowerCase();
+
+  const canceled = grpcCode === 1 || reasonCode === 'RUNTIME_GRPC_CANCELLED';
+  if (canceled || grpcCode === 4 || reasonCode === 'RUNTIME_GRPC_DEADLINE_EXCEEDED') {
+    return new NimiElectronShellHostError({
+      code: 'upstream-failed',
+      message: canceled ? 'Runtime request canceled' : 'Runtime request timed out',
+      reasonCode: canceled ? 'runtime-request-canceled' : 'RUNTIME_GRPC_DEADLINE_EXCEEDED',
+      actionHint: 'check_request_outcome',
+      source: 'runtime',
+      details: { command, grpcCode: canceled ? 1 : 4, retryable: false },
+    });
+  }
 
   if (
     grpcCode === 7
@@ -385,7 +491,6 @@ export function toElectronRuntimeBridgeError(error: unknown): Record<string, unk
 const SOURCE_LOCAL_DEVELOPMENT_RUNTIME_TRANSPORT_REASONS = new Set([
   'process-replaced',
   'runtime-restarted',
-  'runtime-service-error-unclassified',
   'runtime-service-repair-required',
   'runtime-service-unavailable',
   'runtime-service-untrusted',

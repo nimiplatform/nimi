@@ -16,6 +16,7 @@ import {
 } from './desktop-control-host.js';
 import {
   createElectronRuntimeEndpointUnavailableError,
+  protectedRuntimeCode,
   toElectronRuntimeBridgeError,
 } from './errors.js';
 import { normalizeRequiredToken, normalizeText } from './paths.js';
@@ -166,24 +167,13 @@ function electronDesktopControlError(
   command: string,
   methodId: string,
 ): NimiElectronShellHostError {
-  const code = error.reasonCode === 'protected-carrier-required'
-    ? 'protected-carrier-required'
-    : error.reasonCode === 'runtime-service-unavailable'
-      ? 'runtime-service-unavailable'
-      : error.reasonCode === 'runtime-service-repair-required'
-        ? 'runtime-service-repair-required'
-        : error.reasonCode === 'runtime-service-untrusted'
-          ? 'runtime-service-untrusted'
-          : error.reasonCode === 'runtime-service-error-unclassified'
-            ? 'runtime-service-error-unclassified'
-            : error.reasonCode === 'resource-exhausted'
-              ? 'resource-exhausted'
-              : 'runtime-permission-denied';
+  const code = protectedRuntimeCode(error.reasonCode);
   return new NimiElectronShellHostError({
     code,
     message: error.reasonCode,
     reasonCode: error.reasonCode,
-    actionHint: error.retryable ? 'retry_verified_desktop_control_operation' : 'refresh_desktop_control_projection',
+    actionHint: code === 'upstream-failed' ? 'check_request_outcome'
+      : error.retryable ? 'retry_verified_desktop_control_operation' : 'refresh_desktop_control_projection',
     source: error.reasonCode === 'protected-carrier-required' ? 'electron' : 'runtime',
     ...(error.diagnostic ? { diagnostic: error.diagnostic } : {}),
     details: {
@@ -363,10 +353,13 @@ export async function openElectronRuntimeStream(input: {
   }
   let invalidationConsumed = initialResolution.invalidationConsumed;
   let stream: RuntimeGrpcBridgeStream;
+  const streamError = (error: unknown) => error instanceof NimiElectronDesktopControlHostError
+    ? electronDesktopControlError(error, input.command, request.methodId)
+    : createElectronRuntimeEndpointUnavailableError(input.command, input.runtimeEndpoint, error);
   try {
     stream = createStream(initialResolution.trusted);
   } catch (error) {
-    throw createElectronRuntimeEndpointUnavailableError(input.command, input.runtimeEndpoint, error);
+    throw streamError(error);
   }
   const eventName = createElectronRuntimeBridgeEventName(request.streamId, request.eventNamespace || input.eventNamespace);
   const channel = `${input.eventChannelPrefix}${eventName}`;
@@ -375,7 +368,7 @@ export async function openElectronRuntimeStream(input: {
     input.event.sender?.send?.(channel, {
       streamId: request.streamId,
       eventType: 'error',
-      error: toElectronRuntimeBridgeError(createElectronRuntimeEndpointUnavailableError(input.command, input.runtimeEndpoint, error)),
+      error: toElectronRuntimeBridgeError(streamError(error)),
     });
   };
   const startStream = (current: RuntimeGrpcBridgeStream) => {
@@ -451,7 +444,7 @@ export async function openElectronRuntimeStream(input: {
     startStream(stream);
   } catch (error) {
     input.streams.delete(request.streamId);
-    throw createElectronRuntimeEndpointUnavailableError(input.command, input.runtimeEndpoint, error);
+    throw streamError(error);
   }
   return { streamId: request.streamId };
 }
