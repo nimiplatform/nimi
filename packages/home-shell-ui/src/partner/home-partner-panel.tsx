@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@nimiplatform/kit/ui';
 import type { NimiAppRuntimeClient } from '@nimiplatform/kit/core/sdk-contract';
@@ -167,17 +167,23 @@ function PartnerView({ client, scopeKey, locale, visible = true, connecting, onC
     onRequestHandled?.();
   }, [visible, workRequest]);
 
+  // A message can arrive for a partner just established on the other device.
+  // Read the current inventory once on a miss, without reopening on each refresh.
+  const findChatPartner = useEffectEvent(async (binding: string) => {
+    const matches = (partner: HomePartner) => partner.agentBinding === binding && partner.agentHandle;
+    return state.partners.find(matches) ?? (await state.refresh())?.find(matches);
+  });
   useEffect(() => {
     if (!visible || !client || !chatRequest || state.status !== 'ready') return;
     let cancelled = false;
     const source = chatRequest;
     const open = async () => {
-      if (typeof source === 'string') return state.partners.find(p => p.agentBinding === source && p.agentHandle);
+      if (typeof source === 'string') return findChatPartner(source);
       const page = await client.agents.listCharacters({ sourceRef: source.sourceRef });
       const match = page.items[0];
-      if (!match) return;
+      if (cancelled || !match) return;
       if (!match.existingPartner) return match.connectable ? source : undefined;
-      return state.partners.find(p => p.agentBinding === match.existingPartner!.agentBinding && p.agentHandle);
+      return findChatPartner(match.existingPartner.agentBinding);
     };
     void open().catch(() => undefined).then(current => {
       if (cancelled) return;
@@ -186,7 +192,7 @@ function PartnerView({ client, scopeKey, locale, visible = true, connecting, onC
       onRequestHandled?.();
     });
     return () => { cancelled = true; };
-  }, [client, chatRequest, state.status, state.partners, visible]);
+  }, [client, chatRequest, state.status, visible]);
 
   function openChat() {
     if (!client) { onConnect(); return; }

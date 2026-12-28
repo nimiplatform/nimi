@@ -12,6 +12,7 @@ type Overview<S, A> = {
   retry?: () => void;
 };
 export type HomeWorkOverview = Overview<PersonalSession, Delta['attentionItems'][number]>;
+const STABLE_SUBSCRIPTION_MS = 30_000;
 
 function personalWork(session: PersonalSession) {
   return session.sessionKind === 'pc_work';
@@ -39,18 +40,22 @@ export function useHomeSessionFeed<S extends SessionRef, A extends SessionRef>(
     const controller = new AbortController();
     const { signal } = controller;
     const subscribe = watch;
-    let canRefresh = true;
+    let retried = false;
+    let baselineAt: number | undefined;
     let reconnect: ReturnType<typeof setTimeout> | undefined;
     async function observe() {
+      baselineAt = undefined;
       const sessions = new Map<string, S>();
       let lastSeq: bigint | undefined;
       for await (const delta of subscribe(signal)) {
         if (signal.aborted) return;
         const seq = BigInt(delta.overviewSeq);
         if (!delta.fullBaseline && (lastSeq === undefined || seq !== lastSeq + 1n)) return;
-        if (!delta.fullBaseline) canRefresh = true;
         lastSeq = seq;
-        if (delta.fullBaseline) sessions.clear();
+        if (delta.fullBaseline) {
+          baselineAt ??= performance.now();
+          sessions.clear();
+        }
         for (const id of delta.removedWorkSessionRefs) sessions.delete(id);
         for (const item of delta.upsertedSessions) {
           if (includes(item)) sessions.set(item.workSessionRef, item);
@@ -62,10 +67,11 @@ export function useHomeSessionFeed<S extends SessionRef, A extends SessionRef>(
         } });
       }
     }
-    // Re-read once per interruption. A baseline alone does not replenish
-    // the retry, so an immediately closing stream cannot loop.
+    // A quiet watch can be healthy, and a stream that overflows repeatedly
+    // may send changes before failing. Measure stability from the baseline.
     async function follow() {
       let temporary = false;
+      let recoverable = true;
       try {
         await observe();
       } catch (error) {
@@ -73,11 +79,14 @@ export function useHomeSessionFeed<S extends SessionRef, A extends SessionRef>(
         temporary = reason === 'RUNTIME_GRPC_UNAVAILABLE' || reason === 'RUNTIME_GRPC_DEADLINE_EXCEEDED'
           || reason === 'SDK_RUNTIME_REMOTE_UNAVAILABLE' || reason === 'electron-runtime-endpoint-unavailable'
           || reason === 'runtime-service-unavailable';
-        if (!temporary) canRefresh = false;
+        // WatchSessionOverview reports a subscriber overflow as a conflict
+        // only after the baseline. Earlier conflicts are not interruptions.
+        recoverable = temporary || (baselineAt !== undefined && reason === 'AGENT_SESSION_CONFLICT');
       }
       if (signal.aborted) return;
-      if (canRefresh) {
-        canRefresh = false;
+      const stable = baselineAt !== undefined && performance.now() - baselineAt >= STABLE_SUBSCRIPTION_MS;
+      if (recoverable && (!retried || stable)) {
+        retried = true;
         setCurrent(undefined);
         if (temporary) reconnect = setTimeout(follow, 500);
         else void follow();

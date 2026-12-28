@@ -389,6 +389,59 @@ const character = (hash: string): HomeChatRequest => ({
   },
 });
 
+it.each([true, false])('checks a missing chat binding once without connecting a character (found: %s)', async found => {
+  const client = portalClient(c, 'fresh-handle');
+  const inventory = vi.fn(client.personal.inventory);
+  const empty = { partners: [], pinnedAgentBinding: '' };
+  inventory.mockResolvedValueOnce(empty);
+  if (!found) inventory.mockResolvedValueOnce(empty);
+  client.personal.inventory = inventory;
+  await portal(client, 'a');
+  expect(inventory).toHaveBeenCalledTimes(2);
+  if (found) {
+    expect(c.conversation.open).toHaveBeenCalledExactlyOnceWith({ agentHandle: 'fresh-handle' });
+  } else {
+    expect(c.conversation.open).not.toHaveBeenCalled();
+    expect(host.textContent).toContain('Check the original partner');
+  }
+  expect(client.agents.connectCharacter).not.toHaveBeenCalled();
+  expect(c.conversation.send).not.toHaveBeenCalled();
+});
+
+it('keeps the one-time chat request when focus refreshes the same inventory', async () => {
+  const client = portalClient(c, 'fresh-handle');
+  const read = Promise.withResolvers<Awaited<ReturnType<typeof client.personal.inventory>>>();
+  const inventory = vi.fn(client.personal.inventory).mockResolvedValueOnce({ partners: [], pinnedAgentBinding: '' })
+    .mockReturnValueOnce(read.promise);
+  client.personal.inventory = inventory;
+  const handled = vi.fn();
+  await act(async () => root.render(<HomePartnerPanel client={client as never} scopeKey="account:pc"
+    locale="en" onConnect={vi.fn()} connecting={false} chatRequest="a" onRequestHandled={handled} />));
+  expect(inventory).toHaveBeenCalledTimes(2);
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  expect(handled).not.toHaveBeenCalled();
+  await act(async () => read.resolve({ partners: [{ ...ada, agentHandle: 'fresh-handle' }], pinnedAgentBinding: 'a' }));
+  await act(async () => vi.dynamicImportSettled());
+  expect(c.conversation.open).toHaveBeenCalledExactlyOnceWith({ agentHandle: 'fresh-handle' });
+  expect(inventory).toHaveBeenCalledTimes(2);
+  expect(handled).toHaveBeenCalledOnce();
+  expect(c.conversation.send).not.toHaveBeenCalled();
+});
+
+it('does not share a pending chat lookup across connections', async () => {
+  const client = portalClient(c);
+  const read = Promise.withResolvers<Awaited<ReturnType<typeof client.personal.inventory>>>();
+  client.personal.inventory = vi.fn(client.personal.inventory)
+    .mockResolvedValueOnce({ partners: [], pinnedAgentBinding: '' }).mockReturnValueOnce(read.promise);
+  await portal(client, 'a');
+  await portal(null);
+  const next = connection();
+  await portal(portalClient(next, 'replacement-handle'), 'a');
+  await act(async () => read.resolve({ partners: [ada], pinnedAgentBinding: 'a' }));
+  expect(c.conversation.open).not.toHaveBeenCalled();
+  expect(next.conversation.open).toHaveBeenCalledExactlyOnceWith({ agentHandle: 'replacement-handle' });
+});
+
 it.each(['existing', 'new'])('recognizes a lost receipt for a %s partner on the replacement peer', async kind => {
   const lost = Promise.withResolvers<{ turnId: string }>();
   c.conversation.send.mockReturnValueOnce(lost.promise);

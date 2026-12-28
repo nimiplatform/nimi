@@ -154,6 +154,7 @@ it('points only completed instructions without text to the PC and keeps download
   vi.useFakeTimers({ toFake: ['setTimeout'] });
   await act(async () => articles[2]!.querySelector('button')!.click());
   expect(save).toHaveBeenCalledOnce();
+  expect(save.mock.instances[0]?.download).toBe('trip.pdf');
   vi.advanceTimersByTime(29_999);
   expect(URL.revokeObjectURL).not.toHaveBeenCalled();
   vi.advanceTimersByTime(1);
@@ -383,8 +384,10 @@ it('offers same-request recovery only while the displayed partner is still the o
   expect(c.personal.submitWork).toHaveBeenCalledOnce();
 });
 
-it.each(['gap', 'end', 'RUNTIME_GRPC_UNAVAILABLE', 'runtime-service-unavailable', 'revoked'])('retires stale work on %s and accepts a fresh baseline on retry', async reason => {
+it.each(['gap', 'end', 'RUNTIME_GRPC_UNAVAILABLE', 'runtime-service-unavailable', 'AGENT_SESSION_CONFLICT',
+  'APP_SCOPE_FORBIDDEN', 'LOCAL_APP_SESSION_REVOKED', 'RUNTIME_GRPC_CANCELLED'])('retires stale work on %s and accepts a fresh baseline on retry', async reason => {
   const temporary = reason === 'RUNTIME_GRPC_UNAVAILABLE' || reason === 'runtime-service-unavailable';
+  const terminal = ['APP_SCOPE_FORBIDDEN', 'LOCAL_APP_SESSION_REVOKED', 'RUNTIME_GRPC_CANCELLED'].includes(reason);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   const stop = Promise.withResolvers<void>();
   const data = { upsertedSessions: [task], removedWorkSessionRefs: [], attentionItems: [], carrierOnline: true };
@@ -396,14 +399,11 @@ it.each(['gap', 'end', 'RUNTIME_GRPC_UNAVAILABLE', 'runtime-service-unavailable'
         yield { ...data, fullBaseline: true, overviewSeq: '9007199254740993' };
         yield { ...data, fullBaseline: false, overviewSeq: '9007199254740994' };
         await stop.promise;
-        if (reason === 'revoked') throw Object.assign(new Error('Revoked'), { reasonCode: 'APP_SCOPE_FORBIDDEN' });
-        if (temporary) {
-          throw Object.assign(new Error('Offline'), { reasonCode: reason });
-        }
+        if (reason !== 'gap' && reason !== 'end') throw Object.assign(new Error(reason), { reasonCode: reason });
         if (reason === 'gap') yield { ...data, fullBaseline: false, overviewSeq: '9007199254740996' };
         return;
       }
-      if (reason !== 'revoked' && attempt === 2) return;
+      if (!terminal && attempt === 2) return;
       yield { ...data, fullBaseline: true, overviewSeq: '1', upsertedSessions: [{ ...task, title: 'Updated' }] };
       await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
     },
@@ -422,12 +422,55 @@ it.each(['gap', 'end', 'RUNTIME_GRPC_UNAVAILABLE', 'runtime-service-unavailable'
     expect(host.textContent).toBe('');
   }
   await act(async () => vi.advanceTimersByTimeAsync(1000));
-  expect(attempt).toBe(reason === 'revoked' ? 1 : 2);
+  expect(attempt).toBe(terminal ? 1 : 2);
   expect(host.textContent).toBe('Retry');
   await click('Retry');
   expect(host.textContent).toBe('Updated');
   await act(async () => root.render(<Timeline visible={false} />));
   expect(host.textContent).toBe('');
+});
+
+it.each(['quiet', 'closed', 'overflow', 'revoked', 'unmounted', 'before baseline'])('bounds overview recovery when the next watch is %s', async mode => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  const stop = Promise.withResolvers<void>();
+  const baseline = { fullBaseline: true, overviewSeq: '1', upsertedSessions: [task],
+    removedWorkSessionRefs: [], attentionItems: [], carrierOnline: true };
+  let attempts = 0;
+  const client = {
+    async *watch(_input: object, { signal }: { signal: AbortSignal }) {
+      const attempt = ++attempts;
+      if (mode === 'before baseline') throw { reasonCode: 'AGENT_SESSION_CONFLICT' };
+      yield { ...baseline, upsertedSessions: [{ ...task, title: 'Watch ' + attempt }] };
+      if (attempt === 1) throw { reasonCode: 'AGENT_SESSION_CONFLICT', details: { grpcCode: 8 } };
+      if (attempt === 2) {
+        await stop.promise;
+        if (mode === 'overflow') {
+          yield { ...baseline, fullBaseline: false, overviewSeq: '2' };
+          throw { reasonCode: 'AGENT_SESSION_CONFLICT' };
+        }
+        if (mode === 'revoked') throw { reasonCode: 'LOCAL_APP_SESSION_REVOKED' };
+        throw { reasonCode: 'RUNTIME_GRPC_UNAVAILABLE' };
+      }
+      await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+    },
+  };
+  function Timeline({ visible }: { visible: boolean }) {
+    const work = useHomeWorkOverview(client as never, visible);
+    return work?.retry ? 'Retry' : work?.sessions[0]?.title;
+  }
+  await act(async () => root.render(<Timeline visible />));
+  if (mode === 'before baseline') {
+    expect(host.textContent).toBe('Retry');
+    expect(attempts).toBe(1);
+    return;
+  }
+  expect(host.textContent).toBe('Watch 2');
+  if (mode !== 'closed' && mode !== 'overflow') await act(async () => vi.advanceTimersByTimeAsync(60_000));
+  await act(async () => stop.resolve());
+  if (mode === 'unmounted') await act(async () => root.render(null));
+  await act(async () => vi.advanceTimersByTimeAsync(1000));
+  expect(attempts).toBe(mode === 'quiet' ? 3 : 2);
+  expect(host.textContent).toBe(mode === 'quiet' ? 'Watch 3' : mode === 'unmounted' ? '' : 'Retry');
 });
 
 it('refreshes an open task when only the pending actions change', async () => {

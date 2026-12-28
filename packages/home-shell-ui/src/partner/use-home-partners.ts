@@ -4,6 +4,7 @@ import type { NimiAppRuntimeClient, NimiLocalAppAgentHandle } from '@nimiplatfor
 export type HomePartnerClient = Pick<NimiAppRuntimeClient, 'agents' | 'personal'>;
 export type PersonalClient = NonNullable<HomePartnerClient['personal']>;
 type Inventory = Awaited<ReturnType<PersonalClient['inventory']>>;
+type InventoryRead = Promise<Inventory['partners'] | undefined>;
 type Source = Awaited<ReturnType<HomePartnerClient['agents']['listCharacters']>>['items'][number];
 type Partner = Inventory['partners'][number];
 export type HomePartner = Partner | {
@@ -43,14 +44,14 @@ export function useHomePartners({ client, scopeKey, draftActive, visible = true,
   const [failed, setFailed] = useState(false);
   const [draftTarget, setDraftTarget] = useState<ReturnType<typeof choiceOf> | undefined>(initialDraftTarget);
   const active = useRef(client);
-  const request = useRef(0);
+  const pending = useRef<InventoryRead | null>(null);
   const personal = client?.personal;
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(() => {
     if (!personal || !client) return;
-    const id = ++request.current;
-    try {
-      const result = await personal.inventory();
-      if (id !== request.current) return;
+    // Focus and a pending chat lookup must observe the same inventory read.
+    if (pending.current) return pending.current;
+    const read: InventoryRead = personal.inventory().then(async result => {
+      if (pending.current !== read) return;
       // Another terminal may already have opened nimi's main conversation.
       // Exact lookup is read-only. A catalog outage must not hide the inventory.
       let nimiBinding: string | undefined;
@@ -59,16 +60,21 @@ export function useHomePartners({ client, scopeKey, draftActive, visible = true,
         const exact = await client.agents.listCharacters({ sourceRef }).catch(() => null);
         nimiBinding = exact?.items[0]?.existingPartner?.agentBinding;
       }
-      if (id === request.current) {
-        setInventory(previous => ({
-          ...result, nimiBinding,
-          selected: previous?.pinnedAgentBinding === result.pinnedAgentBinding ? previous?.selected : undefined,
-        }));
-        setFailed(false);
-      }
-    } catch {
-      if (id === request.current) setFailed(true);
-    }
+      if (pending.current !== read) return;
+      setInventory(previous => ({
+        ...result, nimiBinding,
+        selected: previous?.pinnedAgentBinding === result.pinnedAgentBinding ? previous?.selected : undefined,
+      }));
+      setFailed(false);
+      return result.partners;
+    }).catch(() => {
+      if (pending.current === read) setFailed(true);
+      return undefined;
+    }).finally(() => {
+      if (pending.current === read) pending.current = null;
+    });
+    pending.current = read;
+    return read;
   }, [client, personal]);
 
   useEffect(() => {
@@ -77,7 +83,7 @@ export function useHomePartners({ client, scopeKey, draftActive, visible = true,
     setFailed(false);
     return () => {
       active.current = null;
-      request.current++;
+      pending.current = null;
     };
   }, [client, scopeKey]);
 
@@ -88,7 +94,7 @@ export function useHomePartners({ client, scopeKey, draftActive, visible = true,
     const resume = () => { void refresh(); };
     window.addEventListener('focus', resume);
     return () => {
-      request.current++;
+      pending.current = null;
       window.removeEventListener('focus', resume);
     };
   }, [personal, refresh, scopeKey, visible]);
@@ -128,6 +134,7 @@ export function useHomePartners({ client, scopeKey, draftActive, visible = true,
     if (!sourceRef) throw Object.assign(new Error('The official nimi character is unavailable.'), { reasonCode: 'HOME_CHARACTER_UNAVAILABLE' });
     const { partner } = await client.agents.connectCharacter({ sourceRef, requestId: crypto.randomUUID() });
     if (active.current !== client) throw new Error('Partner connection changed.');
+    pending.current = null;
     const established = { ...partner, lifecycleStatus: 'active' as const };
     setInventory(previous => previous && ({
       ...previous,
@@ -141,7 +148,7 @@ export function useHomePartners({ client, scopeKey, draftActive, visible = true,
     if (!personal) throw new Error('Partner connection is unavailable.');
     const pinned = await personal.pin(partner ? (await resolve(partner)).agentHandle : null);
     if (active.current !== client) return;
-    request.current++;
+    pending.current = null;
     setInventory(previous => previous && ({ ...previous, pinnedAgentBinding: pinned, selected: undefined }));
   }
 
