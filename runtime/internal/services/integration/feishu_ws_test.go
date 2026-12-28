@@ -132,12 +132,22 @@ func TestFeishuSocketIgnoresUnsupportedMessagesWithoutLosingNextMessage(t *testi
 	for _, event := range []*larkws.Frame{
 		feishuMessageFrame(1, "sticker", `{"file_key":"sticker"}`),
 		feishuMessageFrame(2, "post", `{"content":[[{"tag":"text","text":"part"},{"tag":"media","file_key":"video"}]]}`),
-		feishuMessageFrame(3, "interactive", `{"elements":[{"tag":"hr"}]}`),
-		feishuMessageFrame(4, "post", `{"content":[[{"tag":"text","text":"partial"},{"tag":"emotion","emoji_type":"SMILE"}]]}`),
+		feishuMessageFrame(3, "interactive", `{"elements":[[{"tag":"hr"}]]}`),
+		feishuMessageFrame(4, "post", `{"content":[[{"tag":"text","text":"为什么？"},{"tag":"emotion","emoji_type":"SMILE"}],[{"tag":"hr"}],[{"tag":"code_block","language":"GO","text":"if ok {\n    return\n}"}]],"content_v2":[[{"tag":"md","text":"different"}]]}`),
 		feishuMessageFrame(5, "post", `{"content":[[{"tag":"hr"}]]}`),
 		feishuMessageFrame(6, "post", `{"content":[[{"tag":"code_block","language":"text","text":"sample"}]]}`),
-		feishuMessageFrame(7, "post", `{"content":[[{"tag":"md","text":"note"}]]}`),
-		feishuWireEvent(8),
+		feishuMessageFrame(7, "post", `{"content":[[{"tag":"text","text":"note"}]],"content_v2":[[{"tag":"md","text":"**note**"}]]}`),
+		feishuMessageFrame(8, "post", `{"content":[[{"tag":"code_block","text":""},{"tag":"emotion","emoji_type":"SMILE"}]]}`),
+		feishuMessageFrame(9, "folder", `{"file_key":"folder-key","file_name":"资料"}`),
+		feishuMessageFrame(10, "calendar", `{"summary":"日程邀请","start_time":"1608265395000","end_time":"1608267015000"}`),
+		feishuMessageFrame(11, "general_calendar", `{"summary":"日程转让","start_time":"1608265395000","end_time":"1608267015000"}`),
+		feishuMessageFrame(12, "share_calendar_event", `{"summary":"日程分享","start_time":"1608265395000","end_time":"1608267015000"}`),
+		feishuMessageFrame(13, "todo", `{"task_id":"task","summary":{"title":"","content":[[{"tag":"text","text":"写报告"}]]},"due_time":"1623124318000"}`),
+		feishuMessageFrame(14, "vote", `{"topic":"何时开会","options":["今天","明天"]}`),
+		feishuMessageFrame(15, "video_chat", `{"topic":"语音会议","start_time":"1623124523829"}`),
+		feishuMessageFrame(16, "hongbao", `{"text":"[红包]"}`),
+		feishuMessageFrame(17, "post", `{"content":[[{"tag":"text","text":"前"},{"tag":"code_block","text":""},{"tag":"text","text":"后"}]]}`),
+		feishuWireEvent(18),
 	} {
 		data, err := event.Marshal()
 		if err != nil {
@@ -168,8 +178,32 @@ func TestFeishuSocketIgnoresUnsupportedMessagesWithoutLosingNextMessage(t *testi
 	}
 	cancel()
 	_ = <-done // Join the reader after canceling the socket.
-	if feed.err != nil || feed.next != 1 || len(feed.events) != 1 || feed.events[0].id != "8" {
+	want := []struct{ id, text string }{
+		{"4", "为什么？[SMILE]\n---\n```GO\nif ok {\n    return\n}\n```"},
+		{"6", "```text\nsample\n```"},
+		{"7", "note"},
+		{"17", "前\n```\n\n```\n后"},
+		{"18", "received"},
+	}
+	if feed.err != nil || feed.next != uint64(len(want)) || len(feed.events) != len(want) {
 		t.Fatalf("unexpected feed state: next=%d retained=%d error=%v", feed.next, len(feed.events), feed.err)
+	}
+	for i, expected := range want {
+		var event nativeMessage
+		if json.Unmarshal(feed.events[i].payload, &event) != nil || event.MessageID != expected.id ||
+			len(event.Segments) != 1 || event.Segments[0]["kind"] != "text" || event.Segments[0]["text"] != expected.text {
+			t.Fatalf("message %s: got %+v", expected.id, event)
+		}
+	}
+}
+
+func TestFeishuPostKeepsCodeAndMediaInOrder(t *testing.T) {
+	const code = "  @_user_1\n```\n  x := 1\n"
+	content := `{"title":"示例","content":[[{"tag":"text","text":"说明"},{"tag":"hr"},{"tag":"text","text":"代码"}],[{"tag":"code_block","language":"GO","text":` + schemaJSON(code) + `}],[{"tag":"img","image_key":"image"},{"tag":"at","user_id":"ou_next"}]]}`
+	segments, sources, err := feishuPostSegments(content, nativeSource{MessageID: "source"}, nil)
+	if err != nil || len(segments) != 3 || segments[0]["text"] != "示例\n说明\n---\n代码\n````GO\n"+code+"````\n" ||
+		segments[1]["kind"] != "image" || sources[1].MessageID != "source" || segments[2]["id"] != "ou_next" {
+		t.Fatal("rich text changed code or moved a source", segments, sources, err)
 	}
 }
 
@@ -182,21 +216,57 @@ func TestFeishuIgnoreRequiresValidPayloadAndReader(t *testing.T) {
 		feishuMessageFrame(4, "post", `{"content":[[{"tag":"media","file_key":"video"},{"tag":"img"}]]}`),
 		feishuMessageFrame(5, "post", `{"content":[[{"tag":"emotion"}]]}`),
 		feishuMessageFrame(6, "post", `{"content":[[{"tag":"hr"},{"tag":"code_block"}]]}`),
-		feishuMessageFrame(7, "post", `{"content":[[{"tag":"md","text":123}]]}`),
+		feishuMessageFrame(7, "post", `{"content":[[{"tag":"md","text":"wrong field"}]]}`),
+		feishuMessageFrame(30, "interactive", `{"elements":[null]}`),
+		feishuMessageFrame(31, "interactive", `{"elements":[[{}]]}`),
+		feishuMessageFrame(8, "post", `{"content":[[{"tag":"text","text":"before"},{"tag":"code_block","text":null}]]}`),
+		feishuMessageFrame(9, "post", `{"content":[[{"tag":"hr"},{"tag":"text"}]]}`),
+		feishuMessageFrame(10, "folder", `{"file_key":"key"}`),
+		feishuMessageFrame(11, "calendar", `{"summary":"日程","start_time":"1608265395000"}`),
+		feishuMessageFrame(12, "general_calendar", `{"summary":"日程","start_time":"bad","end_time":"1608267015000"}`),
+		feishuMessageFrame(13, "share_calendar_event", `{"summary":{},"start_time":"1608265395000","end_time":"1608267015000"}`),
+		feishuMessageFrame(14, "todo", `{"task_id":"task","summary":"string","due_time":"1623124318000"}`),
+		feishuMessageFrame(15, "todo", `{"task_id":"task","summary":{"content":[[{"tag":"code_block"}]]},"due_time":"1623124318000"}`),
+		feishuMessageFrame(16, "vote", `{"topic":"开会","options":[null]}`),
+		feishuMessageFrame(17, "video_chat", `{"topic":"开会","start_time":1623124523829}`),
+		feishuMessageFrame(18, "hongbao", `{"text":false}`),
+		feishuMessageFrame(19, "red_packet", `{"text":"[红包]"}`),
+		feishuMessageFrame(20, "post", `{"content":[[{"tag":"text","text":"before"},{"tag":"unknown"}]]}`),
+		feishuMessageFrame(21, "post", `{"content":[[{"tag":"text","text":"`+strings.Repeat("x", 32768)+`"},{"tag":"emotion","emoji_type":"SMILE"}]]}`),
+		feishuMessageFrame(22, "text", `{}`),
+		feishuMessageFrame(23, "post", `{"content_v2":[[{"tag":"md","text":"no content"}]]}`),
+		feishuMessageFrame(24, "post", `{"content":[[{"tag":"code_block","language":"GO\ncommand","text":"ok"}]]}`),
+		feishuMessageFrame(25, "post", `{"content":[[{"tag":"media","file_key":"video"},`+strings.Repeat(`{"tag":"hr"},`, 63)+`{"tag":"hr"}]]}`),
 	} {
 		if err := feed.acceptFeishu(t.Context(), feishuSocketTarget(), frame.Payload); err == nil {
-			t.Fatal("ignored malformed event")
+			t.Fatalf("ignored malformed event %s", larkws.Headers(frame.Headers).GetString("message_id"))
 		}
 	}
-	valid := feishuMessageFrame(5, "share_user", `{"user_id":"user"}`).Payload
-	feed.publish = func(func() error) error { return context.Canceled }
-	if err := feed.acceptFeishu(t.Context(), feishuSocketTarget(), valid); err != context.Canceled {
-		t.Fatalf("lost permission: %v", err)
+	vote := feishuMessageFrame(26, "vote", `{"topic":"开会","options":["今天","明天"]}`).Payload
+	for _, payload := range []string{
+		strings.Replace(string(vote), "im.message.receive_v1", "im.message.read_v1", 1),
+		strings.Replace(string(vote), "p2p", "topic_group", 1),
+	} {
+		if err := feed.acceptFeishu(t.Context(), feishuSocketTarget(), []byte(payload)); err == nil {
+			t.Fatal("ignored unknown event or chat type")
+		}
 	}
-	feed.readers = 0
-	feed.publish = func(commit func() error) error { return commit() }
-	if err := feed.acceptFeishu(t.Context(), feishuSocketTarget(), valid); err != context.Canceled {
-		t.Fatalf("no active reader: %v", err)
+	for _, valid := range [][]byte{
+		vote,
+		feishuMessageFrame(27, "share_user", `{"user_id":"user"}`).Payload,
+		feishuMessageFrame(28, "post", `{"content":[[{"tag":"hr"}]]}`).Payload,
+		feishuMessageFrame(29, "post", `{"content":[[{"tag":"text","text":"问题"},{"tag":"emotion","emoji_type":"SMILE"}]]}`).Payload,
+	} {
+		feed.readers = 1
+		feed.publish = func(func() error) error { return context.Canceled }
+		if err := feed.acceptFeishu(t.Context(), feishuSocketTarget(), valid); err != context.Canceled {
+			t.Fatalf("lost permission: %v", err)
+		}
+		feed.readers = 0
+		feed.publish = func(commit func() error) error { return commit() }
+		if err := feed.acceptFeishu(t.Context(), feishuSocketTarget(), valid); err != context.Canceled {
+			t.Fatalf("no active reader: %v", err)
+		}
 	}
 }
 

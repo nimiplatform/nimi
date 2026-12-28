@@ -10,7 +10,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-	"unicode/utf8"
 
 	"github.com/gorilla/websocket"
 	larkws "github.com/larksuite/oapi-sdk-go/v3/ws"
@@ -464,40 +463,17 @@ func (f *nativeFeed) acceptFeishu(ctx context.Context, t target, payload []byte)
 	if ms, err := strconv.ParseInt(m.Created, 10, 64); err == nil && ms > 0 {
 		event.PlatformTime = time.UnixMilli(ms).UTC().Format(time.RFC3339Nano)
 	}
-	// Only explicitly recognized, non-consumed kinds can finish without
-	// publishing an event. They require the same live reader as an insertion.
-	switch m.Type {
-	case "sticker", "share_chat", "share_user", "interactive", "system", "merge_forward", "location":
-		var fields map[string]json.RawMessage
-		if json.Unmarshal([]byte(m.Content), &fields) != nil || len(fields) == 0 {
-			return adapterError("INTEGRATION_FEISHU_EVENT_INVALID")
-		}
-		key := map[string]string{"sticker": "file_key", "share_chat": "chat_id", "share_user": "user_id"}[m.Type]
-		if key != "" {
-			var id string
-			if json.Unmarshal(fields[key], &id) != nil || !validExternalIdentifier(id) {
-				return adapterError("INTEGRATION_FEISHU_EVENT_INVALID")
-			}
-		}
-		return f.commitWhileReading(ctx, func() error { return nil })
-	}
-	var content struct {
-		Text     string `json:"text"`
-		ImageKey string `json:"image_key"`
-		FileKey  string `json:"file_key"`
-		FileName string `json:"file_name"`
-	}
-	if json.Unmarshal([]byte(m.Content), &content) != nil {
-		return adapterError("INTEGRATION_FEISHU_EVENT_INVALID")
-	}
 	sources := map[int]nativeSource{}
 	reply := nativeSource{Conversation: conversation, MessageID: m.MessageID}
 	switch m.Type {
 	case "text":
-		if utf8.RuneCountInString(content.Text) > 32768 {
-			return adapterError("INTEGRATION_EVENT_BOUNDS")
+		var content struct {
+			Text *string `json:"text"`
 		}
-		event.Segments, err = feishuTextSegments(content.Text, mentions)
+		if json.Unmarshal([]byte(m.Content), &content) != nil || content.Text == nil {
+			return adapterError("INTEGRATION_FEISHU_EVENT_INVALID")
+		}
+		event.Segments, err = feishuTextSegments(*content.Text, mentions)
 		if err != nil {
 			return err
 		}
@@ -511,6 +487,14 @@ func (f *nativeFeed) acceptFeishu(ctx context.Context, t target, payload []byte)
 		}
 		event.Segments, sources = segments, mediaSources
 	case "image", "file", "audio", "media":
+		var content struct {
+			ImageKey string `json:"image_key"`
+			FileKey  string `json:"file_key"`
+			FileName string `json:"file_name"`
+		}
+		if json.Unmarshal([]byte(m.Content), &content) != nil {
+			return adapterError("INTEGRATION_FEISHU_EVENT_INVALID")
+		}
 		key, downloadType := content.FileKey, "file"
 		if m.Type == "image" {
 			key, downloadType = content.ImageKey, "image"
@@ -529,7 +513,88 @@ func (f *nativeFeed) acceptFeishu(ctx context.Context, t target, payload []byte)
 		source.Media = json.RawMessage(schemaJSON(map[string]string{"key": key, "type": downloadType}))
 		sources[0] = source
 	default:
-		return adapterError("INTEGRATION_FEISHU_MESSAGE_KIND_UNSUPPORTED")
+		if err := validateFeishuIgnoredMessage(m.Type, m.Content, mentions); err != nil {
+			return err
+		}
+		return f.commitWhileReading(ctx, func() error { return nil })
 	}
 	return f.acceptMessage(ctx, event, sources, reply, m.MessageID)
+}
+
+// Only recognize documented receive shapes. An ignored message still needs a
+// live, authorized reader, but never creates an event or advances the cursor.
+func validateFeishuIgnoredMessage(kind, content string, mentions map[string]feishuMention) error {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal([]byte(content), &fields) != nil || len(fields) == 0 {
+		return adapterError("INTEGRATION_FEISHU_EVENT_INVALID")
+	}
+	text := func(key string) string {
+		var value string
+		if json.Unmarshal(fields[key], &value) != nil {
+			return ""
+		}
+		return value
+	}
+	timestamp := func(key string) bool {
+		ms, err := strconv.ParseInt(text(key), 10, 64)
+		return err == nil && ms > 0
+	}
+	var valid bool
+	switch kind {
+	case "sticker":
+		valid = validExternalIdentifier(text("file_key"))
+	case "share_chat":
+		valid = validExternalIdentifier(text("chat_id"))
+	case "share_user":
+		valid = validExternalIdentifier(text("user_id"))
+	case "interactive":
+		var rows [][]struct {
+			Tag string `json:"tag"`
+		}
+		valid = json.Unmarshal(fields["elements"], &rows) == nil && len(rows) > 0
+		for _, row := range rows {
+			if len(row) == 0 {
+				return adapterError("INTEGRATION_FEISHU_EVENT_INVALID")
+			}
+			for _, element := range row {
+				if !validExternalIdentifier(element.Tag) {
+					return adapterError("INTEGRATION_FEISHU_EVENT_INVALID")
+				}
+			}
+		}
+	case "system":
+		valid = strings.TrimSpace(text("template")) != ""
+	case "merge_forward":
+		valid = text("content") == "Merged and Forwarded Message"
+	case "location":
+		valid = text("name") != "" && text("latitude") != "" && text("longitude") != ""
+	case "folder":
+		valid = validExternalIdentifier(text("file_key")) && safeNativeFileName(text("file_name"))
+	case "hongbao":
+		valid = strings.TrimSpace(text("text")) != ""
+	case "calendar", "general_calendar", "share_calendar_event":
+		valid = strings.TrimSpace(text("summary")) != "" && timestamp("start_time") && timestamp("end_time")
+	case "video_chat":
+		valid = strings.TrimSpace(text("topic")) != "" && timestamp("start_time")
+	case "todo":
+		if validExternalIdentifier(text("task_id")) && timestamp("due_time") {
+			_, _, err := feishuPostSegments(string(fields["summary"]), nativeSource{}, mentions)
+			valid = err == nil
+		}
+	case "vote":
+		var options []string
+		valid = strings.TrimSpace(text("topic")) != "" && json.Unmarshal(fields["options"], &options) == nil && len(options) > 0
+		for _, option := range options {
+			if strings.TrimSpace(option) == "" {
+				valid = false
+				break
+			}
+		}
+	default:
+		return adapterError("INTEGRATION_FEISHU_MESSAGE_KIND_UNSUPPORTED")
+	}
+	if !valid {
+		return adapterError("INTEGRATION_FEISHU_EVENT_INVALID")
+	}
+	return nil
 }
