@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"google.golang.org/grpc/codes"
@@ -121,7 +122,9 @@ func (s *Service) ConnectLocalAppCharacterSource(ctx context.Context, req *runti
 			return nil, err
 		}
 		if partner == nil {
-			return nil, status.Error(codes.FailedPrecondition, "Character could not become a partner. Refresh the source and try again.")
+			return nil, grpcerr.WithReasonCodeOptions(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_OPERATION_UNAVAILABLE, grpcerr.ReasonOptions{
+				Message: "Character could not become a partner. Refresh the source and try again.",
+			})
 		}
 		created = result.GetReasonCode() == runtimev1.RealmSourceMaterializationReasonCode_REALM_SOURCE_MATERIALIZATION_REASON_CODE_NONE && !result.GetIdempotentReplay()
 	}
@@ -146,7 +149,9 @@ func (s *Service) characterPartner(decision accountservice.LocalAppCallerDecisio
 			continue
 		}
 		if s.partnerLifecycleLocked(agent) != runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_ACTIVE {
-			return nil, status.Error(codes.FailedPrecondition, "This partner is not currently available. Manage it in Nimi Home.")
+			return nil, grpcerr.WithReasonCodeOptions(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_OPERATION_UNAVAILABLE, grpcerr.ReasonOptions{
+				Message: "This partner is not currently available. Manage it in Nimi Home.",
+			})
 		}
 		refs, ok := projectLocalAppAgentReferencesForOperation(decision, []accountservice.LocalAgentOwnerProjection{{LocalAgentID: agent.GetLocalAgentRef(), DisplayName: agent.GetDisplayName()}}, decision.Operation)
 		if !ok {

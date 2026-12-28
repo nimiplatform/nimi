@@ -486,7 +486,15 @@ func (s *Service) listSharedAIConfigPresetVoiceOptions(
 	response, err := s.sharedPresetVoices.ListPresetVoicesForCapturedIntent(capturedCtx, &runtimev1.ListPresetVoicesRequest{
 		AppId: strings.TrimSpace(appID), SubjectUserId: strings.TrimSpace(accountNamespace),
 	})
+	// Caller cancellation and its deadline are independent of the catalog's
+	// availability. Never forward a provider's private status text.
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, false, status.FromContextError(ctxErr).Err()
+	}
 	if err != nil {
+		if status.Code(err) == codes.DeadlineExceeded {
+			return nil, false, grpcerr.WithReasonCode(codes.DeadlineExceeded, runtimev1.ReasonCode_AI_PROVIDER_TIMEOUT)
+		}
 		return nil, false, grpcerr.WrapWithReasonCode(
 			codes.Unavailable,
 			runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE,

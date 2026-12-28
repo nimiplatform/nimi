@@ -314,6 +314,33 @@ func TestLocalAppSharedAIConfigListsCurrentAppBindableVoiceAssets(t *testing.T) 
 	}
 }
 
+func TestLocalAppPresetVoiceLookupSeparatesCancellationAndCatalogTimeout(t *testing.T) {
+	svc, accountID, _ := newLocalAppConfigureTestService(t)
+	_, overwrite := localAppConfigureContext(accountservice.LocalAppOperationSharedAIConfigOverwrite, 0x24, accountID)
+	if _, err := svc.OverwriteLocalAppSharedLocalAgentAIConfig(overwrite, &runtimev1.OverwriteLocalAppSharedLocalAgentAIConfigRequest{
+		ExpectedRevision: "0", Capabilities: []*runtimev1.AIConfigCapabilityIntent{sharedLocalIntent("audio.synthesize")},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, parent := localAppConfigureContext(accountservice.LocalAppOperationSharedAIConfigOptions, 0x24, accountID)
+	req := &runtimev1.ListLocalAppSharedLocalAgentAIConfigOptionsRequest{
+		Query: &runtimev1.ListLocalAppSharedLocalAgentAIConfigOptionsRequest_PresetVoices{PresetVoices: &runtimev1.SharedLocalAgentPresetVoiceOptionsQuery{}},
+	}
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+	svc.SetSharedLocalAgentPresetVoiceResolver(sharedPresetVoiceResolverStub{onCall: func(context.Context, *runtimev1.ListPresetVoicesRequest) (*runtimev1.ListPresetVoicesResponse, error) {
+		cancel()
+		return nil, status.Error(codes.DeadlineExceeded, "private catalog detail")
+	}})
+	if _, err := svc.ListLocalAppSharedLocalAgentAIConfigOptions(ctx, req); status.Code(err) != codes.Canceled {
+		t.Fatalf("caller cancellation: %v", err)
+	}
+	_, err := svc.ListLocalAppSharedLocalAgentAIConfigOptions(parent, req)
+	if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_PROVIDER_TIMEOUT || status.Code(err) != codes.DeadlineExceeded || status.Convert(err).Message() == "private catalog detail" {
+		t.Fatalf("catalog timeout: %v", err)
+	}
+}
+
 func TestLocalAppSharedAIConfigPresetVoiceFailureRemainsTyped(t *testing.T) {
 	for name, ownerErr := range map[string]error{
 		"missing ErrorInfo": status.Error(codes.FailedPrecondition, "selected Connector is not executable"),

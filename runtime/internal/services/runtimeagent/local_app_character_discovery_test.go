@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"google.golang.org/grpc/codes"
@@ -74,12 +75,14 @@ func TestCharacterAcquisitionCreatesThenReusesStablePartnerWithoutReplacingSnaps
 		t.Fatalf("source with inconsistent world ownership: %v", err)
 	}
 	other.GetWorldCharacter().WorldEntityRef.WorldId = "another-world"
-	if partner, err := svc.ConnectLocalAppCharacterSource(ctx, &runtimev1.ConnectLocalAppCharacterSourceRequest{SourceRef: other, RequestId: "different-world"}); status.Code(err) != codes.FailedPrecondition || partner != nil {
+	partner, err := svc.ConnectLocalAppCharacterSource(ctx, &runtimev1.ConnectLocalAppCharacterSourceRequest{SourceRef: other, RequestId: "different-world"})
+	if reason, _ := grpcerr.ExtractReasonCode(err); status.Code(err) != codes.FailedPrecondition || reason != runtimev1.ReasonCode_LOCAL_APP_OPERATION_UNAVAILABLE || partner != nil {
 		t.Fatalf("different world reused the existing partner or mismatched issuer: %v %v", partner, err)
 	}
 	svc.beginAgentTerminationFence(refs[0].LocalAgentID)
 	defer svc.endAgentTerminationFence(refs[0].LocalAgentID)
-	if partner, err := svc.ConnectLocalAppCharacterSource(ctx, &runtimev1.ConnectLocalAppCharacterSourceRequest{SourceRef: source.SourceRef, RequestId: "terminating"}); status.Code(err) != codes.FailedPrecondition || partner != nil {
+	partner, err = svc.ConnectLocalAppCharacterSource(ctx, &runtimev1.ConnectLocalAppCharacterSourceRequest{SourceRef: source.SourceRef, RequestId: "terminating"})
+	if reason, _ := grpcerr.ExtractReasonCode(err); status.Code(err) != codes.FailedPrecondition || reason != runtimev1.ReasonCode_LOCAL_APP_OPERATION_UNAVAILABLE || partner != nil {
 		t.Fatalf("reused terminating partner: %v %v", partner, err)
 	}
 }

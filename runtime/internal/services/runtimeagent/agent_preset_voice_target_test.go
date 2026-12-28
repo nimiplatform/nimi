@@ -7,6 +7,7 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aiconfig"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
@@ -50,8 +51,9 @@ func TestReviewedPersonalPresetBindsBothRevisionsAndPreservesOtherEdits(t *testi
 	if _, err := save("preset_voice_id:broken\nname", reviewed, 0); status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("invalid preset identifier: %v", err)
 	}
-	if _, err := save(name, "2", 0); status.Code(err) != codes.Aborted {
-		t.Fatalf("stale route: %v", err)
+	_, staleErr := save(name, "2", 0)
+	if reason, _ := grpcerr.ExtractReasonCode(staleErr); status.Code(staleErr) != codes.Aborted || reason != runtimev1.ReasonCode_AGENT_AI_CONFIG_REVISION_CONFLICT {
+		t.Fatalf("stale route: %v", staleErr)
 	}
 	assertPresentationVoiceNotCommitted(t, svc, rc, 0)
 	first, err := save(name, reviewed, 0)
