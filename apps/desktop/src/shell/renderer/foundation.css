@@ -4,6 +4,7 @@
 @import "@nimiplatform/kit/ui/themes/nimi-density-compact.css";
 @import "@nimiplatform/kit/auth/styles.css";
 @import "tailwindcss" source(none);
+@import "@nimiplatform/home-shell-ui/explore/fonts.css";
 @import "@nimiplatform/home-shell-ui/styles.css";
 @source "./**/*.{ts,tsx}";
 
@@ -78,8 +79,6 @@ button:not(:disabled),
   --nimi-home-whisper-surface: color-mix(in srgb, var(--nimi-surface-panel) 84%, transparent);
   --nimi-home-whisper-surface-hover: var(--nimi-surface-panel);
   --nimi-home-whisper-border: var(--nimi-border-subtle);
-  --nimi-home-soft-well: var(--nimi-surface-panel);
-  --nimi-home-soft-well-hover: var(--nimi-action-ghost-hover);
   --nimi-home-drawer-bg: var(--nimi-surface-card);
   --nimi-home-drawer-shadow: -24px 0 60px -12px rgba(15,23,42,0.10);
 }
@@ -94,8 +93,6 @@ button:not(:disabled),
   --nimi-home-whisper-surface: color-mix(in srgb, var(--nimi-surface-panel) 84%, transparent);
   --nimi-home-whisper-surface-hover: var(--nimi-surface-panel);
   --nimi-home-whisper-border: var(--nimi-border-subtle);
-  --nimi-home-soft-well: var(--nimi-surface-panel);
-  --nimi-home-soft-well-hover: var(--nimi-action-ghost-hover);
   --nimi-home-drawer-bg: var(--nimi-surface-card);
   --nimi-home-drawer-shadow: -24px 0 60px -12px rgba(2,6,23,0.50);
 }

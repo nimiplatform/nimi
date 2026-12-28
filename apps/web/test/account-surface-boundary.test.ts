@@ -42,6 +42,7 @@ test('trusted account, explore, and shared modules stay decoupled from legacy la
         || resolved === 'site-router.js'
         || resolved === 'site-router.tsx'
         || resolved === 'foundation.css'
+        || resolved === 'site.css'
       ) {
         violations.push(`${relFile} -> ${target} (${resolved})`);
       }

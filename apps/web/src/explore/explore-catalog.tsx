@@ -40,7 +40,7 @@ export function ExploreImage({
   const purpose = purposes.find((p) => delivery?.images.some((set) => set.purpose === p)) ?? purposes[0];
   return (
     <MediaImage
-      className={`block h-full w-full object-cover bg-[var(--nimi-surface-sunken)] text-[var(--nimi-text-muted)] ${className}`.trim()}
+      className={`block h-full w-full object-cover bg-[var(--nimi-surface-panel)] text-[var(--nimi-text-muted)] ${className}`.trim()}
       alt=""
       delivery={delivery}
       externalUrl={url}
@@ -48,7 +48,7 @@ export function ExploreImage({
       sizes={sizes}
       maxPixelWidth={960}
       fallback={
-        <span className="flex h-full w-full items-center justify-center bg-[var(--nimi-surface-sunken)] text-[var(--nimi-text-muted)]">
+        <span className="flex h-full w-full items-center justify-center bg-[var(--nimi-surface-panel)] text-[var(--nimi-text-muted)]">
           {world ? <Globe2 size={28} aria-hidden="true" /> : <UserRound size={28} aria-hidden="true" />}
         </span>
       }

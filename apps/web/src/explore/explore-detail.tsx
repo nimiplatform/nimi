@@ -242,7 +242,7 @@ export function ExploreCharacter({
             {guidance && <CharacterGuidanceCard locale={locale} guidance={guidance} />}
             {tags.length ? (
               <ul className="flex flex-wrap gap-2" aria-label={zh ? '特征与主题' : 'Traits and topics'}>
-                {tags.map(tag => <li key={tag} className="rounded-full bg-[var(--nimi-surface-sunken)] px-3 py-1 text-xs">{tag}</li>)}
+                {tags.map(tag => <li key={tag} className="rounded-full bg-[var(--nimi-surface-panel)] px-3 py-1 text-xs">{tag}</li>)}
               </ul>
             ) : null}
             {relationships.length > 0 ? (
@@ -624,7 +624,7 @@ export function ExploreWorld({
           {world.themes.map((theme) => (
             <li
               key={theme}
-              className="rounded-[var(--nimi-radius-full)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-sunken)] px-3 py-1 text-xs font-medium text-[var(--nimi-text-secondary)]"
+              className="rounded-[var(--nimi-radius-full)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-3 py-1 text-xs font-medium text-[var(--nimi-text-secondary)]"
             >
               {theme}
             </li>

@@ -32,7 +32,8 @@
       "import": "./src/particle-background.tsx",
       "default": "./src/particle-background.tsx"
     },
-    "./styles.css": "./src/styles.css"
+    "./styles.css": "./src/styles.css",
+    "./explore/fonts.css": "./src/explore/fonts.css"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

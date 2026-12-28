@@ -3,11 +3,11 @@
 @import "@nimiplatform/kit/ui/themes/dark.css";
 @import "@nimiplatform/kit/ui/themes/nimi-density-compact.css";
 @import "@nimiplatform/kit/auth/styles.css";
-@import "tailwindcss";
+@import "tailwindcss" source(none);
 @import "@nimiplatform/home-shell-ui/styles.css";
 @import "@nimiplatform/storefront-ui/styles.css";
 @import "./shared/account-theme.css";
-@import "./site.css";
+@import "./auth/account-session.css";
 
 @font-face {
   font-family: "Geist";

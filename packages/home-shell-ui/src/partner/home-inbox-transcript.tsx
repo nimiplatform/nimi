@@ -14,7 +14,7 @@ export function HomeInboxTranscript({ answer, stopped }: {
   return <ScrollArea viewportRef={viewport} className="max-h-56 min-w-0" contentClassName="flex flex-col gap-2 pr-1">
     {[...answer.previous, answer].map(turn => (
       <Fragment key={turn.turnRef}>
-        <div data-testid="home-omni-light-qa-msg:user" className="self-end whitespace-pre-wrap break-words rounded-2xl bg-[var(--nimi-home-soft-well)] px-3 py-1.5 text-xs text-[var(--nimi-text-primary)]">
+        <div data-testid="home-omni-light-qa-msg:user" className="self-end whitespace-pre-wrap break-words rounded-2xl bg-[var(--nimi-surface-panel)] px-3 py-1.5 text-xs text-[var(--nimi-text-primary)]">
           {turn.question}
         </div>
         <div data-testid="home-omni-light-qa-msg:assistant" className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[var(--nimi-text-primary)]">
