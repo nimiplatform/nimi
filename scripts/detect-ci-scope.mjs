@@ -18,8 +18,7 @@ export function detectCiScope({ repoRoot = process.cwd(), eventName, baseSha, he
   if (!isCommitOid(headSha)) throw new Error('CI comparison head is unavailable');
   const git = (args) => execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024 });
   // After a rewritten push the previous tip can be absent even in a full
-  // checkout. Run all checks independent of history, without inventing a base
-  // or promoting a Web deployment on the basis of an unknown diff.
+  // checkout. Run all checks independent of history without inventing a base.
   if (eventName === 'push' && (baseSha === '0'.repeat(40) ||
     (isCommitOid(baseSha) && spawnSync('git', ['cat-file', '-e', `${baseSha}^{commit}`], { cwd: repoRoot }).status !== 0))) {
     git(['rev-parse', '--verify', `${headSha}^{commit}`]);
@@ -27,8 +26,6 @@ export function detectCiScope({ repoRoot = process.cwd(), eventName, baseSha, he
       ...selectCiScope([], { full: true }),
       comparison_base_sha: '',
       changed_files_base_sha: '',
-      docs_review_targets: [],
-      web_changed: false,
     };
   }
   const full = eventName === 'workflow_dispatch';
@@ -50,7 +47,7 @@ export function detectCiScope({ repoRoot = process.cwd(), eventName, baseSha, he
   }
   const files = full ? [] : git(['diff', '--no-renames', '--name-only', '-z', changedFilesBase, headSha]).split('\0').filter(Boolean);
   const docsReview = selectDocsReview(repoRoot, files);
-  return { comparison_base_sha: comparisonBase, changed_files_base_sha: changedFilesBase, docs_review_targets: docsReview, ...selectCiScope(files, { full, docsReviewTargets: docsReview }) };
+  return { comparison_base_sha: comparisonBase, changed_files_base_sha: changedFilesBase, ...selectCiScope(files, { full, docsReviewTargets: docsReview }) };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

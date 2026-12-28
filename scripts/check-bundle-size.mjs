@@ -107,7 +107,7 @@ async function checkLabAgentCenter(html, budget, failures) {
     if (asset) throw new Error('lab: duplicate standalone Agent Center asset');
     asset = name;
   }
-  if (!asset) throw new Error('lab: missing standalone Agent Center asset from App Shell');
+  if (!asset) throw new Error('lab: missing standalone Agent Center asset from App Shell. Rebuild Lab against the current App Shell before comparing bundles.');
   if (html.includes(asset)) failures.push('lab: Agent Center must not load at startup');
   if (!(standalone.length <= budget)) failures.push(`lab: Agent Center asset ${standalone.length} exceeds max ${budget}`);
   process.stdout.write(`[bundle-size] lab ${asset}=${standalone.length} bytes, budget ${budget}\n`);

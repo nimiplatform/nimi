@@ -255,8 +255,8 @@ export function collectEngineeringDocsBasis(stage, revision, previousRevision = 
       ],
     },
     summary: {
-      topics: basis.topics.length,
-      mappedTopics: basis.topics.filter((t) => t.mapped).length,
+      topics: report.topics,
+      mappedTopics: report.mappedTopics,
       legacyMappedPageEquivalents: basis.topics.filter((t) => t.mapped).reduce((n, t) => n + t.legacyDocsPaths.length, 0),
       activeAuthorityUnits: Object.keys(activeAuthority).length,
       trackedSourceTargets: Object.keys(sourceObjects).length,

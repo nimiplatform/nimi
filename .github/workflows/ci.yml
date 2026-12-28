@@ -39,7 +39,6 @@ jobs:
       native_runtime_changed: ${{ steps.detect.outputs.native_runtime_changed }}
       macos_carrier_changed: ${{ steps.detect.outputs.macos_carrier_changed }}
       macos_host_changed: ${{ steps.detect.outputs.macos_host_changed }}
-      web_changed: ${{ steps.detect.outputs.web_changed }}
       macos_updater_changed: ${{ steps.detect.outputs.macos_updater_changed }}
       windows_runtime_changed: ${{ steps.detect.outputs.windows_runtime_changed }}
       windows_app_tools_changed: ${{ steps.detect.outputs.windows_app_tools_changed }}
@@ -107,6 +106,9 @@ jobs:
           fi
 
       - name: Test documentation source checks
+        # The required workspace job runs every script test on this same SHA
+        # only when both workspace consumers and script tests are selected.
+        if: needs.changes.outputs.workspace_changed != 'true' || needs.changes.outputs.scripts_changed != 'true'
         run: node --test scripts/docs-source.test.mjs scripts/ci-scope.test.mjs scripts/public-entrypoints.test.mjs scripts/release-handoff.test.mjs
 
       - name: Compile and test examples
@@ -203,7 +205,7 @@ jobs:
       - name: gate.app.identity-surfaces
         run: pnpm check:app-identity-surfaces
       - name: gate.scripts.source-boundary-checks
-        if: needs.changes.outputs.source_boundary_checks_changed == 'true'
+        if: needs.changes.outputs.source_boundary_checks_changed == 'true' && (needs.changes.outputs.workspace_changed != 'true' || needs.changes.outputs.scripts_changed != 'true')
         run: node --test scripts/source-boundary-checks.test.mjs
       - name: Check Kit contracts
         if: needs.changes.outputs.kit_changed == 'true'

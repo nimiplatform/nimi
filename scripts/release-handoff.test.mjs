@@ -268,6 +268,7 @@ test('offline export scopes guides, retains prior domain origins across refreshe
   fs.writeFileSync(base, JSON.stringify(next.latest));
   const refreshed = refresh('--domains', 'developer', '--base', base);
   const basis = load(path.join(refreshed.folder, 'developer/docs-basis.json'));
+  assert.equal(basis.summary.mappedTopics, basis.topics.filter(topic => topic.authority.length > 0).length);
   assert.equal(basis.compared, false);
   assert.equal(basis.impactedTopics.length, basis.topics.length);
 });

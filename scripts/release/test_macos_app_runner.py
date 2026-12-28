@@ -1,4 +1,5 @@
 import importlib.util
+import os
 import pathlib
 import shutil
 import subprocess
@@ -97,6 +98,9 @@ class MacOSAppRunnerTests(unittest.TestCase):
             'PUSH_FORCED': 'false',
             'REQUEST': '',
         }
+        if os.name == 'nt':
+            # Node needs the system directory even with an isolated CI environment.
+            base['SystemRoot'] = os.environ['SystemRoot']
         cases = [
             (True, {'GITHUB_EVENT_NAME': 'workflow_dispatch', 'GITHUB_REF_TYPE': 'branch',
                     'GITHUB_REF': 'refs/heads/nimi', 'CALLER': 'nimiplatform/note-gen/.github/workflows/nimi-app-release.yml@refs/heads/nimi',

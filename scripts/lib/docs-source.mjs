@@ -262,7 +262,7 @@ export function readEngineeringDocsBasis(repoRoot, authority = authorityLinkInde
       : [];
     return {
       topic,
-      mapped: Boolean(entry.mapped || ids.length > 0),
+      mapped: ids.length > 0,
       ids,
       authorityFiles,
       sources,

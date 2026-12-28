@@ -3,7 +3,6 @@
 import argparse
 from contextlib import contextmanager, suppress
 import datetime as dt
-import fcntl
 import http.client
 from ipaddress import ip_address, ip_network
 import json
@@ -803,6 +802,8 @@ def start_background():
 
 
 def main():
+    import fcntl
+
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['setup-base', 'refresh-base', 'up', 'serve', 'status', 'drain'])

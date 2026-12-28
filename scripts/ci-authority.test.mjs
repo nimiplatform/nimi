@@ -119,7 +119,6 @@ test('CI selects immutable event baselines and exports the same SHA for authorit
     assert.equal(scope.runtime_changed, true);
     assert.equal(scope.docs_changed, true);
     assert.ok(scope.workspace_filters.includes('*'));
-    assert.equal(scope.web_changed, false);
   }
   assert.throws(() => detectCiScope({ repoRoot: root, eventName: 'workflow_dispatch', headSha: base }));
 

@@ -72,7 +72,7 @@ test('the CI detector selects docs for a source-only commit using page bindings'
   const headSha = commit('public entry');
   const result = detectCiScope({ repoRoot: f.root, eventName: 'push', baseSha, headSha });
   assert.equal(result.docs_changed, true);
-  assert.deepEqual(result.docs_review_targets, ['docs/start/web.md', 'docs/zh/start/web.md']);
+  assert.deepEqual(selectDocsReview(f.root, ['sdks/package.json']), ['docs/start/web.md', 'docs/zh/start/web.md']);
 });
 
 test('layout: home pages are exempt from mandatory Source Basis while still checking includes and metadata', t => {
@@ -240,13 +240,16 @@ test('topic-level engineering docs basis validates authority, sources, examples 
         sources: ['sdks/package.json', 'kit/auth/android'],
         examples: [{ file: 'examples/sdk/sample.ts', regions: ['init'] }],
       },
+      { topic: 'source-only', mapped: true, sources: ['PHILOSOPHY.md'], legacyDocsPaths: ['docs/legacy.md'] },
     ],
   }, null, 2));
 
   const valid = checkDocsSources(f.root);
   assert.deepEqual(valid.errors, []);
-  assert.equal(valid.topics, 1);
+  assert.equal(valid.topics, 2);
   assert.equal(valid.mappedTopics, 1);
+  assert.deepEqual(selectDocsReview(f.root, ['PHILOSOPHY.md']), ['source-only']);
+  assert.deepEqual(selectDocsReview(f.root, ['docs/legacy.md']), ['source-only']);
   assert.deepEqual(selectDocsReview(f.root, ['kit/auth/android/Plugin.java']), ['sdk/runtime-client']);
   assert.deepEqual(selectDocsReview(f.root, ['examples/sdk/sample.ts']), ['sdk/runtime-client']);
   assert.equal(selectCiScope(['.nimi/spec/runtime/sample.authority.yaml'], { docsReviewTargets: ['sdk/runtime-client'] }).remote_clients_changed, true);

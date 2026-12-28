@@ -4,7 +4,8 @@ import path from 'node:path';
 import { parse } from 'yaml';
 import { npmDependencyFloor, npmPublicationTag, requireComponentVersion } from './release/component-version.mjs';
 import test from 'node:test';
-import { CI_LANES, selectCiScope, assertCiResults, webBuildInputsChanged } from './lib/ci-scope.mjs';
+import { CI_LANES, selectCiScope, assertCiResults } from './lib/ci-scope.mjs';
+import { discoverScriptTests } from './run-script-tests.mjs';
 
 test('Runtime-only changes retain Linux checks without building unrelated Apps', () => {
   const scope = selectCiScope(['runtime/go.mod', 'runtime/go.sum']);
@@ -19,7 +20,6 @@ test('published installers select both storefront consumers without expanding un
   const snapshot = 'config/published-installers.json';
   const scope = selectCiScope([snapshot]);
   assert.deepEqual(scope.workspace_filters, ['./apps/web', './apps/hosted-web']);
-  assert.equal(scope.web_changed, true);
   assert.equal(scope.docs_changed, true);
   for (const flag of ['kit_changed', 'sdk_changed', 'runtime_changed', 'remote_clients_changed',
     'desktop_changed', 'native_runtime_changed', 'windows_runtime_changed', 'connector_auth_changed']) {
@@ -27,17 +27,15 @@ test('published installers select both storefront consumers without expanding un
   }
   const mixed = selectCiScope([snapshot, 'runtime/go.mod', 'apps/harness/src/main.tsx']);
   assert.equal(mixed.runtime_changed, true);
-  assert.deepEqual(mixed.workspace_filters, ['./apps/web', './apps/hosted-web', './apps/harness']);
+  assert.deepEqual(mixed.workspace_filters, ['./apps/web', './apps/hosted-web', './apps/harness', './apps/desktop']);
   assert.ok(selectCiScope([snapshot, 'config/unknown-surface.json']).workspace_filters.includes('*'));
 
   for (const webPortalFile of [
     'config/creative-public-web.json',
     'scripts/release/compose-official-web.mjs',
   ]) {
-    assert.equal(webBuildInputsChanged([webPortalFile]), true, webPortalFile);
     const webLockScope = selectCiScope([webPortalFile]);
     assert.deepEqual(webLockScope.workspace_filters, ['./apps/web'], webPortalFile);
-    assert.equal(webLockScope.web_changed, true, webPortalFile);
     assert.equal(webLockScope.runtime_changed, false, webPortalFile);
     assert.equal(webLockScope.desktop_changed, false, webPortalFile);
     assert.equal(webLockScope.kit_native_changed, false, webPortalFile);
@@ -198,9 +196,8 @@ test('signed macOS candidates are built manually for one source and default to l
 test('Web generator inputs, shared TypeScript config and lockfile reach their consumers', () => {
   const componentDocs = selectCiScope(['kit/CHANGELOG.md', 'sdks/typescript/CHANGELOG.md']);
   assert.equal(componentDocs.docs_changed, true);
-  assert.equal(componentDocs.web_changed, false);
+  assert.equal(componentDocs.workspace_changed, false);
   const catalog = selectCiScope(['runtime/catalog/cloud/xai.yaml']);
-  assert.equal(catalog.web_changed, false);
   assert.equal(catalog.workspace_filters.includes('./apps/web'), false);
   assert.equal(catalog.runtime_changed, true);
   assert.equal(catalog.native_runtime_changed || catalog.windows_runtime_changed, false);
@@ -283,7 +280,20 @@ test('Desktop Electron layout inputs select the native Desktop check', () => {
   ]) {
     assert.equal(selectCiScope([file]).desktop_changed, true, file);
   }
-  assert.equal(selectCiScope(['apps/harness/src/product/conversations.tsx']).desktop_changed, false);
+  for (const file of [
+    'apps/harness/src/product/conversations.tsx',
+    'apps/harness/src-electron/engine-worker.ts',
+    'apps/harness/scripts/bundle-electron-preload.mjs',
+  ]) {
+    const bundled = selectCiScope([file]);
+    assert.equal(bundled.desktop_changed, true, file);
+    assert.deepEqual(bundled.workspace_filters, ['./apps/harness', './apps/desktop'], file);
+  }
+  const packaging = selectCiScope(['apps/desktop/scripts/lib/home-harness.mjs']);
+  assert.equal(packaging.desktop_changed && packaging.macos_host_changed, true);
+  assert.deepEqual(packaging.workspace_filters, ['./apps/desktop']);
+  assert.deepEqual(selectCiScope(['app-tools/lib/app-icons.mjs']).workspace_filters,
+    ['@nimiplatform/app-tools', './apps/harness', './apps/desktop']);
 });
 
 test('SDK and adapter changes compile the SDK examples; example edits run the docs gate', async () => {
@@ -338,9 +348,26 @@ test('docs checks run when their own scripts change', () => {
     const scope = selectCiScope([file]);
     assert.equal(scope.docs_changed, true, file);
     assert.equal(scope.remote_clients_changed, false, file);
-    assert.equal(scope.web_changed, false, file);
     assert.deepEqual(scope.workspace_filters, [], file);
   }
+});
+
+test('the required workspace suite covers the focused documentation and boundary tests on mixed changes', () => {
+  const { jobs } = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
+  const suite = new Set(discoverScriptTests().nodeTests);
+  for (const job of ['docs-contract', 'core-static']) {
+    const checks = jobs[job].steps.flatMap(step => step.run?.match(/scripts\/[\w./-]+\.test\.mjs/gu) ?? []);
+    assert.ok(checks.length > 0);
+    for (const file of checks) assert.ok(suite.has(path.resolve(import.meta.dirname, '..', file)), file);
+  }
+  const docs = 'scripts/docs-source.test.mjs';
+  assert.equal(selectCiScope([docs]).workspace_changed, false);
+  const mixed = successfulResults([docs, 'apps/web/src/auth/account-partner.tsx']);
+  assert.equal(mixed.changes.outputs.scripts_changed, 'true');
+  assert.equal(mixed['docs-contract'].result, 'success');
+  assert.equal(mixed['workspace-regression'].result, 'success');
+  mixed['workspace-regression'].result = 'skipped';
+  assert.throws(() => assertCiResults(mixed), /workspace-regression/u);
 });
 
 test('private SDK unit tests run the SDK suite and public testing changes retain consumers', () => {
@@ -418,7 +445,9 @@ test('RC component publication selects pre and keeps stable dependency checks', 
 test('first-party protected profiles and public account token gates match real inputs and activate core-static', () => {
   for (const file of [
     'config/runtime-first-party-protected-runtime-profiles.yaml',
-    'config/runtime-rpc-methods.yaml',
+    'proto/runtime/v1/agent_session.proto',
+    'sdks/generators/lib/runtime-proto.mjs',
+    'sdks/generators/lib/context.mjs',
     'scripts/generate-first-party-protected-runtime-profiles.mjs',
     'scripts/generate-first-party-protected-runtime-profiles.test.mjs',
     'scripts/lib/first-party-protected-runtime-profile-compiler.mjs',
@@ -546,9 +575,17 @@ test('confirmed single-domain scripts avoid full workspace fan-out while preserv
   assert.ok(shellUiSpec.workspace_filters.includes('*'));
 });
 
-test('a change to either Home binding exercises both hosts and shared product views without publishing the other host', () => {
+test('a change to either Home binding exercises both hosts and shared product views', () => {
   for (const file of [
     'apps/web/src/auth/account-overview.tsx',
+    'apps/web/src/auth/account-partner.tsx',
+    'apps/web/src/auth/account-messages-sources.ts',
+    'apps/web/src/auth/account-connect.tsx',
+    'apps/web/src/auth/web-account-page.tsx',
+    'apps/web/src/shared/download-content.tsx',
+    'apps/desktop/src/shell/renderer/main.tsx',
+    'apps/desktop/src/shell/renderer/features/chat/home-partner-conversation.tsx',
+    'apps/desktop/src/shell/renderer/app-shell/providers/app-providers.tsx',
     'apps/web/src/auth/account-center-layout.tsx',
     'apps/web/src/auth/web-app-entry.ts',
     'apps/web/src/auth/account-manager-session.tsx',
@@ -571,21 +608,18 @@ test('a change to either Home binding exercises both hosts and shared product vi
     assert.ok(scope.workspace_filters.includes('...@nimiplatform/home-shell-ui'), file);
     assert.ok(scope.workspace_filters.includes('...@nimiplatform/storefront-ui'), file);
     assert.equal(scope.desktop_changed, true, file);
-    assert.equal(scope.web_changed, file.startsWith('apps/web/'), file);
   }
 });
 
-test('workspace-private storefront-ui and home-shell-ui changes select Desktop, Web, and Web promotion without touching Kit release lanes', () => {
+test('shared Home packages select both consumers without touching Kit release lanes', () => {
   for (const [pkg, files] of [
     ['@nimiplatform/storefront-ui', ['packages/storefront-ui/src/detail.tsx', 'packages/storefront-ui/src/styles.css']],
     ['@nimiplatform/home-shell-ui', ['packages/home-shell-ui/src/stage.tsx', 'packages/home-shell-ui/src/styles.css']],
   ]) {
     for (const file of files) {
-      assert.equal(webBuildInputsChanged([file]), true, file);
       const scope = selectCiScope([file]);
       assert.equal(scope.workspace_changed, true, file);
       assert.equal(scope.desktop_changed, true, file);
-      assert.equal(scope.web_changed, true, file);
       assert.equal(scope.core_changed, true, file);
       assert.equal(scope.kit_changed, false, file);
       assert.deepEqual(scope.workspace_filters, [`...${pkg}`], file);
@@ -594,10 +628,8 @@ test('workspace-private storefront-ui and home-shell-ui changes select Desktop, 
   const both = selectCiScope(['packages/storefront-ui/src/detail.tsx', 'packages/home-shell-ui/src/stage.tsx']);
   assert.deepEqual(both.workspace_filters, ['...@nimiplatform/storefront-ui', '...@nimiplatform/home-shell-ui']);
   for (const docFile of ['packages/storefront-ui/README.md', 'packages/home-shell-ui/README.md']) {
-    assert.equal(webBuildInputsChanged([docFile]), false, docFile);
     const docsOnly = selectCiScope([docFile]);
     assert.equal(docsOnly.docs_changed, true, docFile);
-    assert.equal(docsOnly.web_changed, false, docFile);
     assert.equal(docsOnly.desktop_changed, false, docFile);
     assert.equal(docsOnly.workspace_changed, false, docFile);
     assert.deepEqual(docsOnly.workspace_filters, [], docFile);
