@@ -9,11 +9,13 @@ import (
 type feishuPost struct {
 	Title   string `json:"title"`
 	Content [][]struct {
-		Tag      string `json:"tag"`
-		Text     string `json:"text"`
-		UserID   string `json:"user_id"`
-		UserName string `json:"user_name"`
-		ImageKey string `json:"image_key"`
+		Tag       string `json:"tag"`
+		Text      string `json:"text"`
+		UserID    string `json:"user_id"`
+		UserName  string `json:"user_name"`
+		ImageKey  string `json:"image_key"`
+		FileKey   string `json:"file_key"`
+		EmojiType string `json:"emoji_type"`
 	} `json:"content"`
 }
 
@@ -63,6 +65,7 @@ func feishuPostSegments(content string, reply nativeSource, mentions map[string]
 		return nil, nil, adapterError("INTEGRATION_EVENT_BOUNDS")
 	}
 	items := 0
+	unsupported := false
 	for rowIndex, row := range post.Content {
 		if rowIndex > 0 {
 			if err := appendText("\n"); err != nil {
@@ -98,10 +101,31 @@ func feishuPostSegments(content string, reply nativeSource, mentions map[string]
 				source.Media = json.RawMessage(schemaJSON(map[string]string{"key": item.ImageKey, "type": "image"}))
 				sources[len(segments)] = source
 				segments = append(segments, map[string]any{"kind": "image", "mediaRef": "", "fileName": "", "mediaType": "application/octet-stream", "sizeBytes": 0})
+			case "media":
+				if !validExternalIdentifier(item.FileKey) || item.ImageKey != "" && !validExternalIdentifier(item.ImageKey) {
+					return nil, nil, adapterError("INTEGRATION_FEISHU_EVENT_INVALID")
+				}
+				// Validate the remaining items before ignoring the whole post.
+				unsupported = true
+			case "emotion":
+				if !validExternalIdentifier(item.EmojiType) {
+					return nil, nil, adapterError("INTEGRATION_FEISHU_EVENT_INVALID")
+				}
+				unsupported = true
+			case "code_block", "md":
+				if item.Text == "" || utf8.RuneCountInString(item.Text) > 32768 {
+					return nil, nil, adapterError("INTEGRATION_FEISHU_EVENT_INVALID")
+				}
+				unsupported = true
+			case "hr":
+				unsupported = true
 			default:
-				return nil, nil, adapterError("INTEGRATION_FEISHU_MESSAGE_KIND_UNSUPPORTED")
+				return nil, nil, adapterError("INTEGRATION_FEISHU_EVENT_INVALID")
 			}
 		}
+	}
+	if unsupported {
+		return nil, nil, adapterError("INTEGRATION_FEISHU_MESSAGE_KIND_UNSUPPORTED")
 	}
 	return segments, sources, nil
 }

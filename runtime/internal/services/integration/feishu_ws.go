@@ -464,6 +464,23 @@ func (f *nativeFeed) acceptFeishu(ctx context.Context, t target, payload []byte)
 	if ms, err := strconv.ParseInt(m.Created, 10, 64); err == nil && ms > 0 {
 		event.PlatformTime = time.UnixMilli(ms).UTC().Format(time.RFC3339Nano)
 	}
+	// Only explicitly recognized, non-consumed kinds can finish without
+	// publishing an event. They require the same live reader as an insertion.
+	switch m.Type {
+	case "sticker", "share_chat", "share_user", "interactive", "system", "merge_forward", "location":
+		var fields map[string]json.RawMessage
+		if json.Unmarshal([]byte(m.Content), &fields) != nil || len(fields) == 0 {
+			return adapterError("INTEGRATION_FEISHU_EVENT_INVALID")
+		}
+		key := map[string]string{"sticker": "file_key", "share_chat": "chat_id", "share_user": "user_id"}[m.Type]
+		if key != "" {
+			var id string
+			if json.Unmarshal(fields[key], &id) != nil || !validExternalIdentifier(id) {
+				return adapterError("INTEGRATION_FEISHU_EVENT_INVALID")
+			}
+		}
+		return f.commitWhileReading(ctx, func() error { return nil })
+	}
 	var content struct {
 		Text     string `json:"text"`
 		ImageKey string `json:"image_key"`
@@ -486,6 +503,9 @@ func (f *nativeFeed) acceptFeishu(ctx context.Context, t target, payload []byte)
 		}
 	case "post":
 		segments, mediaSources, err := feishuPostSegments(m.Content, reply, mentions)
+		if err == adapterError("INTEGRATION_FEISHU_MESSAGE_KIND_UNSUPPORTED") {
+			return f.commitWhileReading(ctx, func() error { return nil })
+		}
 		if err != nil {
 			return err
 		}

@@ -36,7 +36,10 @@ func feishuSocketFixture(t *testing.T) (*websocket.Conn, *websocket.Conn) {
 	return client, peer
 }
 func feishuWireEvent(index int) *larkws.Frame {
-	content := schemaJSON(map[string]any{"header": map[string]any{"app_id": "cli_selected", "event_type": "im.message.receive_v1", "event_id": fmt.Sprint(index)}, "event": map[string]any{"sender": map[string]any{"sender_id": map[string]string{"open_id": "specified"}}, "message": map[string]any{"message_id": fmt.Sprint(index), "chat_id": "chat", "chat_type": "p2p", "message_type": "text", "content": `{"text":"received"}`}}})
+	return feishuMessageFrame(index, "text", `{"text":"received"}`)
+}
+func feishuMessageFrame(index int, kind, body string) *larkws.Frame {
+	content := schemaJSON(map[string]any{"header": map[string]any{"app_id": "cli_selected", "event_type": "im.message.receive_v1", "event_id": fmt.Sprint(index)}, "event": map[string]any{"sender": map[string]any{"sender_id": map[string]string{"open_id": "specified"}}, "message": map[string]any{"message_id": fmt.Sprint(index), "chat_id": "chat", "chat_type": "p2p", "message_type": kind, "content": body}}})
 	return &larkws.Frame{Method: 1, Headers: []larkws.Header{{Key: "type", Value: "event"}, {Key: "message_id", Value: fmt.Sprint(index)}, {Key: "sum", Value: "1"}, {Key: "seq", Value: "0"}}, Payload: []byte(content)}
 }
 func feishuSocketTarget() target {
@@ -107,6 +110,93 @@ func TestFeishuSocketStartsHeartbeatAndAppliesBoundedPongConfig(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("invalid heartbeat configuration did not stop")
+	}
+}
+
+func TestFeishuSocketIgnoresUnsupportedMessagesWithoutLosingNextMessage(t *testing.T) {
+	client, peer := feishuSocketFixture(t)
+	feed := newNativeFeed()
+	feed.readers = 1
+	feed.publish = func(commit func() error) error {
+		feed.mu.Lock()
+		defer feed.mu.Unlock()
+		return commit()
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- consumeFeishuSocket(ctx, feishuSocketTarget(), feed, client, 7, 5*time.Second) }()
+	if err := peer.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	for _, event := range []*larkws.Frame{
+		feishuMessageFrame(1, "sticker", `{"file_key":"sticker"}`),
+		feishuMessageFrame(2, "post", `{"content":[[{"tag":"text","text":"part"},{"tag":"media","file_key":"video"}]]}`),
+		feishuMessageFrame(3, "interactive", `{"elements":[{"tag":"hr"}]}`),
+		feishuMessageFrame(4, "post", `{"content":[[{"tag":"text","text":"partial"},{"tag":"emotion","emoji_type":"SMILE"}]]}`),
+		feishuMessageFrame(5, "post", `{"content":[[{"tag":"hr"}]]}`),
+		feishuMessageFrame(6, "post", `{"content":[[{"tag":"code_block","language":"text","text":"sample"}]]}`),
+		feishuMessageFrame(7, "post", `{"content":[[{"tag":"md","text":"note"}]]}`),
+		feishuWireEvent(8),
+	} {
+		data, err := event.Marshal()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := peer.WriteMessage(websocket.BinaryMessage, data); err != nil {
+			t.Fatal(err)
+		}
+		for {
+			_, wire, err := peer.ReadMessage()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var ack larkws.Frame
+			if err := ack.Unmarshal(wire); err != nil {
+				t.Fatal(err)
+			}
+			if ack.Method == int32(larkws.FrameTypeControl) {
+				continue
+			}
+			var response larkws.Response
+			if json.Unmarshal(ack.Payload, &response) != nil || response.StatusCode != http.StatusOK ||
+				larkws.Headers(ack.Headers).GetString("message_id") != larkws.Headers(event.Headers).GetString("message_id") {
+				t.Fatalf("unexpected acknowledgment: %v", ack)
+			}
+			break
+		}
+	}
+	cancel()
+	_ = <-done // Join the reader after canceling the socket.
+	if feed.err != nil || feed.next != 1 || len(feed.events) != 1 || feed.events[0].id != "8" {
+		t.Fatalf("unexpected feed state: next=%d retained=%d error=%v", feed.next, len(feed.events), feed.err)
+	}
+}
+
+func TestFeishuIgnoreRequiresValidPayloadAndReader(t *testing.T) {
+	feed := newNativeFeed()
+	feed.readers = 1
+	feed.publish = func(func() error) error { t.Fatal("invalid payload reached publication"); return nil }
+	for _, frame := range []*larkws.Frame{
+		feishuMessageFrame(1, "sticker", `{}`), feishuMessageFrame(2, "interactive", `null`), feishuMessageFrame(3, "unknown", `{"text":"invalid"}`),
+		feishuMessageFrame(4, "post", `{"content":[[{"tag":"media","file_key":"video"},{"tag":"img"}]]}`),
+		feishuMessageFrame(5, "post", `{"content":[[{"tag":"emotion"}]]}`),
+		feishuMessageFrame(6, "post", `{"content":[[{"tag":"hr"},{"tag":"code_block"}]]}`),
+		feishuMessageFrame(7, "post", `{"content":[[{"tag":"md","text":123}]]}`),
+	} {
+		if err := feed.acceptFeishu(t.Context(), feishuSocketTarget(), frame.Payload); err == nil {
+			t.Fatal("ignored malformed event")
+		}
+	}
+	valid := feishuMessageFrame(5, "share_user", `{"user_id":"user"}`).Payload
+	feed.publish = func(func() error) error { return context.Canceled }
+	if err := feed.acceptFeishu(t.Context(), feishuSocketTarget(), valid); err != context.Canceled {
+		t.Fatalf("lost permission: %v", err)
+	}
+	feed.readers = 0
+	feed.publish = func(commit func() error) error { return commit() }
+	if err := feed.acceptFeishu(t.Context(), feishuSocketTarget(), valid); err != context.Canceled {
+		t.Fatalf("no active reader: %v", err)
 	}
 }
 

@@ -95,10 +95,7 @@ func (f *nativeFeed) accept(ctx context.Context, id, conversation string, payloa
 	if len(payload) > nativeEventLimit || !json.Valid(payload) || !validExternalIdentifier(id) || conversation == "" || len(conversation) > 512 {
 		return adapterError("INTEGRATION_EVENT_BOUNDS")
 	}
-	commit := func() error {
-		if ctx.Err() != nil || f.readers == 0 {
-			return context.Canceled
-		}
+	return f.commitWhileReading(ctx, func() error {
 		for _, event := range f.events {
 			if event.id == id {
 				return nil
@@ -110,11 +107,19 @@ func (f *nativeFeed) accept(ctx context.Context, id, conversation string, payloa
 		f.pruneLocked(time.Now())
 		f.notifyLocked()
 		return nil
-	}
+	})
+}
+
+func (f *nativeFeed) commitWhileReading(ctx context.Context, commit func() error) error {
 	if f.publish == nil {
 		return adapterError("INTEGRATION_RECEIVER_UNAVAILABLE")
 	}
-	return f.publish(commit)
+	return f.publish(func() error {
+		if ctx.Err() != nil || f.readers == 0 {
+			return context.Canceled
+		}
+		return commit()
+	})
 }
 func (f *nativeFeed) fail(err error) {
 	f.mu.Lock()
@@ -171,6 +176,7 @@ func (f *nativeFeed) parseCursor(raw, binding string) (uint64, error) {
 	}
 	return cursor.Sequence, nil
 }
+
 // @nimi-authority: rule.nimi.runtime.integration.native-messaging
 func (f *nativeFeed) read(ctx context.Context, d accountservice.LocalAppCallerDecision, t target, filter []string, cursor string, wait time.Duration) (string, error) {
 	binding := nativeBinding(d, t, filter)
