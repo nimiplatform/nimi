@@ -15,16 +15,12 @@ import { createNimiError } from '@nimiplatform/sdk/types';
 import { runtimeConfigLoadoutCatalogBadge } from '../src/shell/renderer/features/runtime-config/runtime-config-loadout-catalog-badge.js';
 import {
   buildLoadoutCreateOptions,
-  installAndBindRuntimeConfigRecommendedLoadout,
   loadoutAssetLabel,
   loadoutCapabilityLabelKey,
   parseLoadoutCreateContextOption,
   partitionRuntimeConfigRecipeTemplates,
-  recommendedInstallItems,
-  recommendedInstallMessage,
   resolveLoadoutCreateContextOption,
   runtimeConfigLoadoutCandidateAssets,
-  runtimeConfigRecommendedLoadoutModelAxes,
   summarizeRuntimeConfigRecipeDownloads,
   runtimeConfigLoadoutUpdateModelAxes,
   runtimeConfigLoadoutErrorMessage,
@@ -298,60 +294,6 @@ test('Recipe download estimate uses the first admissible offer per missing requi
   assert.deepEqual(summarizeRuntimeConfigRecipeDownloads(archive), { count: 1, totalSizeBytes: 60 });
 });
 
-test('recommended Loadout install resolves the exact offer then updates the unresolved slot', async () => {
-  const contentId = `sha256:${'e'.repeat(64)}`;
-  const offer = recipeOffer('offer:text', 'supported', undefined, 1024);
-  const recipe = {
-    recipeId: 'text.recommended',
-    revision: '1',
-    title: 'Text recommended',
-    capabilityContract: 'text.generate',
-    implementation: { implementationId: 'local.text', driverId: 'driver.text', driverDialect: 'text/v1' },
-    defaultOptions: {},
-    recommendedOptions: {},
-    implementationSupportedFeatures: [],
-    applicability: 'supported',
-    reasons: [],
-    slots: [{
-      slotId: 'model', displayLabel: 'Model',
-      recommendedContentIds: [contentId], recommendedVariantIds: ['variant:text'],
-      offers: [offer], applicability: 'supported', reasons: [],
-      modelContract: {}, presence: 'required', conditionalFeatures: [],
-    }],
-  } as unknown as NimiLoadoutRecipe;
-  const loadout = {
-    loadoutId: 'loadout-text',
-    capabilityContract: 'text.generate',
-    recipeId: recipe.recipeId,
-    options: {},
-    displayName: 'Text use',
-    provenance: {},
-    modelAxes: [{ slotId: 'model', modelAssetId: '', expectedContentId: contentId }],
-  } as unknown as NimiMachineLoadout;
-  const installed = { modelAssetId: 'asset-text', contentId } as NimiRuntimeModelAssetRecord;
-  const updates: unknown[] = [];
-  const items = recommendedInstallItems(recipe);
-
-  await installAndBindRuntimeConfigRecommendedLoadout({
-    items,
-    recipe,
-    loadout,
-    assets: [],
-    async installOffer(offerRef) {
-      assert.equal(offerRef, 'offer:text');
-      return installed;
-    },
-    async updateLoadout(next) { updates.push(next); },
-  });
-
-  assert.deepEqual((updates[0] as { modelAxes: unknown }).modelAxes, [
-    { slotId: 'model', modelAssetId: installed.modelAssetId, expectedContentId: contentId },
-  ]);
-  assert.match(recommendedInstallMessage(items, {
-    heading: 'Download models', installed: 'installed', download: 'download', total: 'Total', unknownSize: 'unknown',
-  }), /Total: 1\.0 KB/u);
-});
-
 test('optional-conditional slots stay absent until explicitly bound and can be cleared', () => {
   const mainContentId = `sha256:${'d'.repeat(64)}`;
   const projectorContentId = `sha256:${'e'.repeat(64)}`;
@@ -479,72 +421,6 @@ test('rapid Loadout updates use one last-write-wins impact slot for cancel and c
   await confirmed?.run();
   await impactState.confirm()?.run();
   assert.deepEqual(persisted, ['last']);
-});
-
-test('recommended installs bind only the confirmed slots and preserve other empty choices', async () => {
-  const recommendedContentId = `sha256:${'f'.repeat(64)}`;
-  const recipe = {
-    slots: [
-      { slotId: 'main', displayLabel: 'Main', recommendedContentIds: [recommendedContentId], presence: 'required' },
-      { slotId: 'projector', displayLabel: 'Projector', recommendedContentIds: [], presence: 'optional-conditional' },
-    ],
-  } as unknown as NimiLoadoutRecipe;
-  const loadout = {
-    modelAxes: [
-      { slotId: 'main', modelAssetId: '', expectedContentId: recommendedContentId },
-    ],
-  } as unknown as Pick<NimiMachineLoadout, 'modelAxes'>;
-
-  // Keep an explicitly empty required slot even with a recommendation in inventory.
-  const empty = [{ slotId: 'main', modelAssetId: '', expectedContentId: '' }];
-  assert.deepEqual(runtimeConfigRecommendedLoadoutModelAxes(loadout, recipe, []), empty);
-
-  const installed = { modelAssetId: 'asset-main', contentId: recommendedContentId } as NimiRuntimeModelAssetRecord;
-  assert.deepEqual(runtimeConfigRecommendedLoadoutModelAxes(loadout, recipe, [installed]), empty);
-
-  // Optional-conditional slots with installed static recommendations (e.g.
-  // SDXL ProMax ControlNet) must NOT be auto-bound without explicit confirmation.
-  const controlNetContentId = `sha256:${'e'.repeat(64)}`;
-  const sdxlRecipe = {
-    slots: [
-      { slotId: 'main.diffusion', displayLabel: 'Checkpoint', recommendedContentIds: [recommendedContentId], presence: 'required' },
-      { slotId: 'companion.controlnet', displayLabel: 'ControlNet', recommendedContentIds: [controlNetContentId], presence: 'optional-conditional' },
-    ],
-  } as unknown as NimiLoadoutRecipe;
-  const sdxlLoadout = {
-    loadoutId: 'loadout-sdxl',
-    revision: 'rev-7',
-    capabilityContract: 'image.generate',
-    recipeId: 'sdxl',
-    options: {},
-    displayName: 'SDXL',
-    provenance: {},
-    modelAxes: [],
-  } as unknown as NimiMachineLoadout;
-  const installedControlNet = { modelAssetId: 'asset-promax', contentId: controlNetContentId } as NimiRuntimeModelAssetRecord;
-  const installedMain = { modelAssetId: 'asset-sdxl', contentId: recommendedContentId } as NimiRuntimeModelAssetRecord;
-  assert.deepEqual(
-    runtimeConfigRecommendedLoadoutModelAxes(sdxlLoadout, sdxlRecipe, [installedMain, installedControlNet]),
-    [{ slotId: 'main.diffusion', modelAssetId: '', expectedContentId: '' }],
-  );
-  const updates: Array<Record<string, unknown>> = [];
-  await installAndBindRuntimeConfigRecommendedLoadout({
-    items: [{
-      slotId: 'main.diffusion',
-      displayLabel: 'Checkpoint',
-      installed: false,
-      candidate: { offerRef: 'offer:sdxl', title: 'SDXL', variantLabel: 'fp16', installable: true },
-    }] as never,
-    recipe: sdxlRecipe,
-    loadout: sdxlLoadout,
-    assets: [installedControlNet],
-    async installOffer() { return installedMain; },
-    async updateLoadout(next) { updates.push(next as unknown as Record<string, unknown>); },
-  });
-  assert.equal(updates[0]?.expectedLoadoutRevision, 'rev-7');
-  assert.deepEqual(updates[0]?.modelAxes, [
-    { slotId: 'main.diffusion', modelAssetId: 'asset-sdxl', expectedContentId: recommendedContentId },
-  ]);
 });
 
 test('manual text Loadout create draft preserves r061 catalog fits and never silently drops invalid contextSize', async () => {

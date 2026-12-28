@@ -1182,7 +1182,9 @@ export function RuntimeConfigSetupTaskView(props: {
             ? t('runtimeConfig.setupTask.downloadAndUse', { defaultValue: 'Download and use · {{size}}', size: formatBytes(downloadBytes) })
             : t('runtimeConfig.setupTask.prepareAndUse');
         // "Download only" is exact only while downloading is all that preparing does.
-        const prepareOnlyLabel = plan && !needsComponents && setupPlanDownloads(plan, choices)
+        const prepareOnlyLabel = plan?.candidateSelected
+          ? t('runtimeConfig.setupTask.updateCurrent')
+          : plan && !needsComponents && setupPlanDownloads(plan, choices)
           ? t('runtimeConfig.setupTask.downloadOnly', { defaultValue: 'Download only, don’t switch' })
           : t('runtimeConfig.setupTask.prepareOnly', { defaultValue: 'Prepare only' });
         // The consequence sits right above the two confirmations; model and settings changes stay at the far end.
@@ -1195,7 +1197,9 @@ export function RuntimeConfigSetupTaskView(props: {
             ) : null}
             <div className="space-y-2.5">
               <p className="text-sm text-[var(--nimi-text-secondary)]" data-testid="runtime-setup-review-impact">
-                {t('runtimeConfig.setupTask.reviewImpact', { defaultValue: 'Enabling this model changes the device default shared by apps using local AI.' })}
+                {plan?.candidateSelected
+                  ? t('runtimeConfig.setupTask.reviewCurrentImpact')
+                  : t('runtimeConfig.setupTask.reviewImpact', { defaultValue: 'Enabling this model changes the device default shared by apps using local AI.' })}
                 {task.source.kind !== 'runtime' ? ` ${t('runtimeConfig.setupTask.scope.usageSaveOwner', { defaultValue: '{{owner}} will use the model selected on this device.', owner: sourceOwnerLabel(task, t, props.sourceOwnerDisplayName) })}` : ''}
               </p>
               <div className="flex flex-wrap items-center gap-2">
@@ -1388,6 +1392,7 @@ export function RuntimeConfigSetupTaskView(props: {
           );
         }
         const missingFiles = task.failure?.reasonCode === 'AI_LOADOUT_MODEL_ASSET_NOT_FOUND' && !task.failure.machineSelected;
+        const chooseReplacement = missingFiles && !task.candidateLoadoutId;
         return (
           <div className="space-y-3" data-testid="runtime-setup-task-failed">
             <InlineAlert tone="danger">
@@ -1399,10 +1404,10 @@ export function RuntimeConfigSetupTaskView(props: {
               {task.failure ? <RuntimeSetupFailureMessage failure={task.failure} /> : null}
             </InlineAlert>
             <div className="flex flex-wrap gap-2">
-              <Button tone="primary" disabled={busy} onClick={missingFiles ? onChooseAnotherModel : onReverify} data-testid="runtime-setup-task-retry">
+              <Button tone="primary" disabled={busy} onClick={chooseReplacement ? onChooseAnotherModel : onReverify} data-testid="runtime-setup-task-retry">
                 {task.failure?.machineSelected
                   ? t('runtimeConfig.setupTask.continueOwnerSave', { defaultValue: "Check and save app settings" })
-                  : missingFiles
+                  : chooseReplacement
                     ? t('runtimeConfig.setupTask.chooseRepairModel', { defaultValue: 'Choose a model to repair setup' })
                     : t('runtimeConfig.setupTask.retry', { defaultValue: 'Review and retry' })}
               </Button>
@@ -1411,7 +1416,7 @@ export function RuntimeConfigSetupTaskView(props: {
                   {t('runtimeConfig.setupTask.importFiles', { defaultValue: 'Import model files' })}
                 </Button>
               ) : null}
-              {missingFiles ? (
+              {chooseReplacement ? (
                 <Button tone="ghost" disabled={busy} onClick={onReverify}>
                   {t('runtimeConfig.setupTask.checkAgain', { defaultValue: 'Check again' })}
                 </Button>

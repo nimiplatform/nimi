@@ -1,3 +1,5 @@
+import type { NimiMachineLoadout, NimiRuntimeLocalVerifiedAssetDescriptor } from '@nimiplatform/sdk/runtime';
+import type { NimiJsonObject } from '@nimiplatform/sdk/contracts';
 import {
   runtimeSetupOwnerRouteKey,
   type RuntimeSetupTask,
@@ -22,6 +24,51 @@ export type RuntimeSetupTaskCloudCatalogEntry = {
   readonly connectorId: string;
   readonly providerModelId: string;
 };
+
+/** Reopen only the original saved model setup, never another task for the same capability. */
+export function openSavedLoadoutSetup(
+  store: RuntimeSetupTaskStore,
+  source: RuntimeSetupTaskSource,
+  loadout: NimiMachineLoadout,
+  catalog: readonly NimiRuntimeLocalVerifiedAssetDescriptor[],
+  preferredOffers?: Readonly<Record<string, string>>,
+): string {
+  const requested = Object.entries(preferredOffers ?? {});
+  const existing = [...store.getSnapshot().tasks].reverse().find(task =>
+    task.capabilityContract === loadout.capabilityContract && task.candidateLoadoutId === loadout.loadoutId
+    && task.candidateRevisionBaseline === loadout.revision && !task.supersededBy
+    && !['done', 'stopped', 'prepared'].includes(task.status) && !task.draft?.profileUseId
+    && task.source.returnFocus === source.returnFocus
+    && runtimeSetupOwnerRouteKey(task.source) === runtimeSetupOwnerRouteKey(source)
+    && Object.keys(task.draft?.preferredOffers ?? {}).length === requested.length
+    && requested.every(([slot, offer]) => task.draft?.preferredOffers?.[slot] === offer));
+  if (existing) return existing.taskId;
+
+  const task = store.createTask({ source, capabilityContract: loadout.capabilityContract });
+  const pendingAxes = loadout.modelAxes.flatMap(axis => {
+    if (axis.resolution !== 'unresolved' || !axis.expectedContentId || preferredOffers?.[axis.slotId]) return [];
+    const matches = catalog.filter(item => item.contentId === axis.expectedContentId);
+    const descriptor = matches.length === 1 ? matches[0] : undefined;
+    return [{
+      slotId: axis.slotId, contentId: axis.expectedContentId,
+      ...(descriptor ? { templateId: descriptor.templateId, expectedHash: descriptor.hashes[descriptor.entry],
+        source: { repo: descriptor.repo, revision: descriptor.revision, file: descriptor.entry } } : {}),
+    }];
+  });
+  store.updateTask(task.taskId, () => ({
+    candidateLoadoutId: loadout.loadoutId,
+    candidateRevisionBaseline: loadout.revision,
+    nextAction: 'review-preparation',
+    draft: {
+      route: 'local', recipeId: loadout.recipeId, options: loadout.options as NimiJsonObject,
+      axes: loadout.modelAxes.filter(axis => axis.modelAssetId && axis.expectedContentId)
+        .map(({ slotId, modelAssetId, expectedContentId }) => ({ slotId, modelAssetId, expectedContentId })),
+      ...(pendingAxes.length ? { pendingAxes } : {}),
+      ...(preferredOffers ? { preferredOffers } : {}),
+    },
+  }));
+  return task.taskId;
+}
 
 function taskIsOpenable(task: RuntimeSetupTask): boolean {
   return task.status !== 'done' && task.status !== 'failed' && task.status !== 'stopped';

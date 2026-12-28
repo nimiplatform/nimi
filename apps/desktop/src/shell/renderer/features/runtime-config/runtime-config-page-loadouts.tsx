@@ -91,19 +91,6 @@ function loadoutNeedsReplacement(loadout: NimiMachineLoadout, recipe: NimiLoadou
     && (!recipe || loadout.reasons.includes('AI_LOADOUT_DRIVER_UNAVAILABLE'));
 }
 
-type RecommendedInstallItem = {
-  readonly slotId: string;
-  readonly displayLabel: string;
-  readonly candidate: NimiLoadoutRecipe['slots'][number]['offers'][number]['candidate'];
-  readonly installedModelAssetId?: string;
-  readonly installed: boolean;
-};
-type PendingRecommendedInstall = {
-  readonly recipe: NimiLoadoutRecipe;
-  readonly items: readonly RecommendedInstallItem[];
-  readonly loadout?: NimiMachineLoadout;
-  readonly affectsSelected?: boolean;
-};
 export function SavedConfigsView(props: {
   readonly contextual?: boolean;
   /** Open this exact saved configuration without selecting or changing it. */
@@ -115,7 +102,7 @@ export function SavedConfigsView(props: {
   readonly navigationContext: RuntimeConfigLoadoutNavigationContext | null;
   readonly onBack: () => void;
   readonly environmentWritesDisabled?: boolean;
-  readonly onPrepareEnvironment?: (loadout: NimiMachineLoadout) => void;
+  readonly onPrepareLoadout: (loadout: NimiMachineLoadout, preferredOffers?: Readonly<Record<string, string>>) => void;
   readonly onOpenModelMarket: (context: RuntimeConfigModelMarketContext) => void;
 }) {
   const { t } = useTranslation();
@@ -152,7 +139,6 @@ export function SavedConfigsView(props: {
   const [manageLoadoutId, setManageLoadoutId] = useState<string | null>(props.initialLoadoutId ?? null);
   const [managePicker, setManagePicker] = useState<{ loadoutId: string; slotId: string } | null>(null);
   const [, setImpactRevision] = useState(0);
-  const [pendingInstall, setPendingInstall] = useState<PendingRecommendedInstall | null>(null);
   const pendingImpact = impactState.current();
 
   const requestImpact = useCallback((pending: RuntimeConfigLoadoutPendingImpact) => {
@@ -302,11 +288,7 @@ export function SavedConfigsView(props: {
   );
 
   const selectedRecipe = recipes.find((recipe) => recipe.recipeId === recipeId);
-  const recommendations = useMemo(
-    () => selectedRecipe ? recommendedInstallItems(selectedRecipe, createAxes) : [],
-    [createAxes, selectedRecipe],
-  );
-  const missingRecommendations = recommendations.filter((item) => !item.installed);
+  const reviewMissingModels = selectedRecipe && hasMissingDownloads(selectedRecipe, createAxes);
   const missingRequiredSlots = selectedRecipe?.slots.filter((slot) => (
     slot.presence === 'required' && !createAxes[slot.slotId]
   )) ?? [];
@@ -469,7 +451,6 @@ export function SavedConfigsView(props: {
     if (!selectedRecipe || !displayName.trim() || !createContextValidation.valid || preselectedNeedsManualSlot) return;
     const recipe = selectedRecipe;
     const name = displayName.trim();
-    const items = recommendations;
     // Validate that every explicitly selected modelAssetId still exists in inventory;
     // never silently skip a missing selected asset.
     for (const slot of recipe.slots) {
@@ -508,50 +489,14 @@ export function SavedConfigsView(props: {
       setShowCreate(false);
       setPreselectedAssetId('');
       setPreselectedNeedsManualSlot(false);
-      if (items.some((item) => !item.installed)) {
-        setPendingInstall({ recipe, items, loadout: created });
-      }
+      if (reviewMissingModels) props.onPrepareLoadout(created);
     }, (message, cause) => {
       const explanation = isNimiError(cause) && cause.reasonCode === 'AI_LOADOUT_MODEL_CONTRACT_FAILED'
         ? t('runtimeConfig.localModels.validation.incompatible')
         : toDesktopUserFacingError(cause ?? message, t('runtimeConfig.loadouts.createFailed'), t).message;
       setCreateFormError(explanation);
     });
-  }, [assets, createAxes, createContextSize, createContextValidation.valid, customDisplayName, displayName, loadoutsClient, preselectedNeedsManualSlot, recommendations, run, selectedRecipe, t]);
-
-  const requestRecommendedInstallForRecipe = useCallback((recipe: NimiLoadoutRecipe, loadout?: NimiMachineLoadout) => {
-    const items = recommendedInstallItems(recipe, loadout ? modelAssetIdsForLoadout(loadout) : {});
-    if (!items.some((item) => !item.installed)) return;
-    setPendingInstall({ recipe, items, ...(loadout ? { loadout, affectsSelected: isSelected(aggregate, loadout) } : {}) });
-  }, [aggregate]);
-
-  const confirmRecommendedInstall = useCallback(() => {
-    const pending = pendingInstall;
-    if (!pending) return;
-    setPendingInstall(null);
-    void run(`install:${pending.recipe.recipeId}`, async () => {
-      await installAndBindRuntimeConfigRecommendedLoadout({
-        ...pending,
-        assets,
-        verifiedAssets,
-        installOffer: async (offerRef) => {
-          const plan = await modelAssetsClient.resolveOfferInstallPlan(offerRef);
-          const result = await modelAssetsClient.install(plan.planId, { caller: 'core' });
-          return result.modelAsset;
-        },
-        updateLoadout: async (next) => {
-          const updated = await loadoutsClient.update(next, pending.affectsSelected === true);
-          setEdits(current => {
-            const draft = current[updated.loadoutId];
-            if (!draft) return current;
-            return { ...current, [updated.loadoutId]: { ...draft, baseRevision: updated.revision,
-              displayName: draft.displayName === pending.loadout?.displayName ? updated.displayName : draft.displayName } };
-          });
-          return updated;
-        },
-      });
-    });
-  }, [assets, loadoutsClient, modelAssetsClient, pendingInstall, run, verifiedAssets]);
+  }, [assets, createAxes, createContextSize, createContextValidation.valid, customDisplayName, displayName, loadoutsClient, preselectedNeedsManualSlot, props.onPrepareLoadout, reviewMissingModels, run, selectedRecipe, t]);
 
   const requestSelect = useCallback(async (loadout: NimiMachineLoadout) => {
     if (busy) return;
@@ -562,8 +507,7 @@ export function SavedConfigsView(props: {
         resolveEnvironmentPlan: input => modelAssetsClient.resolveEnvironmentPlan(input),
       });
       if (!ready) {
-        if (props.onPrepareEnvironment) props.onPrepareEnvironment(loadout);
-        else setTechnicalError(t('runtimeConfig.setupTask.environmentUnavailable'));
+        props.onPrepareLoadout(loadout);
         return;
       }
       requestImpact({
@@ -584,7 +528,7 @@ export function SavedConfigsView(props: {
     } finally {
       setBusy('');
     }
-  }, [aggregate, busy, loadoutsClient, modelAssetsClient, props.onPrepareEnvironment, queryClient, requestImpact, t]);
+  }, [aggregate, busy, loadoutsClient, modelAssetsClient, props.onPrepareLoadout, queryClient, requestImpact, t]);
 
   const requestClear = useCallback((loadout: NimiMachineLoadout) => {
     requestImpact({
@@ -904,7 +848,7 @@ export function SavedConfigsView(props: {
                 busy={Boolean(busy)}
                 onSelect={requestSelect}
                 onClear={requestClear}
-                onInstallRecommended={requestRecommendedInstallForRecipe}
+                onInstallRecommended={props.onPrepareLoadout}
                 onCreateReplacement={(loadout) => beginCreate(loadout.capabilityContract)}
                 onDelete={requestDelete}
                 onManage={(loadout) => {
@@ -952,7 +896,7 @@ export function SavedConfigsView(props: {
                 busy={Boolean(busy)}
                 onSelect={requestSelect}
                 onClear={requestClear}
-                onInstallRecommended={requestRecommendedInstallForRecipe}
+                onInstallRecommended={props.onPrepareLoadout}
                 onCreateReplacement={(loadout) => beginCreate(loadout.capabilityContract)}
                 onDelete={requestDelete}
                 onManage={(loadout) => {
@@ -998,7 +942,7 @@ export function SavedConfigsView(props: {
                   disabled={!selectedRecipe || !displayName.trim() || !createContextValidation.valid || preselectedNeedsManualSlot}
                   onClick={create}
                 >
-                  {missingRecommendations.length > 0 ? t('runtimeConfig.loadouts.commitDownload') : t('runtimeConfig.loadouts.commit')}
+                  {reviewMissingModels ? t('runtimeConfig.loadouts.commitDownload') : t('runtimeConfig.loadouts.commit')}
                 </Button>
               ) : null}
             </div>
@@ -1178,7 +1122,7 @@ export function SavedConfigsView(props: {
                     <p>{t('runtimeConfig.loadouts.readySummary')}</p>
                   </InlineAlert>
                 ) : null}
-                {recommendations.length > 0 ? (
+                {reviewMissingModels ? (
                   <p className="text-[length:var(--nimi-type-caption-size)] text-[var(--nimi-text-muted)]">
                     {t('runtimeConfig.loadouts.downloadEstimateDisclaimer')}
                   </p>
@@ -1214,6 +1158,7 @@ export function SavedConfigsView(props: {
               <LoadoutSlotLabel slot={editingSlot} />
               <LoadoutSlotModelPickerBody
                 key={editingSlot.slotId}
+                offerActionMode="queue-offer"
                 slot={editingSlot}
                 assets={assets}
                 verifiedAssets={verifiedAssets}
@@ -1227,9 +1172,8 @@ export function SavedConfigsView(props: {
                 }}
                 onSelectOffer={offer => {
                   setManagePicker(null);
-                  setPendingInstall({ recipe: manageRecipe, loadout: { ...manageLoadout, revision: manageDraft.baseRevision },
-                    affectsSelected: isSelected(aggregate, manageLoadout),
-                    items: [{ slotId: editingSlot.slotId, displayLabel: editingSlot.displayLabel, candidate: offer.candidate, installed: false }] });
+                  props.onPrepareLoadout({ ...manageLoadout, revision: manageDraft.baseRevision },
+                    { [editingSlot.slotId]: offer.candidate.offerRef });
                 }}
               />
             </div>
@@ -1416,7 +1360,7 @@ export function SavedConfigsView(props: {
                 loadoutId={manageLoadout.loadoutId}
                 revision={manageLoadout.revision}
                 disabled={Boolean(busy) || props.environmentWritesDisabled === true}
-                onPrepare={props.onPrepareEnvironment ? () => props.onPrepareEnvironment!(manageLoadout) : undefined}
+                onPrepare={() => props.onPrepareLoadout(manageLoadout)}
               />
 
               <div className="flex justify-end border-t border-[var(--nimi-border-subtle)] pt-4">
@@ -1427,27 +1371,6 @@ export function SavedConfigsView(props: {
         </ScrollShell>
       </OverlayShell>
 
-      <ConfirmDialog
-        open={pendingInstall !== null}
-        title={t('runtimeConfig.loadouts.installRecommendedTitle')}
-        message={recommendedInstallMessage(pendingInstall?.items ?? [], {
-          heading: t(pendingInstall?.loadout
-            ? 'runtimeConfig.loadouts.installRecommendedAndUseBody'
-            : 'runtimeConfig.loadouts.installRecommendedBody'),
-          installed: t('runtimeConfig.loadouts.installed'),
-          download: t('runtimeConfig.loadouts.downloadAction'),
-          total: t('runtimeConfig.loadouts.totalDownload'),
-          unknownSize: t('runtimeConfig.loadouts.unknownDownloadSize'),
-        }) + (pendingInstall?.affectsSelected ? ` ${t('runtimeConfig.loadouts.bindingImpact')}` : '')}
-        confirmLabel={t(pendingInstall?.loadout
-          ? 'runtimeConfig.loadouts.installRecommendedAndUseConfirm'
-          : 'runtimeConfig.loadouts.installRecommendedConfirm')}
-        cancelLabel={t('runtimeConfig.loadouts.cancel')}
-        confirmTone="primary"
-        loading={Boolean(busy)}
-        onConfirm={confirmRecommendedInstall}
-        onClose={() => setPendingInstall(null)}
-      />
       <ConfirmDialog
         open={pendingImpact !== null}
         title={pendingImpact ? t(
@@ -1657,7 +1580,7 @@ function LoadoutGroup(props: {
   readonly busy: boolean;
   readonly onSelect: (loadout: NimiMachineLoadout) => void;
   readonly onClear: (loadout: NimiMachineLoadout) => void;
-  readonly onInstallRecommended: (recipe: NimiLoadoutRecipe, loadout?: NimiMachineLoadout) => void;
+  readonly onInstallRecommended: (loadout: NimiMachineLoadout) => void;
   readonly onCreateReplacement: (loadout: NimiMachineLoadout) => void;
   readonly onDelete: (loadout: NimiMachineLoadout) => void;
   readonly onManage: (loadout: NimiMachineLoadout) => void;
@@ -1679,7 +1602,7 @@ function LoadoutGroup(props: {
           busy={props.busy}
           onSelect={() => props.onSelect(loadout)}
           onClear={() => props.onClear(loadout)}
-          onInstallRecommended={(recipe) => props.onInstallRecommended(recipe, loadout)}
+          onInstallRecommended={() => props.onInstallRecommended(loadout)}
           onCreateReplacement={() => props.onCreateReplacement(loadout)}
           onDelete={() => props.onDelete(loadout)}
           onManage={() => props.onManage(loadout)}
@@ -1700,7 +1623,7 @@ function LoadoutCard(props: {
   readonly busy: boolean;
   readonly onSelect: () => void;
   readonly onClear: () => void;
-  readonly onInstallRecommended: (recipe: NimiLoadoutRecipe) => void;
+  readonly onInstallRecommended: () => void;
   readonly onCreateReplacement: () => void;
   readonly onDelete: () => void;
   readonly onManage: () => void;
@@ -1708,11 +1631,8 @@ function LoadoutCard(props: {
   const { t } = useTranslation();
   const tone = props.loadout.validationState === 'configured' ? 'success' : props.loadout.validationState === 'blocked' ? 'danger' : 'warning';
   const isRetiredRecipe = loadoutNeedsReplacement(props.loadout, props.recipe, props.recipesLoadState);
-  const recoveryRecommendations = props.recipe
-    ? recommendedInstallItems(props.recipe, modelAssetIdsForLoadout(props.loadout))
-    : [];
-  const canInstallRecommended = props.loadout.validationState !== 'configured'
-    && recoveryRecommendations.some((item) => !item.installed);
+  const canInstallRecommended = props.loadout.validationState !== 'configured' && props.recipe
+    && hasMissingDownloads(props.recipe, modelAssetIdsForLoadout(props.loadout));
   const needsAttention = props.loadout.validationState !== 'configured';
   const attentionReasons = needsAttention
     ? props.loadout.reasons.map((reason) => localizedAssetUnhealthyReason(reason, t)).filter((message) => message !== '')
@@ -1743,7 +1663,7 @@ function LoadoutCard(props: {
             </>
           ) : (
             <>
-              {props.selected ? <Button size="sm" tone="ghost" disabled={props.busy} onClick={props.onClear}>{t('runtimeConfig.loadouts.clear')}</Button> : props.loadout.validationState === 'configured' ? <Button size="sm" tone="primary" disabled={props.busy} onClick={props.onSelect}>{t('runtimeConfig.loadouts.select')}</Button> : canInstallRecommended && props.recipe ? <Button data-testid={`loadout-install-recommended:${props.loadout.loadoutId}`} size="sm" tone="primary" disabled={props.busy} onClick={() => props.onInstallRecommended(props.recipe!)}>{t('runtimeConfig.loadouts.installRecommended')}</Button> : <Button size="sm" tone="primary" disabled={props.busy} onClick={props.onManage}>{t('runtimeConfig.loadouts.chooseModels')}</Button>}
+              {props.selected ? <Button size="sm" tone="ghost" disabled={props.busy} onClick={props.onClear}>{t('runtimeConfig.loadouts.clear')}</Button> : props.loadout.validationState === 'configured' ? <Button size="sm" tone="primary" disabled={props.busy} onClick={props.onSelect}>{t('runtimeConfig.loadouts.select')}</Button> : canInstallRecommended ? <Button data-testid={`loadout-install-recommended:${props.loadout.loadoutId}`} size="sm" tone="primary" disabled={props.busy} onClick={props.onInstallRecommended}>{t('runtimeConfig.loadouts.installRecommended')}</Button> : <Button size="sm" tone="primary" disabled={props.busy} onClick={props.onManage}>{t('runtimeConfig.loadouts.chooseModels')}</Button>}
               <Button size="sm" tone="secondary" disabled={props.busy} onClick={props.onManage}>{t('runtimeConfig.loadouts.manage')}</Button>
             </>
           )}
@@ -2068,24 +1988,9 @@ export function resolveLoadoutReturnedDraftAxes(
   return axes;
 }
 
-export function recommendedInstallItems(
-  recipe: NimiLoadoutRecipe,
-  selectedModelAssetIds: Readonly<Record<string, string>> = {},
-): RecommendedInstallItem[] {
-  return recipe.slots.flatMap((slot) => {
-    if (slot.presence === 'optional-conditional' || selectedModelAssetIds[slot.slotId]) return [];
-    const offer = slot.offers.find((item) => (
-      item.applicability !== 'unsupported' && item.candidate.installable
-    ));
-    if (!offer) return [];
-    return [{
-      slotId: slot.slotId,
-      displayLabel: slot.displayLabel,
-      candidate: offer.candidate,
-      ...(offer.installedModelAssetId ? { installedModelAssetId: offer.installedModelAssetId } : {}),
-      installed: Boolean(offer.installedModelAssetId),
-    }];
-  });
+function hasMissingDownloads(recipe: NimiLoadoutRecipe, selectedModelAssetIds: Readonly<Record<string, string>>) {
+  return recipe.slots.some(slot => slot.presence === 'required' && !selectedModelAssetIds[slot.slotId]
+    && slot.offers.some(offer => offer.applicability !== 'unsupported' && offer.candidate.installable && !offer.installedModelAssetId));
 }
 
 export function resolveLoadoutCreateContextOption(
@@ -2146,104 +2051,6 @@ export function buildLoadoutCreateOptions(
     throw new Error('Context window must be empty or a positive integer.');
   }
   return patched.options;
-}
-
-export function runtimeConfigRecommendedLoadoutModelAxes(
-  loadout: Pick<NimiMachineLoadout, 'modelAxes'>,
-  recipe: Pick<NimiLoadoutRecipe, 'slots'>,
-  assets: readonly NimiRuntimeModelAssetRecord[],
-  resolvedBySlot: ReadonlyMap<string, NimiRuntimeModelAssetRecord> = new Map(),
-): NimiPrepareLoadoutInput['modelAxes'] {
-  const assetsById = new Map(assets.map((asset) => [asset.modelAssetId, asset]));
-  return recipe.slots.flatMap(slot => {
-    const resolved = resolvedBySlot.get(slot.slotId);
-    if (resolved) return [{ slotId: slot.slotId, modelAssetId: resolved.modelAssetId, expectedContentId: resolved.contentId }];
-    const current = loadout.modelAxes.find(axis => axis.slotId === slot.slotId);
-    if (current?.modelAssetId) return [{ slotId: slot.slotId, modelAssetId: current.modelAssetId,
-      expectedContentId: current.expectedContentId || assetsById.get(current.modelAssetId)?.contentId || '' }];
-    return slot.presence === 'required' ? [{ slotId: slot.slotId, modelAssetId: '', expectedContentId: '' }] : [];
-  });
-}
-
-export async function installAndBindRuntimeConfigRecommendedLoadout(input: {
-  readonly items: readonly RecommendedInstallItem[];
-  readonly recipe: NimiLoadoutRecipe;
-  readonly loadout?: NimiMachineLoadout;
-  readonly assets: readonly NimiRuntimeModelAssetRecord[];
-  readonly verifiedAssets?: readonly NimiRuntimeLocalVerifiedAssetDescriptor[];
-  readonly installOffer: (offerRef: string) => Promise<NimiRuntimeModelAssetRecord>;
-  readonly updateLoadout: (next: NimiPrepareLoadoutInput) => Promise<unknown>;
-}): Promise<void> {
-  const resolvedBySlot = new Map<string, NimiRuntimeModelAssetRecord>();
-  for (const item of input.items) {
-    if (item.installedModelAssetId) {
-      const installed = input.assets.find((asset) => asset.modelAssetId === item.installedModelAssetId);
-      if (!installed) throw new Error(`Selected model asset ${item.installedModelAssetId} is no longer available on this device.`);
-      resolvedBySlot.set(item.slotId, installed);
-      continue;
-    }
-    resolvedBySlot.set(item.slotId, await input.installOffer(item.candidate.offerRef));
-  }
-  if (!input.loadout) return;
-  const installedAssets = [...resolvedBySlot.values()];
-  const nextAssets = [...input.assets, ...installedAssets.filter((installed) => (
-    !input.assets.some((asset) => asset.modelAssetId === installed.modelAssetId)
-  ))];
-  const nextModelAxes = runtimeConfigRecommendedLoadoutModelAxes(input.loadout, input.recipe, nextAssets, resolvedBySlot);
-  const nextDisplayName = loadoutDisplayNameSource(input.loadout.provenance) === 'auto'
-    ? deriveLoadoutDefaultDisplayName(
-      input.recipe,
-      (nextModelAxes ?? []).map((axis) => ({ slotId: axis.slotId, modelAssetId: axis.modelAssetId ?? '', expectedContentId: axis.expectedContentId })),
-      input.verifiedAssets ?? [],
-      nextAssets,
-    )
-    : input.loadout.displayName;
-  await input.updateLoadout({
-    loadoutId: input.loadout.loadoutId,
-    capabilityContract: input.loadout.capabilityContract,
-    recipeId: input.loadout.recipeId,
-    options: input.loadout.options,
-    displayName: nextDisplayName,
-    modelAxes: nextModelAxes,
-    provenance: input.loadout.provenance,
-    ...(input.loadout.revision ? { expectedLoadoutRevision: input.loadout.revision } : {}),
-  });
-}
-
-type RecommendedInstallMessageLabels = {
-  readonly heading: string;
-  readonly installed: string;
-  readonly download: string;
-  readonly total: string;
-  readonly unknownSize: string;
-};
-
-export function recommendedInstallMessage(
-  items: readonly RecommendedInstallItem[],
-  labels: RecommendedInstallMessageLabels,
-): string {
-  const missing = items.filter((item) => !item.installed);
-  // Download figures are the offers' source transfer sizes, never installed totals.
-  const total = missing.length === 0
-    ? 0
-    : missing.every((item) => knownDownloadSize(item.candidate.downloadSizeBytes) !== null)
-      ? missing.reduce((sum, item) => sum + (knownDownloadSize(item.candidate.downloadSizeBytes) ?? 0), 0)
-      : null;
-  return [
-    labels.heading,
-    ...items.map((item) => `${item.displayLabel}: ${item.candidate.title} · ${item.candidate.variantLabel} · ${formatDownloadBytes(knownDownloadSize(item.candidate.downloadSizeBytes), labels.unknownSize)} · ${item.installed ? labels.installed : labels.download}`),
-    `${labels.total}: ${formatDownloadBytes(total, labels.unknownSize)}`,
-  ].join('\n');
-}
-
-function knownDownloadSize(value: number | undefined): number | null {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null;
-}
-
-function formatDownloadBytes(value: number | null, unknownSize: string): string {
-  if (value === null) return unknownSize;
-  if (value === 0) return '0 B';
-  return formatBytes(value);
 }
 
 function recipeFitLabelKey(recipe: NimiLoadoutRecipe): string {

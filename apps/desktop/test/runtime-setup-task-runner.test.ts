@@ -18,7 +18,7 @@ import { createNimiLocalAIConfigCapabilityIntent } from '@nimiplatform/sdk/ai';
 import { createNimiError } from '@nimiplatform/sdk/types';
 import type { DesktopRendererSdkPort } from '../src/shell/renderer/renderer/sdk-port.js';
 import { createRuntimeConfigLocalEnvironmentClient } from '../src/shell/renderer/features/runtime-config/runtime-config-local-environment-sdk-service.js';
-import { openOrCreateRuntimeSetupTask } from '../src/shell/renderer/features/runtime-config/runtime-setup-task-open.js';
+import { openOrCreateRuntimeSetupTask, openSavedLoadoutSetup } from '../src/shell/renderer/features/runtime-config/runtime-setup-task-open.js';
 import { createRuntimeSetupTaskRunnerPorts } from '../src/shell/renderer/features/runtime-config/runtime-setup-task-ports.js';
 
 import {
@@ -798,6 +798,116 @@ async function reachReview(store: RuntimeSetupTaskStore, taskId: string, ports: 
   assert.equal(resolved.status, 'ok');
   return resolved.status === 'ok' ? resolved.value : assert.fail('unreachable');
 }
+
+test('saved model preparation reuses only the full offer selection, including no selection', () => {
+  const store = makeStore();
+  const source = { kind: 'runtime' as const, accountId: ACCOUNT };
+  const saved = loadout({ loadoutId: 'saved-setup' });
+  const open = (offers?: Record<string, string>) => openSavedLoadoutSetup(store, source, saved, [], offers);
+  const both = open({ 'main.diffusion': 'picked', optional: 'extra' });
+  assert.equal(open({ optional: 'extra', 'main.diffusion': 'picked' }), both);
+  const main = open({ 'main.diffusion': 'picked' });
+  const other = open({ 'main.diffusion': 'other' });
+  const empty = open();
+  assert.equal(new Set([both, main, other, empty]).size, 4);
+  assert.equal(open({}), empty);
+  assert.equal(open({ 'main.diffusion': 'picked' }), main);
+  assert.equal(store.getTask(empty)?.draft?.preferredOffers, undefined);
+  assert.deepEqual(store.getTask(both)?.draft?.preferredOffers, { 'main.diffusion': 'picked', optional: 'extra' });
+});
+
+test('a saved setup reviews the exact picked offer, retains custom settings and never binds an unrequested optional slot', async () => {
+  const store = makeStore();
+  const calls: CallLog = [];
+  const source = { kind: 'runtime' as const, accountId: ACCOUNT };
+  const selected = loadout({ loadoutId: 'other-setup' });
+  const original = loadout({ loadoutId: 'saved-setup', revision: 'r9', displayName: 'My setup', options: { steps: 42 } });
+  const available = recipeWithOffers([offer('first'), offer('picked')]);
+  const state = baseState({
+    loadouts: [selected, original],
+    selections: [{ capabilityContract: CAPABILITY, loadoutId: selected.loadoutId, effectiveDefaults: {} }],
+    recipes: [{ ...available, slots: [...available.slots, {
+      ...available.slots[0]!, slotId: 'optional', presence: 'optional-conditional',
+      offers: [offer('optional', { installedModelAssetId: 'optional-installed' })],
+    }] }],
+  });
+  const ports = createPorts(state, calls);
+  const chosen = { 'main.diffusion': 'picked' };
+  const taskId = openSavedLoadoutSetup(store, source, original, [], chosen);
+  assert.equal(openSavedLoadoutSetup(store, source, original, [], chosen), taskId);
+  assert.notEqual(openSavedLoadoutSetup(store, source, selected, []), taskId);
+  assert.notEqual(openSavedLoadoutSetup(store, source, original, [], { 'main.diffusion': 'first' }), taskId);
+  const plan = await resolveRuntimeSetupPreparation(store, taskId, ports);
+  assert.equal(plan.status, 'ok');
+  if (plan.status !== 'ok') return assert.fail('missing plan');
+  assert.deepEqual(plan.value.acquire.map(item => item.offer.offerRef), ['picked']);
+  assert.equal(plan.value.candidateSelected, false);
+  assert.equal(calls.some(call => ['loadouts.prepare', 'loadouts.commit', 'install.install'].includes(call.method)), false);
+  const result = await runRuntimeSetupPreparation(store, taskId, ports, { mode: 'prepare-only', reviewedPlan: plan.value });
+  assert.equal(result.status, 'ok');
+  assert.deepEqual(calls.filter(call => call.method === 'install.install').map(call => call.args), ['plan-picked']);
+  assert.equal(calls.some(call => call.method === 'loadouts.select'), false);
+  const prepared = calls.find(call => call.method === 'loadouts.prepare')!.args as Record<string, unknown>;
+  assert.equal(prepared.loadoutId, original.loadoutId);
+  assert.equal(prepared.expectedLoadoutRevision, 'r9');
+  assert.equal(prepared.displayName, 'My setup');
+  assert.deepEqual(prepared.options, { steps: 42 });
+  assert.deepEqual(prepared.modelAxes, [{ slotId: 'main.diffusion',
+    modelAssetId: INSTALLED_ASSET.modelAssetId, expectedContentId: INSTALLED_ASSET.contentId }]);
+  assert.deepEqual(state.loadouts[0], selected);
+});
+
+test('a stopped saved repair never acquires a replacement or mutates the saved model', async () => {
+  const store = makeStore();
+  const calls: CallLog = [];
+  const source = { kind: 'runtime' as const, accountId: ACCOUNT };
+  const original = loadout({ loadoutId: 'repair', modelAxes: [{
+    slotId: 'main.diffusion', displayLabel: 'Model', expectedContentId: 'sha256:missing', modelAssetId: '',
+    recipeCompatible: false, presence: 'required', reasons: [], conditionalFeatures: [], resolution: 'unresolved',
+  }] });
+  const ports = createPorts(baseState({ loadouts: [original] }), calls);
+  const taskId = openSavedLoadoutSetup(store, source, original, []);
+  const plan = await resolveRuntimeSetupPreparation(store, taskId, ports);
+  if (plan.status !== 'ok') return assert.fail('missing plan');
+  assert.equal(plan.value.unavailable.length, 1);
+  assert.equal(plan.value.acquire.length, 0);
+  stopRuntimeSetupTask(store, taskId);
+  assert.equal((await runRuntimeSetupPreparation(store, taskId, ports, { mode: 'prepare-and-use', reviewedPlan: plan.value })).status, 'blocked');
+  assert.equal(calls.some(call => ['loadouts.prepare', 'loadouts.commit', 'install.install', 'loadouts.select'].includes(call.method)), false);
+  assert.notEqual(openSavedLoadoutSetup(store, source, original, []), taskId);
+});
+
+test('a changed default requires fresh review before download and a newly required machine impact blocks commit', async () => {
+  for (const change of ['before-download', 'during-download']) {
+    const store = makeStore();
+    const calls: CallLog = [];
+    const saved = loadout({ loadoutId: 'saved-setup' });
+    const state = baseState({ loadouts: [saved] });
+    const ports = createPorts(state, calls);
+    const taskId = openSavedLoadoutSetup(store, { kind: 'runtime', accountId: ACCOUNT }, saved, []);
+    const plan = await resolveRuntimeSetupPreparation(store, taskId, ports);
+    if (plan.status !== 'ok') return assert.fail('missing plan');
+    if (change === 'before-download') {
+      state.selectionRevisions[CAPABILITY] = 'sel-2';
+      state.selections = [{ capabilityContract: CAPABILITY, loadoutId: saved.loadoutId, effectiveDefaults: {} }];
+    }
+    const result = await runRuntimeSetupPreparation(store, taskId, {
+      ...ports,
+      loadouts: { ...ports.loadouts, async prepare(input) {
+        const proposal = await ports.loadouts.prepare(input);
+        return { ...proposal, impact: { ...proposal.impact, confirmationRequired: true, changesFutureLocalExecution: true } };
+      } },
+    }, { mode: 'prepare-only', reviewedPlan: plan.value });
+    assert.equal(result.status, 'needs-attention');
+    assert.equal(calls.some(call => call.method === 'install.install'), change === 'during-download');
+    assert.equal(calls.some(call => call.method === 'loadouts.commit'), false);
+    assert.equal(reopenRuntimeSetupTask(store, taskId).status, 'ok');
+    assert.equal(store.getTask(taskId)?.candidateLoadoutId, saved.loadoutId);
+    const reread = await resolveRuntimeSetupPreparation(store, taskId, ports);
+    if (reread.status !== 'ok') return assert.fail('missing review');
+    assert.equal(reread.value.candidateSelected, change === 'before-download');
+  }
+});
 
 test('a failed candidate keeps the exact chosen recipe, options and axes for recovery', async () => {
   const store = makeStore();

@@ -164,6 +164,8 @@ export type RuntimeSetupPreparationPlan = {
   /** Runtime's aggregate component download size, or null when it is not known. */
   readonly componentsDownloadBytes?: number | null;
   readonly candidateRevision: string;
+  /** Updating this configuration also changes future requests using the device default. */
+  readonly candidateSelected?: boolean;
   /** Whether the machine had any selection record for the capability at review. */
   readonly selectionRevisionPresent: boolean;
   readonly selectionRevision?: string;
@@ -782,7 +784,7 @@ async function computePreparation(
     resolveCandidateEnvironment(task, ports),
   ]);
   const environmentPlan = environment.plan;
-    const candidate = aggregate.loadouts.find((loadout) => loadout.loadoutId === task.candidateLoadoutId);
+  const candidate = aggregate.loadouts.find((loadout) => loadout.loadoutId === task.candidateLoadoutId);
   if (!candidate) {
     throw new Error('Runtime setup candidate Loadout no longer exists.');
   }
@@ -905,6 +907,8 @@ async function computePreparation(
       } : {}),
       ...(environment.unavailable ? { environmentUnavailable: environment.unavailable } : {}),
       candidateRevision: candidate.revision,
+      candidateSelected: aggregate.selections.some(selection =>
+        selection.capabilityContract === task.capabilityContract && selection.loadoutId === candidate.loadoutId),
       selectionRevisionPresent: Boolean(selectionRevision),
       ...(selectionRevision ? { selectionRevision } : {}),
       ...(ownerSnapshot ? { ownerAIConfigRevision: ownerSnapshot.revision } : {}),
@@ -1401,7 +1405,7 @@ export async function resolveRuntimeSetupPreparation(
     }
     store.updateTask(taskId, () => ({
       candidateRevisionBaseline: computed.candidate.revision,
-      ...(computed.plan.selectionRevision ? { selectionRevisionBaseline: computed.plan.selectionRevision } : {}),
+      selectionRevisionBaseline: computed.plan.selectionRevision,
       refs: {
         ...task.refs,
         ...(computed.environmentPlan ? { environmentPlanId: computed.environmentPlan.planId } : {}),
@@ -1544,11 +1548,13 @@ export async function runRuntimeSetupPreparation(
     return failed(failure);
   }
   if (computed.candidate.revision !== task.candidateRevisionBaseline
-    || computed.candidate.revision !== input.reviewedPlan.candidateRevision) {
+    || computed.candidate.revision !== input.reviewedPlan.candidateRevision
+    || computed.plan.selectionRevision !== input.reviewedPlan.selectionRevision
+    || Boolean(computed.plan.candidateSelected) !== Boolean(input.reviewedPlan.candidateSelected)) {
     const failure: RuntimeSetupRunnerFailure = {
       stage,
       reasonCode: RUNTIME_SETUP_CONDITION_CONFLICT,
-      message: 'The candidate configuration was modified outside this task.',
+      message: 'The configuration or device selection changed after review.',
     };
     failTask(store, taskId, 'needs-attention', failure);
     return attention(failure, { candidateRevision: computed.candidate.revision });
@@ -1746,6 +1752,14 @@ export async function runRuntimeSetupPreparation(
     // the Commit: admission is re-checked between the two writes.
     const commitAdmission = await guardWrite(store, taskId, ports, { stage });
     if (!('task' in commitAdmission)) return commitAdmission;
+    if (prepared.impact.confirmationRequired && !input.reviewedPlan.candidateSelected) {
+      const failure: RuntimeSetupRunnerFailure = {
+        stage, reasonCode: RUNTIME_SETUP_CONDITION_CONFLICT,
+        message: 'This configuration now affects the device default. Review the change before continuing.',
+      };
+      failTask(store, taskId, 'needs-attention', failure);
+      return attention(failure);
+    }
     const committed = await ports.loadouts.commit(prepared.prepareId, prepared.impact.confirmationRequired === true);
     // Terminal protection: a task stopped during the Commit flight keeps its
     // stopped outcome instead of being rewritten back to preparing.

@@ -92,7 +92,7 @@ type Props = {
   busy: boolean;
   disabled: boolean;
   navigationContext: RuntimeConfigLoadoutNavigationContext | null;
-  onStart: (recipe: string, previous?: NimiMachineLoadout) => Promise<void>;
+  onStart: (loadout: NimiMachineLoadout, preferredOffers?: Readonly<Record<string, string>>) => Promise<void>;
   /** Uses the exact recipe recommendation after checking its preparation plan. */
   onEnable: (recipe: string, previous?: NimiMachineLoadout) => Promise<void>;
   /** Directly selects an existing configured Loadout (checking environment, impact confirmation, and CAS). */
@@ -204,7 +204,7 @@ export function RuntimeCapabilityDetail(props: Props) {
     backLabel={t('runtimeConfig.localModels.backToModels')}
     navigationContext={props.navigationContext ?? { capabilityContract: props.capability }}
     onBack={() => props.onSection('models')}
-    environmentWritesDisabled={props.disabled} onPrepareEnvironment={loadout => { void props.onStart(loadout.recipeId, loadout); }} onOpenModelMarket={props.onModelMarket} />;
+    environmentWritesDisabled={props.disabled} onPrepareLoadout={props.onStart} onOpenModelMarket={props.onModelMarket} />;
   const controlsDisabled = props.busy || props.disabled || Boolean(props.modelsLoading || props.modelsError || props.libraryLoading || props.libraryError);
   const showSearch = loadouts.length + props.recipes.length > 6;
   return (
@@ -279,7 +279,7 @@ export function RuntimeCapabilityDetail(props: Props) {
                             <StatusBadge tone={props.status.state === 'ready' ? 'success' : props.status.state === 'attention' ? 'warning' : 'neutral'} shape="soft" data-testid="capability-state-badge">{t(`runtimeConfig.capabilities.state.${props.status.state}`)}</StatusBadge>
                           </div>
                           {props.status.state !== 'ready' && !props.preparation ? (
-                            <Button tone="secondary" size="sm" disabled={controlsDisabled} onClick={() => { if (props.status.task) props.onTask(props.status.task.taskId); else void props.onStart(loadout.recipeId, loadout); }}>
+                            <Button tone="secondary" size="sm" disabled={controlsDisabled} onClick={() => { void props.onStart(loadout); }}>
                               {t(props.status.state === 'unknown' ? 'runtimeConfig.setupTask.checkPreparation' : 'runtimeConfig.setupTask.repairSetup')}
                             </Button>
                           ) : null}

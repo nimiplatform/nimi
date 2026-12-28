@@ -53,7 +53,7 @@ import type { LocalModelConfiguration } from './runtime-local-model-list.js';
 import { SavedConfigsView } from './runtime-config-page-loadouts.js';
 import { RuntimeProfileTaskView } from './runtime-profile-task-view.js';
 import { RuntimeSetupFailureMessage, runtimeSetupFailureText, type RuntimeSetupFailureNotice } from './runtime-setup-failure-message.js';
-import { resolveRuntimeSetupReturnTarget, returnFromRuntimeSetup } from './runtime-setup-task-open.js';
+import { openSavedLoadoutSetup, resolveRuntimeSetupReturnTarget, returnFromRuntimeSetup } from './runtime-setup-task-open.js';
 import { createRuntimeSetupTaskRunnerPorts, currentDesktopAccountIdForSetup } from './runtime-setup-task-ports.js';
 import {
   createRuntimeSetupCandidate,
@@ -272,17 +272,13 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
     visibleCapability && status?.state === 'unset'
       ? capabilityRecommendedRecipeOnDevice(visibleCapability, recipes, library.data?.assets ?? [], library.data?.catalog ?? [])
       : null;
-  const createSetupTask = async (targetCapability = visibleCapability) => {
-    const owner = props.profileUseOwner;
-    return store.createTask({
-      capabilityContract: targetCapability!,
-      source: {
-        ...(owner ?? { kind: 'runtime' as const }),
-        accountId: await currentDesktopAccountIdForSetup(store),
-        returnFocus: owner?.returnFocus ?? 'runtime.aiSettings',
-      },
-    });
-  };
+  const setupSource = async () => ({
+    ...(props.profileUseOwner ?? { kind: 'runtime' as const }),
+    accountId: await currentDesktopAccountIdForSetup(store),
+    returnFocus: props.profileUseOwner?.returnFocus ?? 'runtime.aiSettings',
+  });
+  const createSetupTask = async (targetCapability = visibleCapability) =>
+    store.createTask({ capabilityContract: targetCapability!, source: await setupSource() });
   // The setup task view shows the failure its task recorded, so the page
   // notice only carries a failure the opened task cannot show.
   const noticeUnlessShownByTask = (taskId: string, failure: RuntimeSetupFailureNotice) => {
@@ -309,42 +305,16 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
     reasonCode: extractNimiErrorFields(caught).reasonCode || undefined,
     diagnostic: extractNimiExecutionDiagnostic(caught),
   });
-  const onStart = async (recipeId?: string, previous?: NimiMachineLoadout, targetCapability = visibleCapability) => {
-    if (!targetCapability) return;
+  const onStart = async (loadout: NimiMachineLoadout, preferredOffers?: Readonly<Record<string, string>>) => {
+    if (busy || props.runtimeWritesDisabled) return;
+    const origin = navigation.getSnapshot().current;
     setBusy(true);
     setError(null);
     try {
-      const recipe = inventory.data?.recipes.find(item => item.capabilityContract === targetCapability && item.recipeId === recipeId);
-      if (recipeId && !previous) {
-        if (!recipe) throw new Error(t('runtimeConfig.product.recommendationUnavailable'));
-        if (!canBuildRecommendedPortableProfile(recipe, library.data?.catalog ?? [])) {
-          props.onOpenSavedConfigs({ capabilityContract: targetCapability, recipeId: recipe.recipeId, recipeRevision: recipe.revision });
-          return;
-        }
-      }
-      const task = await createSetupTask(targetCapability);
-      if (previous) {
-        // Point directly at the existing Loadout instead of creating a duplicate candidate.
-        store.updateTask(task.taskId, (current) => ({
-          candidateLoadoutId: previous.loadoutId,
-          candidateRevisionBaseline: previous.revision,
-          draft: {
-            ...(current.draft ?? {}),
-            route: 'local',
-            recipeId: previous.recipeId,
-            axes: previous.modelAxes
-              .filter((axis) => axis.modelAssetId && axis.expectedContentId)
-              .map(({ slotId, modelAssetId, expectedContentId }) => ({ slotId, modelAssetId, expectedContentId })),
-            options: previous.options as RuntimeSetupTaskDraft['options'],
-          },
-        }));
-        await resolveRuntimeSetupPreparation(store, task.taskId, ports);
-      } else if (recipe) {
-        const result = await createRecommendedCandidate(task.taskId, recipe);
-        if (result.status !== 'ok') noticeUnlessShownByTask(task.taskId, result.failure);
-        else await resolveRuntimeSetupPreparation(store, task.taskId, ports);
-      }
-      openSetupTask(task.taskId);
+      const source = await setupSource();
+      if (origin !== navigation.getSnapshot().current) return;
+      // The setup view resolves its review from the current Runtime state.
+      openSetupTask(openSavedLoadoutSetup(store, source, loadout, library.data?.catalog ?? [], preferredOffers));
     } catch (caught) {
       setError(toFailureNotice(caught));
     } finally {
@@ -361,23 +331,7 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
         resolveEnvironmentPlan: ports.environment.resolveEnvironmentPlan,
       });
       if (!envCheck.ready) {
-        // Environment needs installation/repair: open setup task directly against this existing Loadout (no duplicate).
-        const task = await createSetupTask(loadout.capabilityContract);
-        store.updateTask(task.taskId, (current) => ({
-          candidateLoadoutId: loadout.loadoutId,
-          candidateRevisionBaseline: loadout.revision,
-          draft: {
-            ...(current.draft ?? {}),
-            route: 'local',
-            recipeId: loadout.recipeId,
-            axes: loadout.modelAxes
-              .filter((axis) => axis.modelAssetId && axis.expectedContentId)
-              .map(({ slotId, modelAssetId, expectedContentId }) => ({ slotId, modelAssetId, expectedContentId })),
-            options: loadout.options as RuntimeSetupTaskDraft['options'],
-          },
-        }));
-        await resolveRuntimeSetupPreparation(store, task.taskId, ports);
-        openSetupTask(task.taskId);
+        await onStart(loadout);
         return;
       }
       requestImpact({
@@ -850,7 +804,7 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
                   backLabel={t('runtimeConfig.localModels.backToModels')}
                   onBack={onHome}
                   environmentWritesDisabled={props.runtimeWritesDisabled}
-                  onPrepareEnvironment={(loadout) => { void onStart(loadout.recipeId, loadout, loadout.capabilityContract); }}
+                  onPrepareLoadout={onStart}
                   onOpenModelMarket={props.onOpenModelMarket}
                 />
               ) : !visibleCapability && section === 'account-defaults' ? (
@@ -863,7 +817,7 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
                   navigationContext={props.savedConfigsContext}
                   onBack={onHome}
                   environmentWritesDisabled={props.runtimeWritesDisabled}
-                  onPrepareEnvironment={(loadout) => { void onStart(loadout.recipeId, loadout, loadout.capabilityContract); }}
+                  onPrepareLoadout={onStart}
                   onOpenModelMarket={props.onOpenModelMarket}
                 />
               ) : !visibleCapability ? (

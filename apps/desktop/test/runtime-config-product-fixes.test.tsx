@@ -640,6 +640,7 @@ test('returning from the model market refreshes an automatic loadout name and pr
       const render = (navigationContext: Props['navigationContext']) => ui.render(
         <QueryClientProvider client={queryClient}><TooltipProvider>
           <SavedConfigsView initialCreate capabilityContract="text.generate" navigationContext={navigationContext}
+            onPrepareLoadout={() => { throw new Error('The selected file is already installed.'); }}
             onBack={() => {}} onOpenModelMarket={context => { market = context; }} />
         </TooltipProvider></QueryClientProvider>, sdk);
       installed = false;
@@ -668,6 +669,58 @@ test('returning from the model market refreshes an automatic loadout name and pr
       assert.equal(input?.provenance?.[LOADOUT_DISPLAY_NAME_SOURCE_PROVENANCE_KEY], typedName === undefined ? 'auto' : 'user');
       await ui.render(<></>);
     }
+  });
+});
+
+test('saved setup actions open review for the exact loadout and chosen variant without direct installation', async () => {
+  await withRenderer(async ui => {
+    const { SavedConfigsView } = await import('../src/shell/renderer/features/runtime-config/runtime-config-page-loadouts.js');
+    const { TooltipProvider } = await import('@nimiplatform/kit/ui');
+    const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
+    const queryClient = new QueryClient();
+    const model = {
+      slotId: 'main.gguf', displayLabel: 'Model', presence: 'required', conditionalFeatures: [],
+      applicability: 'supported', reasons: [], modelContract: {}, recommendedContentIds: [], recommendedVariantIds: [],
+      offers: ['first', 'picked'].map(offerRef => ({
+        applicability: 'supported', reasons: [], candidate: { offerRef, title: offerRef, variantLabel: offerRef,
+          installable: true, installed: false, verified: true, sourceLabel: 'Catalog', tags: [], categories: [] },
+      })),
+    };
+    const recipe = { recipeId: 'text', title: 'Text recipe', capabilityContract: 'text.generate', revision: 'r1',
+      implementation: { implementationId: 'local.text', driverId: 'text', driverDialect: 'text/v1' },
+      applicability: 'supported', defaultOptions: {}, recommendedOptions: {}, slots: [model], reasons: [] };
+    const saved = {
+      loadoutId: 'saved', capabilityContract: recipe.capabilityContract, recipeId: 'text', recipeRevision: 'r1',
+      revision: 'saved-r4', displayName: 'Custom setup', options: { contextSize: 8192 }, provenance: {},
+      modelAxes: [{ ...model, resolution: 'unresolved', modelAssetId: '', expectedContentId: '' }],
+      validationState: 'unresolved', implementation: recipe.implementation, textBehaviors: [],
+      configuredFeatures: [], implementationSupportedFeatures: [], recipeCustody: [], reasons: [],
+    };
+    const writes: string[] = [];
+    const sdk = {
+      machineProduct: () => ({ local: { loadouts: {
+        get: async () => ({ loadouts: [saved], selections: [], selectionRevisions: {} }),
+        listRecipes: async () => [recipe],
+        update: async () => { writes.push('update'); },
+      } } }),
+      localEnvironmentRpc: () => ({
+        listModelAssets: async () => ({ assets: [] }), listVerifiedAssets: async () => ({ assets: [] }),
+        install: async () => { writes.push('install'); },
+      }),
+    };
+    const reviews: unknown[] = [];
+    ui.document.defaultView!.HTMLElement.prototype.scrollIntoView = () => {};
+    const show = (id?: string) => ui.render(<QueryClientProvider client={queryClient}><TooltipProvider>
+      <SavedConfigsView key={id ?? 'list'} initialLoadoutId={id} navigationContext={null}
+        onBack={() => {}} onOpenModelMarket={() => {}} onPrepareLoadout={(loadout, choices) => reviews.push([loadout, choices])} />
+    </TooltipProvider></QueryClientProvider>, sdk);
+    await show();
+    await ui.click('[data-testid="loadout-install-recommended:saved"]');
+    await show('saved');
+    await ui.click('[data-testid="loadout-model-card:main.gguf"] button');
+    await ui.click('[data-testid="loadout-model-picker:install:picked"] button');
+    assert.deepEqual(reviews, [[saved, undefined], [saved, { 'main.gguf': 'picked' }]]);
+    assert.deepEqual(writes, []);
   });
 });
 
@@ -779,6 +832,34 @@ test('missing-file recovery offers import and an explicit replacement review wit
     assert.equal(store.getTask(task.taskId)?.status, 'review');
     assert.equal(store.getTask(task.taskId)?.draft?.axes, undefined);
     assert.deepEqual(writes, ['prepare', 'commit-candidate']);
+  });
+});
+
+test('retrying a saved setup with a missing file keeps the current configuration and reviews its impact', async () => {
+  await withRenderer(async ui => {
+    const { RuntimeConfigSetupTaskView } = await import('../src/shell/renderer/features/runtime-config/runtime-config-setup-task-view.js');
+    const { store, task, ports, writes } = await setupReviewFixture();
+    const original = { loadoutId: 'original', capabilityContract: task.capabilityContract, recipeId: 'recipe-0',
+      displayName: 'Original setup', revision: 'rev-2', modelAxes: [], options: { contextSize: 8192 } };
+    store.updateTask(task.taskId, () => ({
+      candidateLoadoutId: original.loadoutId, candidateRevisionBaseline: original.revision,
+      status: 'failed', draft: { recipeId: original.recipeId, route: 'local', options: original.options },
+      failure: { stage: 'prepare', reasonCode: 'AI_LOADOUT_MODEL_ASSET_NOT_FOUND', message: 'missing' },
+    }));
+    const current: RuntimeSetupRunnerPorts = { ...ports, loadouts: { ...ports.loadouts,
+      get: async () => ({
+        loadouts: [original as never],
+        selections: [{ capabilityContract: task.capabilityContract, loadoutId: original.loadoutId, effectiveDefaults: {} }],
+        selectionRevisions: { [task.capabilityContract]: 'selection-1' },
+      }),
+    } };
+    await ui.render(<RuntimeConfigSetupTaskView taskId={task.taskId} store={store} ports={current} embedded onClose={() => {}} />);
+    await ui.click('[data-testid="runtime-setup-task-retry"]');
+    assert.equal(store.getTask(task.taskId)?.status, 'review');
+    assert.equal(store.getTask(task.taskId)?.candidateLoadoutId, original.loadoutId);
+    assert.deepEqual(store.getTask(task.taskId)?.draft?.options, original.options);
+    assert.match(ui.document.querySelector('[data-testid="runtime-setup-review-impact"]')!.textContent!, /reviewCurrentImpact/);
+    assert.deepEqual(writes, []);
   });
 });
 
