@@ -240,6 +240,7 @@ export function validateAppInfo(info) {
   validateEmbodimentFormats(info.embodiment_formats, info.app_access, info.carriers);
   validatePcWorkHandoffReceiver(info.accepts_pc_work_handoff, info.app_access, info.carriers);
   validatePartnerChatReceiver(info.accepts_partner_chat, info.app_access, info.carriers);
+  if (info.ai_slots === undefined) throw new Error('App info requires ai_slots');
   const slots = validateAiSlots(info.ai_slots);
   const derivedCaps = deriveCapabilityContractRefs(slots);
   const capRefs = refs(info.capability_contract_refs, 'capability_contract_refs');
@@ -248,9 +249,10 @@ export function validateAppInfo(info) {
   }
   if (info.remote_access !== undefined) {
     validateRemoteAccess(info.remote_access, info.app_access);
+    if (info.remote_access.mode == null) throw new Error('App info requires remote_access.mode');
   }
   storage(info.storage_policy);
-  if (info.author) text(info.author, 'author', 200);
+  if (info.author !== undefined && info.author !== '') text(info.author, 'author', 200);
   https(info.homepage_url, 'homepage_url');
   https(info.support_url, 'support_url');
   safetyProfile(info[SAFETY_PROFILE_FIELD], 'App info');
@@ -345,7 +347,7 @@ export function readAppInfo(root, targetId) {
         : { mode: 'direct' },
     } : {}),
     storage_policy: storage(manifest.storage_policy),
-    author: metadata.author || '',
+    author: metadata.author === undefined ? '' : metadata.author,
     homepage_url: https(metadata.homepage_url, 'homepage_url'),
     support_url: https(metadata.support_url, 'support_url'),
     ...(manifest.safety_profile === undefined ? {} : { [SAFETY_PROFILE_FIELD]: manifest.safety_profile }),

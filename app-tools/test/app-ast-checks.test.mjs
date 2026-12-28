@@ -424,6 +424,28 @@ test('validates remote_access.routes allowlist safety (blocks all * wildcards an
   assert.equal(valid.remote_access.routes.length, 4);
 });
 
+test('hybrid Web follows static Vite aliases independently of replacement casing', (t) => {
+  const dir = makeProject({
+    'src/main.web.ts': "import '@/session';",
+    'src/session.ts': "import '@nimiplatform/app-shell/runtime';",
+    'src/browser/session.ts': "import { waitForNimiShell } from '@nimiplatform/app-shell';",
+    'vite.web.config.ts': [
+      "import path from 'node:path';",
+      "const target = path.resolve(import.meta.dirname, 'src', 'browser', 'session.ts');",
+      "export default { resolve: { alias: [{ replacement: target, find: '@/session' }] } };",
+    ].join('\n'),
+  });
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const manifest = baseManifest({ carriers: ['native', 'web'] });
+  assert.deepEqual(runAppAstChecks(dir, manifest).errors, []);
+  const changes = new Map([
+    ['src/session.ts', 'export {};'],
+    ['src/browser/session.ts', "import '@nimiplatform/app-shell/runtime';"],
+    ['vite.web.config.ts', "export default { resolve: { alias: [{ find: /^@\\/session$/, replacement: './src/browser/session.ts' }] } };"],
+  ]);
+  assert.match(runAppAstChecks(dir, manifest, { plannedSources: changes }).errors.join('\n'), /src\/main\.web\.ts -> src\/browser\/session\.ts/u);
+});
+
 test('hybrid native+web apps block @nimiplatform/app-shell/runtime in web-only files, shared main.ts when main.desktop.ts exists, and dist-web JS chunks', () => {
   // 1. Clean hybrid layout passes (main.desktop.ts imports /runtime, main.ts & dist-web do not)
   const cleanHybrid = makeProject({
@@ -1212,11 +1234,35 @@ test('doctor scanner permits generic third-party gRPC API clients and Nuxt 4 .nu
       '}',
     ].join('\n'),
     'frontend/.nuxt/nuxt.d.ts': 'export {};\n',
+    'packages/web/.vite/deps/chunk.js': 'export const url = process.env.NIMI_RUNTIME_ENDPOINT;',
+    'packages/web/.turbo/cache/task.js': 'export const url = process.env.NIMI_RUNTIME_ENDPOINT;',
+    'packages/web/.tmp/entry.js': 'export const url = process.env.NIMI_RUNTIME_ENDPOINT;',
+    'packages/web/.svelte-kit/output/server.js': 'export const url = process.env.NIMI_RUNTIME_ENDPOINT;',
     'frontend/.nuxt/types/nitro-imports.d.ts': "export * from 'nitropack/dist/runtime/internal/app';\n",
+    'src/client.ts': [
+      "import { raw } from 'third-party-http';",
+      "// Old example: realm.raw.request('/api/human/me/permission-grants')",
+      "/* const runtimeEndpoint = process.env.NIMI_RUNTIME_ENDPOINT; */",
+      "raw.request('/api/workspaces');",
+    ].join('\n'),
+    'src/page.vue': '<!-- runtimeEndpoint --><script setup lang="ts">// NIMI_RUNTIME_ENDPOINT\nexport {}</script>',
   });
   try {
     const result = validateAppProjectInputs(genericGrpcDir, rawManifest, pkg, false);
     assert.equal(result.manifest.app_id, 'acme.grpc-studio');
+    for (const managed of [true, false]) {
+      const check = source => validateAppProjectInputs(genericGrpcDir, rawManifest, pkg, managed,
+        new Map([['src/client.ts', source]]));
+      assert.doesNotThrow(() => check("const raw = { request: fetch }; raw.request('/api/notes');"));
+      assert.throws(() => check("client.realm.raw.request<string>('/profile');"), /Realm raw request/u);
+      assert.throws(() => check("realm.unsafeRaw.request('/profile');"), /Realm raw request/u);
+      assert.throws(() => check("const raw = client.realm.raw; raw.request('/profile');"), /Realm raw request/u);
+      assert.throws(() => check("import { raw } from '@nimiplatform/sdk/realm'; raw.request('/profile');"), /Realm raw request/u);
+      assert.doesNotThrow(() => check("import { raw } from '@nimiplatform/sdk/realm'; function business(raw) { raw.request('/api/notes'); }"));
+      assert.throws(() => check("fetch('/api/human/me/permission-grants');"), /permission grant REST/u);
+      assert.throws(() => check('const runtimeEndpoint = process.env.NIMI_RUNTIME_ENDPOINT;'), /Runtime endpoint custody/u);
+      assert.doesNotThrow(() => check(null));
+    }
   } finally {
     rmSync(genericGrpcDir, { recursive: true, force: true });
   }

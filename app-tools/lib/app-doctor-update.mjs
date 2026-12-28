@@ -1,9 +1,9 @@
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { assertManifestAppAccessDeclaration } from './app-access-declaration.mjs';
-import { isNestedCargoBuildDir, runAppAstChecks } from './app-ast-checks.mjs';
+import { runAppAstChecks } from './app-ast-checks.mjs';
 import { NIMI_CODING_PACKAGE } from './app-dependency-combinations.mjs';
 import { readAppIntroduction, readAppStorefront } from './app-info.mjs';
 import { assertLifecycleGuidanceCurrent, LIFECYCLE_SKILL_PATH, lifecycleOwnerSteps, planLifecycleGuidance } from './app-lifecycle-guidance.mjs';
@@ -23,29 +23,6 @@ import {
 import { readMobileDevelopment } from './mobile-development.mjs';
 import { readLocalWebDevelopment, readWebDevelopment } from './web-development.mjs';
 
-const SCAN_EXCLUDED_ANY_DEPTH_DIRS = new Set(['.git', 'node_modules']);
-const SCAN_EXCLUDED_ROOT_DIRS = new Set([
-  '.turbo',
-  '.vite',
-  '.next',
-  '.nuxt',
-  '.output',
-  '.svelte-kit',
-  'build',
-  'coverage',
-  'dist',
-  'dist-electron',
-  'dist-electron-package',
-  'dist-mobile',
-  'dist-mobile-release',
-  'dist-web',
-  'docs',
-  'out',
-  'target',
-  '.tmp',
-]);
-const SCAN_EXCLUDED_FILES = new Set(['Cargo.lock', 'package-lock.json', 'pnpm-lock.yaml', 'yarn.lock']);
-const TEXT_EXTENSIONS = new Set(['.cjs', '.js', '.json', '.jsx', '.mjs', '.rs', '.toml', '.ts', '.tsx', '.vue', '.yaml', '.yml']);
 const PROTECTED_RUNTIME_GRPC_SOURCE_PATTERN = /\.(?:[cm]?[jt]sx?|vue|rs)$/iu;
 const PROTECTED_RUNTIME_GRPC_CLIENT_PATTERN = /@grpc\/grpc-js|\bgrpc\.credentials\.createInsecure\s*\(/u;
 const PROTECTED_RUNTIME_GRPC_TARGET_PATTERN = /\bnimi\.runtime\.v\d+\b|runtime\/v\d+\/|runtime-protobuf|@nimiplatform\/runtime|\bRuntime(?:Ai|Auth|App|Agent|Grant|Model|Workflow|Knowledge|Memory|Local|Connector|Audit|System|Health)Service\b|\b(?:NIMI_RUNTIME|nimiRuntime|nimi[_-]runtime|runtimeEndpoint|protectedRuntime|runtime[_-]?grpc)\b|\b(?:127\.0\.0\.1|localhost|\[::1\]):46371\b|['"`]x-nimi-/iu;
@@ -188,81 +165,6 @@ function ensureLockMatchesCurrentGenerator(lock, snapshot) {
   assertSameJson(lock.semantics, snapshot.lock.semantics, 'Scaffold semantics');
 }
 
-function isExcludedScanDir(name, depth) {
-  if (SCAN_EXCLUDED_ANY_DEPTH_DIRS.has(name)) return true;
-  return depth === 0 && (SCAN_EXCLUDED_ROOT_DIRS.has(name) || name.startsWith('dist-') || name.startsWith('.next-'));
-}
-
-function isNestedFrameworkBuildDir(name, fullPath) {
-  if (name === '.next' || name.startsWith('.next-')) {
-    return [fullPath, path.join(fullPath, 'dev')].some((output) => (
-      statSync(path.join(output, 'build-manifest.json'), { throwIfNoEntry: false })?.isFile()
-      && statSync(path.join(output, 'routes-manifest.json'), { throwIfNoEntry: false })?.isFile()
-      && statSync(path.join(output, 'server'), { throwIfNoEntry: false })?.isDirectory()
-      && statSync(path.join(output, 'static'), { throwIfNoEntry: false })?.isDirectory()
-    ));
-  }
-  if (name === '.nuxt') {
-    const hasNuxtDts = statSync(path.join(fullPath, 'nuxt.d.ts'), { throwIfNoEntry: false })?.isFile();
-    const hasNuxtJson = statSync(path.join(fullPath, 'nuxt.json'), { throwIfNoEntry: false })?.isFile();
-    const hasNuxtTypesOrTsconfig = statSync(path.join(fullPath, 'types'), { throwIfNoEntry: false })?.isDirectory()
-      || statSync(path.join(fullPath, 'tsconfig.json'), { throwIfNoEntry: false })?.isFile();
-    return Boolean(hasNuxtDts && (hasNuxtJson || hasNuxtTypesOrTsconfig));
-  }
-  if (isNestedCargoBuildDir(fullPath)) {
-    return true;
-  }
-  return false;
-}
-
-function isExcludedRelativeScanDir(relativeDir) {
-  const normalized = relativeDir.replace(/\\/gu, '/');
-  return (
-    /(?:^|\/)android\/app\/src\/main\/assets\/public(?:\/|$)/u.test(normalized)
-    || /(?:^|\/)android\/(?:.+\/)?build(?:\/|$)/u.test(normalized)
-    || /(?:^|\/)apps\/[^/]+\/out(?:\/|$)/u.test(normalized)
-    || /(?:^|\/)src\/dist(?:\/|$)/u.test(normalized)
-    || /(?:^|\/)\.output(?:\/|$)/u.test(normalized)
-  );
-}
-
-function isScannedTextPath(relativePath) {
-  const parts = relativePath.split('/');
-  const relativeDir = parts.slice(0, -1).join('/');
-  return !parts.slice(0, -1).some((part, index) => isExcludedScanDir(part, index))
-    && !isExcludedRelativeScanDir(relativeDir)
-    && !SCAN_EXCLUDED_FILES.has(parts.at(-1))
-    && !/^\.nimi\/(?:config|contracts|methodology|spec|local|cache)\//u.test(relativePath)
-    && TEXT_EXTENSIONS.has(path.extname(relativePath));
-}
-
-function collectTextFiles(rootDir) {
-  const results = [];
-  const walk = (currentDir, depth = 0) => {
-    for (const entry of readdirSync(currentDir, { withFileTypes: true })) {
-      const fullPath = path.join(currentDir, entry.name);
-      if (entry.isDirectory()) {
-        const relativeDir = path.relative(rootDir, fullPath).split(path.sep).join('/');
-        if (isExcludedScanDir(entry.name, depth)) continue;
-        if (isExcludedRelativeScanDir(relativeDir)) continue;
-        if (depth > 0 && isNestedFrameworkBuildDir(entry.name, fullPath)) continue;
-        if (existsSync(path.join(fullPath, '.git'))) continue;
-        if (existsSync(path.join(fullPath, 'pyvenv.cfg'))) continue;
-        walk(fullPath, depth + 1);
-        continue;
-      }
-      if (!entry.isFile()) continue;
-      const relativePath = path.relative(rootDir, fullPath).split(path.sep).join('/');
-      if (!isScannedTextPath(relativePath)) continue;
-      const stat = statSync(fullPath);
-      if (stat.size > 1024 * 1024) continue;
-      results.push(fullPath);
-    }
-  };
-  walk(rootDir);
-  return results;
-}
-
 function buildForbiddenPatterns() {
   return [
     ['first-party helper in third-party scaffold', /createLocalFirstPartyRuntimePlatformClient/],
@@ -309,7 +211,7 @@ function importsOnlyAppDesktopSources(root, importer, source, pattern, projectFi
 }
 
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-scaf-016b
-function scanForbiddenPatterns(targetDir, selectedLabels = null, plannedSources) {
+function validateProjectSources(targetDir, manifest, selectedLabels, failure, plannedSources) {
   const findings = [];
   const patterns = buildForbiddenPatterns();
   const testFileAllowedLabels = new Set([
@@ -325,36 +227,38 @@ function scanForbiddenPatterns(targetDir, selectedLabels = null, plannedSources)
     'renderer or app storage of protected material',
     'environment custody of protected material',
   ]);
-  const relativePaths = new Set(collectTextFiles(targetDir).map((filePath) => path.relative(targetDir, filePath).split(path.sep).join('/')));
-  for (const [relativePath, content] of plannedSources || []) {
-    if (content !== null && isScannedTextPath(relativePath) && Buffer.byteLength(content) <= 1024 * 1024) relativePaths.add(relativePath);
-  }
-  for (const relativePath of relativePaths) {
-    if (plannedSources?.has(relativePath) && plannedSources.get(relativePath) === null) continue;
-    const content = plannedSources?.has(relativePath)
-      ? Buffer.from(plannedSources.get(relativePath))
-      : readFileSync(path.join(targetDir, relativePath));
-    const text = content.toString('utf8');
+  const printer = ts.createPrinter({ removeComments: true });
+  const inspectText = ({ relativePath, text, scripts, markup, inspectScript, textFiles }) => {
     const isManagedReleaseWorkflow = relativePath === '.github/workflows/nimi-app-release.yml'
       && text.replaceAll('\r\n', '\n') === managedAppReleaseWorkflowSource(targetDir);
     const isTestFile = /^(?:test|tests)\//.test(relativePath) || /(?:^|\/)\w[^/]*\.(?:test|spec)\.[cm]?[jt]sx?$/i.test(relativePath);
     const isAgentSkillReference = /^(?:\.agents|\.claude)\/skills\//.test(relativePath);
+    if (selectedLabels && (isTestFile || isAgentSkillReference)) return;
+    let executable;
     for (const [label, pattern] of patterns) {
       if (selectedLabels && !selectedLabels.has(label)) continue;
-      if (selectedLabels && (isTestFile || isAgentSkillReference)) continue;
       if (isTestFile && testFileAllowedLabels.has(label)) continue;
       if (label === 'environment custody of protected material' && isManagedReleaseWorkflow) continue;
-      const matched = label === 'app-owned protected Runtime gRPC client'
-        ? hasProtectedRuntimeGrpcClientUsage(text, relativePath)
-        : pattern.test(text);
-      if (matched) {
-        if (label === 'Desktop private import'
-          && importsOnlyAppDesktopSources(targetDir, relativePath, text, pattern, relativePaths)) continue;
-        findings.push(`${relativePath}: ${label}`);
+      // The script visitor checks the actual Realm receiver.
+      if (label === 'Realm raw request bypass' && inspectScript && scripts.length) continue;
+      const matches = content => label === 'app-owned protected Runtime gRPC client'
+        ? hasProtectedRuntimeGrpcClientUsage(content, relativePath)
+        : pattern.test(content);
+      if (!matches(text)) continue;
+      // Reuse the script tree to discard comments only on candidate matches.
+      if (markup !== undefined || (scripts.length && /\/[*\/]/u.test(text))) {
+        executable ??= [markup, ...scripts.map(file => printer.printFile(file))].join('\n');
+        if (!matches(executable)) continue;
       }
+      if (label === 'Desktop private import'
+        && importsOnlyAppDesktopSources(targetDir, relativePath, executable ?? text, pattern, textFiles)) continue;
+      findings.push(`${relativePath}: ${label}`);
     }
-  }
-  return findings;
+  };
+  const ast = runAppAstChecks(targetDir, manifest, { plannedSources, inspectText });
+  if (!ast.ok) throw new Error(`App AST check failed: ${ast.errors.join('; ')}`);
+  if (findings.length) throw new Error(`${failure}: ${findings.join('; ')}`);
+  return ast;
 }
 
 function assertRequiredSupportFiles(targetDir, snapshot) {
@@ -501,14 +405,7 @@ export function validateAppProjectInputs(targetDir, rawManifest, packageJson, ma
   readAppIntroduction(targetDir, manifest);
   readAppStorefront(targetDir, manifest);
   assertCarrierDevelopmentInputs(targetDir, manifest, packageJson, managed);
-  const ast = runAppAstChecks(targetDir, manifest, { plannedSources });
-  if (!ast.ok) {
-    throw new Error(`App AST check failed: ${ast.errors.join('; ')}`);
-  }
-  const findings = scanForbiddenPatterns(targetDir, managed ? null : LOCAL_DEVELOPMENT_BYPASS_LABELS, plannedSources);
-  if (findings.length) {
-    throw new Error(`Forbidden App source patterns: ${findings.join('; ')}`);
-  }
+  const ast = validateProjectSources(targetDir, manifest, managed ? null : LOCAL_DEVELOPMENT_BYPASS_LABELS, 'Forbidden App source patterns', plannedSources);
   return { manifest, warnings: ast.warnings };
 }
 
@@ -559,14 +456,7 @@ function validateExistingSubmittedApp(targetDir) {
   const manifestSource = readFileSync(manifestPath, 'utf8');
   const manifest = parseAppManifestV2(manifestSource);
   assertProjectConfiguration(targetDir, manifest, false);
-  const ast = runAppAstChecks(targetDir, manifest);
-  if (!ast.ok) {
-    throw new Error(`App AST check failed: ${ast.errors.join('; ')}`);
-  }
-  const forbiddenFindings = scanForbiddenPatterns(targetDir, LOCAL_DEVELOPMENT_BYPASS_LABELS);
-  if (forbiddenFindings.length > 0) {
-    throw new Error(`Forbidden local-development bypasses detected: ${forbiddenFindings.join('; ')}`);
-  }
+  const ast = validateProjectSources(targetDir, manifest, LOCAL_DEVELOPMENT_BYPASS_LABELS, 'Forbidden local-development bypasses detected');
   return {
     targetDir,
     managed: false,
@@ -574,7 +464,7 @@ function validateExistingSubmittedApp(targetDir) {
     profile: manifest.profile,
     carriers: manifest.carriers,
     warnings: ast.warnings,
-    checkedFiles: collectTextFiles(targetDir).length,
+    checkedFiles: ast.checkedTextFiles,
   };
 }
 
@@ -600,14 +490,7 @@ function validateManagedProjectContent(targetDir, snapshot, runners) {
   validateManagedAppFiles(targetDir, snapshot);
   const pkg = readJsonFile(path.join(targetDir, 'package.json'), 'package.json');
   assertNimicodingProjectionCurrent(targetDir, pkg.devDependencies?.[NIMI_CODING_PACKAGE], runners);
-  const ast = runAppAstChecks(targetDir, manifest);
-  if (!ast.ok) {
-    throw new Error(`App AST check failed: ${ast.errors.join('; ')}`);
-  }
-  const forbiddenFindings = scanForbiddenPatterns(targetDir);
-  if (forbiddenFindings.length > 0) {
-    throw new Error(`Forbidden scaffold remnants detected: ${forbiddenFindings.join('; ')}`);
-  }
+  const ast = validateProjectSources(targetDir, manifest, null, 'Forbidden scaffold remnants detected');
   return ast.warnings;
 }
 

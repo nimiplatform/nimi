@@ -6,6 +6,8 @@ Build in your own repository. App Tools creates a starter or adds the Nimi guide
 - **Existing app** — [Connect one feature](https://docs.nimi.ai/build/#adopt). Prepare the manifest and app introduction, then preview changes with `pnpm exec nimi-app init --adopt --dry-run`.
 - **Ready to share** — [Package a desktop app](https://docs.nimi.ai/ship/desktop) or [publish a web build](https://docs.nimi.ai/ship/web-and-mobile). Review and public listing follow publication in your repository.
 
+For release tooling, import `validateAppInfo` from `@nimiplatform/app-tools/app-info` to check a parsed `app-info.json`. It checks the package format, including PC work and partner chat declarations. Public review also checks release notes, artifact identity and agreement across targets.
+
 ## 1. The Application Lifecycle
 
 Create a project, install its dependencies with `pnpm install`, and run `pnpm exec nimi-app init`. All carriers support `sync`, `check`, `dev`, `test`, `build`, and `check/pack --storefront`. Desktop carriers (`managed-web` and `native`) also use `pack --target` to build deterministic `.nimiapp` bundles.

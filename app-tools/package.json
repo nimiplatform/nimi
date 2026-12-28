@@ -37,6 +37,7 @@
     "nimi-app": "./bin/nimi-app.mjs"
   },
   "exports": {
+    "./app-info": "./lib/app-info.mjs",
     "./tunnel-reserved-paths": "./lib/tunnel-reserved-paths.json",
     "./storefront/manifest": "./lib/public-storefront.mjs",
     "./storefront/verify": "./lib/storefront-release-verification.mjs",

@@ -1,5 +1,5 @@
 import { PNG } from 'pngjs';
-import { readAppInfo, readAppIntroduction, validateAppIcon, validateAppInfo } from '../lib/app-info.mjs';
+import { readAppInfo, readAppIntroduction, validateAppIcon, validateAppInfo } from '@nimiplatform/app-tools/app-info';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -790,6 +790,11 @@ test('chat handoff requires explicit receiver access and survives Native packagi
   assert.equal(parseYaml(entries.get('nimi.app.yaml').bytes.toString('utf8')).accepts_partner_chat, true);
   assert.equal(info.accepts_partner_chat, true);
   assert.equal(info.accepts_pc_work_handoff, undefined);
+  assert.throws(() => validateAppInfo({ ...info, ai_slots: undefined }), /ai_slots/);
+  for (const author of [null, false, 0]) {
+    assert.throws(() => validateAppInfo({ ...info, author }), /author/);
+  }
+  assert.throws(() => validateAppInfo({ ...info, remote_access: {} }), /remote_access.mode/);
   assert.throws(() => validateAppInfo({ ...info, accepts_partner_chat: 'true' }), /boolean/);
 });
 
