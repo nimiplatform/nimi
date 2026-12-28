@@ -2,12 +2,53 @@ package app
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
 )
+
+func TestLocalSQLiteStoresUseDistinctFilesInLiteralDirectory(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"state#1", "state%20one"} {
+		t.Run(name, func(t *testing.T) {
+			dir := filepath.Join(root, name)
+			identity, err := localappkernel.ValidateVerifiedWindowsInteractiveUserSID("S-1-5-21-100-200-300-1001")
+			if err != nil {
+				t.Fatal(err)
+			}
+			kernel, err := localappkernel.OpenEnvironmentSQLite(t.Context(), dir, identity, localappkernel.Options{DataRoot: root, HostInstallID: "test-host"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = kernel.Close() }()
+			store, err := openDirectLocalDevelopmentStore(filepath.Join(dir, "local-development.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = store.Close() }()
+			anchor, err := protectedlocal.NewFileAnchorStore(filepath.Join(dir, "anchor"), make([]byte, 32))
+			if err != nil {
+				t.Fatal(err)
+			}
+			ledger, err := protectedlocal.OpenLedger(t.Context(), protectedlocal.LedgerOptions{
+				Path: filepath.Join(dir, protectedlocal.LedgerFilename), AnchorStore: anchor, RecordMACKey: make([]byte, 32),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = ledger.Close() }()
+			for _, file := range []string{"local-app-kernel.db", "local-development.db", protectedlocal.LedgerFilename} {
+				if info, err := os.Stat(filepath.Join(dir, file)); err != nil || info.Size() == 0 {
+					t.Errorf("expected initialized database %s in %s: %v", file, dir, err)
+				}
+			}
+		})
+	}
+}
 
 func TestLocalDevelopmentModeAndLaunchCarryNoAccountDecision(t *testing.T) {
 	store, err := openDirectLocalDevelopmentStore(filepath.Join(t.TempDir(), "local-development.db"))

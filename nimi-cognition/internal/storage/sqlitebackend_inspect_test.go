@@ -2,10 +2,29 @@ package storage
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestRuntimeSourceStoresUseLiteralDirectories(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"source#1", "source#2", "source%20one"} {
+		dir := filepath.Join(root, name)
+		backend, err := NewRuntimeSourceBackend(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := backend.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if info, err := os.Stat(filepath.Join(dir, runtimeSourceSQLiteFileName)); err != nil || info.Size() == 0 {
+			t.Errorf("expected initialized source database in %s: %v", dir, err)
+		}
+	}
+}
 
 func TestInspectRuntimeSourceStateRejectsCorruptCurrentScopeUnits(t *testing.T) {
 	backend, err := NewRuntimeSourceBackend(t.TempDir())

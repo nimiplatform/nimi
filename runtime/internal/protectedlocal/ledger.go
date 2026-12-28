@@ -17,6 +17,8 @@ import (
 	"time"
 
 	_ "modernc.org/sqlite"
+
+	"github.com/nimiplatform/nimi/runtime/internal/runtimepersistence"
 )
 
 const (
@@ -68,7 +70,7 @@ func OpenLedger(ctx context.Context, options LedgerOptions) (*Ledger, error) {
 	if options.Now == nil {
 		options.Now = time.Now
 	}
-	dsn := fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=foreign_keys(ON)&_pragma=busy_timeout(%d)&_pragma=synchronous(FULL)&_txlock=immediate", filepath.ToSlash(path), ledgerBusyTimeoutMS)
+	dsn := runtimepersistence.SQLiteFileURI(path, fmt.Sprintf("_pragma=journal_mode(WAL)&_pragma=foreign_keys(ON)&_pragma=busy_timeout(%d)&_pragma=synchronous(FULL)&_txlock=immediate", ledgerBusyTimeoutMS))
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fail(ReasonProtectedLocalLedgerUnavailable, true, "restart_runtime_service", fmt.Errorf("open protected-local sqlite: %w", err))

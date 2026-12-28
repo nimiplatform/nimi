@@ -18,6 +18,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/nimiplatform/nimi/runtime/internal/apphostprofile"
+	"github.com/nimiplatform/nimi/runtime/internal/runtimepersistence"
 )
 
 const identifierAllocationAttempts = 8
@@ -150,7 +151,7 @@ func openSQLite(ctx context.Context, databasePath string, identity VerifiedLocal
 		return nil, err
 	}
 	packageRoot := filepath.Join(dataRoot, "apps", "packages")
-	dsn := "file:" + filepath.ToSlash(absolutePath) + "?_pragma=foreign_keys(ON)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_txlock=immediate"
+	dsn := runtimepersistence.SQLiteFileURI(absolutePath, "_pragma=foreign_keys(ON)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_txlock=immediate")
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open registered App sqlite: %w", err)

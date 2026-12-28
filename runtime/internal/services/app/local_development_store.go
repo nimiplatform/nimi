@@ -14,6 +14,7 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
+	"github.com/nimiplatform/nimi/runtime/internal/runtimepersistence"
 	_ "modernc.org/sqlite"
 )
 
@@ -106,7 +107,8 @@ func openLocalDevelopmentStoreWithMode(path string, direct bool) (*localDevelopm
 	if !filepath.IsAbs(cleaned) || filepath.Base(cleaned) != "local-development.db" {
 		return nil, fmt.Errorf("%w: fixed absolute local-development.db path is required", errLocalDevelopmentInvalid)
 	}
-	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(cleaned)+"?_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_pragma=busy_timeout(5000)")
+	dsn := runtimepersistence.SQLiteFileURI(cleaned, "_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_pragma=busy_timeout(5000)")
+	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open local-development technical store: %w", err)
 	}

@@ -4,8 +4,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 
 	_ "modernc.org/sqlite"
 )
@@ -22,7 +24,10 @@ func NewRuntimeSourceBackend(rootDir string) (*SQLiteBackend, error) {
 	if err := os.MkdirAll(rootDir, dirPerm); err != nil {
 		return nil, fmt.Errorf("storage: create root: %w", err)
 	}
-	storePath := filepath.Join(rootDir, runtimeSourceSQLiteFileName)
+	storePath, err := filepath.Abs(filepath.Join(rootDir, runtimeSourceSQLiteFileName))
+	if err != nil {
+		return nil, fmt.Errorf("storage: resolve runtime source path: %w", err)
+	}
 	_, statErr := os.Stat(storePath)
 	existing := statErr == nil
 	if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
@@ -31,8 +36,14 @@ func NewRuntimeSourceBackend(rootDir string) (*SQLiteBackend, error) {
 	// Source replacement reads the current generation before writing. Reserve
 	// the writer at BEGIN so concurrent Agent rebuilds wait before taking their
 	// snapshot, rather than failing a deferred read-to-write upgrade with BUSY.
-	dsn := "file:" + storePath +
-		"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(on)&_txlock=immediate"
+	uriPath := filepath.ToSlash(storePath)
+	if !strings.HasPrefix(uriPath, "/") {
+		uriPath = "/" + uriPath
+	}
+	dsn := (&url.URL{
+		Scheme: "file", Path: uriPath,
+		RawQuery: "_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(on)&_txlock=immediate",
+	}).String()
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("storage: open runtime source sqlite: %w", err)
