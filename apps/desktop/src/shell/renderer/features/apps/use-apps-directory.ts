@@ -28,7 +28,7 @@ export async function readStorefront<T>(
   cache: AppsPresentationCache,
   key: string,
   fetch: () => Promise<T>,
-  options: { reuse?: boolean; allowRecent?: boolean; slug?: string } = {},
+  options: { reuse?: boolean; allowRecent?: boolean; slug?: string; signal?: AbortSignal } = {},
 ): Promise<Read<T>> {
   let saved: Saved<T> | undefined;
   const cacheable = ({ value }: Saved<T>) => !isDetail(value) || isStorefrontDetailReady(value);
@@ -43,6 +43,7 @@ export async function readStorefront<T>(
       revalidateOnRestore: true,
       timeoutMs: 9_000,
       cacheFailures: false,
+      signal: options.signal,
       onCached: previous => { if (cacheable(previous)) saved = previous; },
     });
     if (!cacheable(current)) await discard();
@@ -80,6 +81,7 @@ export function useAppsDirectory(
   });
   const [listing, setListing] = useState<Listing>();
   const [failed, setFailed] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [targets, setTargets] = useState(new Map<string, ApprovedAppCatalogTarget>());
   const [changedSlug, setChangedSlug] = useState<string>();
   const [versionRefresh, setVersionRefresh] = useState(0);
@@ -127,7 +129,7 @@ export function useAppsDirectory(
   useEffect(() => {
     const abort = new AbortController();
     const revision = withdrawalRevision.current;
-    void readStorefront(cache, 'home', () => source.home(abort.signal))
+    void readStorefront(cache, 'home', () => source.home(abort.signal), { signal: abort.signal })
       .then(result => {
         if (abort.signal.aborted) return;
         setHome(result);
@@ -143,17 +145,19 @@ export function useAppsDirectory(
   useEffect(() => {
     const abort = new AbortController();
     setFailed(false);
+    setRefreshing(true);
     setTargets(new Map());
     const start = () => {
       const revision = withdrawalRevision.current;
       const previous = cache.peek<Saved<StorefrontPage>>('storefront:' + key);
-      void readStorefront(cache, key, () => readDirectoryListing(source, query, abort.signal, previous?.value))
+      void readStorefront(cache, key, () => readDirectoryListing(source, query, abort.signal, previous?.value), { signal: abort.signal })
         .then(result => {
           if (abort.signal.aborted) return;
           setListing({ ...result, key, batch: result.value.products });
           if (!result.recentAt) restoreListed(revision, result.value.products);
         })
-        .catch(() => { if (!abort.signal.aborted) setFailed(true); });
+        .catch(() => { if (!abort.signal.aborted) setFailed(true); })
+        .finally(() => { if (!abort.signal.aborted) setRefreshing(false); });
     };
     const timer = window.setTimeout(start, query.q ? 160 : 0);
     return () => {
@@ -194,7 +198,7 @@ export function useAppsDirectory(
         const appended = await continueStorefront(source, query, current.value, abort.signal);
         batch = appended.batch;
         return appended.value;
-      }, { allowRecent: false });
+      }, { allowRecent: false, signal: abort.signal });
       if (!abort.signal.aborted) {
         setListing({ key, batch, ...result });
         restoreListed(revision, batch);
@@ -284,8 +288,9 @@ export function useAppsDirectory(
     refreshFailed: Boolean(current && (failed || (current === listing && recentAt))),
     products: products ?? [],
     home: home?.value ?? null,
+    revisionMismatch: Boolean(!refreshing && homeRead && !home),
     api, hostTarget, targets, recentAt, unavailable, webUnavailable, webExpired,
-    more: current?.value.next && !current.recentAt
+    more: current?.value.next && !current.recentAt && !refreshing && !failed
       ? { loading: current.more === 'loading', failed: current.more === 'failed', load }
       : undefined,
   };

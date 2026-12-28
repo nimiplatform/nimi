@@ -577,9 +577,9 @@ function AppsHome({
           {t('Apps.library.pageTitle')}
         </h1>
         <div className="flex min-w-0 items-center gap-2">
-          {unifiedDirectory.webExpired && !directoryFailed && (
+          {(unifiedDirectory.webExpired || unifiedDirectory.revisionMismatch) && !directoryFailed && (
             <Button tone="secondary" size="sm" onClick={onRetry} data-testid="apps-directory-recheck">
-              {t('Apps.unified.checkAvailability')}
+              {t(unifiedDirectory.revisionMismatch ? 'Common.refresh' : 'Apps.unified.checkAvailability')}
             </Button>
           )}
           {downloads ? (

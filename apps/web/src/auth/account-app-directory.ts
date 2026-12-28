@@ -43,7 +43,7 @@ export function useAccountAppHome() {
 }
 
 export function useAccountAppDirectory(filters: StorefrontFilters) {
-  const { cache, home, homeError, refreshHome } = useAccountAppHome();
+  const { cache, home, homeError, refreshHome, refreshing } = useAccountAppHome();
   const [listRetry, setListRetry] = useState(0);
   const pageRequest = useRef<AbortController | null>(null);
   const filterKey = JSON.stringify({ ...filters, q: filters.q?.trim() || undefined });
@@ -112,10 +112,12 @@ export function useAccountAppDirectory(filters: StorefrontFilters) {
     cache.invalidateDirectory(query.params);
     setListRetry(t => t + 1);
   }
+  const revisionMismatch = Boolean(home && currentPage && home.revision !== currentPage.revision);
   return {
     // Avoid mixing a new page with shelves from a retired directory revision.
     taxonomy: home?.taxonomy,
-    home: !currentPage || home?.revision === currentPage.revision ? home : undefined,
+    home: revisionMismatch ? undefined : home,
+    revisionMismatch: revisionMismatch && !loading && !refreshing,
     page: currentPage,
     loading,
     listError,

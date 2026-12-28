@@ -507,6 +507,9 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
       await act(async () => retry()!.click());
       assert.equal(allRetries, 2);
       assert.equal(retries, 1, 'when both reads failed, use the combined retry only');
+      await render({ projection: ready, unifiedDirectory: { ...directory, home: null, revisionMismatch: true }, onRetry });
+      await act(async () => doc.querySelector<HTMLButtonElement>('[data-testid="apps-directory-recheck"]')!.click());
+      assert.equal(allRetries, 3);
       t.mock.timers.reset();
     });
   });
@@ -2508,6 +2511,72 @@ it('removes a withdrawn detail from discovery and opens the local copy from the 
     const row = doc.querySelector<HTMLButtonElement>('[data-testid="apps-rail-app-nimi.notes"]')!;
     await act(async () => row.click());
     assert.deepEqual(opened, ['verified:nimi.notes/details']);
+  });
+});
+
+it('replaces a pending append and a pending refresh without losing the latest directory', async () => {
+  const old = makeProduct({ app_id: 'nimi.old', slug: 'old', display_name: 'Old' });
+  const fresh = makeProduct({ app_id: 'nimi.fresh', slug: 'fresh', display_name: 'Fresh' });
+  const page: StorefrontPage = { schema_version: 2, revision: REVISION, products: [old], next: 'old-cursor' };
+  const latest = { ...page, products: [fresh], revision: 'd'.repeat(64), next: 'new-cursor' };
+  const append = Promise.withResolvers<StorefrontPage>();
+  const refresh = Promise.withResolvers<StorefrontPage>();
+  const home = Promise.withResolvers<StorefrontHome>();
+  const calls: (string | undefined)[] = [];
+  let generation = 0;
+  const source: StorefrontDirectory = {
+    home: async () => generation === 1 ? home.promise : { ...makeHome(), revision: generation ? latest.revision : 'c'.repeat(64) },
+    list: async ({ after }) => {
+      calls.push(after);
+      if (after) return append.promise;
+      if (generation === 3) throw Error('offline');
+      return generation === 1 ? refresh.promise : generation === 2 ? latest : page;
+    },
+    detail: async () => makeDetail(old),
+  };
+  const catalog = async () => ({ hostTarget: 'windows-x86_64', targets: [], status: 'loaded' as const, updatedAtUnixMs: 1, refreshInProgress: false });
+  const store = createAppStore();
+  const client = new QueryClient();
+  let directory!: UnifiedDirectoryState;
+  function View() {
+    directory = useAppsDirectory(source, {}, generation, 'windows-x86_64', catalog);
+    return null;
+  }
+  await withDom(async dom => {
+    const root = createRoot(dom.window.document.getElementById('root')!);
+    const show = async (next: number) => {
+      generation = next;
+      await act(async () => root.render(<AppStoreProvider store={store}><QueryClientProvider client={client}>
+        <View />
+      </QueryClientProvider></AppStoreProvider>));
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+    };
+    try {
+      await show(0);
+      assert.equal(directory.home, null);
+      assert.equal(directory.revisionMismatch, true);
+      await act(async () => { void directory.more!.load(); });
+      await show(1);
+      assert.deepEqual(calls, [undefined, 'old-cursor', undefined]);
+      assert.equal(directory.more, undefined, 'the previous cursor is unavailable during refresh');
+      await show(2);
+      assert.deepEqual(directory.products, [fresh]);
+      assert.equal(directory.revisionMismatch, false);
+      assert.equal(directory.home?.revision, latest.revision);
+      assert.ok(directory.more);
+      await act(async () => {
+        append.resolve({ ...page, next: null });
+        refresh.resolve(page);
+        home.resolve(makeHome());
+      });
+      await show(3);
+      assert.ok(directory.recentAt);
+      assert.deepEqual(directory.products, [fresh], 'late results cannot replace the offline snapshot');
+    } finally {
+      await act(async () => root.unmount());
+      store.navigation.dispose();
+      client.clear();
+    }
   });
 });
 

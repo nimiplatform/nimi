@@ -34,6 +34,7 @@ export type UnifiedDirectoryState = {
   readonly unavailable?: ReadonlySet<string>;
   readonly webUnavailable?: ReadonlySet<string>;
   readonly webExpired?: boolean;
+  readonly revisionMismatch?: boolean;
   readonly targets?: ReadonlyMap<string, import('@nimiplatform/sdk/runtime/wire-types').ApprovedAppCatalogTarget>;
   readonly more?: { loading: boolean; failed: boolean; load: () => void };
   readonly hostTarget?: string | null;

@@ -387,7 +387,7 @@ function HomeStorefrontDetail({
   async function handleResume() {
     const peer = manager.connection;
     if (!peer || !bindingId) return;
-    let requested = false;
+    let refreshSource = false;
     await manager.action(async () => {
       const [source, access] = await Promise.all([
         verifyPublishedSource(product),
@@ -401,13 +401,15 @@ function HomeStorefrontDetail({
         source,
         Date.now(),
       );
-      if (peer.closed || current.status !== 'paused' || !source || !isPublished(product)) return;
-      await manager.pauseSource(peer, source.clientId, false);
-      requested = true;
+      if (peer.closed) return;
+      if (current.status === 'paused' && source && isPublished(product)) {
+        await manager.pauseSource(peer, source.clientId, false);
+      }
+      refreshSource = true;
     });
     // The manager already installs the latest access receipt. Refresh only
-    // the independently verified publication after the action has finished.
-    if (requested) onBumpSources();
+    // the publication, including when a changed source prevented resuming.
+    if (refreshSource) onBumpSources();
   }
 
   const statusMeta = ACCESS_STATUS_META[projected.status];
@@ -455,7 +457,8 @@ function HomeStorefrontDetail({
 
       {ready && entry.kind === 'verify' && (
         <InlineAlert tone="warning">
-          {locale === 'zh' ? '网页版入口待核验。请刷新以检查当前版本和接入状态。'
+          {projected.status === 'updated' && isPublished(product) ? c('appsConfirmSource')
+            : locale === 'zh' ? '网页版入口待核验。请刷新以检查当前版本和接入状态。'
             : 'Web access needs verification. Refresh to check the current version and access status.'}
           {!isPublished(product) && (locale === 'zh' ? '仍无法确认时，请检查设备的日期和时间。'
             : ' If it still cannot be verified, check your device’s date and time.')}
@@ -656,7 +659,7 @@ function AccountAppDiscovery({ locale }: { locale: 'zh' | 'en' }) {
     },
   });
   const recent = !filtered && !shelf ? cache.recentProducts() : [];
-  const needsRefresh = products.some(product => product.web && resolveEntry(product).kind === 'verify');
+  const needsRefresh = directory.revisionMismatch || products.some(product => product.web && resolveEntry(product).kind === 'verify');
   const { listError, homeError, loading, page, retry } = directory;
   const error = listError && !page
     ? (zh ? '暂时无法读取应用目录。' : 'The app catalog could not be loaded.')

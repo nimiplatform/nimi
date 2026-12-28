@@ -329,6 +329,22 @@ it('keeps the last page after an append failure, retries the cursor and restarts
   expect(requests).toEqual([home, base, base + '?after=cursor', base + '?after=third', base + '?after=third', base]);
 });
 
+it('keeps an updated list visible and offers a refresh to recover matching recommendations', async () => {
+  const revision = 'c'.repeat(64);
+  const recommendations = { ...appHome, shelves: [
+    { id: 'today', kind: 'featured', layout: 'grid', title: { en: 'Today' }, items: [garden] },
+  ] };
+  const readHome = vi.fn().mockReturnValueOnce(json(recommendations)).mockReturnValueOnce(json({ ...recommendations, revision }));
+  await mount(url => url === home ? readHome() : json({ ...first, revision }));
+  await advance();
+  expect(cards()).toEqual(['studio.garden']);
+  expect(host.textContent).not.toContain('Today');
+  await press('Refresh');
+  await advance();
+  expect(requests).toEqual([home, base, home, base]);
+  expect(host.textContent).toContain('Today');
+});
+
 it('ignores a late append and replaces a still-fresh second page on explicit refresh', async () => {
   const late = pendingResponse();
   const list = vi.fn().mockReturnValueOnce(json(first, 59)).mockReturnValueOnce(json(second))
@@ -380,7 +396,8 @@ it('requires the current source revision on refresh and again before resuming a 
   manager.access.sources = [{ ...source, state: RemoteSourceAccessState.PAUSED, sourceRevision: '2' }];
   manager.refreshAccess.mockResolvedValue(manager.access);
   verify.mockResolvedValueOnce({ ...source, sourceRevision: 1 })
-    .mockResolvedValueOnce(source).mockResolvedValueOnce({ ...source, sourceRevision: 3 });
+    .mockResolvedValueOnce(source).mockResolvedValueOnce({ ...source, sourceRevision: 3 })
+    .mockResolvedValueOnce({ ...source, sourceRevision: 3 });
   await mount(() => json(detail), '/account/apps/garden?lang=en');
   expect(detailLaunch()).toBeNull();
   expect(host.textContent).not.toContain('Resume access');
@@ -388,7 +405,10 @@ it('requires the current source revision on refresh and again before resuming a 
   expect(verify).toHaveBeenCalledTimes(2);
   expect(detailLaunch()).toBeNull();
   await press('Resume access');
-  expect(verify).toHaveBeenCalledTimes(3);
+  expect(verify).toHaveBeenCalledTimes(4);
+  expect(host.textContent).toContain('Source updated');
+  expect(host.textContent).toContain('Review and confirm this source');
+  expect(host.textContent).not.toContain('Resume access');
   expect(manager.pauseSource).not.toHaveBeenCalled();
 });
 

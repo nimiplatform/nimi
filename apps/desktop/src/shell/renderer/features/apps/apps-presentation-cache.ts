@@ -109,6 +109,7 @@ export class AppsPresentationCache {
     readonly timeoutMs?: number;
     readonly onCached?: (value: T) => void;
     readonly persist?: boolean;
+    readonly signal?: AbortSignal;
   }): Promise<T> {
     const scopedKey = JSON.stringify([this.options.scope ?? '', key]);
     const now = this.options.now ?? Date.now;
@@ -125,6 +126,7 @@ export class AppsPresentationCache {
       if (this.diskReads.get(scopedKey) !== read) cached = undefined;
       if (cached?.key !== scopedKey || !Number.isFinite(cached.savedAt)) cached = undefined;
     }
+    options.signal?.throwIfAborted();
     if (cached) {
       options.onCached?.(cached.value as T);
       if ((memoryHit || !options.revalidateOnRestore) && now() - cached.savedAt < options.maxAgeMs
@@ -134,7 +136,15 @@ export class AppsPresentationCache {
     if (failure && failure.until > now()) throw failure.error;
     let request = this.pending.get(scopedKey);
     if (!request) {
-      request = this.schedule(() => bounded(load(), options.timeoutMs ?? this.options.timeoutMs ?? 5_000)).then(value => {
+      // A cancelled directory read must release its key immediately, even when
+      // the host continues the IPC call. Keep the last completed row intact.
+      const cancel = () => {
+        if (this.pending.get(scopedKey) === request) this.pending.delete(scopedKey);
+      };
+      request = this.schedule(() => {
+        options.signal?.throwIfAborted();
+        return bounded(load(), options.timeoutMs ?? this.options.timeoutMs ?? 5_000);
+      }).then(value => {
         if (this.pending.get(scopedKey) !== request || options.cacheValue?.(value) === false) return value;
         const row = { key: scopedKey, value, savedAt: now() };
         this.diskReads.delete(scopedKey);
@@ -147,17 +157,18 @@ export class AppsPresentationCache {
         }
         return value;
       }).catch(error => {
-        if (options.cacheFailures === false) throw error;
+        if (this.pending.get(scopedKey) !== request || options.cacheFailures === false) throw error;
         this.failures.set(scopedKey, { until: now() + 30_000, error });
         while (this.failures.size > 128) this.failures.delete(this.failures.keys().next().value!);
         throw error;
       }).finally(() => {
-        // A withdrawal also invalidates callers that were already waiting,
-        // including those holding an older value for an offline fallback.
-        if (this.pending.get(scopedKey) !== request) throw new DOMException('App information was withdrawn', 'AbortError');
+        options.signal?.removeEventListener('abort', cancel);
+        // Neither cancellation nor withdrawal may trigger an offline fallback.
+        if (this.pending.get(scopedKey) !== request) throw new DOMException('App information read was invalidated', 'AbortError');
         this.pending.delete(scopedKey);
       });
       this.pending.set(scopedKey, request);
+      options.signal?.addEventListener('abort', cancel, { once: true });
     }
     return request as Promise<T>;
   }
