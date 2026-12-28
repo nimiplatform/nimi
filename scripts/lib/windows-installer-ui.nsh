@@ -94,8 +94,10 @@ LangString InstallInUse ${LANG_ENGLISH} "Quit Home and all Nimi Apps, then run t
 LangString InstallInUse ${LANG_SIMPCHINESE} "请先退出 Home 和所有 Nimi 应用，再重新运行此安装程序。"
 LangString PriorServiceConflict ${LANG_ENGLISH} "An existing NimiRuntime service or incompatible older Nimi version was found on this computer and cannot be upgraded in place.$\r$\n$\r$\nUninstall the older Nimi version (or remove a legacy local-development NimiRuntime service) first, then run this installer again. Your user data was not changed."
 LangString PriorServiceConflict ${LANG_SIMPCHINESE} "这台电脑上已存在不兼容的旧版 Nimi 或本地开发版 NimiRuntime 服务，无法直接覆盖安装。$\r$\n$\r$\n请先卸载旧版 Nimi（若曾安装过本地开发版服务，请先停止并删除旧的 NimiRuntime 服务），再重新运行此安装程序。你的用户数据未被修改。"
-LangString VersionConflict ${LANG_ENGLISH} "A newer version or a different build of Nimi is already installed.$\r$\n$\r$\nQuit Home and all Nimi Apps, uninstall Nimi from Installed apps first, then run this installer again."
-LangString VersionConflict ${LANG_SIMPCHINESE} "这台电脑上已安装更新版本或不同构建的 Nimi。$\r$\n$\r$\n请先退出 Home 和所有 Nimi 应用，在“已安装的应用”中卸载现有版本后，再重新运行此安装程序。"
+LangString VersionConflict ${LANG_ENGLISH} "This update is incompatible with the installed version of Nimi. Check for updates again in Home."
+LangString VersionConflict ${LANG_SIMPCHINESE} "此更新与已安装的 Nimi 版本不兼容。请在 Home 中重新检查更新。"
+LangString RepairActiveVersion ${LANG_ENGLISH} "The active version of Nimi has missing or damaged files. Repair it using the latest official installer."
+LangString RepairActiveVersion ${LANG_SIMPCHINESE} "当前使用的 Nimi 版本有文件缺失或损坏，请使用最新的正式安装包修复。"
 LangString SetupFailed ${LANG_ENGLISH} "Quit Nimi Home and all Nimi Apps, then try again with the latest full installer."
 LangString SetupFailed ${LANG_SIMPCHINESE} "请退出 Nimi Home 和所有 Nimi 应用，再用最新的完整安装包重试。"
 
@@ -120,7 +122,11 @@ Function CheckInstallResult
   ${ElseIf} $2 = 38
     StrCpy $installIssue "$(PriorServiceConflict)"
   ${ElseIf} $2 = 39
+    StrCpy $installIssue "$(SetupFailed)"
+  ${ElseIf} $2 = 42
     StrCpy $installIssue "$(VersionConflict)"
+  ${ElseIf} $2 = 43
+    StrCpy $installIssue "$(RepairActiveVersion)"
   ${ElseIf} $installIssue == ""
     StrCpy $installIssue "$(SetupFailed)"
   ${EndIf}

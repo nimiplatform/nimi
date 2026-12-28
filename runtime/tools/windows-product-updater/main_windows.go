@@ -81,7 +81,7 @@ func main() {
 		err = fmt.Errorf("UPDATE_REQUEST_REJECTED")
 	}
 	if err != nil {
-		code := updaterExitCode(err)
+		code := updaterExitCode(err, len(args) > 0 && args[0] == "--prepare")
 		if code != 10 {
 			fmt.Fprintln(os.Stderr, err)
 		}
@@ -89,36 +89,84 @@ func main() {
 	}
 }
 
-var errPriorServiceUnadmitted = errors.New("prior NimiRuntime service is not an admitted Nimi product service")
+var (
+	errPriorServiceUnadmitted = errors.New("prior NimiRuntime service is not an admitted Nimi product service")
+	errElevatedResultUnknown  = errors.New("elevated process result unavailable")
+)
 
-func updaterExitCode(err error) int {
+func updaterExitCode(err error, preparing bool) int {
 	if errors.Is(err, errCompleteCurrentOwner) {
 		return 10
 	}
-	message := err.Error()
+	// A nested cause or file name cannot change the outer failure phase.
+	reason, _, _ := strings.Cut(err.Error(), ":")
 	switch {
-	case strings.Contains(message, "UPDATE_SERVICE_STOP_FAILED"):
+	case reason == "UPDATE_SERVICE_STOP_FAILED":
 		return 30
-	case strings.Contains(message, "UPDATE_SERVICE_START_FAILED"):
+	case reason == "UPDATE_SERVICE_START_FAILED":
 		return 31
-	case strings.Contains(message, "UPDATE_METADATA_EXPIRED"):
+	case reason == "UPDATE_METADATA_EXPIRED":
 		return 32
-	case strings.Contains(message, "UPDATE_DISK_SPACE_INSUFFICIENT"):
+	case reason == "UPDATE_DISK_SPACE_INSUFFICIENT":
 		return 33
-	case errors.Is(err, errUninstallBusy) || strings.Contains(message, "UPDATE_DESTINATION_IN_USE"):
+	case errors.Is(err, errUninstallBusy) || reason == "UPDATE_DESTINATION_IN_USE":
 		return 34
 	case errors.Is(err, errServiceRemovalPending):
 		return 35
 	case errors.Is(err, errPriorServiceUnadmitted):
 		return 38
-	case strings.Contains(message, "UPDATE_COMPATIBILITY_INVALID") ||
-		strings.Contains(message, "UPDATE_DESTINATION_UNTRUSTED") ||
-		strings.Contains(message, "UPDATE_ACTIVE_CANDIDATE_REPAIR_REQUIRED"):
+	case preparing && reason == "UPDATE_COMPATIBILITY_INVALID":
+		// A version conflict at the later SCM handoff can follow extraction.
+		return 42
+	case reason == "UPDATE_ACTIVE_CANDIDATE_REPAIR_REQUIRED":
+		return 43
+	case reason == "UPDATE_COMPATIBILITY_INVALID" || reason == "UPDATE_DESTINATION_UNTRUSTED":
 		return 39
 	default:
 		return 5
 	}
 }
+
+// NSIS passes the helper's exit code through. Only a known refusal before
+// activation permits the current Home to resume checking for updates.
+func installerResult(code uint32, runErr error) (phase, reason string) {
+	switch {
+	case errors.Is(runErr, errElevatedResultUnknown):
+		return "recovery-required", "UPDATE_HANDOFF_FAILED"
+	case runErr == windows.ERROR_CANCELLED:
+		return "failed", "UPDATE_AUTHORIZATION_CANCELED"
+	case runErr != nil:
+		return "failed", "UPDATE_INSTALL_FAILED"
+	}
+	switch code {
+	case 0:
+		return "installer-exited", ""
+	case 30:
+		return "recovery-required", "UPDATE_SERVICE_STOP_FAILED"
+	case 31:
+		return "recovery-required", "UPDATE_SERVICE_START_FAILED"
+	case 32:
+		return "failed", "UPDATE_METADATA_EXPIRED"
+	case 33:
+		return "failed", "UPDATE_DISK_SPACE_INSUFFICIENT"
+	case 34:
+		return "failed", "UPDATE_DESTINATION_IN_USE"
+	case 36:
+		return "failed", "UPDATE_TARGET_UNSUPPORTED"
+	case 37:
+		return "failed", "UPDATE_HANDOFF_IN_PROGRESS"
+	case 38:
+		return "recovery-required", "UPDATE_PRIOR_SERVICE_UNADMITTED"
+	case 42:
+		return "failed", "UPDATE_COMPATIBILITY_INVALID"
+	case 43:
+		return "recovery-required", "UPDATE_ACTIVE_CANDIDATE_REPAIR_REQUIRED"
+	default:
+		// Older installers also report 39 for damaged active files.
+		return "recovery-required", "UPDATE_INSTALL_FAILED"
+	}
+}
+
 func emit(value any) { _ = json.NewEncoder(os.Stdout).Encode(value) }
 func currentIdentity() (productrelease.Identity, string, error) {
 	executable, err := os.Executable()
@@ -354,42 +402,17 @@ func apply(file string) error {
 	emit(map[string]any{"phase": "handoff", "releaseId": release.ReleaseID, "requestHash": hex.EncodeToString(requestHash[:])})
 	status, err := windows.WaitForSingleObject(parent, 120000)
 	if err != nil || status != windows.WAIT_OBJECT_0 {
-		_ = os.WriteFile(input.ResultPath, []byte("{\"phase\":\"recovery-required\",\"reason\":\"UPDATE_PARENT_EXIT_FAILED\"}\n"), 0600)
+		_ = os.WriteFile(input.ResultPath, []byte("{\"phase\":\"failed\",\"reason\":\"UPDATE_PARENT_EXIT_FAILED\"}\n"), 0600)
 		return fmt.Errorf("UPDATE_PARENT_EXIT_FAILED")
 	}
 	// The exact installer file remains locked against edits/replacement through
 	// the entire public UAC execution. No elevated helper opens a user job.
-	reason := ""
-	phase := "installer-exited"
+	var phase, reason string
 	if _, err = productrelease.VerifyRelease(input.Envelope, productrelease.PublicKey, time.Now()); err != nil {
 		phase = "failed"
 		reason = "UPDATE_METADATA_EXPIRED"
 	} else {
-		code, runErr := runInstaller(input.PackagePath, file, hex.EncodeToString(requestHash[:]))
-		if runErr != nil {
-			phase = "failed"
-			reason = "UPDATE_INSTALL_FAILED"
-			if runErr == windows.ERROR_CANCELLED {
-				reason = "UPDATE_AUTHORIZATION_CANCELED"
-			}
-		} else if code != 0 {
-			phase = "recovery-required"
-			reason = "UPDATE_INSTALL_FAILED"
-			if code == 30 {
-				reason = "UPDATE_SERVICE_STOP_FAILED"
-			}
-			if code == 31 {
-				reason = "UPDATE_SERVICE_START_FAILED"
-			}
-			if code == 32 {
-				phase = "failed"
-				reason = "UPDATE_METADATA_EXPIRED"
-			}
-			if code == 33 {
-				phase = "failed"
-				reason = "UPDATE_DISK_SPACE_INSUFFICIENT"
-			}
-		}
+		phase, reason = installerResult(runInstaller(input.PackagePath, file, hex.EncodeToString(requestHash[:])))
 	}
 	// These results are diagnostics only. New Home verifies the signed installed
 	// cohort, the protected Runtime peer/READY and its own readiness.
@@ -444,15 +467,17 @@ func runElevated(file, parameters string, show int32) (uint32, error) {
 		return 0, err
 	}
 	if info.Process == 0 {
-		return 0, fmt.Errorf("installer process unavailable")
+		return 0, errElevatedResultUnknown
 	}
 	defer func() { _ = windows.CloseHandle(info.Process) }()
-	if _, err := windows.WaitForSingleObject(info.Process, windows.INFINITE); err != nil {
-		return 0, err
+	if status, err := windows.WaitForSingleObject(info.Process, windows.INFINITE); err != nil || status != windows.WAIT_OBJECT_0 {
+		return 0, errElevatedResultUnknown
 	}
 	var exit uint32
-	err = windows.GetExitCodeProcess(info.Process, &exit)
-	return exit, err
+	if err := windows.GetExitCodeProcess(info.Process, &exit); err != nil {
+		return 0, fmt.Errorf("%w: %w", errElevatedResultUnknown, err)
+	}
+	return exit, nil
 }
 func releaseRoot(version string) (string, error) {
 	if !regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-(beta|rc)\.[1-9][0-9]*)?$`).MatchString(version) || productrelease.PublicKey == "" {

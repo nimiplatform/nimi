@@ -94,13 +94,13 @@ test('standalone install shows progress and bilingual outcomes while updates and
   for (const key of [
     'CheckingSystem', 'CheckingFiles', 'ExtractingFiles', 'ConfiguringService', 'FinishingSetup',
     'SetupComplete', 'DiskFull', 'InstallInUse', 'CannotStop', 'CannotStart', 'ExpiredUpdate',
-    'RequiresX64', 'InstallerBusy', 'PriorServiceConflict', 'VersionConflict', 'SetupFailed',
+    'RequiresX64', 'InstallerBusy', 'PriorServiceConflict', 'VersionConflict', 'RepairActiveVersion', 'SetupFailed',
   ]) {
     assert.ok(ui.includes(`LangString ${key} \${LANG_ENGLISH}`), `missing English LangString ${key}`);
     assert.ok(ui.includes(`LangString ${key} \${LANG_SIMPCHINESE}`), `missing Chinese LangString ${key}`);
     assert.ok(ui.includes(`$(${key})`) || script.includes(`InstallStep ${key}`), `unreferenced LangString ${key}`);
   }
-  for (const code of ['30', '31', '32', '33', '34', '36', '37', '38', '39']) {
+  for (const code of ['30', '31', '32', '33', '34', '36', '37', '38', '39', '42', '43']) {
     assert.ok(ui.includes(`$2 = ${code}`), `missing interactive handler for exit code ${code}`);
   }
   assert.ok(script.includes('IntCmp $2 258 busy fail fail'));
