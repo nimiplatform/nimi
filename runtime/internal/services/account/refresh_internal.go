@@ -145,9 +145,12 @@ func (s *Service) refreshAccountSessionLocked(ctx context.Context, force bool, r
 	next, err := s.refresher.Refresh(ctx, markedCurrent)
 	if err != nil {
 		if deleted, ok := observedRealmAccountDeletedResultFromError(err); ok {
-			s.mu.RLock()
+			// Ordinary refresh keeps local access live. Once deletion is
+			// confirmed, stop publication before the observer scans local data.
+			s.mu.Lock()
+			s.invalidateAuthenticatedRuntimeIdentityLocked()
 			observer := s.realmAccountDeletedObserver
-			s.mu.RUnlock()
+			s.mu.Unlock()
 			if observer == nil || observer.ConsumeRealmAccountDeletedResult(ctx, deleted) != nil {
 				return s.failAccountDeletedObservationAndPreserveCustody(ctx, markedCurrent, deleted), nil
 			}
@@ -225,7 +228,6 @@ func (s *Service) failAccountDeletedObservationAndPreserveCustody(
 	s.material = markedCurrent
 	s.state = runtimev1.AccountSessionState_ACCOUNT_SESSION_STATE_UNAVAILABLE
 	s.realmDeletionRetryAttempt = 0
-	s.invalidateAuthenticatedRuntimeIdentityLocked()
 	s.appendEventLocked(runtimev1.AccountEventType_ACCOUNT_EVENT_TYPE_REFRESH_FAILED, runtimev1.AccountReasonCode_ACCOUNT_REASON_CODE_ACCOUNT_UNAVAILABLE)
 	s.appendEventLocked(runtimev1.AccountEventType_ACCOUNT_EVENT_TYPE_ACCOUNT_STATUS, runtimev1.AccountReasonCode_ACCOUNT_REASON_CODE_ACCOUNT_UNAVAILABLE)
 	projection := cloneProjection(s.projection)

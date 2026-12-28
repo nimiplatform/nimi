@@ -382,7 +382,15 @@ func TestAccountDeletedRefreshFencesBeforeCredentialClear(t *testing.T) {
 		WithCustodyPartition("account-deleted-refresh"),
 		WithRefresher(staticRefresher{err: newRealmAccountDeletedRefreshFailure(observed)}),
 	)
+	_, generation, ok := service.AuthenticatedRuntimeSecurityContext(t.Context())
+	if !ok {
+		t.Fatal("expected the initial identity to be available")
+	}
 	service.SetRealmAccountDeletedObserver(realmAccountDeletedObserverFunc(func(_ context.Context, result ObservedRealmAccountDeletedResult) error {
+		accepted, err := service.CommitAuthenticatedRuntimeGeneration(t.Context(), material.AccountID, material.RealmEnvironmentID, generation, func() error { return nil })
+		if err != nil || accepted {
+			t.Fatalf("old generation may still publish after confirmed deletion: accepted=%v err=%v", accepted, err)
+		}
 		if custody.clearCalls != 0 || result.AccountID() != material.AccountID {
 			t.Fatalf("observer ran after credential clear or for wrong Account: clear=%d result=%+v", custody.clearCalls, result)
 		}
