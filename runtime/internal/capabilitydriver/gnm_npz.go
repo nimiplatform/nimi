@@ -83,7 +83,7 @@ func readGNMArray(f *zip.File, want gnmArray, pattern *regexp.Regexp, readData b
 	if err != nil {
 		return nil, fmt.Errorf("open NPY: %w", err)
 	}
-	defer src.Close()
+	defer func() { _ = src.Close() }()
 	var prefix [10]byte
 	if _, err := io.ReadFull(src, prefix[:]); err != nil {
 		return nil, fmt.Errorf("NPY prefix: %w", err)

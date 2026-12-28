@@ -104,7 +104,11 @@ func exerciseGNMJob(t *testing.T, tracking bool, mediaPath string) {
 	}
 	manager.SetRuntimeWorkRoot(filepath.Join(dataRoot, "work"))
 	svc.SetEngineManager(engine.NewServiceAdapter(manager))
-	defer manager.StopAll(context.Background())
+	defer func() {
+		if err := manager.StopAll(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
 	req := &runtimev1.PrepareLoadoutRequest{CapabilityContract: capabilitydriver.GNMHeadContract, RecipeId: capabilitydriver.GNMHeadRecipeID, DisplayName: "3D head"}
 	lastSlot, lastPath := "openxr_head", "gnm-v4/v4_0/gnm_openxr_head.npz"
 	if tracking {

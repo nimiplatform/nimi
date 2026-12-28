@@ -259,7 +259,7 @@ func checkGNMModels(t *testing.T, d interface {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		stat, err := f.Stat()
 		if err != nil {
 			t.Fatal(err)
@@ -429,7 +429,7 @@ func editGNMShape(t *testing.T, path, prefix string, edit func([]byte) []byte) *
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer archive.Close()
+	defer func() { _ = archive.Close() }()
 	var modified bytes.Buffer
 	writer := zip.NewWriter(&modified)
 	for _, f := range archive.File {
@@ -444,7 +444,7 @@ func editGNMShape(t *testing.T, path, prefix string, edit func([]byte) []byte) *
 			t.Fatal(err)
 		}
 		data, err := io.ReadAll(reader)
-		reader.Close()
+		_ = reader.Close()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -486,7 +486,7 @@ func TestGNMRotationFrame(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer src.Close()
+	defer func() { _ = src.Close() }()
 	for _, frame := range []string{"world_aligned", "bone_aligned"} {
 		var shape bytes.Buffer
 		w := zip.NewWriter(&shape)
@@ -501,7 +501,9 @@ func TestGNMRotationFrame(t *testing.T) {
 		}
 		header := fmt.Sprintf("{'descr': '<U%d', 'fortran_order': False, 'shape': (), }", len(frame))
 		header += strings.Repeat(" ", 128-11-len(header)) + "\n"
-		fmt.Fprintf(field, "\x93NUMPY\x01\x00%c\x00%s", len(header), header)
+		if _, err := fmt.Fprintf(field, "\x93NUMPY\x01\x00%c\x00%s", len(header), header); err != nil {
+			t.Fatal(err)
+		}
 		if err := binary.Write(field, binary.LittleEndian, []rune(frame)); err != nil {
 			t.Fatal(err)
 		}
@@ -532,7 +534,9 @@ func TestGNMHeadRejectsMalformedArraysAndGraphs(t *testing.T) {
 				t.Fatal(err)
 			}
 			header := fmt.Sprintf("{'descr': '%s', 'fortran_order': False, 'shape': (3,), }\n", dtype)
-			fmt.Fprintf(w, "\x93NUMPY\x01\x00%c\x00%s%s", len(header), header, strings.Repeat("\x00", 12))
+			if _, err := fmt.Fprintf(w, "\x93NUMPY\x01\x00%c\x00%s%s", len(header), header, strings.Repeat("\x00", 12)); err != nil {
+				t.Fatal(err)
+			}
 		}
 		if err := z.Close(); err != nil {
 			t.Fatal(err)
