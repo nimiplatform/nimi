@@ -764,6 +764,8 @@
   },
   "overview": {
     "workReceiver": "新电脑任务交给",
+    "openWorkbench": "打开电脑工作台",
+    "includedWorkbench": "Nimi Harness（内置）",
     "workReceiverNone": "选择应用",
     "workReceiverClear": "清除选择",
     "workReceiverNotInstalled": "没有已安装的接收应用",
@@ -840,7 +842,7 @@
     "ai": "本机 AI",
     "manage": "管理能力",
     "apps": "我的应用",
-    "allApps": "全部应用",
+    "allApps": "浏览应用",
     "appsUnavailable": "暂时无法读取应用信息。",
     "noApps": "前往“应用”页面，发现或添加更多应用。",
     "runtimeChecking": "正在确认 Runtime 连接…",

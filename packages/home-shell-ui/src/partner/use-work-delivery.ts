@@ -5,15 +5,16 @@ import type { WorkDetail } from './use-home-work.js';
 import type { WorkReview } from './work-delivery.js';
 
 export function useWorkDelivery({
-  personal, state, draft, setDraft, task, refresh, pending, setPending, partner, resolve, busy, setBusy, connecting, error, zh, dismiss,
+  personal, state, draft, setDraft, task, refresh, pending, setPending, partner, resolve, busy, setBusy, connecting, error, zh, dismiss, openWorkbench,
 }: {
   personal: PersonalClient | null; state: HomePartnerState; partner: HomePartner | null; resolve: HomePartnerState['resolve'];
   draft: OmniDraft; setDraft: Dispatch<SetStateAction<OmniDraft>>; task?: WorkDetail | null; refresh(): void;
   pending?: PendingDelivery; setPending(value?: PendingDelivery): void;
+  openWorkbench?(workSessionRef: string): void;
   busy: boolean; setBusy(value: boolean): void; connecting: boolean; error(text: string): void; zh: boolean; dismiss(): void;
 }) {
   const [review, setReview] = useState<WorkReview>();
-  const [checking, setChecking] = useState(false);
+  const [checking, setChecking] = useState<{ client: PersonalClient; request: PendingDelivery }>();
   const active = useRef(personal);
   const [uploaded] = useState(() => new WeakMap<File, string>());
   useEffect(() => {
@@ -39,10 +40,10 @@ export function useWorkDelivery({
     if (!personal || !pending || busy || connecting || review) return;
     const controller = new AbortController();
     const { signal } = controller;
-    setChecking(true);
+    setChecking({ client: personal, request: pending });
     void personal.lookup(pending.input.requestId, { signal }).then(receipt => {
       if (!signal.aborted && receipt?.kind === 'submitted') accepted(pending.draft, receipt.workSessionRef);
-    }, () => {}).finally(() => { if (!signal.aborted) setChecking(false); });
+    }, () => {}).finally(() => { if (!signal.aborted) setChecking(undefined); });
     return () => controller.abort();
   }, [personal, pending, busy, connecting, review]);
 
@@ -111,7 +112,8 @@ export function useWorkDelivery({
             createNew: review!.createNew || !!workspace || target?.kind === 'excerpt',
             inbox: target?.kind === 'inbox' ? { workSessionRef: target.workSessionRef, maxSeq: target.maxSeq, turnRefs: target.turnRefs } : undefined };
       }
-      submission = { input, agentBinding: agent.agentBinding, draft: original };
+      submission = { input, agentBinding: agent.agentBinding, draft: original,
+        includedWithHome: retry ? retry.includedWithHome : review!.receiver.includedWithHome };
       setPending(submission);
       const result = await personal.submitWork(input);
       if (active.current !== personal) return;
@@ -122,12 +124,20 @@ export function useWorkDelivery({
         return;
       }
       accepted(original, result.workSessionRef);
+      // A lookup on reconnect never launches anything. Only the local user's
+      // explicit confirmation opens their included workbench.
+      if (submission.includedWithHome) openWorkbench?.(result.workSessionRef);
     } catch (cause) {
       if (active.current !== personal) return;
       setReview(undefined);
       const code = (cause as { reasonCode?: string }).reasonCode;
-      if (submission && (!code || /TIMEOUT|DEADLINE|UNAVAILABLE|CANCEL|ABORT|DISCONNECT|NETWORK/.test(code))) return;
+      if (submission && (!code || /TIMEOUT|DEADLINE|UNAVAILABLE|CANCEL|ABORT|DISCONNECT|NETWORK/i.test(code))) return;
       if (submission) setPending(previous);
+      if (code === 'APP_STORAGE_QUOTA_EXCEEDED') {
+        error(zh ? '主电脑的文件暂存空间已满。请减少文件或稍后再试，草稿已保留。'
+          : 'Temporary file storage on your PC is full. Remove some files or try again later. Your draft is here.');
+        return;
+      }
       if (code === 'ARTIFACT_NOT_FOUND') {
         for (const file of original.files) uploaded.delete(file);
         error(zh ? '上传的文件已失效。再次确认交办时会重新上传。'
@@ -148,5 +158,6 @@ export function useWorkDelivery({
     if (ref) setDraft(current => ({ ...current, target: { kind: 'work', workSessionRef: ref } }));
     setReview(undefined);
   }
-  return { review, cancel: () => setReview(undefined), prepare, confirm, chooseCandidate, checking };
+  return { review, cancel: () => setReview(undefined), prepare, confirm, chooseCandidate,
+    checking: checking?.client === personal && checking.request === pending && !busy && !connecting && !review };
 }

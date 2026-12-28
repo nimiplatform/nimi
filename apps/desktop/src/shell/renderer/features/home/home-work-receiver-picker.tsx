@@ -28,7 +28,11 @@ export function receiverLabels(receivers: readonly PcWorkHandoffReceiver[], entr
     ? label : label + ' · ' + receivers[index]!.activitySourceRef);
 }
 
-export function HomeWorkReceiverPicker({ accountKey, entries }: { accountKey: string; entries: readonly DesktopAppsEntry[] }) {
+export function HomeWorkReceiverPicker({ accountKey, entries, onOpen }: {
+  accountKey: string;
+  entries: readonly DesktopAppsEntry[];
+  onOpen(receiver: PcWorkHandoffReceiver): void;
+}) {
   const fieldId = useId();
   const inventoryKey = receiverInventoryKey(entries);
   const { t } = useTranslation();
@@ -58,6 +62,7 @@ export function HomeWorkReceiverPicker({ accountKey, entries }: { accountKey: st
     );
   }
   const candidates = query.data?.candidates ?? [];
+  const workbench = candidates.find(item => item.includedWithHome);
   const labels = receiverLabels(candidates, entries, t('Apps.sourceBadge.verified'), t('Apps.sourceBadge.userImported'));
   const emptyLabel = query.isPending ? t('Common.loading')
     : !candidates.length ? t('runtimeConfig.overview.workReceiverNotInstalled')
@@ -65,6 +70,10 @@ export function HomeWorkReceiverPicker({ accountKey, entries }: { accountKey: st
     : t('runtimeConfig.overview.workReceiverNone');
   return (
     <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-xs">
+      {workbench && <Button size="sm" tone="secondary" onClick={() => onOpen(workbench)}>
+        {t('runtimeConfig.overview.openWorkbench')}
+      </Button>}
+      {(!workbench || candidates.length > 1 || !query.data?.selected) && <>
       <label htmlFor={fieldId}>{t('runtimeConfig.overview.workReceiver')}</label>
       <SelectField
         id={fieldId}
@@ -73,8 +82,9 @@ export function HomeWorkReceiverPicker({ accountKey, entries }: { accountKey: st
         disabled={!candidates.length || choose.isPending}
         value={query.data?.selected?.activitySourceRef ?? NO_RECEIVER}
         options={[
-          { value: NO_RECEIVER, label: emptyLabel },
-          ...candidates.map((item, index) => ({ value: item.activitySourceRef, label: labels[index] })),
+          ...(workbench && query.data?.selected ? [] : [{ value: NO_RECEIVER, label: emptyLabel }]),
+          ...candidates.map((item, index) => ({ value: item.activitySourceRef, label: item.includedWithHome
+            ? t('runtimeConfig.overview.includedWorkbench') : labels[index] })),
         ]}
         onValueChange={(sourceRef) => {
           if (sourceRef === NO_RECEIVER) {
@@ -82,9 +92,10 @@ export function HomeWorkReceiverPicker({ accountKey, entries }: { accountKey: st
             return;
           }
           const receiver = candidates.find((item) => item.activitySourceRef === sourceRef);
-          if (receiver) choose.mutate(receiver.launchSelector);
+          if (receiver) choose.mutate(receiver.includedWithHome ? new Uint8Array() : receiver.launchSelector);
         }}
       />
+      </>}
       {choose.isError && <span role="alert">{t('runtimeConfig.overview.workReceiverError')}</span>}
     </div>
   );

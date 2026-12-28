@@ -93,19 +93,19 @@ export function useHomeSessionOverview(input: {
       if (!receiver) {
         throw new Error(t(workSessionRef ? 'runtimeConfig.overview.workReceiverUnavailable' : 'runtimeConfig.overview.workReceiverRequired'));
       }
-      const entry = resolvePcWorkReceiverEntry(entries, receiver);
-      if (!entry) throw new Error(t('runtimeConfig.overview.workReceiverUnavailable'));
-      const launchOrFocusCarrier = async (target: DesktopAppsEntry) => {
+      const entry = receiver.includedWithHome ? undefined : resolvePcWorkReceiverEntry(entries, receiver);
+      if ((!entry && !receiver.includedWithHome) || !receiver.launchSelector.length) throw new Error(t('runtimeConfig.overview.workReceiverUnavailable'));
+      const launchOrFocusCarrier = async () => {
         signal.throwIfAborted();
-        if (target.run?.state === 'running') await focusRunningDesktopApp(target, focusGeneration);
+        if (entry?.run?.state === 'running') await focusRunningDesktopApp(entry, focusGeneration);
         else {
-          const run = target.localDevelopment ? await startLocalDevelopmentRegistration(target.localDevelopment.selector) : await launchInstalledApp(receiver.launchSelector.slice());
+          const run = entry?.localDevelopment ? await startLocalDevelopmentRegistration(entry.localDevelopment.selector) : await launchInstalledApp(receiver.launchSelector.slice());
           if (run.state === 'crashed' || run.state === 'stopped') throw new Error(installedLaunchFailureMessage(run, t));
         }
         recordHomeRecentAppOpen(messagesAccountKey, receiver.appId);
       };
       if (!workSessionRef) {
-        await launchOrFocusCarrier(entry);
+        await launchOrFocusCarrier();
         return;
       }
       const result = await openWorkSession({

@@ -55,6 +55,7 @@ export type WorkInput = Parameters<PersonalClient['submitWork']>[0];
 export type PendingDelivery = {
   input: WorkInput;
   agentBinding: string;
+  includedWithHome: boolean;
   draft: OmniDraft;
 };
 type RetainedDraft = {

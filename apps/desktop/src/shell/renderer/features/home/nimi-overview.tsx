@@ -499,6 +499,7 @@ function HomeOverviewAndMessages({ view, onHandoff }: {
                 key={messagesAccountKey}
                 accountKey={messagesAccountKey}
                 entries={entries}
+                onOpen={receiver => void openWork(undefined, receiver)}
               />
             )}
           </>

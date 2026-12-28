@@ -19,11 +19,11 @@ export function matchesWorkSessionActivity(
 
 export type OpenWorkSessionInput = Readonly<{
   workSessionRef: string;
-  carrierEntry: DesktopAppsEntry;
+  carrierEntry?: DesktopAppsEntry;
   receiver: Readonly<{ appId: string; activitySourceRef: string }>;
   cachedRecords: readonly NimiAppActivityRecord[];
   activity: Pick<NimiLocalAppActivityClient, 'list' | 'subscribe' | 'open'>;
-  launchOrFocusCarrier: (entry: DesktopAppsEntry) => Promise<void>;
+  launchOrFocusCarrier: () => Promise<void>;
   onOpened: () => void;
   signal: AbortSignal;
   waitTimeoutMs?: number;
@@ -152,9 +152,9 @@ export async function openWorkSession(
     }
     signal.throwIfAborted();
 
-    const wasRunning = carrierEntry.run?.state === 'running';
+    const wasRunning = carrierEntry?.run?.state === 'running';
     if (!wasRunning) {
-      await launchOrFocusCarrier(carrierEntry);
+      await launchOrFocusCarrier();
       signal.throwIfAborted();
     }
 
@@ -191,7 +191,7 @@ export async function openWorkSession(
 
     signal.throwIfAborted();
     if (wasRunning) {
-      await launchOrFocusCarrier(carrierEntry).catch(() => undefined);
+      await launchOrFocusCarrier().catch(() => undefined);
     }
     return { status: 'not-located' };
   } finally {

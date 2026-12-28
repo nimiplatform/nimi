@@ -41,13 +41,13 @@ test('Home matches a development receiver by its committed selector even when tw
   assert.notEqual(receiverInventoryKey([wrong]), receiverInventoryKey([right]));
   assert.notEqual(receiverInventoryKey([right]), receiverInventoryKey([]));
   assert.equal(resolvePcWorkReceiverEntry([wrong, right], { appId: 'example.pc', displayName: 'PC',
-    launchSelector: bytes, activitySourceRef: 'work' }), right);
+    launchSelector: bytes, activitySourceRef: 'work', includedWithHome: false }), right);
 });
 
 test('receiver names distinguish development projects and retain short names for unique candidates', () => {
   const candidates = [1, 2, 3].map(n => ({
     appId: 'example.pc', displayName: n === 3 ? 'Writer' : 'PC',
-    launchSelector: Uint8Array.of(n), activitySourceRef: 'registered-' + n,
+    launchSelector: Uint8Array.of(n), activitySourceRef: 'registered-' + n, includedWithHome: false,
   }));
   const entries = ['alpha', 'beta'].map((project, i) => ({
     identity: { appId: 'example.pc' },

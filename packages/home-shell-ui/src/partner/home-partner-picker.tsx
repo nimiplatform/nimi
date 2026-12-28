@@ -7,17 +7,18 @@ const statusText = {
   zh: { initializing: '正在建立', active: '可用', suspended: '已暂停', terminating: '正在移除', terminated: '已移除' },
   en: { initializing: 'Setting up', active: 'Available', suspended: 'Paused', terminating: 'Removing', terminated: 'Removed' },
 };
-const row = 'flex w-full min-w-0 items-center gap-2 rounded-xl px-2.5 py-2 text-left hover:bg-[var(--nimi-home-soft-well-hover)] disabled:cursor-default';
+const row = 'flex w-full min-w-0 items-center gap-2 rounded-xl px-2.5 py-2 text-left hover:bg-[var(--nimi-action-ghost-hover)] disabled:cursor-default';
 const muted = 'text-xs text-[var(--nimi-text-secondary)]';
 
 function Portrait({ name, url }: { name: string; url: string | null }) {
   return url ? <img src={url} alt="" referrerPolicy="no-referrer" className="size-6 shrink-0 rounded-full object-cover" />
-    : <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full bg-[var(--nimi-home-soft-well)]">{name[0]}</span>;
+    : <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full bg-[var(--nimi-surface-panel)]">{name[0]}</span>;
 }
 
-export function HomePartnerPicker({ state, locale, onManage, open, onOpenChange }: {
+export function HomePartnerPicker({ state, locale, onSelect, onManage, open, onOpenChange }: {
   state: HomePartnerState;
   locale: 'zh' | 'en';
+  onSelect(partner: HomePartner): void;
   onManage?: () => void;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -39,7 +40,7 @@ export function HomePartnerPicker({ state, locale, onManage, open, onOpenChange 
     if (next) void state.refresh();
   };
   const select = (partner: HomePartner) => {
-    state.select(partner);
+    onSelect(partner);
     update(false);
   };
   const pin = async (partner: HomePartner | null) => {
@@ -52,14 +53,15 @@ export function HomePartnerPicker({ state, locale, onManage, open, onOpenChange 
       <PopoverTrigger asChild>
         <button type="button" disabled={status === 'offline'} data-testid="home-omni-default-partner-picker"
           aria-label={(zh ? '选择伙伴，当前' : 'Choose partner, current ') + label}
-          className="inline-flex h-8 max-w-48 items-center gap-1.5 rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-home-soft-well)] px-2 text-xs font-medium hover:bg-[var(--nimi-home-soft-well-hover)]">
+          className="inline-flex h-8 max-w-48 items-center gap-1.5 rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-2 text-xs font-medium hover:bg-[var(--nimi-action-ghost-hover)]">
           {target?.avatarUrl ? <Portrait name={target.displayName} url={target.avatarUrl} /> : <Bot size={16} aria-hidden="true" />}
           <span className="truncate">{label}</span>
           {target?.agentBinding && target.agentBinding === pinnedAgentBinding && <Pin size={12} aria-hidden="true" />}
           {status !== 'offline' && <ChevronDown size={13} aria-hidden="true" />}
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" sideOffset={8} className="w-80 max-w-[calc(100vw-2rem)] rounded-2xl p-2 text-sm">
+      <PopoverContent align="start" sideOffset={8} onCloseAutoFocus={event => event.preventDefault()}
+        className="w-80 max-w-[calc(100vw-2rem)] rounded-2xl p-2 text-sm">
         {browse ? <CharacterChoices state={state} zh={zh} choose={select} back={() => setBrowse(false)} /> : (
           <>
             <div className="flex items-center justify-between px-2.5 py-1">
@@ -85,7 +87,7 @@ export function HomePartnerPicker({ state, locale, onManage, open, onOpenChange 
                         {!partner.agentHandle && <span className={muted}>{statusText[locale][partner.lifecycleStatus]}</span>}
                         {selected && <Check size={14} aria-hidden="true" />}
                       </button>
-                      <button type="button" className="grid size-9 shrink-0 place-items-center rounded-lg hover:bg-[var(--nimi-home-soft-well)]"
+                      <button type="button" className="grid size-9 shrink-0 place-items-center rounded-lg hover:bg-[var(--nimi-surface-panel)]"
                         aria-label={pinLabel} title={pinLabel} disabled={saving || (!partner.agentHandle && !pinned)}
                         onClick={() => void pin(pinned ? null : partner)}>
                         {pinned ? <PinOff size={15} /> : <Pin size={15} />}
@@ -125,7 +127,7 @@ function CharacterChoices({ state, zh, choose, back }: {
     <Button type="button" size="sm" tone="ghost" onClick={back}>{zh ? '返回我的伙伴' : 'Back to my partners'}</Button>
     <div className="my-2 flex gap-1">
       <input type="search" autoFocus value={query} maxLength={256} disabled={busy}
-        className="min-w-0 flex-1 rounded-lg bg-[var(--nimi-home-soft-well)] px-2 text-sm"
+        className="min-w-0 flex-1 rounded-lg bg-[var(--nimi-surface-panel)] px-2 text-sm"
         placeholder={zh ? '搜索角色，留空浏览' : 'Search or browse all'}
         aria-label={zh ? '搜索角色' : 'Search characters'}
         onChange={e => { setQuery(e.target.value); setPage(undefined); }}

@@ -31,7 +31,7 @@ export function WorkConfirmation({ review, draft, zh, native, busy, partnerName,
     {candidates ? <>
       <strong>{zh ? '继续已有工作，还是新建？' : 'Continue an existing task or start a new one?'}</strong>
       {candidates.map((item, index) => <button type="button" key={item.workSessionRef}
-        className="rounded-lg bg-[var(--nimi-home-soft-well)] px-3 py-2 text-left hover:bg-[var(--nimi-home-soft-well-hover)]"
+        className="rounded-lg bg-[var(--nimi-surface-panel)] px-3 py-2 text-left hover:bg-[var(--nimi-action-ghost-hover)]"
         onClick={() => select(item.workSessionRef)}>
         {index + 1}. {item.title} <span className={muted}>{new Date(item.updatedAt).toLocaleString(zh ? 'zh-CN' : 'en')}</span>
       </button>)}
@@ -49,13 +49,17 @@ export function WorkConfirmation({ review, draft, zh, native, busy, partnerName,
       </ScrollArea>
       {!!draft.files.length && <p className={muted}>{zh ? '文件副本会随任务保存在主电脑，供接收应用只读。' : 'Read-only copies stay with this task on your PC for the receiving app.'}</p>}
       <p className={muted + ' ' + body}>{draft.workspace
-        ? zh ? '允许接收应用在此文件夹自动编辑文件：' + draft.workspace : 'Allow automatic edits in this folder: ' + draft.workspace
+        ? zh ? '允许自动编辑此文件夹内的普通文件，受保护操作仍须在本机批准。' + draft.workspace
+          : 'Ordinary files in this folder can be edited automatically. Protected actions still need approval on this PC. ' + draft.workspace
         : task
           ? native
             ? zh ? '沿用原任务的工作区和编辑权限。' : 'Uses the original workspace and editing permissions.'
             : zh ? '沿用只读限制，编辑等受保护操作须在电脑上批准。' : 'Read-only limits stay in effect. Approve protected actions on your PC.'
           : zh ? '新工作只读。' : 'New tasks start read-only.'}
-        {' '}{zh ? '接收应用离线时将排队。模型可能使用外部服务并产生费用。' : 'Queued if the app is offline. External model services may incur charges.'}</p>
+        {' '}{native && receiver.includedWithHome
+          ? zh ? '确认后打开电脑工作台。' : 'Confirm to open the workbench.'
+          : zh ? '接收端离线时将排队。' : 'Tasks queue while the receiver is offline.'}
+        {' '}{zh ? '模型可能使用外部服务并产生费用。' : 'External model services may incur charges.'}</p>
       <div className="flex justify-end gap-2">
         <Button size="sm" tone="ghost" disabled={busy} onClick={cancel}>{zh ? '返回编辑' : 'Edit'}</Button>
         <Button size="sm" disabled={busy} onClick={confirm}>{busy ? zh ? '正在交办…' : 'Sending…' : zh ? '确认交办' : 'Confirm task'}</Button>
@@ -114,7 +118,7 @@ export function TaskDetails({ task, personal, zh, partnerName, desktop, split, r
           className="mr-2 inline-flex max-w-full items-center gap-2 py-1 text-xs underline">
           <Download size={13} /><span className="truncate">{file.displayName}</span>
         </button>)}
-        {item.resultText && <p className={'my-1 rounded-xl bg-[var(--nimi-home-soft-well)] px-3 py-2 ' + body}>{item.resultText}</p>}
+        {item.resultText && <p className={'my-1 rounded-xl bg-[var(--nimi-surface-panel)] px-3 py-2 ' + body}>{item.resultText}</p>}
         {item.status === 'completed' && !item.resultText && <p className={muted}>
           {zh ? '请在主电脑的接收应用中查看结果。' : 'View the result in the receiving app on your primary PC.'}
         </p>}

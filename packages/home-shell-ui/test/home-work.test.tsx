@@ -58,6 +58,7 @@ afterEach(() => {
 
 async function show(client: ReturnType<typeof connection> | null, options: {
   connectionKey?: string; workRequest?: HomeWorkRequest; work?: HomeWorkOverview; connecting?: boolean; locale?: 'en' | 'zh';
+  desktop?: React.ComponentProps<typeof HomePartnerPanel>['desktop'];
 } = {}) {
   await act(async () => root.render(<HomePartnerPanel scopeKey="account-host" locale="en" onConnect={vi.fn()}
     client={client as never} memory={memory} connecting={false} {...options} />));
@@ -70,9 +71,11 @@ async function write(text: string, node: HTMLInputElement | HTMLTextAreaElement 
     node.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
-async function key(key: string, isComposing = false) {
-  await act(async () => { input().dispatchEvent(new KeyboardEvent('keydown', { key, isComposing, bubbles: true, cancelable: true })); });
+async function key(key: string, isComposing = false, shiftKey = false) {
+  const event = new KeyboardEvent('keydown', { key, isComposing, shiftKey, bubbles: true, cancelable: true });
+  await act(async () => { input().dispatchEvent(event); });
   await act(async () => { await vi.dynamicImportSettled(); });
+  return event.defaultPrevented;
 }
 async function click(label: string) {
   const button = [...host.querySelectorAll('button')].find(node => node.textContent?.includes(label) || node.ariaLabel === label);
@@ -80,9 +83,8 @@ async function click(label: string) {
   await act(async () => button!.click());
   await act(async () => { await vi.dynamicImportSettled(); });
 }
-async function drop() {
-  const file = new File(['brief'], 'notes.txt', { type: 'text/plain' });
-  const event = Object.assign(new Event('drop', { bubbles: true }), { dataTransfer: { files: [file] } });
+async function drop(files = [new File(['brief'], 'notes.txt', { type: 'text/plain' })]) {
+  const event = Object.assign(new Event('drop', { bubbles: true }), { dataTransfer: { files } });
   await act(async () => { host.querySelector('form')!.dispatchEvent(event); });
 }
 
@@ -94,12 +96,20 @@ it('keeps IME and mode changes local, then asks for the current receiver before 
   await key('Enter', true);
   expect(c.personal.ask).not.toHaveBeenCalled();
   expect(input().ariaLabel).toBe('Ask a partner');
-  await key('Tab');
+  expect(await key('Tab')).toBe(false);
+  expect(input().ariaLabel).toBe('Ask a partner');
+  await write('Count tickets ~Bo');
+  await key('Enter');
+  expect(await key('Tab', false, true)).toBe(false);
+  expect(await key('Tab')).toBe(true);
   expect(input().ariaLabel).toBe('Task instructions');
   await key('Tab');
   expect(input().ariaLabel).toBe('Chat with a partner');
   await key('Tab');
+  await key('Escape');
+  expect(await key('Tab')).toBe(false);
   await click('Switch to Work');
+  expect(await key('Tab')).toBe(false);
   await click('Review task');
   expect(host.textContent).toContain('Current receiver');
   expect(host.textContent).toContain('Count tickets');
@@ -111,6 +121,22 @@ it('keeps IME and mode changes local, then asks for the current receiver before 
   expect(host.textContent).toContain('Trip checked');
   expect(host.textContent).toContain('Awaiting approval on PC');
   expect(host.textContent).toContain('Original receiver');
+});
+
+it('lets an explicit picker selection enable Tab cycling and a visible exit restore native navigation', async () => {
+  await show(connection());
+  await click('~Bo');
+  const option = [...document.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')].find(item => item.textContent?.includes('Ada'));
+  await act(async () => option!.click());
+  expect(await key('Tab')).toBe(true);
+  await click('Exit Tab mode');
+  expect(input().ariaLabel).toBe('Task instructions');
+  expect(await key('Tab')).toBe(false);
+  await write('Discuss ~Bo');
+  await key('Enter');
+  await click('Switch to Chat');
+  expect(input().ariaLabel).toBe('Chat with a partner');
+  expect(await key('Tab')).toBe(false);
 });
 
 it('points only completed instructions without text to the PC and keeps downloads alive for 30 seconds', async () => {
@@ -212,6 +238,41 @@ it('uploads only after review, keeps a candidate read-only and reconfirms an exi
   expect(c.personal.submitWork).toHaveBeenLastCalledWith(expect.objectContaining({ workArtifactIds: ['uploaded'], workSessionRef: 'trip' }));
 });
 
+it('limits the whole selection to eight non-empty files of at most 32 MiB before upload', async () => {
+  const c = connection();
+  await show(c);
+  const files = Array.from({ length: 8 }, (_, n) => new File(['example'], n + '.txt'));
+  Object.defineProperty(files[0]!, 'size', { value: 32 * 1024 * 1024 });
+  await drop([new File([], 'empty.txt')]);
+  expect(host.textContent).toContain('non-empty');
+  const large = new File(['example'], 'large.txt');
+  Object.defineProperty(large, 'size', { value: 32 * 1024 * 1024 + 1 });
+  await drop([large]);
+  expect(host.textContent).toContain('32 MiB');
+  expect(host.textContent).not.toContain('large.txt');
+  await drop(files.slice(0, 4));
+  await drop(files.slice(4));
+  expect(host.querySelectorAll('button[aria-label^="Remove "]')).toHaveLength(8);
+  await drop();
+  expect(host.textContent).toContain('up to 8');
+  expect(host.textContent).not.toContain('notes.txt');
+  expect(c.personal.uploadAttachment).not.toHaveBeenCalled();
+});
+
+it('keeps the draft when temporary file storage is full', async () => {
+  const c = connection();
+  c.personal.uploadAttachment.mockRejectedValueOnce({ reasonCode: 'APP_STORAGE_QUOTA_EXCEEDED' });
+  await show(c);
+  await write('Review notes');
+  await drop();
+  await click('Review task');
+  await click('Confirm task');
+  expect(host.textContent).toContain('Temporary file storage on your PC is full');
+  expect(host.textContent).toContain('notes.txt');
+  expect(input().value).toBe('Review notes');
+  expect(c.personal.submitWork).not.toHaveBeenCalled();
+});
+
 it('keeps the selected file but requires confirmation before replacing an expired upload', async () => {
   const c = connection();
   c.personal.submitWork.mockRejectedValueOnce({ reasonCode: 'ARTIFACT_NOT_FOUND' });
@@ -236,7 +297,7 @@ it('allows editable recovery after a lost receipt, rechecking with a read rather
   c.personal.submitWork.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
   await show(c);
   await write('Prepare outline');
-  await key('Tab');
+  await click('Switch to Work');
   await click('Review task');
   await click('Confirm task');
   const id = c.personal.submitWork.mock.calls[0]![0].requestId;
@@ -260,24 +321,31 @@ it('allows editable recovery after a lost receipt, rechecking with a read rather
   expect(host.textContent).not.toContain('Last task unconfirmed');
 });
 
-it('does not retry an unknown task unless the user explicitly continues that same request', async () => {
-  const c = connection();
-  c.personal.submitWork.mockRejectedValueOnce({ reasonCode: 'SDK_RUNTIME_REMOTE_UNAVAILABLE' });
-  await show(c);
-  await write('Prepare outline');
-  await key('Tab');
-  await click('Review task');
-  await click('Confirm task');
-  expect(c.personal.submitWork).toHaveBeenCalledOnce();
-  expect(host.textContent).toContain('could run twice');
-  expect(input().value).toBe('Prepare outline');
-  await click('Review task');
-  expect(c.personal.lookup).toHaveBeenCalledOnce();
-  expect(host.textContent).toContain('could run twice');
-  await click('Edit');
-  await click('Retry same request');
-  expect(c.personal.submitWork.mock.calls[1]![0]).toEqual(c.personal.submitWork.mock.calls[0]![0]);
-});
+it.each(['SDK_RUNTIME_REMOTE_UNAVAILABLE', 'runtime-service-unavailable', 'runtime-request-canceled'])(
+  'retains the original task request after %s until the user retries', async reasonCode => {
+    const c = connection();
+    const openReceiver = vi.fn();
+    const workbench = { ...original, includedWithHome: true };
+    c.personal.selectedReceiver.mockResolvedValueOnce(workbench);
+    c.personal.submitWork.mockRejectedValueOnce({ reasonCode });
+    await show(c, { desktop: { openReceiver, humanContacts: [] } as never });
+    await write('Prepare outline');
+    await click('Switch to Work');
+    await click('Review task');
+    await click('Confirm task');
+    expect(c.personal.submitWork).toHaveBeenCalledOnce();
+    expect(host.textContent).toContain('could run twice');
+    expect(input().value).toBe('Prepare outline');
+    await click('Review task');
+    expect(c.personal.lookup).toHaveBeenCalledOnce();
+    expect(host.textContent).toContain('could run twice');
+    expect(openReceiver).not.toHaveBeenCalled();
+    await click('Edit');
+    await click('Retry same request');
+    expect(c.personal.submitWork.mock.calls[1]![0]).toEqual(c.personal.submitWork.mock.calls[0]![0]);
+    expect(openReceiver).toHaveBeenCalledExactlyOnceWith('trip');
+  },
+);
 
 it('keeps the original receipt check and retry when a new handoff is rejected', async () => {
   const c = connection();
@@ -286,7 +354,7 @@ it('keeps the original receipt check and retry when a new handoff is rejected', 
     .mockRejectedValueOnce({ reasonCode: 'AGENT_SESSION_CONFLICT' });
   await show(c);
   await write('Prepare outline');
-  await key('Tab');
+  await click('Switch to Work');
   await click('Review task');
   await click('Confirm task');
   const original = c.personal.submitWork.mock.calls[0]![0];
@@ -304,7 +372,7 @@ it('offers same-request recovery only while the displayed partner is still the o
   c.personal.submitWork.mockRejectedValueOnce({ reasonCode: 'SDK_RUNTIME_REMOTE_UNAVAILABLE' });
   await show(c);
   await write('Review the list');
-  await key('Tab');
+  await click('Switch to Work');
   await click('Review task');
   await click('Confirm task');
   await click('~Bo');

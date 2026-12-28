@@ -764,6 +764,8 @@
   },
   "overview": {
     "workReceiver": "Receive new PC tasks in",
+    "openWorkbench": "Open workbench",
+    "includedWorkbench": "Nimi Harness (built in)",
     "workReceiverNone": "Choose an app",
     "workReceiverClear": "Clear selection",
     "workReceiverNotInstalled": "No installed receiver",
@@ -840,7 +842,7 @@
     "ai": "AI on this device",
     "manage": "Manage capabilities",
     "apps": "Your apps",
-    "allApps": "All apps",
+    "allApps": "Browse apps",
     "appsUnavailable": "App information is temporarily unavailable.",
     "noApps": "Open Apps to discover or add an application.",
     "runtimeChecking": "Checking Runtime connection…",

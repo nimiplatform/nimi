@@ -19,6 +19,8 @@ test('Home keeps receiver errors and pending task shortcuts separate from receiv
   await changeLocale('en');
 
   const receiver = { appId: 'example.pc', activitySourceRef: 'src-pc', displayName: 'Writer', launchSelector: Uint8Array.of(7) };
+  const workbench = { appId: 'nimi.harness', activitySourceRef: 'home', displayName: 'Nimi Harness', launchSelector: Uint8Array.of(2), includedWithHome: true };
+  const open = t.mock.fn();
   let failRefresh = false;
   const sessions = {
     getPcWorkHandoffReceiver: async () => {
@@ -50,7 +52,7 @@ test('Home keeps receiver errors and pending task shortcuts separate from receiv
               }) }, agents: {} } as never}
               onOpenWorkReceiver={() => {}} onOpenModelSwitch={() => {}} onOpenHumanChatDraft={() => {}} onOpenPartnerChat={() => {}} />
           </AppStoreProvider>
-          <HomeWorkReceiverPicker accountKey="account" entries={[]} />
+          <HomeWorkReceiverPicker accountKey="account" entries={[]} onOpen={open} />
         </DesktopRendererBindingProvider>
       </QueryClientProvider>,
     ));
@@ -113,6 +115,15 @@ test('Home keeps receiver errors and pending task shortcuts separate from receiv
     await choose('Writer');
     assert.deepEqual(sessions.setPcWorkHandoffReceiver.mock.calls.map(call => call.arguments[0].launchSelector),
       [new Uint8Array(), receiver.launchSelector]);
+    await act(async () => {
+      client.setQueriesData({ queryKey: ['home-pc-work-receiver'] }, { candidates: [workbench], selected: workbench });
+    });
+    await flush();
+    assert.equal(picker(), null);
+    const launch = [...document.querySelectorAll('button')].find(button => button.textContent === 'Open workbench')!;
+    await act(async () => launch.click());
+    assert.deepEqual(open.mock.calls[0].arguments, [workbench]);
+    assert.equal(sessions.setPcWorkHandoffReceiver.mock.callCount(), 2);
   } finally {
     await act(async () => root.unmount());
     client.clear();

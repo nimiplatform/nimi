@@ -142,7 +142,7 @@ function PartnerView({ client, scopeKey, locale, visible = true, connecting, onC
     return current;
   };
   const delivery = useWorkDelivery({ personal, state, draft, setDraft, partner, resolve, pending, setPending,
-    busy, setBusy, connecting, task, refresh, error: setError, zh, dismiss });
+    busy, setBusy, connecting, task, refresh, error: setError, zh, dismiss, openWorkbench: desktop?.openReceiver });
   const waiting = answer?.status === 'streaming';
   const checkingWork = mode === 'work' && target?.kind !== 'app' && Boolean(personal && pending && delivery.checking);
   const disabled = busy || connecting || state.status === 'loading' || Boolean(client && !personal) || checkingWork;
