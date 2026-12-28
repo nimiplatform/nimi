@@ -307,6 +307,54 @@ describe('app-shell public semantics convergence (revoked & view)', () => {
     });
     expect(scope.signal.aborted).toBe(true);
     expect(fixture.verified.signal.aborted).toBe(true);
+    await session.recheck();
+    expect(session.getSnapshot().issue?.reasonCode).toBe('APP_SHELL_REMOTE_APP_LOGIN_EXPIRED');
+  });
+
+  it('does not adopt a different primary PC while an inline session is disconnected', async () => {
+    const fixture = makeRemoteFixture();
+    const session = track(createWebNimiAppSession({
+      ...BASE_CONFIG, autoConnect: false,
+      inline: {
+        authorize: vi.fn().mockResolvedValue(fixture.verified), currentAccountId: async () => 'alice',
+        expectedAccountId: 'alice', expectedBindingId: 'pc-1',
+      },
+    }));
+    await session.start();
+    fixture.context.primary.bindingId = 'pc-2';
+    await session.recheck();
+    expect(session.getSnapshot()).toMatchObject({
+      identity: { status: 'signed-out' }, view: null, revoked: true, issue: { reasonCode: 'PRIMARY_RUNTIME_BINDING_CHANGED' },
+    });
+    expect(fixture.end).toHaveBeenCalledOnce();
+    fixture.context.primary.bindingId = 'pc-1';
+    await session.recheck();
+    await session.connectRuntime();
+    expect(connectMock).not.toHaveBeenCalled();
+  });
+
+  it('preserves an inline admission error when revocation is uncertain', async () => {
+    const fixture = makeRemoteFixture();
+    fixture.context.primary.bindingId = 'pc-2';
+    fixture.end.mockRejectedValueOnce(new Error('offline'));
+    const session = track(createWebNimiAppSession({
+      ...BASE_CONFIG,
+      inline: {
+        authorize: vi.fn().mockResolvedValue(fixture.verified), currentAccountId: async () => 'alice',
+        expectedAccountId: 'alice', expectedBindingId: 'pc-1',
+      },
+    }));
+    await session.start();
+    expect(session.getSnapshot()).toMatchObject({
+      identity: { status: 'signed-out' }, pendingRevocation: true, issue: { reasonCode: 'PRIMARY_RUNTIME_BINDING_CHANGED' },
+    });
+    await session.recheck();
+    await session.connectRuntime();
+    expect(connectMock).not.toHaveBeenCalled();
+    if (session.account.kind !== 'app-session') throw new Error('expected an App session');
+    await session.account.signOut();
+    expect(fixture.end).toHaveBeenCalledTimes(2);
+    expect(session.getSnapshot().pendingRevocation).toBe(false);
   });
 
   it('rechecks the current browser login before restoring a cached inline page', async () => {

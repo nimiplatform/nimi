@@ -46,7 +46,7 @@ vi.mock('../src/auth/account-manager-session.js', async load => {
   } };
 });
 vi.mock('../src/shared/storefront.js', () => ({
-  publicStorefrontDirectory: { list: async () => ({ products: [] }) },
+  publicStorefrontDirectory: { home: async () => ({ hero_spotlight: [], shelves: [] }) },
 }));
 
 let router: ReturnType<typeof createMemoryRouter>;
@@ -149,6 +149,35 @@ it('restores Home after an account rate limit without starting either PC connect
   expect(api.getRuntimeClientSource).not.toHaveBeenCalled();
   expect(api.authorize).not.toHaveBeenCalled();
   expect(api.connect).not.toHaveBeenCalled();
+});
+
+it('refreshes the current login before first authorization and ignores late reads after disconnect', async () => {
+  await mount();
+  let finish!: () => void;
+  const read = () => new Promise(resolve => { finish = () => resolve({ id: 'alice' }); });
+  api.currentAccount.mockImplementationOnce(read);
+  await click('Connect partners');
+  expect(api.authorize).not.toHaveBeenCalled();
+  await click('Disconnect partners');
+  await act(async () => finish());
+  expect(api.authorize).not.toHaveBeenCalled();
+  api.currentAccount.mockImplementationOnce(read);
+  await click('Connect partners');
+  expect(api.authorize).not.toHaveBeenCalled();
+  await act(async () => finish());
+  expect(api.authorize).toHaveBeenCalledOnce();
+  expect(api.connect).toHaveBeenCalledOnce();
+});
+
+it.each([null, { id: 'bob' }])('does not start a partner connection under a missing or changed browser account %s', async owner => {
+  await mount();
+  await typeQuestion('private question');
+  api.currentAccount.mockResolvedValueOnce(owner);
+  await click('Send');
+  expect(api.authorize).not.toHaveBeenCalled();
+  expect(api.connect).not.toHaveBeenCalled();
+  expect(question().value).toBe('');
+  expect(host.textContent).toContain('Sign in again');
 });
 
 it('keeps the same local draft across approval and account routes, then honors explicit disconnect on reload', async () => {
@@ -353,6 +382,21 @@ it('does not reuse a connected partner session or draft under another Web client
   expect(api.close).toHaveBeenCalledOnce();
   expect(api.end).toHaveBeenCalledOnce();
   expect(api.authorize).toHaveBeenCalledOnce();
+});
+
+it('returns to PC settings when the authorization no longer matches the confirmed binding', async () => {
+  await mount();
+  await typeQuestion('for the original PC');
+  const replacement = authorization();
+  replacement.initialContext.primary.bindingId = 'pc-2';
+  api.authorize.mockResolvedValueOnce(replacement);
+  await click('Send');
+  expect(host.textContent).toContain('Check your primary PC binding');
+  expect(question().value).toBe('');
+  await click('Connect partners');
+  expect(router.state.location.pathname).toBe('/account/runtime');
+  expect(api.authorize).toHaveBeenCalledOnce();
+  expect(api.connect).not.toHaveBeenCalled();
 });
 
 it('keeps an unbound draft for the first binding and clears a former PC or paused source', async () => {

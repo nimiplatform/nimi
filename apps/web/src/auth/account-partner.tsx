@@ -7,6 +7,7 @@ import { HomePartnerPanel, useHomeWorkOverview, type HomeWorkRequest } from '@ni
 import type { CharacterChatTarget } from '../explore/account-explore.js';
 import { authorizeRuntimeClientAppInline } from '@nimiplatform/sdk/realm/runtime-client';
 import { RemoteSourceAccessState } from '@nimiplatform/sdk/runtime/wire-types';
+import { createNimiError } from '@nimiplatform/sdk/types';
 import { withLocaleQuery } from '../shared/locale.js';
 import { useAccountManager } from './account-manager-session.js';
 import { hasPartnerIntent, rememberPartnerIntent } from './account-partner-intent.js';
@@ -41,6 +42,9 @@ function connectionMessage(snapshot: NimiAppSessionSnapshot | null, zh: boolean,
   switch (endedReason ?? snapshot?.issue?.reasonCode) {
     case loginExpired:
       return zh ? '伙伴连接已过期，请重新连接。草稿已保留。' : 'Your partner connection expired. Reconnect to continue with your draft.';
+    case 'AUTH_SESSION_REVOKED':
+    case 'RUNTIME_CLIENT_CONTEXT_INVALID':
+      return zh ? '登录已失效或账号已变更，请重新登录。' : 'Your sign-in expired or changed. Sign in again.';
     case 'RUNTIME_CLIENT_SOURCE_PAUSED':
     case 'SOURCE_NOT_ALLOWED':
       return zh ? '请在主电脑的 Nimi Home 恢复伙伴访问。' : 'Allow partner access in Nimi Home on your primary PC.';
@@ -87,16 +91,30 @@ function PartnerSession({ accountId, bindingId, clientId, locale, activationPend
       setSnapshot(null);
       return;
     }
-    const session = createWebNimiAppSession({
+    const currentAccountId = async () => {
+      const current = await loadWebCurrentAccount();
+      return current ? String(current.id) : null;
+    };
+    const session: NimiAppSession = createWebNimiAppSession({
       appId, clientId, realmEnvironmentId: environment, realmBaseUrl: webRealmOrigin(),
       officialWebBaseUrl: window.location.origin, redirectUri: new URL('/account', window.location.origin).href,
       inline: {
         expectedAccountId: accountId,
         expectedBindingId: bindingId,
-        authorize: authorizeRuntimeClientAppInline,
-        currentAccountId: async () => {
-          const current = await loadWebCurrentAccount();
-          return current ? String(current.id) : null;
+        currentAccountId,
+        async authorize(options) {
+          // The browser account read also renews an expired login. Authorize
+          // only the account whose Home initiated this exact connection.
+          const owner = await currentAccountId();
+          if (active.current !== session) throw new DOMException('Connection cancelled', 'AbortError');
+          if (owner !== accountId) {
+            throw createNimiError({
+              reasonCode: owner ? 'RUNTIME_CLIENT_CONTEXT_INVALID' : 'AUTH_SESSION_REVOKED',
+              message: 'The browser account is no longer current.',
+              source: 'realm',
+            });
+          }
+          return authorizeRuntimeClientAppInline(options);
         },
       },
     });
@@ -142,7 +160,7 @@ function PartnerSession({ accountId, bindingId, clientId, locale, activationPend
     || snapshot.runtime.status === 'connecting' || snapshot.runtime.status === 'recovering'));
   function connect() {
     if (connecting || client) return;
-    if (!bindingId || activationPending) {
+    if (!bindingId || activationPending || endedReason === 'PRIMARY_RUNTIME_BINDING_CHANGED' || endedReason === 'PRIMARY_RUNTIME_NOT_BOUND') {
       void navigate(withLocaleQuery('/account/runtime', locale));
       return;
     }

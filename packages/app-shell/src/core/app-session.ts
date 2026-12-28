@@ -543,11 +543,9 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
             || Boolean(platform.config.remoteAccess?.routes?.length);
       const connection = await platform.connect(verified, {
         signal: controller.signal,
-        ...(inline ? { enableTunnel: false, expectedBindingId: inline.expectedBindingId }
-          : shouldEnableTunnel ? { enableTunnel: true } : {}),
-        ...(target
-          ? { expectedBindingId: target.bindingId, expectedSourceRevision: target.sourceRevision }
-          : {}),
+        ...(inline ? { enableTunnel: false } : shouldEnableTunnel ? { enableTunnel: true } : {}),
+        expectedBindingId: inline?.expectedBindingId ?? target?.bindingId,
+        ...(target ? { expectedSourceRevision: target.sourceRevision } : {}),
         onState(stage: NimiShellConnectStage) {
           if (disposed || current !== operation) return;
           if (stage === 'closed') {
@@ -625,7 +623,9 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
             'REALM_UNAVAILABLE',
           ].includes(reasonCode ?? '')
           || (reasonCode === 'SDK_REALM_HTTP_REQUEST_FAILED' && retryable);
-        if (recovering && verified.active && transient) {
+        if (inline && (reasonCode === 'PRIMARY_RUNTIME_BINDING_CHANGED' || reasonCode === 'PRIMARY_RUNTIME_NOT_BOUND')) {
+          await signOut(false, issueFor(error, 'runtime'));
+        } else if (recovering && verified.active && transient) {
           scheduleRecovery();
         } else {
           runtimeUnavailable(error);
@@ -636,7 +636,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
     }
   }
 
-  async function signOut(manual = false) {
+  async function signOut(manual = false, issue?: NimiAppSessionIssue) {
     const previous = session;
     if (manual) {
       hadAdmittedSession = false;
@@ -646,6 +646,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
     clearIdentity('signed-out', {
       runtime: { status: 'disconnected', ...(manual ? { reason: 'signed-out' } : {}) },
       busy: 'sign-out',
+      issue: issue ?? null,
     });
     generation = null;
     const current = operation;
@@ -672,7 +673,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
       if (replaced && session === previous) session = null;
       if (manual && replaced) revokedLatch = false;
       publish({ pendingRevocation: !replaced });
-      report(error, 'identity');
+      if (!issue) report(error, 'identity');
     } finally {
       if (current === operation) publish({ busy: 'none' });
     }
@@ -729,10 +730,20 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
             source: 'sdk',
           });
         }
-        if (platform.config.autoConnect !== false) await connectRuntime();
       } finally {
-        if (session !== verified) await verified.end();
+        if (session !== verified) {
+          try {
+            await verified.end();
+          } catch (error) {
+            // Preserve the admission error. Only keep the handle for a later
+            // end attempt if this authorization still owns the sign-in.
+            if (!disposed && current === operation && extractNimiErrorFields(error).reasonCode !== 'RUNTIME_CLIENT_CONTEXT_MISMATCH') {
+              session = verified;
+            }
+          }
+        }
       }
+      if (platform.config.autoConnect !== false) await connectRuntime();
       return;
     }
     const prepared = await platform.prepare(
@@ -755,6 +766,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
 
   async function recheck() {
     if (disposed || snapshot.busy !== 'none' || restoring || ((web || inline) && snapshot.identity.status === 'checking')) return;
+    if (inline && snapshot.identity.status === 'signed-out') return;
     const current = operation;
     const read = ++readOperation;
     if (platform.kind === 'desktop') {
@@ -795,7 +807,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
     if (!session?.active) {
       if (web && (restoreOnResume || snapshot.identity.status === 'unavailable') && !snapshot.pendingRevocation) {
         await restore();
-      } else {
+      } else if (snapshot.identity.status !== 'signed-out') {
         clearInactiveIdentity();
       }
       return;
@@ -810,11 +822,19 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
           await signOut();
           return;
         }
+        if (!verified.active) {
+          clearInactiveIdentity();
+          return;
+        }
       }
       const state = await verified.read();
       if (disposed || current !== operation || read !== readOperation || verified !== session) return;
       if (state.source.role !== 'app' || state.source.kind !== platform.sourceKind) {
         await signOut();
+        return;
+      }
+      if (inline && state.primary?.bindingId !== inline.expectedBindingId) {
+        await signOut(false, issueFor(bindingChanged(state), 'runtime'));
         return;
       }
       rememberPrimary(state);
@@ -845,6 +865,8 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
       if (!verified.active) {
         markUnexpectedSessionLoss();
         clearIdentity('signed-out', { issue: issueFor(error, 'identity') });
+      } else if (inline && ['PRIMARY_RUNTIME_BINDING_CHANGED', 'PRIMARY_RUNTIME_NOT_BOUND'].includes(extractNimiErrorFields(error).reasonCode ?? '')) {
+        await signOut(false, issueFor(error, 'runtime'));
       } else if (REVOCATION_REASON_CODES.has(extractNimiErrorFields(error).reasonCode ?? '')) {
         runtimeUnavailable(error);
       } else {
@@ -856,6 +878,14 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
   function rememberPrimary(state: Awaited<ReturnType<RuntimeClientSession['read']>>) {
     knownTarget = state.primary ? { bindingId: state.primary.bindingId, sourceRevision: state.source.sourceRevision } : null;
     if (state.primary?.displayName) knownPcDisplayName = state.primary.displayName;
+  }
+
+  function bindingChanged(state: Awaited<ReturnType<RuntimeClientSession['read']>>) {
+    return createNimiError({
+      message: 'Check your primary PC binding before reconnecting.',
+      reasonCode: state.primary ? 'PRIMARY_RUNTIME_BINDING_CHANGED' : 'PRIMARY_RUNTIME_NOT_BOUND',
+      source: 'realm',
+    });
   }
 
   async function adopt(verified: RuntimeClientSession, current: number) {
@@ -887,11 +917,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
     const owner = currentUser();
     const state = verified.initialContext ?? (await verified.read());
     if (inline && state.primary?.bindingId !== inline.expectedBindingId) {
-      throw createNimiError({
-        message: 'Check your primary PC binding before reconnecting.',
-        reasonCode: state.primary ? 'PRIMARY_RUNTIME_BINDING_CHANGED' : 'PRIMARY_RUNTIME_NOT_BOUND',
-        source: 'realm',
-      });
+      throw bindingChanged(state);
     }
     if (state.source.role !== 'app' || state.source.kind !== platform.sourceKind) {
       throw createNimiError({
