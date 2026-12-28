@@ -5069,6 +5069,90 @@ components:
         - codeChallengeMethod
         - state
       type: object
+    RuntimeClientAuthorizationInputErrorDto:
+      oneOf:
+        - additionalProperties: false
+          properties:
+            error:
+              type: string
+            message:
+              oneOf:
+                - type: string
+                - items:
+                    type: string
+                  type: array
+            statusCode:
+              enum:
+                - 400
+              type: integer
+          required:
+            - statusCode
+            - message
+          type: object
+        - additionalProperties: false
+          properties:
+            reasonCode:
+              enum:
+                - RUNTIME_CLIENT_INPUT_INVALID
+                - RUNTIME_CLIENT_NOT_ADMITTED
+              type: string
+          required:
+            - reasonCode
+          type: object
+    RuntimeClientAuthorizationMediaTypeErrorDto:
+      additionalProperties: false
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+        statusCode:
+          enum:
+            - 415
+          type: integer
+      required:
+        - statusCode
+        - message
+      type: object
+    RuntimeClientAuthorizationSessionErrorDto:
+      oneOf:
+        - $ref: '#/components/schemas/AuthErrorDto'
+        - additionalProperties: false
+          properties:
+            error:
+              type: string
+            message:
+              type: string
+            statusCode:
+              enum:
+                - 401
+              type: integer
+          required:
+            - statusCode
+            - message
+          type: object
+        - additionalProperties: false
+          properties:
+            reasonCode:
+              enum:
+                - AUTH_REQUIRED
+                - RUNTIME_CLIENT_CONTEXT_INVALID
+              type: string
+          required:
+            - reasonCode
+          type: object
+    RuntimeClientAuthorizationUnavailableDto:
+      oneOf:
+        - $ref: '#/components/schemas/AuthErrorDto'
+        - additionalProperties: false
+          properties:
+            reasonCode:
+              enum:
+                - RUNTIME_CLIENT_REGISTRY_UNAVAILABLE
+              type: string
+          required:
+            - reasonCode
+          type: object
     RuntimeClientContextDto:
       properties:
         accountId:
@@ -10759,12 +10843,48 @@ paths:
               schema:
                 $ref: '#/components/schemas/RuntimeClientAppAuthorizationResultDto'
           description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeClientAuthorizationInputErrorDto'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeClientAuthorizationSessionErrorDto'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authenticated account or scope rejected
         '409':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
           description: Authentication state conflict
+        '415':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeClientAuthorizationMediaTypeErrorDto'
+          description: ''
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeClientAuthorizationUnavailableDto'
+          description: ''
       summary: >-
         Confirm my current sign-in inline for Nimi Home without approving host
         access
@@ -10787,12 +10907,48 @@ paths:
               schema:
                 $ref: '#/components/schemas/RuntimeClientOwnerAuthorizationResultDto'
           description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeClientAuthorizationInputErrorDto'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeClientAuthorizationSessionErrorDto'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authenticated account or scope rejected
         '409':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
           description: Authentication state conflict
+        '415':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeClientAuthorizationMediaTypeErrorDto'
+          description: ''
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeClientAuthorizationUnavailableDto'
+          description: ''
       summary: >-
         Confirm my identity inline for an official Runtime manager on its
         verified origin
@@ -11664,6 +11820,10 @@ paths:
                 $ref: '#/components/schemas/AccountExportDto'
           description: ''
         '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
           description: The authenticated account does not match the expected account
       security:
         - bearer: []
