@@ -1,9 +1,10 @@
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, ipcMain, Menu, protocol, session, webContents } from 'electron';
 import { configureNimiElectronAppHostProfile } from '@nimiplatform/kit/shell/electron/host-profile';
+import { labRendererOrigin } from './lab-renderer.js';
 
 // Bind user data, session data and temp to the Desktop-prepared Host profile
 // before any session or window exists and before the rest of Kit loads;
@@ -33,13 +34,11 @@ const currentDir = path.dirname(currentFilePath);
 const appRoot = path.resolve(currentDir, '..');
 const appIconPath = path.join(appRoot, 'assets', 'native', process.platform === 'win32' ? 'windows.ico' : process.platform === 'darwin' ? 'macos.png' : 'app.png');
 const preloadPath = path.join(currentDir, 'preload.cjs');
-const rendererDistIndex = path.join(appRoot, 'dist', 'index.html');
-const rendererDistUrl = pathToFileURL(rendererDistIndex).toString();
-const rendererUrl = readDevelopmentRendererUrl()
-  || normalizeText(process.env.NIMI_LAB_ELECTRON_RENDERER_URL);
+const rendererUrl = labRendererOrigin(process.argv);
+const allowedRendererUrls = [rendererUrl];
 const appPackage = JSON.parse(readFileSync(path.join(appRoot, 'package.json'), 'utf8')) as { version: string };
 const chromeHost = createNimiElectronAppChromeHost({
-  metadata: { name: 'Nimi Lab', version: appPackage.version }, allowedRendererUrls: allowedRendererUrls(), app, menu: Menu,
+  metadata: { name: 'Nimi Lab', version: appPackage.version }, allowedRendererUrls, app, menu: Menu,
   appCommands: [{ id: 'lab.open-settings', menu: 'file', labels: { en: 'Settings', zh: '设置' } }],
 });
 let resettingRenderer = false;
@@ -58,7 +57,7 @@ void app.whenReady().then(async () => {
   registerNimiElectronAppBridge({
     chromeHost,
     appId: APP_ID,
-    allowedRendererUrls: allowedRendererUrls(),
+    allowedRendererUrls,
     assetMediaPlatform: { protocol, webRequest: session.defaultSession.webRequest, webContents },
     ipcMain,
     onSessionInvalidated: resetAccountScopedRenderer,
@@ -170,81 +169,17 @@ function worldTourManifestPath(value: unknown): string {
 }
 
 async function loadRendererRoute(window: BrowserWindow, route: string): Promise<void> {
-  const hash = hashFromRoute(route);
-  if (rendererUrl) {
-    const url = new URL(rendererUrl);
-    if (hash) {
-      url.hash = hash;
-    }
-    await window.loadURL(url.toString());
-    return;
-  }
-  await window.loadURL(hash ? `${rendererDistUrl}#${hash}` : rendererDistUrl);
+  const url = new URL(rendererUrl);
+  if (route !== '/') url.hash = route;
+  await window.loadURL(url.toString());
 }
 
 function secureLabWindow(window: BrowserWindow): void {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event, url) => {
-    if (!isLabRendererUrl(url)) {
-      event.preventDefault();
-    }
+    if (!isAllowedElectronRendererUrl(url, allowedRendererUrls)) event.preventDefault();
   });
-}
-
-function allowedRendererUrls(): string[] {
-  const urls = new Set<string>([rendererUrl || rendererDistUrl]);
-  for (const url of normalizeText(process.env.NIMI_LAB_ELECTRON_ALLOWED_RENDERER_URLS).split(',')) {
-    const normalized = normalizeText(url);
-    if (normalized) {
-      urls.add(normalized);
-    }
-  }
-  return [...urls];
-}
-
-function isLabRendererUrl(url: string): boolean {
-  return isAllowedElectronRendererUrl(url, allowedRendererUrls());
-}
-
-function hashFromRoute(route: string): string {
-  const normalized = normalizeText(route);
-  if (!normalized || normalized === '/') {
-    return '';
-  }
-  if (normalized.startsWith('/#')) {
-    return normalized.slice(2);
-  }
-  if (normalized.startsWith('#')) {
-    return normalized.slice(1);
-  }
-  return normalized.startsWith('/') ? normalized : `/${normalized}`;
-}
-
-function normalizeText(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : '';
-}
-
-function readDevelopmentRendererUrl(): string {
-  const prefix = '--nimi-dev-renderer-url=';
-  const values = process.argv.filter((value) => value.startsWith(prefix));
-  if (values.length === 0) {
-    return '';
-  }
-  if (values.length !== 1) {
-    throw new Error('Nimi development renderer URL must be singular.');
-  }
-  const parsed = new URL(values[0].slice(prefix.length));
-  if (
-    parsed.protocol !== 'http:'
-    || !['127.0.0.1', 'localhost', '[::1]', '::1'].includes(parsed.hostname.toLowerCase())
-    || !parsed.port
-    || parsed.username
-    || parsed.password
-    || (parsed.pathname !== '/' && parsed.pathname !== '')
-    || parsed.search
-    || parsed.hash
-  ) {
-    throw new Error('Nimi development renderer URL must be exact loopback.');
-  }
-  return parsed.origin;
+  window.webContents.on('will-redirect', (event, url, _inPlace, mainFrame) => {
+    if (mainFrame && !isAllowedElectronRendererUrl(url, allowedRendererUrls)) event.preventDefault();
+  });
 }
