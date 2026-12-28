@@ -54,8 +54,9 @@ func (s *Service) UploadWorkAttachment(ctx context.Context, req *runtimev1.Uploa
 	}
 	name := strings.TrimSpace(req.GetDisplayName())
 	kind, _, parseErr := mime.ParseMediaType(req.GetMimeType())
-	if name == "" || name == "." || name == ".." || len(name) > 255 || strings.ContainsAny(name, "/\\:") ||
-		strings.ContainsFunc(name, unicode.IsControl) || parseErr != nil || !strings.Contains(kind, "/") || len(kind) > 127 || len(req.GetContent()) == 0 {
+	if name == "" || len(name) > 255 || strings.HasSuffix(name, ".") || strings.ContainsAny(name, "/\\:") ||
+		strings.ContainsFunc(name, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) }) ||
+		parseErr != nil || !strings.Contains(kind, "/") || len(kind) > 127 || len(req.GetContent()) == 0 {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_INVALID_INPUT)
 	}
 	if len(req.Content) > runtimeartifact.MaxInlineBytes {

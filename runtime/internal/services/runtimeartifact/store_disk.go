@@ -566,8 +566,16 @@ func (s *DiskStore) deleteMatchingRecord(path string, matches func(diskArtifactR
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for {
-		record, ok := s.readDiskRecordFileLocked(path)
-		if !ok || !matches(record) {
+		// A missing record is already deleted. A read failure must leave
+		// the caller's cleanup operation pending.
+		record, err := s.loadDiskRecordFileLocked(path)
+		if os.IsNotExist(err) {
+			return "", nil
+		}
+		if err != nil {
+			return "", fmt.Errorf("read artifact for deletion: %w", err)
+		}
+		if !matches(record) {
 			return "", nil
 		}
 		id := record.ArtifactID

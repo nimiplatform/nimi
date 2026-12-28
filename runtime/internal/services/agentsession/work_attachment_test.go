@@ -61,6 +61,43 @@ func TestWorkAttachmentAccountDeletionRemovesOnlyItsStaging(t *testing.T) {
 	}
 }
 
+func TestWorkAttachmentCleanupKeepsReservationOnUnreadableRecord(t *testing.T) {
+	svc := newPersonalWorkService(t)
+	root := t.TempDir()
+	store, err := runtimeartifact.NewDiskStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.workArtifacts = store
+	id := uploadTestWorkFile(t, svc)
+	files, err := filepath.Glob(filepath.Join(root, "records", "*.json"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("expected one record: %v %v", files, err)
+	}
+	record, err := os.ReadFile(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(files[0], []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.PurgeAccountWorkUploads(t.Context(), "acct-1"); !errors.Is(err, runtimeartifact.ErrInvalidArtifactRecord) {
+		t.Fatalf("cleanup lost the storage failure: %v", err)
+	}
+	if err := os.WriteFile(files[0], record, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.PurgeAccountWorkUploads(t.Context(), "acct-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, present := store.Stat(id); present {
+		t.Fatal("retry did not reclaim the upload")
+	}
+	if err := store.Delete(id); err != nil {
+		t.Fatalf("missing record must be idempotent: %v", err)
+	}
+}
+
 func TestWorkAttachmentSweepAfterRestart(t *testing.T) {
 	svc := newPersonalWorkService(t)
 	root := t.TempDir()
@@ -412,9 +449,11 @@ func TestWorkAttachmentRequiresAuthorizedPublication(t *testing.T) {
 	if _, err := svc.UploadWorkAttachment(upload, input); !errors.Is(err, context.Canceled) {
 		t.Errorf("canceled publication returned %v", err)
 	}
-	input.DisplayName = "../a.pdf"
-	if _, err := svc.UploadWorkAttachment(ctx, input); status.Code(err) != codes.InvalidArgument {
-		t.Fatal(err)
+	for _, name := range []string{"../a.pdf", "note\u202etxt.pdf", "report\u2067.pdf", "report.pdf."} {
+		input.DisplayName = name
+		if _, err := svc.UploadWorkAttachment(ctx, input); status.Code(err) != codes.InvalidArgument {
+			t.Errorf("unsafe attachment name %q: %v", name, err)
+		}
 	}
 	var count int
 	if err := svc.store.readDB.QueryRow("SELECT count(*) FROM runtime_work_attachment").Scan(&count); err != nil || count != 0 {
