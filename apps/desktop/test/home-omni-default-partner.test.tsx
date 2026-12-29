@@ -34,7 +34,7 @@ test('An incomplete inventory never shows a guessed partner or sends on recovery
 test('Desktop refreshes native contacts after first use, stops the displayed turn and opens the original chat without sending', async t => {
   const rows: typeof lin[] = [];
   const stopped = Promise.withResolvers<void>();
-  const sourceRef = { worldId: 'world', id: 'lin' };
+  const sourceRef = { kind: 'worldCharacter', worldId: 'world', id: 'lin', sourceHash: 'a'.repeat(64), worldEntityRef: {kind:'worldEntity', worldId:'world', entityId:'lin'} };
   const agents = {
     listCharacters: async () => ({ items: [{ displayName: lin.displayName, sourceRef, connectable: true }] }),
     connectCharacter: t.mock.fn(async () => { rows.push(lin); return { partner: lin }; }),
@@ -67,13 +67,11 @@ test('Desktop refreshes native contacts after first use, stops the displayed tur
     sdk, personal, agents, locale: 'zh', props: { onOpenPartnerChat, onPartnerEstablished, onOpenAllPartners },
   });
   const picker = () => byId('home-omni-default-partner-picker');
-  assert.match(picker().textContent!, /~nimi/);
+  assert.match(picker().textContent!, /选择伙伴/);
   await type('帮我总结一下');
   await send();
   assert.equal(input().value, '帮我总结一下');
-  assert.match(byId('home-omni-error').textContent!, /nimi/);
   assert.equal(ask.mock.callCount(), 0);
-  await click(picker());
   await click(button('管理伙伴'));
   assert.equal(onOpenAllPartners.mock.callCount(), 1);
   await click(picker());

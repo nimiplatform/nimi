@@ -148,8 +148,6 @@ jobs:
             --password "${NOTARY_APP_PASSWORD}" --keychain "${NIMI_NOTARYTOOL_KEYCHAIN}"
           rm -f "${p12_path}"
       - name: Build, sign, notarize and staple the macOS candidate
-        env:
-          VITE_NIMI_HOME_CHARACTER_SOURCE: ${{ inputs.realm_target == 'production' && vars.NIMI_HOME_CHARACTER_SOURCE || '' }}
         run: pnpm build:macos:release
       - name: Upload the signed installer and build identity
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

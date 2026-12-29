@@ -84,7 +84,7 @@ function PartnerWorkspace(props: Props) {
   const [pending, setPending] = useState(memory?.current?.pending);
   const [chatDrafts, setChatDrafts] = useState<Record<string, string>>({});
   const draftActive = Boolean(draft.text || draft.target || draft.files.length || draft.workspace || draft.mode !== 'ask');
-  const state = useHomePartners({ client, scopeKey, visible, draftActive, initialDraftTarget: memory?.current?.partner });
+  const state = useHomePartners({ client, scopeKey, visible, draftActive, inventoryRevision: props.work?.inventoryRevision, initialDraftTarget: memory?.current?.partner });
   useLayoutEffect(() => {
     if (!memory) return;
     memory.current = { draft, previous, pending, partner: draftActive ? state.draftTarget : undefined };
@@ -259,10 +259,7 @@ function PartnerView({ client, scopeKey, locale, visible = true, connecting, onC
           : zh ? '无法追加要求，请检查原应用和工作。' : 'Check the original app and task before continuing.');
         return;
       }
-      const unavailable = (cause as { reasonCode?: string }).reasonCode === 'HOME_CHARACTER_UNAVAILABLE';
-      setError(unavailable
-        ? zh ? '暂时无法建立 nimi，请选择其他伙伴。' : 'nimi is unavailable. Choose another partner.'
-        : zh ? '未能确认发送，请检查伙伴和主电脑上的模型设置。' : 'Could not confirm sending. Check the partner and your PC’s model settings.');
+      setError(zh ? '未能确认发送，请检查伙伴和主电脑上的模型设置。' : 'Could not confirm sending. Check the partner and your PC’s model settings.');
     } finally {
       if (active.current === client) setBusy(false);
     }

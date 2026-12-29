@@ -28,10 +28,13 @@ export function HomePartnerPicker({ state, locale, onSelect, onManage, open, onO
   const [browse, setBrowse] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
-  const { target, partners, pinnedAgentBinding, status } = state;
+  const { target, partners, pinnedAgentBinding, status, preparation } = state;
   const label = status === 'loading' ? (zh ? '读取伙伴…' : 'Loading partners…')
     : status === 'error' ? (zh ? '伙伴读取失败' : 'Partners unavailable')
-    : target ? '~' + target.displayName : (zh ? '选择伙伴' : 'Choose a partner');
+    : target ? '~' + target.displayName
+    : preparation === 'preparing' ? (zh ? '正在准备 Nimi…' : 'Preparing Nimi…')
+    : preparation === 'unavailable' ? (zh ? 'Nimi 暂不可用' : 'Nimi unavailable')
+    : (zh ? '选择伙伴' : 'Choose a partner');
   const update = (next: boolean) => {
     setExpanded(next);
     onOpenChange?.(next);
@@ -74,7 +77,11 @@ export function HomePartnerPicker({ state, locale, onSelect, onManage, open, onO
               {zh ? '未能读取全部伙伴，重试' : 'Could not load all partners. Retry'}
             </Button> : status !== 'ready' ? <p className={muted}>{label}</p> : (
               <>
-                {!partners.length && <p className={'px-2.5 py-2 ' + muted}>{zh ? '还没有建立伙伴。' : 'No partners yet.'}</p>}
+                {!partners.length && <p className={'px-2.5 py-2 ' + muted}>{preparation === 'preparing'
+                  ? zh ? '你可以先输入问题，或选择其他角色。' : 'Start typing or choose a different character.'
+                  : preparation === 'unavailable'
+                    ? zh ? '主电脑暂时无法建立 Nimi。你可以选择其他角色。' : 'Your PC couldn’t set up Nimi. You can choose another character.'
+                    : zh ? '还没有建立伙伴。' : 'No partners yet.'}</p>}
                 <ScrollArea className="max-h-64">
                   {partners.map(partner => {
                     const pinned = partner.agentBinding === pinnedAgentBinding;

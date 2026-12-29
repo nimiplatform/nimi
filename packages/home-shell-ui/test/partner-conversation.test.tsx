@@ -70,7 +70,7 @@ afterEach(() => {
 type Options = { visible?: boolean; first?: boolean; locale?: 'zh' | 'en' };
 function Chat({ visible = true, first, locale = 'en' }: Options) {
   const [draft, setDraft] = useState('My draft');
-  const [partner, setPartner] = useState(first ? { ...ada, agentBinding: null, agentHandle: null } : ada);
+  const [partner, setPartner] = useState(first ? character('a') : ada);
   return <PartnerConversation client={c.client as never} partners={{
     partners: [ada], target: null, status: 'ready', resolve: c.resolve,
   } as never} partner={partner as never} locale={locale} draft={draft} onDraft={setDraft}

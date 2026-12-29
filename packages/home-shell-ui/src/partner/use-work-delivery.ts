@@ -146,9 +146,7 @@ export function useWorkDelivery({
       }
       error(code === 'AGENT_SESSION_CONFLICT'
         ? zh ? '工作或接收应用已变化，请重新确认。' : 'Task or receiving app changed. Review it again.'
-        : code === 'HOME_CHARACTER_UNAVAILABLE'
-          ? zh ? '暂时无法建立 nimi，请选择其他伙伴。' : 'nimi is unavailable. Choose another partner.'
-          : zh ? '未能交办，草稿已保留。请检查原伙伴、接收应用和文件。' : 'Task not sent. Check the partner, app and files. Your draft is here.');
+        : zh ? '未能交办，草稿已保留。请检查原伙伴、接收应用和文件。' : 'Task not sent. Check the partner, app and files. Your draft is here.');
     } finally {
       if (active.current === personal) setBusy(false);
     }

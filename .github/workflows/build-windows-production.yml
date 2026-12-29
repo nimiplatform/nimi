@@ -81,7 +81,6 @@ jobs:
       - name: Build the unsigned installer and sign its installed inventory
         shell: pwsh
         env:
-          VITE_NIMI_HOME_CHARACTER_SOURCE: ${{ vars.NIMI_HOME_CHARACTER_SOURCE }}
           PRODUCT_SIGNING_KEY: ${{ secrets.NIMI_PRODUCT_UPDATE_SIGNING_KEY_PEM }}
         run: |
           if ([string]::IsNullOrWhiteSpace($env:PRODUCT_SIGNING_KEY)) { throw 'Product signing custody is unavailable' }

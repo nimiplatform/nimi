@@ -23,7 +23,6 @@ export type HomeChatRequest = string | Extract<HomePartner, { agentBinding: null
 export function homePartnerDraftKey(choice: HomePartner) {
   if (choice.agentBinding !== null) return choice.agentBinding;
   const ref = choice.sourceRef;
-  if (!ref) return 'nimi';
   const owner = ref.kind === 'worldCharacter'
     ? [ref.worldEntityRef.kind, ref.worldEntityRef.worldId, ref.worldEntityRef.entityId]
     : ref.ownerAccountId;

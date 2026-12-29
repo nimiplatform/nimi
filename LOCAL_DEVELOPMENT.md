@@ -89,7 +89,7 @@ NIMI_DEV_REALM=official
 - `NIMI_DEV_REALM`: `official` (default) or `local`. CLI `--realm` always takes precedence.
 - `NIMI_DEV_REALM_DIR`: Optional path to a local Realm workspace exposing `dev:infra`, `dev:api`, and `dev:realtime` scripts (used only in `local` mode).
 - Default local Realm endpoints when `--realm local` is active: API `http://127.0.0.1:3002`, Realtime `http://127.0.0.1:3003`, Web login `http://localhost:3000`.
-- To test first use of **nimi**, supply the same public `VITE_NIMI_HOME_CHARACTER_SOURCE` to both Home builds. Use the JSON-encoded `sourceRef` from the approved Realm character, including its world and source hash. Without it Home keeps the question and lets you choose a different partner. [Account Web](apps/web/README.md) also requires a reviewed HTTPS consumption source.
+- To test first use of **Nimi**, sign in online with an account that has no partners or saved pin on this PC. Runtime resolves the current public character in OASIS and pins it before the first question. An explicit unpin or removal prevents automatic setup. [Account Web](apps/web/README.md) also requires an approved HTTPS source.
 
 ---
 

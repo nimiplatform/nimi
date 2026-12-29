@@ -1,24 +1,24 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { HomePartnerPanel } from '../src/partner/index.js';
+import { HomePartnerPanel, useHomeWorkOverview } from '../src/partner/index.js';
 
 const sourceRef = {
-  kind: 'worldCharacter', worldId: 'world', id: 'official',
-  worldEntityRef: { kind: 'worldEntity', worldId: 'world', entityId: 'entity' },
+  kind: 'worldCharacter', worldId: 'OASIS', id: 'OASIS:nimi',
+  worldEntityRef: { kind: 'worldEntity', worldId: 'OASIS', entityId: 'OASIS:nimi' },
   sourceHash: 'a'.repeat(64),
 };
 const ada = { displayName: 'Ada', agentBinding: 'a', agentHandle: 'handle-a', lifecycleStatus: 'active', avatarUrl: null };
-const nimi = { ...ada, displayName: 'nimi', agentBinding: 'n', agentHandle: 'handle-n' };
+const nimi = { ...ada, displayName: 'Nimi', agentBinding: 'n', agentHandle: 'handle-n' };
 function connection() {
   const primary = {
     agents: {
       connectCharacter: vi.fn(async () => ({ partner: nimi, created: true })),
-      listCharacters: vi.fn(async () => ({ items: [{ sourceRef, existingPartner: null }] })),
+      listCharacters: vi.fn(async () => ({ items: [{ sourceRef, displayName: 'Nimi', worldName: 'OASIS', existingPartner: null, connectable: true }] })),
       listReferences: async () => [ada, nimi],
     },
     personal: {
-      inventory: vi.fn(async () => ({ partners: [] as typeof ada[], pinnedAgentBinding: undefined as string | undefined })),
+      inventory: vi.fn(async (): Promise<{ partners: typeof ada[]; pinnedAgentBinding?: string; preparation?: 'preparing' | 'unavailable' }> => ({ partners: [nimi], pinnedAgentBinding: nimi.agentBinding })),
       inbox: vi.fn(async () => null),
       readiness: async () => [],
       ask: vi.fn(async () => ({ workSessionRef: 'inbox', turnRef: 'turn', afterSeq: '2', lastSeq: '3' })),
@@ -36,7 +36,6 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
-  vi.stubEnv('VITE_NIMI_HOME_CHARACTER_SOURCE', JSON.stringify(sourceRef));
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -45,7 +44,6 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
-  vi.unstubAllEnvs();
 });
 
 async function show(client: unknown) {
@@ -97,7 +95,7 @@ it('issues a new request when the picker changes the recipient of an unconfirmed
   await write('Same text');
   await click('Send');
   await click('~Ada');
-  const button = [...document.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')].find(item => item.textContent?.includes('nimi'));
+  const button = [...document.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')].find(item => item.textContent?.includes('Nimi'));
   await act(async () => button!.click());
   await click('Send');
   expect(ask.mock.calls[1]![0].agentHandle).toBe(nimi.agentHandle);
@@ -120,20 +118,21 @@ it('refreshes the text model notice on return and ignores superseded host settin
   expect(host.textContent).toContain('may use a paid external service');
 });
 
-it('acquires only on send and applies a new host pin to the next draft, including an explicit clear', async () => {
+it('uses the installed partner without acquiring and applies new host pins only to future drafts', async () => {
   const c = connection();
   await show(c);
-  expect(host.textContent).toContain('~nimi');
+  expect(host.textContent).toContain('~Nimi');
   expect(c.agents.connectCharacter).not.toHaveBeenCalled();
   await write('Plan a trip');
   await click('Send');
-  expect(c.agents.connectCharacter).toHaveBeenCalledWith({ sourceRef, requestId: expect.any(String) });
+  expect(c.agents.connectCharacter).not.toHaveBeenCalled();
+  expect(c.agents.listCharacters).not.toHaveBeenCalled();
   expect(c.personal.ask).toHaveBeenCalledWith({ agentHandle: nimi.agentHandle, requestId: expect.any(String), text: 'Plan a trip' });
   expect(host.textContent).toContain('done');
   await write('Keep this with nimi');
   c.personal.inventory.mockResolvedValue({ partners: [ada, nimi], pinnedAgentBinding: ada.agentBinding });
   await resume();
-  expect(host.textContent).toContain('~nimi');
+  expect(host.textContent).toContain('~Nimi');
   c.personal.ask.mockResolvedValueOnce({ workSessionRef: 'inbox', turnRef: 'next', afterSeq: '4', lastSeq: '5' });
   c.personal.watchInbox = async function* () {
     yield { type: 'assistant_message', turnRef: 'next', text: 'follow-up', seq: '6' };
@@ -146,17 +145,57 @@ it('acquires only on send and applies a new host pin to the next draft, includin
   c.personal.inventory.mockResolvedValue({ partners: [ada, nimi], pinnedAgentBinding: '' });
   await resume();
   expect(host.textContent).toContain('Choose a partner');
-  expect(c.agents.connectCharacter).toHaveBeenCalledTimes(1);
+  expect(c.agents.connectCharacter).not.toHaveBeenCalled();
 });
 
-it('missing official source keeps a new user’s draft without sending', async () => {
-  vi.stubEnv('VITE_NIMI_HOME_CHARACTER_SOURCE', '');
+it('keeps the draft through a slow baseline, ordinary work updates and inventory-only changes', async () => {
   const c = connection();
+  const first = Promise.withResolvers<{ partners: typeof ada[] }>();
+  c.personal.inventory.mockReturnValueOnce(first.promise)
+    .mockResolvedValueOnce({ partners: [], preparation: 'preparing' });
+  const baseline = Promise.withResolvers<void>();
+  const progress = Promise.withResolvers<void>();
+  const ready = Promise.withResolvers<void>();
+  const end = Promise.withResolvers<void>();
+  const delta = { upsertedSessions: [], attentionItems: [], removedWorkSessionRefs: [], carrierOnline: false };
+  const feed = { async *watch() {
+    await baseline.promise;
+    yield { ...delta, overviewSeq: '1', fullBaseline: true };
+    await progress.promise;
+    yield { ...delta, overviewSeq: '2' };
+    await ready.promise;
+    yield { ...delta, overviewSeq: '3', inventoryChanged: true };
+    await end.promise;
+  } };
+  function Connected() {
+    const work = useHomeWorkOverview(feed as never);
+    return <HomePartnerPanel client={c as never} scopeKey="account:host" locale="en"
+      work={work} onConnect={vi.fn()} connecting={false} />;
+  }
+  await act(async () => root.render(<Connected />));
+  await act(async () => baseline.resolve());
+  expect(host.textContent).toContain('Preparing Nimi');
+  await write('Hello');
+  await act(async () => progress.resolve());
+  expect(c.personal.inventory).toHaveBeenCalledTimes(2);
+  await act(async () => ready.resolve());
+  await act(async () => first.resolve({ partners: [] }));
+  expect(c.personal.inventory).toHaveBeenCalledTimes(3);
+  expect(host.textContent).toContain('~Nimi');
+  expect(host.querySelector('textarea')!.value).toBe('Hello');
+  expect(c.personal.ask).not.toHaveBeenCalled();
+  expect(c.agents.connectCharacter).not.toHaveBeenCalled();
+});
+
+it('shows first-use unavailability and allows explicit selection without sending', async () => {
+  const c = connection();
+  c.personal.inventory.mockResolvedValue({ partners: [], preparation: 'unavailable' });
   await show(c);
   await write('Hello');
+  expect(host.textContent).toContain('Nimi unavailable');
   await click('Send');
   expect(host.querySelector('textarea')!.value).toBe('Hello');
-  expect(host.textContent).toContain('nimi is unavailable');
+  expect(document.body.textContent).toContain('Choose a new character');
   expect(c.personal.ask).not.toHaveBeenCalled();
   expect(c.agents.connectCharacter).not.toHaveBeenCalled();
 });
@@ -164,10 +203,9 @@ it('missing official source keeps a new user’s draft without sending', async (
 it.each(['active', 'suspended', 'terminating'])('does not substitute an unconfirmed or %s namesake for the official character', async lifecycleStatus => {
   const c = connection();
   c.personal.inventory.mockResolvedValue({ partners: [{ ...nimi, lifecycleStatus }], pinnedAgentBinding: undefined });
-  c.agents.listCharacters.mockResolvedValue({ items: [{ sourceRef, existingPartner: null, connectable: false }] });
   await show(c);
   expect(host.textContent).toContain('Choose a partner');
-  expect(host.textContent).not.toContain('~nimi');
+  expect(host.textContent).not.toContain('~Nimi');
   expect(c.agents.connectCharacter).not.toHaveBeenCalled();
   expect(c.personal.inbox).not.toHaveBeenCalled();
 });
@@ -175,7 +213,6 @@ it.each(['active', 'suspended', 'terminating'])('does not substitute an unconfir
 it('no pin in a nonempty inventory requires selection, even if the official source can be acquired', async () => {
   const c = connection();
   c.personal.inventory.mockResolvedValue({ partners: [ada], pinnedAgentBinding: undefined });
-  c.agents.listCharacters.mockResolvedValue({ items: [{ sourceRef, existingPartner: null, connectable: true }] });
   await show(c);
   await write('Hold this');
   await click('Send');
@@ -196,7 +233,7 @@ it('does not revive an earlier local choice when the other terminal pins and unp
   expect(host.textContent).toContain('~Ada');
   c.personal.inventory.mockResolvedValue({ partners, pinnedAgentBinding: nimi.agentBinding });
   await resume();
-  expect(host.textContent).toContain('~nimi');
+  expect(host.textContent).toContain('~Nimi');
   c.personal.inventory.mockResolvedValue({ partners, pinnedAgentBinding: '' });
   await resume();
   expect(host.textContent).toContain('Choose a partner');
@@ -283,7 +320,7 @@ it('recovers a manually selected partner’s question even without a pin, keepin
 
 function conversationClient() {
   const c = connection();
-  c.personal.inventory.mockResolvedValue({ partners: [ada, nimi], pinnedAgentBinding: undefined });
+  c.personal.inventory.mockResolvedValue({ partners: [ada, nimi], pinnedAgentBinding: nimi.agentBinding });
   const open = vi.fn(async () => ({ conversationAnchorId: 'main' }));
   const subscribe = async () => {
     let close!: () => void;
@@ -304,6 +341,14 @@ it('keeps a pending chat draft when the partner is established by a question', a
   const c = conversationClient();
   c.personal.inventory.mockResolvedValue({ partners: [], pinnedAgentBinding: undefined });
   await show(c);
+  await click('Choose a partner');
+  const choose = async (label: string) => {
+    const button = [...document.querySelectorAll('button')].find(b => b.textContent?.includes(label));
+    expect(button, label).toBeDefined();
+    await act(async () => button!.click());
+  };
+  await choose('Choose a new character');
+  await choose('NimiOASIS');
   await click('Open chat');
   await act(async () => { await vi.dynamicImportSettled(); });
   await write('For our conversation');
@@ -312,7 +357,7 @@ it('keeps a pending chat draft when the partner is established by a question', a
   await write('A question');
   await click('Send');
   await click('Open chat');
-  expect(c.agents.connectCharacter).toHaveBeenCalledOnce();
+  expect(c.agents.connectCharacter).toHaveBeenCalledExactlyOnceWith({ sourceRef, requestId: expect.any(String) });
   expect(c.conversation.send).not.toHaveBeenCalled();
   expect(host.querySelector('textarea')?.value).toBe('For our conversation');
 });
@@ -320,7 +365,7 @@ it('keeps a pending chat draft when the partner is established by a question', a
 it('opens the exact existing main conversation before sending, preserving a prior chat draft', async () => {
   const c = conversationClient();
   const { open, send } = c.conversation;
-  await show({ ...c, agents: { ...c.agents, listCharacters: async () => ({ items: [{ sourceRef, existingPartner: nimi }] }) } });
+  await show(c);
   await write('Prior draft');
   await click('Open chat');
   await act(async () => { await vi.dynamicImportSettled(); });
