@@ -1,5 +1,5 @@
 import { AuthParticleBackground } from '@nimiplatform/home-shell-ui/particle-background';
-import { lazy, startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, startTransition, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, Navigate, Route, Routes, useBeforeUnload, useBlocker, useLocation, useOutletContext } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -7,9 +7,12 @@ import { ConfirmDialog, InlineAlert, NimiText } from '@nimiplatform/kit/ui';
 import { HomeRecessedWell, HomeSettingsSection, HomeSettingsHeading as AccountHeading } from '@nimiplatform/home-shell-ui';
 import { LoaderCircle } from 'lucide-react';
 import { WebAccountAuthPage } from '@nimiplatform/kit/auth';
-import { fetchNimiRealmPendingFriendRequests, isNimiRealmExpectedAnonymousSessionError } from '@nimiplatform/sdk/realm';
-import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
-import { createWebAccountRealm, createWebBrowserRealm, logoutWebBrowserSession, onBrowserSessionChange, onWebAccountError, webRealmOrigin } from './browser-realm.js';
+import { fetchNimiRealmPendingFriendRequests } from '@nimiplatform/sdk/realm';
+import { asNimiError } from '@nimiplatform/sdk/types';
+import {
+  captureWebAccount, createWebAccountRealm, createWebBrowserRealm, isWebSessionAnonymous, logoutWebBrowserSession,
+  onBrowserSessionChange, onWebAccountError, webBrowserSessionRevision, webRealmOrigin,
+} from './browser-realm.js';
 import { createWebAccountAuthAdapter, loadWebCurrentAccount } from './web-account-adapter.js';
 import { AccountSecurityControls } from './account-security-controls.js';
 import { AccountExport } from './account-export.js';
@@ -167,8 +170,10 @@ export function AccountManagementPage() {
   const verifyingDeletion = location.pathname === '/account/delete';
   const [user, setUser] = useState<Record<string, unknown> | null>(null);
   const currentOwnerId = user ? String(user.id) : null;
+  const [loginRevision, setLoginRevision] = useState(webBrowserSessionRevision);
   const [checking, setChecking] = useState(true);
-  const [working, setWorking] = useState(false);
+  const [signingOut, setSigningOut] = useState<ReturnType<typeof captureWebAccount> | null>(null);
+  const working = Boolean(signingOut);
   const [error, setError] = useState<string | null>(null);
   const [deleted, setDeleted] = useState<AccountTerminationReceipt | null>(null);
   const [verifyingOwner, setVerifyingOwner] = useState<string | null>(null);
@@ -215,8 +220,10 @@ export function AccountManagementPage() {
       [dirty],
     ),
   );
-  const observeTerminalError = useCallback((reason: unknown): boolean => {
-    const { reasonCode } = extractNimiErrorFields(reason);
+  const observeTerminalError = useCallback((reason: unknown, owner?: string): boolean => {
+    const { reasonCode, details } = asNimiError(reason);
+    const status = details?.status;
+    if (status === 429 || (typeof status === 'number' && status >= 500)) return false;
     let message: AccountCopyKey;
     switch (reasonCode) {
       case 'AUTH_SESSION_REVOKED': message = 'sessionExpired'; break;
@@ -236,7 +243,7 @@ export function AccountManagementPage() {
     rememberPartnerIntent(null);
     if (reasonCode === 'ACCOUNT_DELETED') {
       try {
-        const receipt = recoverAccountTerminationReceipt(window.sessionStorage, webRealmOrigin(), reason);
+        const receipt = recoverAccountTerminationReceipt(window.sessionStorage, webRealmOrigin(), reason, owner);
         if (receipt) {
           setDeleted(receipt);
           return true;
@@ -258,15 +265,22 @@ export function AccountManagementPage() {
     try {
       const next = await loadWebCurrentAccount();
       if (mounted.current && current === request.current) {
+        const showAccount = () => {
+          if (next) {
+            setDeleted(null);
+            setLoginRevision(webBrowserSessionRevision());
+          }
+          setUser(next);
+        };
         const pending = pendingDeparture.current;
         if (pending && next && pending.owner !== next.id) {
           // React Router resets the blocker in a transition. Mount the new
           // account in that same transition so it never resumes the old draft.
           startTransition(() => {
             pending.reset();
-            setUser(next);
+            showAccount();
           });
-        } else setUser(next);
+        } else showAccount();
         setError(null);
       }
     } catch (reason) {
@@ -301,8 +315,14 @@ export function AccountManagementPage() {
       stopSession();
     };
   }, [confirmation, refresh, verifyingOwner]);
-  useEffect(() => currentOwnerId ? onWebAccountError(currentOwnerId, observeTerminalError) : undefined,
-    [currentOwnerId, observeTerminalError]);
+  // Register before child effects issue requests. A new login gets a new listener
+  // even if it returns to the same account after another owner.
+  const handleAccountError = useEffectEvent((reason: unknown) => observeTerminalError(reason, currentOwnerId ?? undefined));
+  useLayoutEffect(() => {
+    setPendingSignOut(null);
+    setSigningOut(null);
+    return currentOwnerId ? onWebAccountError(currentOwnerId, handleAccountError) : undefined;
+  }, [currentOwnerId, loginRevision]);
   useEffect(() => {
     if (!checking && !currentOwnerId && !error) {
       clearPublicCatalog();
@@ -352,32 +372,34 @@ export function AccountManagementPage() {
       main.querySelector<HTMLElement>('h1[tabindex], [data-explore-back] button, [data-explore-back] a')?.focus({ preventScroll: true });
     }
   }, [location.pathname, i18n.language]);
+  function finishSignOut() {
+    confirmedOnEntry.current = false;
+    request.current += 1;
+    setDirty(false);
+    setUser(null);
+  }
   async function performSignOut(owner: string, verify: boolean) {
-    if (working || !user) return;
-    setWorking(true);
+    if (working || owner !== currentOwnerId || loginRevision !== webBrowserSessionRevision()) return;
+    const login = captureWebAccount(owner);
+    setSigningOut(login);
     setError(null);
-    try {
-      await logoutWebBrowserSession(owner);
-      if (!mounted.current) return;
-      confirmedOnEntry.current = false;
-      request.current += 1;
-      setDirty(false);
-      setPendingSignOut(null);
-      setUser(null);
+    const signedOut = () => {
+      if (!login.isCurrent()) return;
+      finishSignOut();
       if (verify) setVerifyingOwner(owner);
+    };
+    try {
+      await logoutWebBrowserSession(owner, signedOut);
     } catch (reason) {
-      if (!mounted.current) return;
-      if (isNimiRealmExpectedAnonymousSessionError(reason)) {
-        confirmedOnEntry.current = false;
-        request.current += 1;
+      if (!login.isCurrent()) return;
+      if (isWebSessionAnonymous(reason)) {
+        signedOut();
+      } else if (!observeTerminalError(reason, owner)) {
         setPendingSignOut(null);
-        setUser(null);
-        if (verify) setVerifyingOwner(owner);
-      } else if (!observeTerminalError(reason)) {
         setError(reason instanceof Error ? reason.message : t('Account.logoutFailed'));
       }
     } finally {
-      if (mounted.current) setWorking(false);
+      if (mounted.current) setSigningOut(active => active === login ? null : active);
     }
   }
   function signOut(verify = false) {
@@ -410,6 +432,7 @@ export function AccountManagementPage() {
           mode: 'embedded',
           setAuthSession: (next) => {
             if (!next) return;
+            setLoginRevision(webBrowserSessionRevision());
             setUser(next);
             setVerifyingOwner(null);
             setError(
@@ -483,14 +506,14 @@ export function AccountManagementPage() {
   const handle = accountHandle(user.handle);
   const sessionControls = (section: 'sessions' | 'delete') => (
     <AccountSecurityControls
-      key={`${owner}:${section}`}
+      key={`${owner}:${loginRevision}:${section}`}
       section={section}
       accountId={owner}
-      onSignedOut={() => setUser(null)}
+      onSignedOut={finishSignOut}
       onVerifyAgain={() => void signOut(true)}
       onDeleted={(receipt) => {
         setDeleted(receipt);
-        setUser(null);
+        finishSignOut();
       }}
     />
   );
@@ -592,7 +615,7 @@ export function AccountManagementPage() {
             path="security"
             element={
               <>
-                <AccountCredentials key={owner} user={user} onSaved={setUser} />
+                <AccountCredentials key={`${owner}:${loginRevision}`} user={user} onSaved={setUser} />
                 <AccountRuntimeDisclosures key={`${owner}-disclosures`} accountId={owner} />
               </>
             }
@@ -611,7 +634,7 @@ export function AccountManagementPage() {
             element={
               <>
                 <AccountHeading title={c('data')} description={c('dataIntro')} />
-                <AccountExport key={owner} expectedAccountId={owner} />
+                <AccountExport key={`${owner}:${loginRevision}`} expectedAccountId={owner} />
                 <HomeSettingsSection title={c('delete')} description={c('deleteHint')}>
                   <HomeRecessedWell>
                     <Link className="text-sm font-medium text-[var(--nimi-status-danger)] hover:underline" to="/account/delete">

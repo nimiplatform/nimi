@@ -34,6 +34,12 @@ test('current-account loader maps only classified anonymous session errors to nu
 });
 
 test('current-account loader propagates Realm outages, offline failures, and decode errors', async () => {
+  for (const status of [429, 503]) {
+    const transient = createNimiError({
+      source: 'realm', reasonCode: 'AUTH_SESSION_REVOKED', message: 'Unavailable', details: { status },
+    });
+    await assert.rejects(loadWebCurrentAccount(async () => { throw transient; }), error => error === transient);
+  }
   const unavailable = createNimiError({
     message: 'Realm unavailable.',
     reasonCode: ReasonCode.REALM_UNAVAILABLE,

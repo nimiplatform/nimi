@@ -36,7 +36,8 @@ vi.mock('@nimiplatform/sdk/realm', async (importOriginal) => ({
   fetchNimiRealmPendingFriendRequests: api.requests,
   loadNimiRealmBlockedUserPage: api.blocked,
 }));
-vi.mock('../src/auth/browser-realm.js', () => ({
+vi.mock('../src/auth/browser-realm.js', async load => ({
+  ...await load<typeof import('../src/auth/browser-realm.js')>(),
   createWebAccountRealm: () => ({
     account: api,
     resources: api,

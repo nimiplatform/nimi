@@ -18,7 +18,8 @@ const api = vi.hoisted(() => ({
   loadAccount: vi.fn(),
   connect: vi.fn(),
 }));
-vi.mock('../src/auth/browser-realm.js', () => ({
+vi.mock('../src/auth/browser-realm.js', async load => ({
+  ...await load<typeof import('../src/auth/browser-realm.js')>(),
   webRealmOrigin: () => 'https://realm.example.test',
   createWebBrowserRealm: () => ({ generated: api }),
   createWebAccountRealm: (owner: string) => {

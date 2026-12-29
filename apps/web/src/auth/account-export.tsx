@@ -3,7 +3,7 @@ import { HomeRecessedWell, HomeSettingsSection } from '@nimiplatform/home-shell-
 import { Button, NimiText } from '@nimiplatform/kit/ui';
 import { useTranslation } from 'react-i18next';
 import { createWebAccountRealm } from './browser-realm.js';
-import { loadWebCurrentAccount } from './web-account-adapter.js';
+import { recheckWebAccount } from './account-terminal-state.js';
 import { AccountFeedback } from './account-center-layout.js';
 import {
   accountExportMarkdown,
@@ -75,7 +75,7 @@ export function AccountExport({ expectedAccountId }: { expectedAccountId: string
       });
       if (attempt !== request.current) return;
       // A different tab can switch the shared browser cookie while the export runs.
-      const current = await loadWebCurrentAccount();
+      const current = await recheckWebAccount(expectedAccountId);
       if (attempt !== request.current) return;
       if (current?.id !== expectedAccountId || data.profile.accountId !== expectedAccountId)
         throw new Error(labels.changed);

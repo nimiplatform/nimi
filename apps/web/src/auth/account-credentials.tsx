@@ -15,7 +15,7 @@ import {
 } from '@nimiplatform/sdk/realm';
 import { requestGoogleIdToken } from '@nimiplatform/kit/auth';
 import { createWebAccountRealm } from './browser-realm.js';
-import { loadWebCurrentAccount } from './web-account-adapter.js';
+import { recheckWebAccount } from './account-terminal-state.js';
 import { beginTikTokAccountLink, getWebGoogleClientId, getWebTikTokClientId } from './web-provider-link.js';
 import { AccountFeedback } from './account-center-layout.js';
 import { useAccountCopy } from './account-center-copy.js';
@@ -62,7 +62,7 @@ export function AccountCredentials({
       setMessage(success);
       if (!refreshAccount) return;
       try {
-        const next = await loadWebCurrentAccount();
+        const next = await recheckWebAccount(String(user.id));
         if (!active.current) return;
         if (!next || next.id !== user.id) throw new Error(c('changed'));
         onSaved(next);

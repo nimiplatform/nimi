@@ -1,5 +1,5 @@
-import { Realm, createRealmFetchTransport, type NimiRealmOAuthLoginResult } from '@nimiplatform/sdk/realm';
-import type { CoreUnaryRequest } from '@nimiplatform/sdk/types';
+import { Realm, createRealmFetchTransport, isNimiRealmExpectedAnonymousSessionError, type NimiRealmOAuthLoginResult } from '@nimiplatform/sdk/realm';
+import { asNimiError, type CoreUnaryRequest } from '@nimiplatform/sdk/types';
 import { isSecureBrowserSessionOrigin, readValidatedOauthNext } from './oauth-continuation.js';
 import { createBrowserSessionReader, createBrowserSessionRenewal } from './browser-session-reader.js';
 
@@ -30,9 +30,21 @@ export function webRealmOrigin(): string {
   return realmOrigin(window.location.search);
 }
 
+export function isWebSessionAnonymous(reason: unknown): boolean {
+  if (!isNimiRealmExpectedAnonymousSessionError(reason)) return false;
+  const status = asNimiError(reason).details?.status;
+  return status !== 429 && !(typeof status === 'number' && status >= 500);
+}
+
 // A cross-tab notification only requests a fresh Realm account read.
 const accountChannel = 'nimi:browser-session';
+let sessionRevision = 0;
+export function webBrowserSessionRevision() {
+  return sessionRevision;
+}
+
 function announceSessionChange() {
+  sessionRevision += 1;
   if (typeof BroadcastChannel !== 'function') return;
   const channel = new BroadcastChannel(accountChannel);
   channel.postMessage('changed');
@@ -41,9 +53,15 @@ function announceSessionChange() {
 
 export function onBrowserSessionChange(refresh: () => void) {
   const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(accountChannel) : null;
-  if (channel) channel.onmessage = refresh;
+  const changed = () => {
+    sessionRevision += 1;
+    // The previous login may still have a getMe request in flight.
+    accountReaders.delete(webRealmOrigin());
+    refresh();
+  };
+  if (channel) channel.onmessage = changed;
   const show = (event: PageTransitionEvent) => {
-    if (event.persisted) refresh();
+    if (event.persisted) changed();
   };
   window.addEventListener('pageshow', show);
   return () => {
@@ -65,24 +83,54 @@ export function createWebBrowserRealm(search = window.location.search, expectedA
   return new Realm({ transport: browserTransport(search, expectedAccountId) });
 }
 
-export async function logoutWebBrowserSession(expectedAccountId: string): Promise<void> {
-  const search = window.location.search;
-  const logout = () => createWebBrowserRealm(search, expectedAccountId).auth.logout({ path: {}, body: {} });
-  if (navigator.locks) await navigator.locks.request('nimi:browser-session:' + realmOrigin(search), logout);
-  else await logout();
-  announceSessionChange();
+function withBrowserSessionLock<T>(origin: string, work: () => Promise<T>): Promise<T> {
+  if (!navigator.locks) return work();
+  return navigator.locks.request(`nimi:browser-session:${origin}`, work);
+}
+
+// Both logout and account deletion clear the shared browser cookies. Keep the
+// response inside the same origin lock as login and renewal.
+export function runWebBrowserSessionEnd<T>(owner: string, work: () => Promise<T>, onConfirmed?: (result: T) => void) {
+  const origin = webRealmOrigin();
+  const { isCurrent } = captureWebAccount(owner);
+  return withBrowserSessionLock(origin, async () => {
+    if (!isCurrent()) throw new DOMException('The login changed.', 'AbortError');
+    const result = await work();
+    if (!isCurrent()) throw new DOMException('The login changed.', 'AbortError');
+    onConfirmed?.(result);
+    accountReaders.delete(origin);
+    announceSessionChange();
+  });
+}
+
+export function logoutWebBrowserSession(expectedAccountId: string, onConfirmed?: () => void): Promise<void> {
+  const realm = createWebBrowserRealm(window.location.search, expectedAccountId);
+  return runWebBrowserSessionEnd(expectedAccountId, () => realm.auth.logout({ path: {}, body: {} }), onConfirmed);
 }
 
 // Only the page showing the account that initiated a request may act on its
 // rejection. Never forward a response or a deletion receipt between tabs.
-const accountErrors = new Set<(owner: string, reason: unknown) => void>();
+const accountErrors = new Set<{ owner: string; observe: (reason: unknown) => void }>();
 
 export function onWebAccountError(owner: string, observe: (reason: unknown) => void) {
-  const handle = (expectedAccountId: string, reason: unknown) => {
-    if (owner === expectedAccountId) observe(reason);
-  };
+  const handle = { owner, observe };
   accountErrors.add(handle);
   return () => { accountErrors.delete(handle); };
+}
+
+export function captureWebAccount(owner: string) {
+  const revision = sessionRevision;
+  const listeners = [...accountErrors].filter(listener => listener.owner === owner);
+  const report = (reason: unknown) => {
+    if (revision !== sessionRevision) return;
+    for (const listener of listeners) {
+      if (accountErrors.has(listener)) listener.observe(reason);
+    }
+  };
+  // Fresh account selection runs on the sign-in page with no account listener.
+  const isCurrent = () => revision === sessionRevision
+    && (!listeners.length || listeners.some(listener => accountErrors.has(listener)));
+  return { report, isCurrent };
 }
 
 export function createWebAccountRealm(expectedAccountId: string): Realm {
@@ -91,10 +139,11 @@ export function createWebAccountRealm(expectedAccountId: string): Realm {
     transport: {
       ...transport,
       async unary<Response, Body>(request: CoreUnaryRequest<Body>) {
+        const { report } = captureWebAccount(expectedAccountId);
         try {
           return await transport.unary<Response, Body>(request);
         } catch (error) {
-          for (const observe of accountErrors) observe(expectedAccountId, error);
+          report(error);
           throw error;
         }
       },
@@ -147,8 +196,7 @@ export async function runWebBrowserSessionLogin<T extends NimiRealmOAuthLoginRes
     }
     return result;
   };
-  if (!navigator.locks) return login();
-  return navigator.locks.request(`nimi:browser-session:${origin}`, login);
+  return withBrowserSessionLock(origin, login);
 }
 
 // @nimi-authority: rule.nimi.platform.product-lifecycle.p-web-005c
@@ -181,7 +229,7 @@ function createAccountReader(origin: string, realm: Realm, currentAccountId?: st
       // Without an origin-wide lock, require ordinary sign-in instead of racing
       // rotation against another tab. No credentials are read into JavaScript.
       if (!navigator.locks) return Promise.reject(originalError);
-      return navigator.locks.request(`nimi:browser-session:${origin}`, work);
+      return withBrowserSessionLock(origin, work);
     },
   });
 }
