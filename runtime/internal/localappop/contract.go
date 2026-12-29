@@ -37,7 +37,6 @@ const (
 	AppOperationIDPersonaListOwned               = "realm.persona-character.list-owned"
 	AppOperationIDPersonaMediaStore              = "realm.persona-media.store"
 	AppOperationIDPersonaMediaInspect            = "realm.persona-media.inspect"
-	AppOperationIDPersonaMediaAccess             = "realm.persona-media.access"
 	AppOperationIDPersonaReadiness               = "realm.persona-character.readiness"
 	AppOperationIDPersonaGetOwned                = "realm.persona-character.get-owned"
 	AppOperationIDPersonaCreate                  = "realm.persona-character.create"
@@ -285,7 +284,6 @@ const (
 	IngressAgentSessionHandoffReceiverGet
 	IngressPersonaMediaStore
 	IngressPersonaMediaInspect
-	IngressPersonaMediaAccess
 	IngressPersonaReadiness
 	IngressPersonalAgentReadiness
 	IngressPersonalAgentPin
@@ -471,7 +469,6 @@ const (
 	OperationAgentSessionHandoffReceiverGet
 	OperationPersonaMediaStore
 	OperationPersonaMediaInspect
-	OperationPersonaMediaAccess
 	OperationPersonaReadiness
 	OperationPersonalAgentReadiness
 	OperationPersonalAgentPin
@@ -622,7 +619,6 @@ var canonicalAppOperationContract = [...]contractRow{
 	{IngressRealmPersonaCharacterReplace, OperationRealmPersonaCharacterReplace, AppOperationIDPersonaReplace, AuthorityClassAppAccess, "realm.data"},
 	{IngressPersonaMediaStore, OperationPersonaMediaStore, AppOperationIDPersonaMediaStore, AuthorityClassAppAccess, "realm.data"},
 	{IngressPersonaMediaInspect, OperationPersonaMediaInspect, AppOperationIDPersonaMediaInspect, AuthorityClassAppAccess, "realm.data"},
-	{IngressPersonaMediaAccess, OperationPersonaMediaAccess, AppOperationIDPersonaMediaAccess, AuthorityClassAppAccess, "realm.data"},
 	{IngressPersonaReadiness, OperationPersonaReadiness, AppOperationIDPersonaReadiness, AuthorityClassAppAccess, "realm.data"},
 	{IngressRealmPersonaCharacterDelete, OperationRealmPersonaCharacterDelete, AppOperationIDPersonaDelete, AuthorityClassAppAccess, "realm.data"},
 	{IngressRealmChatList, OperationRealmChatList, AppOperationIDRealmChatList, AuthorityClassAppAccess, "realm.data"},

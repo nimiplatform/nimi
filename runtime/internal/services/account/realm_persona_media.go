@@ -54,6 +54,10 @@ func invalidPersonaResponse() error {
 	return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_REALM_CONTRACT_INVALID)
 }
 
+func personaMediaConflict() error {
+	return grpcerr.WithReasonCode(codes.Aborted, runtimev1.ReasonCode_REALM_CONFLICT)
+}
+
 // These are private, fixed Account operations. No caller-supplied Realm
 // method, network destination, request envelope or credential is forwarded.
 func (s *Service) personaResourceRequest(ctx context.Context, cred realmSourceMaterializationCredentialLease, operation string,
@@ -105,7 +109,7 @@ func (s *Service) personaResourceRequest(ctx context.Context, cred realmSourceMa
 		if conflict.ReasonCode == "AUTH_ACCOUNT_CONTEXT_CHANGED" {
 			return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCOUNT_CHANGED)
 		}
-		return mediaAccessConflict()
+		return personaMediaConflict()
 	case http.StatusTooManyRequests:
 		return status.Error(codes.ResourceExhausted, "Media limit reached.")
 	case http.StatusUnauthorized, http.StatusForbidden:
@@ -204,7 +208,7 @@ func (s *Service) capturePersonaWork(ctx context.Context, d LocalAppCallerDecisi
 		return cred, w, status.Error(codes.PermissionDenied, "Select your own Persona.")
 	}
 	if w.ContentHash != hash || w.ContentRevision == nil || *w.ContentRevision != revision {
-		return cred, w, mediaAccessConflict()
+		return cred, w, personaMediaConflict()
 	}
 	return cred, w, current()
 }

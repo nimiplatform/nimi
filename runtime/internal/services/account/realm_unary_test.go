@@ -5,11 +5,50 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 )
+
+func TestRealmUnaryWorldPathPreservesLiteralIDs(t *testing.T) {
+	op := realmBrokerOperations["WorldCoreController_getWorldCore"]
+	const prefix = "/api/realm/core/worlds/"
+	for _, id := range []string{"<nil>", "a/b", "a%2Fb", "a#b", "a?b"} {
+		t.Run(id, func(t *testing.T) {
+			request := realmUnaryRequestJSON{Path: map[string]any{"worldId": id}}
+			if err := validateRealmUnaryRequestShapeForOpaqueProductContent(op, request); err != nil {
+				t.Fatalf("world ID %q rejected at request validation: %v", id, err)
+			}
+			target, err := buildRealmUnaryURL("https://realm.example", op, request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			parsed, err := url.Parse(target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if parsed.EscapedPath() != prefix+url.PathEscape(id) || parsed.Path != prefix+id ||
+				parsed.RawQuery != "" || parsed.Fragment != "" {
+				t.Fatalf("world ID %q did not round-trip as a single path segment: %s", id, target)
+			}
+		})
+	}
+}
+
+func TestRealmUnaryWorldPathRejectsMissingIDs(t *testing.T) {
+	op := realmBrokerOperations["WorldCoreController_getWorldCore"]
+	for _, path := range []map[string]any{{}, {"worldId": nil}, {"worldId": ""}, {"worldId": " "}} {
+		request := realmUnaryRequestJSON{Path: path}
+		if err := validateRealmUnaryRequestShapeForOpaqueProductContent(op, request); err == nil {
+			t.Errorf("request validation accepted missing world ID: %#v", path)
+		}
+		if _, err := buildRealmUnaryURL("https://realm.example", op, request); err == nil {
+			t.Errorf("URL construction accepted missing world ID: %#v", path)
+		}
+	}
+}
 
 func TestDeclaredNoContentRequiresEmptyBodyAndSafeHeaders(t *testing.T) {
 	for _, tc := range []struct {

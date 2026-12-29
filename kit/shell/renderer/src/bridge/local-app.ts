@@ -420,10 +420,6 @@ export function createNimiLocalAppStandardShellSurface(): NimiLocalAppStandardSh
           const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.personaMediaInspect'];
           return invokeChecked(command, input, value => parseOpaquePersonaProjection(value, command));
         },
-        setAccess: input => {
-          const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.personaMediaAccess'];
-          return invokeChecked(command, input, value => parseOpaquePersonaProjection(value, command));
-        },
         storeMedia: (input) => {
           const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.personaMediaStore'];
           return invokeChecked(command, input, value => parseOpaquePersonaProjection(value, command));

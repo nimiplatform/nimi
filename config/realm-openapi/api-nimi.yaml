@@ -788,50 +788,6 @@ components:
         - password
         - emailOtpCode
       type: object
-    ChangePersonaMediaAccessDto:
-      additionalProperties: false
-      properties:
-        baseContentHash:
-          pattern: ^[a-f0-9]{64}$
-          type: string
-        baseContentRevision:
-          maximum: 2147483647
-          minimum: 0
-          type: integer
-        deliveryAccess:
-          enum:
-            - PUBLIC
-            - SIGNED
-          type: string
-        expectedAccess:
-          enum:
-            - PUBLIC
-            - SIGNED
-          type: string
-        expectedPublicationGeneration:
-          maximum: 2147483647
-          minimum: 1
-          type: integer
-        hashSha256:
-          pattern: ^[a-f0-9]{64}$
-          type: string
-        role:
-          enum:
-            - avatar
-            - portrait
-            - referenceImage
-            - profileCover
-            - voiceSample
-          type: string
-      required:
-        - role
-        - baseContentHash
-        - baseContentRevision
-        - hashSha256
-        - expectedAccess
-        - deliveryAccess
-        - expectedPublicationGeneration
-      type: object
     CharacterLorebookDeclarationV1Dto:
       additionalProperties: false
       properties:
@@ -2734,7 +2690,7 @@ components:
           pattern: ^[a-f0-9]{64}$
           type: string
         owningWorld:
-          $ref: '#/components/schemas/WorldCoreDto'
+          $ref: '#/components/schemas/WorldCoreContentDto'
         sourceComponentDigests:
           items:
             $ref: '#/components/schemas/MaterializationComponentDigestV3Dto'
@@ -7255,9 +7211,66 @@ components:
         - worldEntityRef
         - sourceHash
       type: object
+    WorldCoreContentDto:
+      additionalProperties: false
+      properties:
+        contentHash:
+          pattern: ^[a-f0-9]{64}$
+          type: string
+        contentRevision:
+          minimum: 0
+          type: integer
+        core:
+          $ref: '#/components/schemas/WorldCoreValueDto'
+        createdAt:
+          format: date-time
+          type: string
+        creatorId:
+          nullable: true
+          type: string
+        id:
+          type: string
+        lorebookDeclaration:
+          oneOf:
+            - $ref: '#/components/schemas/WorldLorebookDeclarationV1Dto'
+            - enum:
+                - null
+              nullable: true
+              type: object
+        origin:
+          $ref: '#/components/schemas/RealmCoreOriginDto'
+        schemaVersion:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+        visibility:
+          enum:
+            - private
+            - unlisted
+            - public
+            - system
+          type: string
+      required:
+        - id
+        - schemaVersion
+        - contentRevision
+        - contentHash
+        - origin
+        - visibility
+        - lorebookDeclaration
+        - core
+        - createdAt
+        - updatedAt
+      type: object
     WorldCoreDto:
       additionalProperties: false
       properties:
+        canEdit:
+          description: >-
+            Whether the signed-in user can edit this world and its graph.
+            Present on user list, detail, create and replace responses.
+          type: boolean
         contentHash:
           pattern: ^[a-f0-9]{64}$
           type: string
@@ -8208,7 +8221,10 @@ components:
             - cover
           type: string
         worldIds:
+          description: Exact World IDs, at most 512 UTF-8 bytes each.
           items:
+            maxLength: 512
+            pattern: ^(?!\.{1,2}$)[^\s\x00-\x1f\x7f-\x9f]+$
             type: string
           maxItems: 100
           minItems: 1
@@ -14552,55 +14568,6 @@ paths:
       security:
         - bearer: []
       summary: Inspect a declared or pending Persona role
-      tags:
-        - Resources
-    patch:
-      operationId: changePersonaMediaAccess
-      parameters:
-        - in: path
-          name: resourceId
-          required: true
-          schema:
-            type: string
-        - in: path
-          name: personaCharacterId
-          required: true
-          schema:
-            type: string
-        - description: >-
-            Cookie-authenticated writes require the displayed account ID. Bearer
-            credentials do not require this header.
-          in: header
-          name: x-nimi-expected-account-id
-          required: false
-          schema:
-            type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ChangePersonaMediaAccessDto'
-        required: true
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PersonaMediaReceiptDto'
-          description: ''
-        '404':
-          description: Persona or role unavailable.
-        '409':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PersonaMediaConflictDto'
-          description: >-
-            The account, Persona revision or media publication changed. Inspect
-            again before changing access.
-      security:
-        - bearer: []
-      summary: Change delivery for one verified Persona role and publication
       tags:
         - Resources
   /api/resources/uploads/{requestId}:

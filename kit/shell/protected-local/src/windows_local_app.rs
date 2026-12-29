@@ -943,9 +943,6 @@ impl NimiLocalAppSession for PlatformLocalAppSession {
     fn persona_media_inspect(&self, input: serde_json::Value) -> Pin<Box<dyn Future<Output = Result<serde_json::Value, LocalAppOperationError>> + Send + '_>> {
         Box::pin(async move { let _operation = self.operation_gate.read().await; persona_media::inspect(self.checked_channel()?, input).await })
     }
-    fn persona_media_access(&self, input: serde_json::Value) -> Pin<Box<dyn Future<Output = Result<serde_json::Value, LocalAppOperationError>> + Send + '_>> {
-        Box::pin(async move { let _operation = self.operation_gate.read().await; persona_media::access(self.checked_channel()?, input).await })
-    }
     fn persona_readiness(&self, input: serde_json::Value) -> Pin<Box<dyn Future<Output = Result<serde_json::Value, LocalAppOperationError>> + Send + '_>> {
         Box::pin(async move { let _operation = self.operation_gate.read().await; persona_media::readiness(self.checked_channel()?, input).await })
     }

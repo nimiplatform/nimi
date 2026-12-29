@@ -682,7 +682,6 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
     realmRealtimeChannelClose: async record => ({ ack: await realmRealtime.closeChannel(record as never) }),
     personaMediaStore: unsupportedPersonaOperation,
     personaMediaInspect: unsupportedPersonaOperation,
-    personaMediaAccess: unsupportedPersonaOperation,
     personaReadiness: unsupportedPersonaOperation,
     characterSourceList: record => discovery.listCharacters(record as never) as unknown as Promise<NimiElectronLocalAppRecord>,
     characterSourceConnect: record => discovery.connectCharacter(record as never) as unknown as Promise<NimiElectronLocalAppRecord>,

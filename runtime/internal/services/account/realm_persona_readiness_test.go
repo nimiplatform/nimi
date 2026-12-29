@@ -30,7 +30,7 @@ func readinessFixture(ref RealmSourceMaterializationSourceRefV3) map[string]any 
 
 func TestPersonaReadinessJoinsOneRevisionWithoutGrantingRawResourceAccess(t *testing.T) {
 	ref := publicPersonaFixtureRef()
-	for _, operation := range []string{personaReadinessOperation, "inspectPersonaMedia", "changePersonaMediaAccess"} {
+	for _, operation := range []string{personaReadinessOperation, "inspectPersonaMedia"} {
 		contract, ok := realmBrokerOperations[operation]
 		if !ok || contract.admitsProtectedLocalAppCaller() || contract.admitsCallerMode(runtimev1.AccountCallerMode_ACCOUNT_CALLER_MODE_DESKTOP_SHELL) {
 			t.Fatalf("generic broker access to %s", operation)

@@ -32,7 +32,6 @@ const invokeRealmUnaryMethodID = '/nimi.runtime.v1.RuntimeAccountService/InvokeR
 const internalPersonaOperations = new Map([
   ['WorldCoreController_getPersonaCharacterReadiness', 'GetLocalAppPersonaReadiness'],
   ['inspectPersonaMedia', 'InspectLocalAppPersonaMedia'],
-  ['changePersonaMediaAccess', 'SetLocalAppPersonaMediaAccess'],
 ]);
 const desktopCallerMode = 'ACCOUNT_CALLER_MODE_DESKTOP_SHELL';
 const localAppCallerMode = 'ACCOUNT_CALLER_MODE_LOCAL_APP';

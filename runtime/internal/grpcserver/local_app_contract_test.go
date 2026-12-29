@@ -103,7 +103,6 @@ func TestLocalAppMethodsHaveClosedFinalTransportPosture(t *testing.T) {
 		protectedRebindLocalAppSessionMethod,
 		protectedPersonaMediaStoreMethod,
 		protectedPersonaMediaInspectMethod,
-		protectedPersonaMediaAccessMethod,
 		protectedPersonaReadinessMethod,
 		protectedReadLocalAppStorageJSONMethod,
 		protectedWriteLocalAppStorageJSONMethod,

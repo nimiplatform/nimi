@@ -1,8 +1,7 @@
 use super::{invalid_payload, untrusted};
 use crate::generated::{
     GetLocalAppPersonaReadinessRequest, InspectLocalAppPersonaMediaRequest,
-    LocalAppPersonaMediaReceipt, SetLocalAppPersonaMediaAccessRequest,
-    StoreLocalAppPersonaMediaRequest,
+    LocalAppPersonaMediaReceipt, StoreLocalAppPersonaMediaRequest,
 };
 use crate::grpc_limits::runtime_app_client;
 use crate::grpc_status::local_app_error_from_status;
@@ -38,21 +37,6 @@ struct Target {
     base_content_revision: u32,
     role: String,
     resource_id: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Access {
-    persona_character_id: String,
-    base_content_hash: String,
-    base_content_revision: u32,
-    role: String,
-    resource_id: String,
-    sha256: String,
-    expected_access: String,
-    expected_publication_generation: i32,
-    delivery_access: String,
-    confirmed: bool,
 }
 
 #[derive(Deserialize)]
@@ -172,70 +156,6 @@ pub(super) async fn inspect(
     receipt(response, &input.role, Some(&input.resource_id), None)
 }
 
-fn confirmed_access(input: Value) -> Result<Access, LocalAppOperationError> {
-    let input: Access = serde_json::from_value(input).map_err(|_| invalid_payload())?;
-    if !input.confirmed
-        || input.base_content_revision > i32::MAX as u32
-        || input.expected_publication_generation < 1
-        || !matches!(input.expected_access.as_str(), "PUBLIC" | "SIGNED")
-        || !matches!(input.delivery_access.as_str(), "PUBLIC" | "SIGNED")
-    {
-        return Err(invalid_payload());
-    }
-    Ok(input)
-}
-
-fn matches_publication(
-    approved: i32,
-    changed: bool,
-    response: &LocalAppPersonaMediaReceipt,
-) -> bool {
-    if !matches!(response.upload_state.as_str(), "" | "COMMITTED") {
-        return false;
-    }
-    match response.publication_generation {
-        Some(generation) => approved.checked_add(i32::from(changed)) == Some(generation),
-        None => changed && matches!(response.delivery_state.as_str(), "PUBLISHING" | "REVOKING"),
-    }
-}
-
-pub(super) async fn access(
-    channel: Channel,
-    input: Value,
-) -> Result<Value, LocalAppOperationError> {
-    let input = confirmed_access(input)?;
-    let changed = input.expected_access != input.delivery_access;
-    let response = runtime_app_client(channel)
-        .set_local_app_persona_media_access(SetLocalAppPersonaMediaAccessRequest {
-            persona_character_id: input.persona_character_id,
-            base_content_hash: input.base_content_hash,
-            base_content_revision: input.base_content_revision,
-            role: input.role.clone(),
-            resource_id: input.resource_id.clone(),
-            sha256: input.sha256.clone(),
-            expected_access: input.expected_access,
-            expected_publication_generation: input.expected_publication_generation,
-            delivery_access: input.delivery_access.clone(),
-            confirmed: input.confirmed,
-        })
-        .await
-        .map_err(local_app_error_from_status)?
-        .into_inner()
-        .receipt
-        .ok_or_else(untrusted)?;
-    if response.delivery_access != input.delivery_access
-        || !matches_publication(input.expected_publication_generation, changed, &response)
-    {
-        return Err(untrusted());
-    }
-    receipt(
-        response,
-        &input.role,
-        Some(&input.resource_id),
-        Some(&input.sha256),
-    )
-}
-
 pub(super) async fn readiness(
     channel: Channel,
     input: Value,
@@ -270,63 +190,6 @@ pub(super) async fn readiness(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn access_requires_the_reviewed_positive_generation_in_both_directions() {
-        let mut edit = json!({
-            "personaCharacterId": "persona", "baseContentHash": "a".repeat(64), "baseContentRevision": 0,
-            "role":"voiceSample", "resourceId":"sample", "sha256":format!("sha256:{}", "b".repeat(64)),
-            "expectedAccess":"PUBLIC", "deliveryAccess":"SIGNED", "confirmed":true
-        });
-        assert!(confirmed_access(edit.clone()).is_err());
-        for invalid in [
-            json!(0),
-            json!(-1),
-            json!(2_147_483_648_u64),
-            json!(1.1),
-            json!("1"),
-            Value::Null,
-        ] {
-            edit["expectedPublicationGeneration"] = invalid;
-            assert!(confirmed_access(edit.clone()).is_err());
-        }
-        for generation in [1, i32::MAX] {
-            edit["expectedPublicationGeneration"] = json!(generation);
-            assert_eq!(
-                confirmed_access(edit.clone())
-                    .unwrap()
-                    .expected_publication_generation,
-                generation
-            );
-            edit["expectedAccess"] = json!("SIGNED");
-            edit["deliveryAccess"] = json!("PUBLIC");
-        }
-        edit["baseContentRevision"] = json!(2_147_483_648_u32);
-        assert!(confirmed_access(edit.clone()).is_err());
-        edit["baseContentRevision"] = json!(0);
-        edit["confirmed"] = json!(false);
-        assert!(confirmed_access(edit).is_err());
-    }
-
-    #[test]
-    fn change_matches_only_the_reviewed_publication_or_its_immediate_successor() {
-        let mut response = LocalAppPersonaMediaReceipt {
-            delivery_state: "PUBLISHING".into(),
-            ..Default::default()
-        };
-        assert!(matches_publication(7, true, &response));
-        assert!(!matches_publication(7, false, &response));
-        response.upload_state = "CANCELED".into();
-        assert!(!matches_publication(7, true, &response));
-        response.upload_state = "COMMITTED".into();
-        response.delivery_state = "READY".into();
-        response.publication_generation = Some(8);
-        assert!(matches_publication(7, true, &response));
-        assert!(matches_publication(8, false, &response));
-        assert!(!matches_publication(6, true, &response));
-        assert!(!matches_publication(8, true, &response));
-        assert!(!matches_publication(i32::MAX, true, &response));
-    }
 
     #[test]
     fn realm_cover_receipts_accept_existing_formats_only() {
@@ -390,7 +253,7 @@ mod tests {
     }
 
     #[test]
-    fn pending_receipts_have_no_generation_for_confirmation() {
+    fn pending_receipts_have_no_publication_generation() {
         let mut r = LocalAppPersonaMediaReceipt {
             resource_id: "id".into(),
             role: "avatar".into(),

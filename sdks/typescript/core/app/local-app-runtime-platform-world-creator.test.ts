@@ -5,7 +5,7 @@ import { createNimiLocalAppWorldCreatorClient, type NimiLocalAppWorldCreatorShel
 const hash = 'a'.repeat(64);
 function world() {
   return {
-    id: 'world-1', creatorId: 'creator-1', schemaVersion: '1', contentRevision: 0,
+    id: 'world-1', creatorId: 'creator-1', canEdit: true, schemaVersion: '1', contentRevision: 0,
     contentHash: hash, origin: { kind: 'manual' }, visibility: 'private',
     lorebookDeclaration: { identityBaseSetting: 'Bearer abcdefgh.abcdefgh.abcdefgh is a fictional password.', rolePlacements: [], worldRules: [] },
     core: { identity: { name: 'Harbor' }, presentation: {}, ontology: {}, timeModel: {}, timeline: {}, entities: [], relationships: [], systems: [], scenes: [], assets: {}, authoring: {} },
@@ -13,7 +13,7 @@ function world() {
   };
 }
 function character() {
-  const { core: _core, ...base } = world();
+  const { core: _core, canEdit: _canEdit, ...base } = world();
   return { ...base, id: 'character-1', worldId: 'world-1', schemaVersion: 'realm.world-character-core/v1',
     worldEntityRef: { kind: 'worldEntity', worldId: 'world-1', entityId: 'entity-1' },
     profile: { profileSchemaVersion: 'realm.character-profile-core/v1', identity: { name: 'Keeper' }, narrative: { token: 'a fictional token' }, profileHash: hash, profileCoverage: {} },
@@ -38,6 +38,15 @@ test('creation eligibility accepts only the Realm boolean and never derives perm
   }
 });
 
+test('world detail preserves Realm edit access and rejects missing or non-boolean permissions', async () => {
+  const { canEdit: _canEdit, ...base } = world();
+  const read = (result: unknown) => createNimiLocalAppWorldCreatorClient(shell({ get: async () => result })).get(base.id);
+  assert.equal((await read({ ...base, canEdit: false })).canEdit, false);
+  for (const malformed of [base, { ...base, canEdit: 'true' }, { ...base, canEdit: null }]) {
+    await assert.rejects(() => read(malformed), { reasonCode: 'SDK_LOCAL_APP_PROJECTION_INVALID' });
+  }
+});
+
 test('world replacement forwards the CAS request intact and preserves source prose', async () => {
   const record = world();
   const input = { core: record.core, lorebookDeclaration: record.lorebookDeclaration, origin: { kind: 'manual' }, baseContentHash: record.contentHash, baseContentRevision: record.contentRevision };
@@ -45,7 +54,7 @@ test('world replacement forwards the CAS request intact and preserves source pro
   const client = createNimiLocalAppWorldCreatorClient(shell({ replace: async (...args) => { calls.push(args); return record; } }));
   assert.deepEqual(await client.replace('world-1', input as never), record);
   assert.deepEqual(calls, [['world-1', input]]);
-  for (const body of [{ ...input, id: 'another-world' }, { ...input, baseContentHash: '' },
+  for (const body of [{ ...input, id: 'another-world' }, { ...input, baseContentHash: '' }, { ...input, canEdit: true },
     ...[undefined, -1, 0.5, '0'].map(baseContentRevision => ({ ...input, baseContentRevision })), { ...input, accountId: 'creator-1' }]) {
     await assert.rejects(() => client.replace('world-1', body as never));
   }

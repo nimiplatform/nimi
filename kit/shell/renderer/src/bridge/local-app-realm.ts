@@ -67,7 +67,7 @@ export function listNimiLocalAppWorldCores(
   if (input.afterId !== undefined) payload.afterId = requiredUtf8Text(input.afterId, 'afterId', command, MAX_IDENTIFIER_LENGTH);
   return invokeChecked(command, { payload }, (value) => {
     if (!Array.isArray(value)) throw new Error(`${command}: result must be an array`);
-    return Object.freeze(value.map((entry) => parseWorldCreatorProjection(entry, command)));
+    return Object.freeze(value.map((entry) => parseWorldCreatorProjection(entry, command, 'world')));
   });
 }
 
@@ -106,14 +106,14 @@ export function createNimiLocalAppWorldCore(input: unknown): Promise<JsonObject>
   if (new TextEncoder().encode(encoded).byteLength > MAX_WORLD_CORE_REQUEST_BYTES) {
     throw invalidInput(command, 'world core exceeds the request bound');
   }
-  return invokeChecked(command, { payload: record }, (value) => parseWorldCreatorProjection(value, command));
+  return invokeChecked(command, { payload: record }, (value) => parseWorldCreatorProjection(value, command, 'world'));
 }
 
 // @nimi-authority: rule.nimi.platform.core-protocol.world-creator-app-operations
 export function getNimiLocalAppWorldCore(worldId: string): Promise<JsonObject> {
   const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.realmWorldCoreGet'];
   const payload: JsonObject = { worldId: requiredText(worldId, 'worldId', command, MAX_IDENTIFIER_LENGTH) };
-  return invokeChecked(command, { payload }, (value) => parseWorldCreatorProjection(value, command));
+  return invokeChecked(command, { payload }, (value) => parseWorldCreatorProjection(value, command, 'world'));
 }
 
 export function replaceNimiLocalAppWorldCore(worldId: string, input: unknown): Promise<JsonObject> {
@@ -122,7 +122,7 @@ export function replaceNimiLocalAppWorldCore(worldId: string, input: unknown): P
   const body = assertRecord(input, 'World creator body must be an object');
   validateWorldCreatorBody(body, 'world-core', true, command);
   payload.body = body;
-  return invokeChecked(command, { payload }, (value) => parseWorldCreatorProjection(value, command));
+  return invokeChecked(command, { payload }, (value) => parseWorldCreatorProjection(value, command, 'world'));
 }
 
 export function listNimiLocalAppWorldCharacters(
@@ -329,13 +329,17 @@ function personaCharacterWriteInput(input: JsonObject, replace: boolean, command
   return { ...record } as JsonObject;
 }
 
-function parseWorldCreatorProjection(value: unknown, command: string): JsonObject {
+function parseWorldCreatorProjection(value: unknown, command: string, family: 'world' | 'related' = 'related'): JsonObject {
   const record = assertRecord(value, `${command}: expected a Realm source record`);
   validateStorageJsonValue(record, command);
   const { core, profile, ...frame } = record;
   const frameKeys = ['id', 'schemaVersion', 'contentRevision', 'contentHash', 'origin', 'createdAt', 'updatedAt',
     'creatorId', 'worldId', 'visibility', 'lorebookDeclaration', 'worldEntityRef', 'validity', 'materializationReadiness', 'sourceHash',
     'kind', 'sourceEntityId', 'targetEntityId', 'type'];
+  if (family === 'world') {
+    if (typeof frame.canEdit !== 'boolean') throw new Error(`${command}: invalid WorldCore edit access`);
+    frameKeys.push('canEdit');
+  }
   if (Object.keys(frame).some((key) => !frameKeys.includes(key))) throw new Error(`${command}: invalid Realm source frame`);
   validateProjectionValue(frame, command);
   const source = profile ?? core;

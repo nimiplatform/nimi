@@ -10,7 +10,6 @@ import {
   validatePersonaMedia,
   validatePersonaMediaTarget,
   validatePersonaReadiness,
-  validatePersonaAccess,
   validateNimiAppCharacterConnect,
   validateNimiAppCharacterQuery,
   validateNimiLocalAppAIConfigCapabilities,
@@ -150,7 +149,6 @@ const COMMAND_METHODS = new Map<string, RendererLocalAppHostMethod>([
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.characterSourceConnect'], 'characterSourceConnect'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.personaMediaStore'], 'personaMediaStore'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.personaMediaInspect'], 'personaMediaInspect'],
-  [NIMI_STANDARD_SHELL_COMMANDS['local-app.personaMediaAccess'], 'personaMediaAccess'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.personaReadiness'], 'personaReadiness'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.agentReferenceList'], 'agentReferenceList'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.agentWorkReferenceList'], 'agentWorkReferenceList'],
@@ -1181,8 +1179,6 @@ function validatePayload(
     }
     case 'personaMediaInspect':
       validatePersonaMediaTarget(payload); return payload as NimiElectronLocalAppRecord;
-    case 'personaMediaAccess':
-      validatePersonaAccess(payload); return payload as NimiElectronLocalAppRecord;
     case 'personaReadiness':
       validatePersonaReadiness(payload); return payload as NimiElectronLocalAppRecord;
     case 'personaMediaStore':

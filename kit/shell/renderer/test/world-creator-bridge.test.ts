@@ -45,10 +45,10 @@ it('forwards search and the exact world cursor from the renderer through Electro
 });
 
 it('preserves dynamic world content through all four methods and rejects authority in the frame', async () => {
-  const world = { id: 'world-1', core: { systems: [{ systemId: 'economy', name: 'Economy', summary: 'Trade.', parameters: { token: 'coin', generation: 3 } }] } };
+  const world = { id: 'world-1', canEdit: true, core: { systems: [{ systemId: 'economy', name: 'Economy', summary: 'Trade.', parameters: { token: 'coin', generation: 3 } }] } };
   let value: Record<string, unknown> = world;
   (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
-    invoke: async (command: string) => command.endsWith('realmWorldCoreList') ? [value] : value,
+    invoke: async (command: string) => command.endsWith('List') ? [value] : value,
     listen: () => () => {},
   };
   const api = createNimiLocalAppStandardShellSurface().realm.worldCore;
@@ -59,8 +59,15 @@ it('preserves dynamic world content through all four methods and rejects authori
     const result = await call();
     expect(Array.isArray(result) ? result[0] : result).toEqual(world);
   }
-  value = { ...world, accessToken: 'unexpected' };
-  for (const call of calls) await expect(call()).rejects.toBeDefined();
+  value = { ...world, canEdit: false };
+  await expect(api.list()).resolves.toEqual([value]);
+  await expect(api.get('world-1')).resolves.toEqual(value);
+  await expect(api.getCharacter('a')).rejects.toBeDefined();
+  await expect(api.listEntities('world-1')).rejects.toBeDefined();
+  await expect(api.getRelationship('b')).rejects.toBeDefined();
+  for (value of [{ ...world, accessToken: 'unexpected' }, { ...world, canEdit: 'true' }, { id: world.id }]) {
+    for (const call of calls) await expect(call()).rejects.toBeDefined();
+  }
 });
 
 it('routes every world creator renderer method through its exact Electron command and host envelope', async () => {
@@ -72,6 +79,7 @@ it('routes every world creator renderer method through its exact Electron comman
     calls.push({ name, payload });
     if (name === 'realmWorldCreationEligibilityGet') return { canCreateWorld: false };
     const record = { id: 'record-1', core: { classification: { token: 'fictional token' } } };
+    if (name === 'realmWorldCoreGet' || name === 'realmWorldCoreReplace') return { ...record, canEdit: true };
     return name.endsWith('List') ? [record] : record;
   }])) as never;
   (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {

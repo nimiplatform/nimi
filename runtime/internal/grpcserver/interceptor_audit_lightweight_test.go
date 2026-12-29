@@ -250,7 +250,6 @@ func TestLightweightReadAllowlistInvariantsAndFailClosedClassification(t *testin
 		"/nimi.runtime.v1.RuntimeAppService/AdoptLocalAppArtifact":         true,
 		"/nimi.runtime.v1.RuntimeAppService/StoreLocalAppPersonaMedia":     true,
 		"/nimi.runtime.v1.RuntimeAppService/InspectLocalAppPersonaMedia":   true,
-		"/nimi.runtime.v1.RuntimeAppService/SetLocalAppPersonaMediaAccess": true,
 		"/nimi.runtime.v1.RuntimeAppService/GetLocalAppPersonaReadiness":   true,
 		"/nimi.runtime.v1.RuntimeAppService/PrepareLocalAppLaunch":         true,
 		"/nimi.runtime.v1.RuntimeAppService/PrepareInstalledAppLaunch":     true,

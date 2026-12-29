@@ -853,13 +853,16 @@ describe('Electron protected local-app host', () => {
   });
 
   it('preserves world content across list/create/get/replace while rejecting frame authority', async () => {
-    const world = { id: 'world-1', core: { systems: [{ systemId: 'trade', name: 'Trade', summary: 'Markets.', parameters: { token: 'coin', generation: 3 } }] } };
+    const world = { id: 'world-1', canEdit: true, core: { systems: [{ systemId: 'trade', name: 'Trade', summary: 'Markets.', parameters: { token: 'coin', generation: 3 } }] } };
     let value: Record<string, unknown> = world;
     const host = createNimiElectronLocalAppHostForBinding({ ...binding([]),
       localAppRealmWorldCoreList: async () => ({ status: 'ok' as const, value: [value] }),
       localAppRealmWorldCoreCreate: async () => ({ status: 'ok' as const, value }),
       localAppRealmWorldCoreGet: async () => ({ status: 'ok' as const, value }),
       localAppRealmWorldCoreReplace: async () => ({ status: 'ok' as const, value }),
+      localAppRealmWorldCharacterGet: async () => ({ status: 'ok' as const, value }),
+      localAppRealmWorldEntityList: async () => ({ status: 'ok' as const, value: [value] }),
+      localAppRealmWorldRelationshipGet: async () => ({ status: 'ok' as const, value }),
     });
     const body = { core: world.core, lorebookDeclaration: {}, origin: { kind: 'manual' } };
     const calls = [() => host.realmWorldCoreList(), () => host.realmWorldCoreGet({ worldId: 'world-1' }),
@@ -868,8 +871,16 @@ describe('Electron protected local-app host', () => {
       const result = await call();
       expect(Array.isArray(result) ? result[0] : result).toEqual(world);
     }
-    value = { ...world, accessToken: 'unexpected' };
-    for (const call of calls) await expect(call()).rejects.toMatchObject({ reasonCode: 'runtime-service-untrusted' });
+    value = { ...world, canEdit: false };
+    await expect(host.realmWorldCoreList({})).resolves.toEqual([value]);
+    await expect(host.realmWorldCoreGet({ worldId: 'world-1' })).resolves.toEqual(value);
+    const untrusted = { reasonCode: 'runtime-service-untrusted' };
+    await expect(host.realmWorldCharacterGet({ characterId: 'a' })).rejects.toMatchObject(untrusted);
+    await expect(host.realmWorldEntityList({ worldId: 'world-1' })).rejects.toMatchObject(untrusted);
+    await expect(host.realmWorldRelationshipGet({ relationshipId: 'b' })).rejects.toMatchObject(untrusted);
+    for (value of [{ ...world, accessToken: 'unexpected' }, { ...world, canEdit: 'true' }, { id: world.id }]) {
+      for (const call of calls) await expect(call()).rejects.toMatchObject(untrusted);
+    }
   });
 
   it('bootstraps and rotates only the request-empty technical session', async () => {
@@ -1133,7 +1144,7 @@ describe('Electron protected local-app host', () => {
 
     await expect(host.sessionStatus()).resolves.toEqual(statusProjection());
     await expect(host.realmWorldCoreList({ take: 20, visibility: 'private' }))
-      .resolves.toEqual([{ id: 'world-1', visibility: 'private' }]);
+      .resolves.toEqual([{ id: 'world-1', visibility: 'private', canEdit: true }]);
     await expect(host.storageReadJson({ relativePath: 'agent-chat/state.json' }))
       .resolves.toEqual({ value: { version: 1 }, sizeBytes: 13 });
     await expect(host.agentReferenceList()).resolves.toEqual([{
@@ -2228,8 +2239,8 @@ function binding(calls: Array<{ method: string; input?: unknown }>) {
     localAppArtifactUpload: record('localAppArtifactUpload', { artifactId: 'artifact-upload-1', sizeBytes: 2, mimeType: 'image/png' }),
     localAppVoiceAssetsList: record('localAppVoiceAssetsList', { assets: [], nextPageToken: '' }),
     localAppVoiceAssetsDelete: record('localAppVoiceAssetsDelete', { deleted: true }),
-    localAppRealmWorldCoreList: record('localAppRealmWorldCoreList', [{ id: 'world-1', visibility: 'private' }]),
-    localAppRealmWorldCoreCreate: record('localAppRealmWorldCoreCreate', { id: 'world-2', visibility: 'private' }),
+    localAppRealmWorldCoreList: record('localAppRealmWorldCoreList', [{ id: 'world-1', visibility: 'private', canEdit: true }]),
+    localAppRealmWorldCoreCreate: record('localAppRealmWorldCoreCreate', { id: 'world-2', visibility: 'private', canEdit: true }),
     localAppRealmWorldCreationEligibilityGet: async () => ({ status: 'error' as const, reasonCode: 'not-found', retryable: false }),
     localAppRealmWorldCoreGet: async () => ({ status: 'error' as const, reasonCode: 'not-found', retryable: false }),
     localAppRealmWorldCoreReplace: async () => ({ status: 'error' as const, reasonCode: 'not-found', retryable: false }),
@@ -2258,7 +2269,6 @@ function binding(calls: Array<{ method: string; input?: unknown }>) {
     localAppCharacterSourceConnect: record('localAppCharacterSourceConnect', {}),
     localAppPersonaMediaStore: record('localAppPersonaMediaStore', {}),
     localAppPersonaMediaInspect: record('localAppPersonaMediaInspect', {}),
-    localAppPersonaMediaAccess: record('localAppPersonaMediaAccess', {}),
     localAppPersonaReadiness: record('localAppPersonaReadiness', {}),
     localAppAgentReferenceList: record('localAppAgentReferenceList', [{
       agentHandle: 'agent_ref_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',

@@ -1551,10 +1551,6 @@ pub async fn local_app_persona_media_store(input: JsonValue) -> NativeJsonOutcom
 pub async fn local_app_persona_media_inspect(input: JsonValue) -> NativeJsonOutcome {
     invoke_agent(|session| async move { session.persona_media_inspect(input).await }).await
 }
-#[napi(js_name = "localAppPersonaMediaAccess")]
-pub async fn local_app_persona_media_access(input: JsonValue) -> NativeJsonOutcome {
-    invoke_agent(|session| async move { session.persona_media_access(input).await }).await
-}
 #[napi(js_name = "localAppPersonaReadiness")]
 pub async fn local_app_persona_readiness(input: JsonValue) -> NativeJsonOutcome {
     invoke_agent(|session| async move { session.persona_readiness(input).await }).await

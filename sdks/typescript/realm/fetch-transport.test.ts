@@ -326,7 +326,7 @@ test('media operations expose only the scoped upload surface in both clients', (
   const realm = new Realm({transport:createRealmFetchTransport({baseUrl:'https://realm.test'})});
   for (const client of [realm.resources, realm.generated]) {
     for (const name of ['listResources','getResource','createTextResource','updateResource','deleteResource',
-      'inspectPersonaMedia','changePersonaMediaAccess','worldCoreControllerCreateSourceMaterializationPacket']) {
+      'inspectPersonaMedia','worldCoreControllerCreateSourceMaterializationPacket']) {
       assert.equal(name in client, false);
     }
     assert.equal(typeof client.getResourceUpload,'function');

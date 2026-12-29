@@ -54,8 +54,7 @@ func TestPersonaResourcePrivateTransferAndPendingRead(t *testing.T) {
 			base := strings.Repeat("b", 64)
 			req := &runtimev1.StoreLocalAppPersonaMediaRequest{RequestId: "request-1", Action: "prepare", BaseContentRevision: 3, PersonaCharacterId: "persona-1",
 				BaseContentHash: base, Role: tt.role, MediaType: tt.mime, SizeBytes: uint32(len(file)), Sha256: "sha256:" + digest}
-			var uploads, policyChanges, uncertainWrites, resourceReads atomic.Int32
-			var loseReply atomic.Bool
+			var uploads, inspections atomic.Int32
 			var access atomic.Value
 			access.Store("SIGNED")
 			var phase atomic.Value
@@ -137,7 +136,6 @@ func TestPersonaResourcePrivateTransferAndPendingRead(t *testing.T) {
 						"deliveryAccess": "SIGNED", "expiresIn": 300, "uploadUrl": destination, "transport": map[string]any{"contentType": tt.mime, "method": "PUT", "bodyKind": "BINARY"}})
 				case "/api/resources/private-1/finalize", uploadPath, mediaPath, "/api/resources/private-1/cancel-upload":
 					if r.Method == "GET" {
-						resourceReads.Add(1)
 						query := r.URL.Query()
 						if r.URL.Path == uploadPath {
 							if len(query) != 0 {
@@ -152,25 +150,11 @@ func TestPersonaResourcePrivateTransferAndPendingRead(t *testing.T) {
 							t.Error("inspection drifted from the reviewed edition")
 						}
 					}
-					if r.Method == "PATCH" {
-						var update map[string]any
-						if r.URL.Path != mediaPath || json.NewDecoder(r.Body).Decode(&update) != nil || len(update) != 7 ||
-							update["baseContentHash"] != base || update["baseContentRevision"] != float64(3) ||
-							update["hashSha256"] != digest || update["role"] != tt.role || update["expectedAccess"] != access.Load() ||
-							update["expectedPublicationGeneration"] != float64(1+policyChanges.Load()) || update["deliveryAccess"] == "" {
-							t.Error("invalid policy edit")
-							return
+					if r.URL.Path == mediaPath {
+						if r.Method != http.MethodGet {
+							t.Errorf("inspection sent %s", r.Method)
 						}
-						if loseReply.Load() {
-							if uncertainWrites.Add(1) == 2 {
-								policyChanges.Add(1)
-								access.Store(update["deliveryAccess"].(string))
-							}
-							w.WriteHeader(http.StatusBadGateway)
-							return
-						}
-						policyChanges.Add(1)
-						access.Store(update["deliveryAccess"].(string))
+						inspections.Add(1)
 					}
 					if r.Method == "POST" {
 						var b map[string]any
@@ -216,7 +200,7 @@ func TestPersonaResourcePrivateTransferAndPendingRead(t *testing.T) {
 						response["mimeType"] = tt.mime
 						response["sizeBytes"] = len(file)
 						ds["state"] = "READY"
-						response["publicationGeneration"] = 1 + policyChanges.Load()
+						response["publicationGeneration"] = 1
 						if r.URL.Path == mediaPath {
 							encode(response)
 							return
@@ -232,7 +216,7 @@ func TestPersonaResourcePrivateTransferAndPendingRead(t *testing.T) {
 						if wrongPurpose.Load() {
 							preview = ""
 						}
-						response["delivery"] = map[string]any{"resourceId": "private-1", "publicationGeneration": 1 + policyChanges.Load(), "contentVersion": hash, "policyVersion": "v2",
+						response["delivery"] = map[string]any{"resourceId": "private-1", "publicationGeneration": 1, "contentVersion": hash, "policyVersion": "v2",
 							"previewUrl": preview, "originalUrl": nil, "video": nil, "images": []any{map[string]any{"purpose": usage, "families": []any{map[string]any{"mimeType": "image/webp", "sources": []any{
 								map[string]any{"url": "https://assets.example.test/art.webp", "width": 960, "height": 960, "mimeType": "image/webp"},
 							}}}}}}
@@ -373,70 +357,19 @@ func TestPersonaResourcePrivateTransferAndPendingRead(t *testing.T) {
 			if err != nil || !done.GetReady() || done.GetSha256() != req.Sha256 || uploads.Load() != 1 || finalized.Load() != 1 {
 				t.Fatalf("verified transfer = %v err=%v, uploads=%d finalizations=%d", done, err, uploads.Load(), finalized.Load())
 			}
-			change := &runtimev1.SetLocalAppPersonaMediaAccessRequest{PersonaCharacterId: req.PersonaCharacterId, BaseContentHash: base, BaseContentRevision: 3, ResourceId: req.ResourceId, Role: tt.role, Sha256: req.Sha256, ExpectedAccess: "SIGNED", DeliveryAccess: "PUBLIC", ExpectedPublicationGeneration: done.GetPublicationGeneration()}
-			edit := func() (*runtimev1.LocalAppPersonaMediaReceipt, error) {
-				return svc.ChangeOwnedPersonaMediaAccess(ctx, decision, change, check)
+			probe := &runtimev1.InspectLocalAppPersonaMediaRequest{
+				PersonaCharacterId: req.PersonaCharacterId, BaseContentHash: base, BaseContentRevision: 3,
+				ResourceId: req.ResourceId, Role: tt.role,
 			}
-			if _, err := edit(); err == nil || policyChanges.Load() != 0 {
-				t.Fatal("published without approval")
+			observed, err := svc.InspectOwnedPersonaMedia(ctx, decision, probe, check)
+			if err != nil || !observed.GetReady() || observed.DeliveryAccess != "SIGNED" || observed.GetPublicationGeneration() != 1 || inspections.Load() != 1 {
+				t.Fatalf("inspection = %v err=%v, reads=%d", observed, err, inspections.Load())
 			}
-			change.Confirmed = true
-			if change.ExpectedPublicationGeneration != 1 {
-				t.Fatal("missing reviewed generation")
+			wrongRole.Store(true)
+			if _, err := svc.InspectOwnedPersonaMedia(ctx, decision, probe, check); status.Code(err) != codes.PermissionDenied {
+				t.Fatalf("unclaimed upload belonging to another App: %v", err)
 			}
-			for _, invalid := range []int32{0, -1} {
-				change.ExpectedPublicationGeneration = invalid
-				if _, err := edit(); status.Code(err) != codes.InvalidArgument || policyChanges.Load() != 0 {
-					t.Fatal("allowed invalid generation")
-				}
-			}
-			change.ExpectedPublicationGeneration = done.GetPublicationGeneration()
-			change.Sha256 = "sha256:" + strings.Repeat("f", 64)
-			if _, err := edit(); err == nil || policyChanges.Load() != 0 {
-				t.Fatal("stale approval accepted")
-			}
-			change.Sha256 = req.Sha256
-			published, err := edit()
-			if err != nil || published.DeliveryAccess != "PUBLIC" || !published.Ready {
-				t.Fatalf("public: %v %v", published, err)
-			}
-			if _, err := edit(); status.Code(err) != codes.Aborted || policyChanges.Load() != 1 {
-				t.Fatalf("replayed policy: %v", err)
-			}
-			change.DeliveryAccess = "SIGNED"
-			change.ExpectedAccess = "PUBLIC"
-			if _, err := edit(); status.Code(err) != codes.Aborted || policyChanges.Load() != 1 {
-				t.Fatal("stale restriction used latest generation")
-			}
-			change.ExpectedPublicationGeneration = published.GetPublicationGeneration()
-			restricted, err := edit()
-			if err != nil || restricted.DeliveryAccess != "SIGNED" || policyChanges.Load() != 2 {
-				t.Fatalf("restrict: %v", err)
-			}
-			if restricted.GetPublicationGeneration() != 3 {
-				t.Fatal("third generation missing")
-			}
-			change.ExpectedPublicationGeneration = done.GetPublicationGeneration()
-			change.ExpectedAccess = "SIGNED"
-			for _, target := range []string{"PUBLIC", "SIGNED"} {
-				change.DeliveryAccess = target
-				if _, err := edit(); status.Code(err) != codes.Aborted || policyChanges.Load() != 2 {
-					t.Fatal("stale generation after SIGNED -> PUBLIC -> SIGNED admitted")
-				}
-			}
-			// A gateway may lose the PATCH response either before or after
-			// the change. Only a fresh delivery can confirm the new policy.
-			loseReply.Store(true)
-			change.ExpectedPublicationGeneration = restricted.GetPublicationGeneration()
-			change.DeliveryAccess = "PUBLIC"
-			reads := resourceReads.Load()
-			if _, err := edit(); status.Code(err) != codes.Unavailable || uncertainWrites.Load() != 1 || resourceReads.Load() != reads+2 {
-				t.Fatalf("unconfirmed change: %v, writes=%d reads=%d", err, uncertainWrites.Load(), resourceReads.Load()-reads)
-			}
-			observed, err := edit()
-			if err != nil || observed.GetPublicationGeneration() != 4 || observed.DeliveryAccess != "PUBLIC" || uncertainWrites.Load() != 2 {
-				t.Fatalf("lost access receipt: %v %v, writes=%d", observed, err, uncertainWrites.Load())
-			}
+			wrongRole.Store(false)
 			req.Action = "cancel"
 			canceled, err := transfer()
 			if err != nil || canceled.UploadState != "CANCELED" || canceled.Ready || canceled.PublicationGeneration != nil {

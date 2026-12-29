@@ -629,7 +629,7 @@ export function createNimiLocalAppClient(
       'use_host_injected_standard_shell',
     );
   }
-  if (Object.hasOwn(realm, 'personaMedia')) assertExactMethodNamespace(realm.personaMedia, ['storeMedia', 'inspectMedia', 'setAccess'], 'realm.personaMedia');
+  if (Object.hasOwn(realm, 'personaMedia')) assertExactMethodNamespace(realm.personaMedia, ['storeMedia', 'inspectMedia'], 'realm.personaMedia');
   assertExactMethodNamespace(realm.worldCore, ['list', 'create', 'getCreationEligibility', 'get', 'replace', 'listCharacters', 'getCharacter', 'createCharacter', 'replaceCharacter', 'listEntities', 'getEntity', 'createEntity', 'listRelationships', 'getRelationship'], 'realm.worldCore');
   assertExactMethodNamespace(realm.chat, ['list'], 'realm.chat');
   assertExactMethodNamespace(realm.personaCharacter, ['listOwned', 'getOwned', 'create', 'replace', 'delete', ...(Object.hasOwn(standardShell.realm.personaCharacter ?? {}, 'getReadiness') ? ['getReadiness'] : [])], 'realm.personaCharacter');
@@ -796,8 +796,8 @@ function projectWorldCore(value: unknown): RealmModel<'WorldCoreDto'> {
   if (!record) localAppProjectionError('WorldCore');
   assertAllowedWorldCoreKeys(
     record,
-    ['id', 'schemaVersion', 'contentRevision', 'contentHash', 'origin', 'visibility', 'lorebookDeclaration', 'core', 'createdAt', 'updatedAt', 'creatorId'],
-    ['id', 'schemaVersion', 'contentRevision', 'contentHash', 'origin', 'visibility', 'lorebookDeclaration', 'core', 'createdAt', 'updatedAt'],
+    ['id', 'schemaVersion', 'contentRevision', 'contentHash', 'origin', 'visibility', 'lorebookDeclaration', 'core', 'createdAt', 'updatedAt', 'canEdit', 'creatorId'],
+    ['id', 'schemaVersion', 'contentRevision', 'contentHash', 'origin', 'visibility', 'lorebookDeclaration', 'core', 'createdAt', 'updatedAt', 'canEdit'],
     'WorldCore',
   );
   for (const field of ['id', 'schemaVersion', 'contentHash', 'createdAt', 'updatedAt']) {
@@ -806,6 +806,7 @@ function projectWorldCore(value: unknown): RealmModel<'WorldCoreDto'> {
   if (typeof record.contentRevision !== 'number' || !Number.isFinite(record.contentRevision)) {
     localAppProjectionError('WorldCore contentRevision');
   }
+  if (typeof record.canEdit !== 'boolean') localAppProjectionError('WorldCore canEdit');
   if (!['private', 'unlisted', 'public', 'system'].includes(String(record.visibility))) {
     localAppProjectionError('WorldCore visibility');
   }

@@ -210,9 +210,10 @@ function validateCreatorWrite(value: unknown, family: CreatorFamily, replace: bo
 }
 function creatorResult(value: unknown, family: CreatorFamily, id?: string, worldId?: string): Readonly<Record<string, unknown>> {
   const common = ['id', 'schemaVersion', 'contentRevision', 'contentHash', 'origin', 'createdAt', 'updatedAt'];
-  const specific = family === 'world' ? ['core', 'visibility', 'lorebookDeclaration'] : family === 'character' ? ['worldId', 'creatorId', 'worldEntityRef', 'visibility', 'lorebookDeclaration', 'profile', 'validity', 'materializationReadiness', 'sourceHash'] : family === 'entity' ? ['worldId', 'kind', 'core'] : ['worldId', 'sourceEntityId', 'targetEntityId', 'type', 'core'];
+  const specific = family === 'world' ? ['core', 'visibility', 'lorebookDeclaration', 'canEdit'] : family === 'character' ? ['worldId', 'creatorId', 'worldEntityRef', 'visibility', 'lorebookDeclaration', 'profile', 'validity', 'materializationReadiness', 'sourceHash'] : family === 'entity' ? ['worldId', 'kind', 'core'] : ['worldId', 'sourceEntityId', 'targetEntityId', 'type', 'core'];
   const keys = [...common, ...specific];
   const record = closedRecord(value, family === 'world' ? [...keys, 'creatorId'] : keys, keys, family, true);
+  if (family === 'world' && typeof record.canEdit !== 'boolean') localAppProjectionError('WorldCore canEdit');
   for (const field of ['id', 'schemaVersion', 'createdAt', 'updatedAt', ...(family === 'world' ? [] : ['worldId'])]) {
     if (typeof record[field] !== 'string' || !(record[field] as string).trim()) localAppProjectionError(`${family}.${field}`);
   }

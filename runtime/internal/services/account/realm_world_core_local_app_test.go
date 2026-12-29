@@ -42,14 +42,20 @@ func TestLocalAppWorldCoreListPreservesLargeCanonicalSettingsAndDiscovery(t *tes
 }
 
 func TestLocalAppWorldCoreListProjectsOnlyExactDTOs(t *testing.T) {
+	owned := worldCreatorTestRecord(t, validLocalAppWorldCoreJSON("world-1"))
+	readOnly := worldCreatorTestRecord(t, validLocalAppWorldCoreJSON("OASIS"))
+	readOnly["origin"] = map[string]any{"kind": "system", "sourceId": "OASIS"}
+	readOnly["visibility"], readOnly["canEdit"] = "public", false
+	want := []map[string]any{owned, readOnly}
 	response := projectLocalAppWorldCoreListResponse(&runtimev1.InvokeRealmUnaryResponse{
-		Accepted: true, ResponseJson: "[" + validLocalAppWorldCoreJSON("world-1") + "]",
+		Accepted: true, ResponseJson: worldCreatorTestJSON(t, want),
 		ReasonCode:        runtimev1.ReasonCode_ACTION_EXECUTED,
 		AccountReasonCode: runtimev1.AccountReasonCode_ACCOUNT_REASON_CODE_ACTION_EXECUTED,
 		HttpStatus:        200,
 	})
+	var got []map[string]any
 	if !response.GetAccepted() || response.GetReasonCode() != runtimev1.ReasonCode_ACTION_EXECUTED ||
-		!strings.Contains(response.GetResponseJson(), `"id":"world-1"`) {
+		json.Unmarshal([]byte(response.GetResponseJson()), &got) != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("exact WorldCore projection = %+v", response)
 	}
 }
@@ -151,6 +157,8 @@ func TestLocalAppWorldCoreListPreservesNullableLorebookDeclaration(t *testing.T)
 func TestLocalAppWorldCoreListRejectsUnknownMissingAndCredentialAdjacentDTOsWithoutRawBody(t *testing.T) {
 	valid := validLocalAppWorldCoreJSON("world-1")
 	for name, raw := range map[string]string{
+		"missing edit access":            strings.Replace(valid, `"canEdit":true,`, ``, 1),
+		"malformed edit access":          strings.Replace(valid, `"canEdit":true`, `"canEdit":"true"`, 1),
 		"missing lorebook declaration":   strings.Replace(valid, `"lorebookDeclaration":{"identityBaseSetting":"A test world.","rolePlacements":[],"worldRules":[]},`, ``, 1),
 		"malformed lorebook declaration": strings.Replace(valid, `"identityBaseSetting":"A test world."`, `"identityBaseSetting":null`, 1),
 		"malformed hero reference":       strings.Replace(valid, `"presentation":{}`, `"presentation":{"heroResourceRef":7}`, 1),
@@ -217,7 +225,7 @@ func TestLocalAppWorldCoreFailureProjectionDropsRawOwnerDetail(t *testing.T) {
 func validLocalAppWorldCoreJSON(id string) string {
 	return `{
 		"id":"` + id + `","schemaVersion":"1","contentRevision":0,"contentHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-		"origin":{"kind":"manual"},"visibility":"private","creatorId":"account-1",
+		"origin":{"kind":"manual"},"visibility":"private","creatorId":"account-1","canEdit":true,
 		"lorebookDeclaration":{"identityBaseSetting":"A test world.","rolePlacements":[],"worldRules":[]},
 		"core":{
 			"identity":{"name":"Test World","summary":"A test world"},

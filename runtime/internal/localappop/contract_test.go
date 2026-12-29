@@ -101,7 +101,6 @@ func TestCanonicalAppOperationContractIsExactUniqueAndExplicit(t *testing.T) {
 		{id: "realm.persona-character.replace", class: AuthorityClassAppAccess, domain: "realm.data"},
 		{id: "realm.persona-media.store", class: AuthorityClassAppAccess, domain: "realm.data"},
 		{id: "realm.persona-media.inspect", class: AuthorityClassAppAccess, domain: "realm.data"},
-		{id: "realm.persona-media.access", class: AuthorityClassAppAccess, domain: "realm.data"},
 		{id: "realm.persona-character.readiness", class: AuthorityClassAppAccess, domain: "realm.data"},
 		{id: "realm.persona-character.delete", class: AuthorityClassAppAccess, domain: "realm.data"},
 		{id: AppOperationIDRealmChatList, class: AuthorityClassAppAccess, domain: "realm.data"},

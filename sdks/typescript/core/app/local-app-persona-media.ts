@@ -11,10 +11,6 @@ export type NimiPersonaMediaTarget = Readonly<{
 export type NimiPersonaMediaInput = Readonly<Omit<NimiPersonaMediaTarget, 'resourceId'> & {
   relativePath: string; mediaType: string; sizeBytes: number; sha256: string; requestId: string;
 } & ({ action: 'prepare'; resourceId?: never } | { action: 'upload' | 'finalize' | 'status' | 'cancel'; resourceId: string })>;
-export type NimiPersonaMediaAccessInput = Readonly<NimiPersonaMediaTarget & {
-  sha256: string; expectedAccess: NimiPersonaMediaAccess; deliveryAccess: NimiPersonaMediaAccess;
-  expectedPublicationGeneration: number; confirmed: true;
-}>;
 const uploadStates = ['', 'PREPARED', 'QUEUED', 'FREEZING', 'PROCESSING', 'COMMITTED', 'FAILED', 'CANCELED'] as const;
 const deliveryStates = ['PROCESSING', 'PUBLISHING', 'READY', 'REVOKING', 'REVOKED', 'FAILED', 'UNAVAILABLE'] as const;
 export type NimiPersonaMediaReceipt = Readonly<{
@@ -33,12 +29,10 @@ export type NimiPersonaReadiness = Readonly<{
 export type NimiAppPersonaMediaShell = {
   storeMedia(input: NimiPersonaMediaInput): Promise<unknown>;
   inspectMedia(input: NimiPersonaMediaTarget): Promise<unknown>;
-  setAccess(input: NimiPersonaMediaAccessInput): Promise<unknown>;
 };
 export type NimiAppPersonaMediaClient = {
   storeMedia(input: NimiPersonaMediaInput): Promise<NimiPersonaMediaReceipt>;
   inspectMedia(input: NimiPersonaMediaTarget): Promise<NimiPersonaMediaReceipt>;
-  setAccess(input: NimiPersonaMediaAccessInput): Promise<NimiPersonaMediaReceipt>;
 };
 const identifier = (v: unknown) => typeof v === 'string' && /^[a-zA-Z0-9_-]{1,128}$/u.test(v);
 const text = (v: unknown, max = 512) => typeof v === 'string' && v.trim() === v && !!v && new TextEncoder().encode(v).length <= max && !/[\u0000-\u001f\u007f-\u009f]/u.test(v);
@@ -77,23 +71,16 @@ export function validatePersonaMediaTarget(input: unknown): asserts input is Nim
   assertExactKeys(input, targetKeys, 'Persona media target');
   target(input, true);
 }
-export function validatePersonaAccess(input: unknown): asserts input is NimiPersonaMediaAccessInput {
-  assertExactKeys(input, [...targetKeys,'sha256','expectedAccess','deliveryAccess','expectedPublicationGeneration','confirmed'], 'Persona media access');
-  target(input, true);
-  if (!sha(input.sha256) || input.confirmed !== true || !access(input.expectedAccess)
-    || !access(input.deliveryAccess) || !generation(input.expectedPublicationGeneration)) invalid();
-}
 export function validatePersonaReadiness(input: unknown): asserts input is {personaCharacterId: string} {
   assertExactKeys(input, ['personaCharacterId'], 'Persona readiness');
   if (!text(input.personaCharacterId)) invalid();
 }
 
-function receipt(value: unknown, input: NimiPersonaMediaInput | NimiPersonaMediaTarget | NimiPersonaMediaAccessInput) {
+function receipt(value: unknown, input: NimiPersonaMediaInput | NimiPersonaMediaTarget) {
   assertExactProjectionKeys(value, ['resourceId','publicationGeneration','ready','sha256','role','deliveryAccess','deliveryState','uploadState','failureCode',
     'expiresAt','revocationNotBefore','mediaType','sizeBytes','putConfirmed'], 'Persona receipt');
   if (value.role !== input.role || !identifier(value.resourceId) || (input.resourceId && input.resourceId !== value.resourceId)
     || !sha(value.sha256) || 'sha256' in input && input.sha256 !== value.sha256 || !access(value.deliveryAccess)
-    || 'deliveryAccess' in input && value.deliveryAccess !== input.deliveryAccess
     || !mime(input.role, value.mediaType, !('action' in input)) || !size(value.sizeBytes, input.role === 'voiceSample' ? realmAudioLimit : localFileLimit)
     || 'action' in input && (value.mediaType !== input.mediaType || value.sizeBytes !== input.sizeBytes || !value.uploadState)
     || 'action' in input && input.action === 'cancel' && value.uploadState !== 'CANCELED'
@@ -106,13 +93,6 @@ function receipt(value: unknown, input: NimiPersonaMediaInput | NimiPersonaMedia
     || value.ready && (value.deliveryState !== 'READY' || value.uploadState && value.uploadState !== 'COMMITTED')
     || value.failureCode !== '' && !identifier(value.failureCode) || !when(value.expiresAt) || !when(value.revocationNotBefore)
     || value.uploadState === 'PREPARED' && !value.expiresAt) localAppProjectionError('Persona receipt');
-  if ('expectedPublicationGeneration' in input) {
-    if (value.uploadState && value.uploadState !== 'COMMITTED') localAppProjectionError('Persona access receipt');
-    const changed = input.expectedAccess !== input.deliveryAccess;
-    if (value.ready
-      ? value.publicationGeneration !== input.expectedPublicationGeneration + (changed ? 1 : 0)
-      : !changed || !['PUBLISHING', 'REVOKING'].includes(value.deliveryState as string)) localAppProjectionError('Persona access receipt');
-  }
   return Object.freeze({ ...value }) as NimiPersonaMediaReceipt;
 }
 
@@ -154,17 +134,12 @@ export function createNimiAppPersonaMediaClient(shell: NimiAppPersonaMediaShell)
       const sent = Object.freeze({ ...input });
       return receipt(await shell.inspectMedia(sent), sent);
     },
-    async setAccess(input) {
-      validatePersonaAccess(input);
-      const sent = Object.freeze({ ...input });
-      return receipt(await shell.setAccess(sent), sent);
-    },
   };
   return Object.freeze(client);
 }
 
 export function createNimiAppPersonaMediaRuntimeClient(runtime: Pick<RuntimeTypedClient, 'storeLocalAppPersonaMedia'
-  | 'inspectLocalAppPersonaMedia' | 'setLocalAppPersonaMediaAccess' | 'getLocalAppPersonaReadiness'>) {
+  | 'inspectLocalAppPersonaMedia' | 'getLocalAppPersonaReadiness'>) {
   type WireReply = Awaited<ReturnType<typeof runtime.inspectLocalAppPersonaMedia>>;
   const project = ({ receipt }: WireReply) => {
     if (!receipt) localAppProjectionError('Persona receipt');
@@ -173,7 +148,6 @@ export function createNimiAppPersonaMediaRuntimeClient(runtime: Pick<RuntimeType
   const media = createNimiAppPersonaMediaClient({
     storeMedia: async input => project(await runtime.storeLocalAppPersonaMedia({ ...input, resourceId: input.resourceId ?? '' }, { timeoutMs: 120000 })),
     inspectMedia: async input => project(await runtime.inspectLocalAppPersonaMedia(input, { timeoutMs: 60000 })),
-    setAccess: async input => project(await runtime.setLocalAppPersonaMediaAccess(input, { timeoutMs: 90000 })),
   });
   return Object.freeze({ ...media, async getReadiness(input: {personaCharacterId: string}) {
     validatePersonaReadiness(input);
