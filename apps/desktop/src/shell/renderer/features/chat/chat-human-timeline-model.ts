@@ -4,7 +4,7 @@ import { isDeletedChatPeer } from './use-human-chat-list.js';
 import { readMediaDelivery } from '@nimiplatform/kit/features/media/headless';
 import { openExternalUrl } from '@nimiplatform/kit/shell/renderer/bridge';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { replaceEqualDeep, useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import {
   getRealmChatTimelineDisplayModel,
   normalizeRealmMessagePayload,
@@ -22,8 +22,10 @@ import { useAppStore, useHomeNavigation } from '../../app-shell/providers/app-st
 import { useChatUploadPlaceholders } from '../turns/chat-upload-placeholder-context.js';
 import { useRealmHumanChatData } from './data/realm-human-chat-data-context.js';
 import type { PersistentOutboxEntry } from '../../infra/offline/types.js';
+import { chatProjection, chatRecalls } from '../../infra/offline/chat-update.js';
 
 export type HumanRealmChatTimelineDisplay = ReturnType<typeof getRealmChatTimelineDisplayModel>;
+type HumanMessagePage = RealmListMessagesResultDto & { offlineOutbox?: PersistentOutboxEntry[]; fromCache?: true };
 
 function toDesktopPendingTimelineMessage(
   entry: PersistentOutboxEntry,
@@ -75,13 +77,26 @@ export function useHumanTimelineModel(selectedChatId: string | null, selectedCha
   const messagePages = useInfiniteQuery({
     queryKey: ['messages', selectedChatId, realmEnvironmentId, currentUserId],
     initialPageParam: null as string | null,
-    queryFn: async ({ pageParam, signal }): Promise<RealmListMessagesResultDto & { offlineOutbox?: PersistentOutboxEntry[] }> => {
+    queryFn: async ({ pageParam, signal }): Promise<HumanMessagePage> => {
       if (pageParam) {
-        const page = await realmHumanChatData.loadMoreChatMessages(selectedChatId!, pageParam, 50);
+        const page = await realmHumanChatData.loadMoreChatMessages(selectedChatId!, pageParam, 50, signal);
         if (!page) throw new Error("Could not load more messages.");
         return page;
       }
       return realmHumanChatData.loadChatMessages(selectedChatId!, 50, undefined, signal);
+    },
+    structuralSharing(previous, incoming) {
+      const next = incoming as InfiniteData<HumanMessagePage>;
+      const loaded = previous as InfiniteData<HumanMessagePage> | undefined;
+      const fallback = next.pages[0]?.fromCache ? next.pages[0] : undefined;
+      // The offline window can initialize a cold view, but it cannot replace
+      // a longer history or its cursors. A recall in either window still wins.
+      const history = fallback && loaded ? loaded : next;
+      const recalled = chatRecalls([...(loaded?.pages ?? []), ...next.pages].flatMap(page => page.items));
+      const project = chatProjection({ chatId: selectedChatId!, recalled });
+      const pages: HumanMessagePage[] = recalled.size ? history.pages.map(project.messages) : [...history.pages];
+      if (fallback) pages[0] = { ...pages[0]!, fromCache: undefined, offlineOutbox: fallback.offlineOutbox };
+      return replaceEqualDeep(previous, { ...history, pages });
     },
     getNextPageParam: page => page.nextBefore || undefined,
     enabled: authStatus === 'authenticated' && Boolean(selectedChatId),

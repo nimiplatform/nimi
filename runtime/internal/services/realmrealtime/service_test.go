@@ -35,10 +35,14 @@ func (s *chatReplayStream) Send(event *runtimev1.SubscribeRealmRealtimeEventsRes
 	}
 }
 
+func sendChatRecall(conn *websocket.Conn, chatID, sessionID string, i int) error {
+	frame := fmt.Sprintf(`42["chat:event",{"subscriptionId":%q,"streamId":"stream","seq":%d,"eventId":"e%d","chatId":%q,"kind":"message.recalled","actorId":"user","occurredAt":"2026-01-01T00:00:00Z","payload":{"chatId":%q,"messageId":"m%d","recalledAt":"2026-01-01T00:00:00Z"}}]`, sessionID, i, i, chatID, chatID, i)
+	return websocket.Message.Send(conn, frame)
+}
+
 func sendChatReplay(conn *websocket.Conn, chatID, sessionID string, count int) error {
 	for i := 1; i <= count; i++ {
-		frame := fmt.Sprintf(`42["chat:event",{"subscriptionId":%q,"streamId":"stream","seq":%d,"eventId":"e%d","chatId":%q,"kind":"message.recalled","actorId":"user","occurredAt":"2026-01-01T00:00:00Z","payload":{"chatId":%q,"messageId":"m%d","recalledAt":"2026-01-01T00:00:00Z"}}]`, sessionID, i, i, chatID, chatID, i)
-		if err := websocket.Message.Send(conn, frame); err != nil {
+		if err := sendChatRecall(conn, chatID, sessionID, i); err != nil {
 			return err
 		}
 	}
@@ -142,7 +146,9 @@ func TestChatReplayBeforeOpenAck(t *testing.T) {
 				}
 			}
 			cancel()
-			<-done
+			if err := <-done; !errors.Is(err, context.Canceled) {
+				t.Fatalf("expected subscription cancellation after replay, got %v", err)
+			}
 		})
 	}
 }
@@ -183,6 +189,60 @@ func TestChatBudgetRecoveryStartsBeforeOpenAck(t *testing.T) {
 		}
 	case <-ctx.Done():
 		t.Fatal("snapshot recovery stalled")
+	}
+}
+
+func TestStaleSnapshotConfirmationEndsRecoveryWithOwnerHint(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	snapshots := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"mode":"full","highWatermarkSeq":201,"events":[],"snapshot":{"chat":{"id":"chat-1","otherUser":{"id":"user-2","handle":"friend","displayName":"Friend","createdAt":"2026-01-01T00:00:00Z"}},"messages":[]}}`))
+	}))
+	defer snapshots.Close()
+	server := newSocketIOServer(t, func(conn *websocket.Conn, _ string) {
+		var frame string
+		if websocket.Message.Receive(conn, &frame) != nil || !strings.Contains(frame, "chat:session.sync_applied") {
+			t.Errorf("expected snapshot confirmation: %s", frame)
+			return
+		}
+		_ = websocket.Message.Send(conn, `431[{"status":"error","reasonCode":"CHAT_SYNC_STALE","actionHint":"request-authoritative-snapshot"}]`)
+		if websocket.Message.Receive(conn, &frame) != nil || !strings.Contains(frame, "chat:session.close") {
+			t.Errorf("expected only the rejected session to close: %s", frame)
+			return
+		}
+		_ = websocket.Message.Send(conn, `432[{"status":"ok"}]`)
+		<-ctx.Done()
+	})
+	driver, err := dialSocketIO(ctx, server.URL, "test-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer driver.Close()
+	service, channel, sub := newRealmSubscriptionFixture(t, 3)
+	sub.kind, sub.chatID, sub.remoteSessionID = realmSubscriptionChat, "chat-1", "session-1"
+	service.remote = &realmConnection{ctx: ctx, driver: driver, lease: accountservice.RealmRealtimeAccountLease{RealmBaseURL: snapshots.URL}}
+	reader, release, err := sub.stream.ClaimReader()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	service.recoverChatSubscription(service.remote, subscriptionBinding{channel: channel, subscription: sub}, "runtime-gap-detected")
+	for {
+		select {
+		case event, ok := <-reader:
+			if !ok {
+				t.Fatal("missing terminal control")
+			}
+			if realmSubscriptionEventTerminal(event) {
+				if event.GetControl().GetTerminalReason() != runtimev1.RealtimeTerminalReason_REALTIME_TERMINAL_REASON_UNAVAILABLE ||
+					event.GetControl().GetActionHint() != "request-authoritative-snapshot" {
+					t.Fatalf("stale snapshot rejection = %v", event.GetControl())
+				}
+				return
+			}
+		case <-ctx.Done():
+			t.Fatal("stale snapshot did not terminate")
+		}
 	}
 }
 
@@ -289,6 +349,76 @@ func TestReconnectReplaysTwoChatsWithoutExhaustingSharedDriver(t *testing.T) {
 		if sub.stream.Snapshot().Lifecycle != realtimecore.LifecycleReady || sub.lastCursor != 200 {
 			t.Fatalf("incomplete replay for %s: %d", sub.chatID, sub.lastCursor)
 		}
+	}
+}
+
+func TestRestoreChatRejectionPreservesOwnerReasonAndSiblingInbox(t *testing.T) {
+	for _, test := range []struct {
+		reason   string
+		terminal runtimev1.RealtimeTerminalReason
+	}{
+		{"CHAT_AUTH_REQUIRED", runtimev1.RealtimeTerminalReason_REALTIME_TERMINAL_REASON_UNAUTHENTICATED},
+		{"CHAT_TARGET_NOT_FOUND", runtimev1.RealtimeTerminalReason_REALTIME_TERMINAL_REASON_NOT_FOUND},
+		{"CHAT_FORBIDDEN", runtimev1.RealtimeTerminalReason_REALTIME_TERMINAL_REASON_PERMISSION_DENIED},
+		{"CHAT_TARGET_RESTRICTED", runtimev1.RealtimeTerminalReason_REALTIME_TERMINAL_REASON_PERMISSION_DENIED},
+		{"CHAT_CONTRACT_INVALID", runtimev1.RealtimeTerminalReason_REALTIME_TERMINAL_REASON_PROTOCOL_FAILURE},
+		{"CHAT_STATE_UNAVAILABLE", runtimev1.RealtimeTerminalReason_REALTIME_TERMINAL_REASON_UNAVAILABLE},
+	} {
+		t.Run(test.reason, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+			defer cancel()
+			server := newSocketIOServer(t, func(conn *websocket.Conn, _ string) {
+				for i := 1; i <= 2; i++ {
+					var frame string
+					if err := websocket.Message.Receive(conn, &frame); err != nil {
+						t.Error(err)
+						return
+					}
+					switch {
+					case strings.Contains(frame, "chat:session.open"):
+						_ = websocket.Message.Send(conn, fmt.Sprintf(`43%d[{"status":"error","reasonCode":%q}]`, i, test.reason))
+					case strings.Contains(frame, "chat:inbox.open"):
+						_ = websocket.Message.Send(conn, fmt.Sprintf(`43%d[{"status":"opened","sessionId":"new-inbox"}]`, i))
+					default:
+						t.Errorf("unexpected operation after restore: %s", frame)
+						return
+					}
+				}
+				<-ctx.Done()
+			})
+			driver, err := dialSocketIO(ctx, server.URL, "test-token")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer driver.Close()
+			service, channel, chat := newRealmSubscriptionFixture(t, 4)
+			chat.kind, chat.chatID, chat.remoteSessionID = realmSubscriptionChat, "chat-1", "old-session"
+			_, _, inbox := newRealmSubscriptionFixture(t, 4)
+			inbox.id, inbox.kind = "inbox-1", realmSubscriptionInbox
+			channel.subscriptions[inbox.id] = inbox
+			remote := &realmConnection{ctx: ctx, driver: driver, lease: accountservice.RealmRealtimeAccountLease{AccountID: channel.accountID, Generation: channel.accountGeneration}}
+			service.remote = remote
+			if err := service.restoreRemoteSubscriptions(remote); err != nil {
+				t.Fatal(err)
+			}
+			reader, release, err := chat.stream.ClaimReader()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer release()
+			select {
+			case event := <-reader:
+				if got := event.GetControl().GetTerminalReason(); got != test.terminal {
+					t.Fatalf("restored terminal = %v, want %v", got, test.terminal)
+				}
+			case <-ctx.Done():
+				t.Fatal("rejected restore did not terminate")
+			}
+			if len(channel.subscriptions) != 1 || channel.subscriptions[inbox.id] != inbox ||
+				inbox.remoteSessionID != "new-inbox" || inbox.stream.Snapshot().Lifecycle != realtimecore.LifecycleReady {
+				t.Fatal("chat rejection interrupted its sibling inbox")
+			}
+		})
 	}
 }
 

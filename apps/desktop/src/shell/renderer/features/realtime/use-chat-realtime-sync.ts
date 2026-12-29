@@ -8,7 +8,7 @@ import type { DesktopRendererEventPort } from '../../renderer/contract.js';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
 import { useRealmHumanChatData } from '../chat/data/realm-human-chat-data-context.js';
 import { humanChatListQueryKey } from '../chat/use-human-chat-list.js';
-import { applyChatRecall } from '../chat/data/chat-recall.js';
+import { applyChatUpdate } from '../chat/data/chat-update.js';
 import { useSystemEntry } from '../system-entry/system-entry-context.js';
 import { invoke } from '../../bridge/runtime-bridge/invoke.js';
 import { SHOW_HUMAN_CHAT_NOTICE } from '../../../shared/human-chat-notice.js';
@@ -58,7 +58,7 @@ export function useChatRealtimeSync(): void {
     });
     const connection = bindings.app.events.connectChatRealtimeSync({
       queryClient,
-      onMessageRecalled: recall => applyChatRecall(queryClient, bindings.sdk.offline, scope, recall),
+      onChatUpdate: update => applyChatUpdate(queryClient, bindings.sdk.offline, scope, update),
       async onInboxRefreshed(refresh) {
         try { await sync.onInboxRefreshed(refresh); }
         catch { /* Reminder failures do not terminate message delivery. */ }

@@ -8,7 +8,7 @@ import {
   getNimiContentRefusalPresentationEpoch,
   reportNimiContentRefusal,
 } from './content-refusal.js';
-import { BridgeError, invokeChecked, isBridgeError } from './invoke.js';
+import { BridgeError, invokeChecked, invokeCheckedAtEpoch, isBridgeError } from './invoke.js';
 import { listenShell } from './shell-api.js';
 import { assertRecord } from './types.js';
 import type { JsonObject } from './types.js';
@@ -66,27 +66,21 @@ export async function openNimiLocalAppAIStream<T>(
   });
 }
 
-export async function subscribeNimiLocalAppRealtime(
+export function subscribeNimiLocalAppRealtime(
   command: string,
   input: JsonObject,
 ): Promise<NimiLocalAppRealtimeSubscription> {
   const refusalEpoch = getNimiContentRefusalPresentationEpoch();
-  const opened = await invokeChecked(command, { payload: input }, (value) => {
+  return invokeChecked(command, { payload: input }, (value) => {
     const record = assertRecord(value, `${command} returned invalid payload`);
-    assertProjectionKeys(record, ['subscriptionId', 'eventName'], command, 'Realtime subscription');
-    return {
-      subscriptionId: requiredText(record.subscriptionId, 'subscriptionId', command, MAX_IDENTIFIER_LENGTH),
-      eventName: requiredText(record.eventName, 'eventName', command, MAX_IDENTIFIER_LENGTH),
-    };
+    assertProjectionKeys(record, ['subscriptionId'], command, 'Realtime subscription');
+    const subscriptionId = requiredText(record.subscriptionId, 'subscriptionId', command, MAX_IDENTIFIER_LENGTH);
+    // @nimi-authority: rule.nimi.sdks.realm-consumer.r048
+    const eventKeys = command === NIMI_STANDARD_SHELL_COMMANDS['local-app.realmRealtimeSubscribe']
+      ? ['realtimeSessionId', 'channelId', 'subscriptionId', 'generation', 'sequence', 'correlationId', 'occurredAt', 'event']
+      : ['control', 'event'];
+    return new LocalAppPullSubscription(command, subscriptionId, 'Realtime', { eventKeys, refusalEpoch });
   });
-  const subscription = new LocalAppRealtimeEventSubscription(command, opened.subscriptionId, refusalEpoch);
-  try {
-    subscription.attach(await listenShell(opened.eventName, ({ payload }) => subscription.accept(payload)));
-  } catch (error) {
-    await subscription.cancel().catch(() => undefined);
-    throw error;
-  }
-  return subscription;
 }
 
 class LocalAppAIEventSubscription<T> implements NimiLocalAppStream<T> {
@@ -335,121 +329,23 @@ export class LocalAppConversationEventSubscription implements NimiLocalAppConver
   }
 }
 
-class LocalAppRealtimeEventSubscription implements NimiLocalAppRealtimeSubscription {
-  readonly events: AsyncIterable<unknown> = this;
-  private readonly queued: unknown[] = [];
-  private readonly waiting: Array<{ resolve: (result: IteratorResult<unknown>) => void; reject: (error: unknown) => void }> = [];
-  private unlisten: (() => void) | undefined;
-  private terminalError: unknown;
-  private done = false;
-  private remoteCompleted = false;
-  private cancelPromise: Promise<void> | undefined;
-
-  constructor(private readonly command: string, private readonly subscriptionId: string, private readonly refusalEpoch: number) {}
-
-  attach(unlisten: () => void): void { if (this.done) unlisten(); else this.unlisten = unlisten; }
-
-  [Symbol.asyncIterator](): AsyncIterator<unknown> {
-    return { next: () => this.next(), return: async () => { await this.cancel(); return { done: true, value: undefined }; } };
-  }
-
-  cancel(): Promise<void> {
-    if (this.cancelPromise) return this.cancelPromise;
-    if (this.remoteCompleted) return (this.cancelPromise = Promise.resolve());
-    this.finish();
-    this.cancelPromise = invokeChecked(
-      this.command,
-      { payload: { action: 'cancel', subscriptionId: this.subscriptionId } },
-      (value) => {
-        const record = assertRecord(value, `${this.command} returned invalid cancel payload`);
-        assertProjectionKeys(record, ['subscriptionId', 'closed'], this.command, 'Realtime cancel');
-        if (record.subscriptionId !== this.subscriptionId || typeof record.closed !== 'boolean') {
-          throw new Error(`${this.command}: Realtime cancel projection is invalid`);
-        }
-      },
-    );
-    return this.cancelPromise;
-  }
-
-  accept(value: unknown): void {
-    if (this.done) return;
-    try {
-      const record = assertRecord(value, `${this.command} emitted invalid payload`);
-      if (record.subscriptionId !== this.subscriptionId) throw new Error(`${this.command}: subscription binding is invalid`);
-      if (record.eventType === 'completed') {
-        assertProjectionKeys(record, ['subscriptionId', 'eventType'], this.command, 'Realtime completion');
-        this.remoteCompleted = true;
-        this.finish();
-        return;
-      }
-      if (record.eventType === 'error') {
-        assertProjectionKeys(record, ['subscriptionId', 'eventType', 'error'], this.command, 'Realtime error');
-        const failure = parseConversationStreamError(record.error, this.command);
-        reportNimiContentRefusal({ presentationEpoch: this.refusalEpoch, correlation: this.subscriptionId, reasonCode: failure.reasonCode, metadata: failure.details?.reasonMetadata });
-        this.fail(failure);
-        return;
-      }
-      if (record.eventType !== 'next') throw new Error(`${this.command}: Realtime event type is invalid`);
-      assertProjectionKeys(record, ['subscriptionId', 'eventType', 'event'], this.command, 'Realtime event');
-      const event = parseSafeProjection(record.event, this.command);
-      // @nimi-authority: rule.nimi.sdks.realm-consumer.r048
-      const eventKeys = this.command === NIMI_STANDARD_SHELL_COMMANDS['local-app.realmRealtimeSubscribe']
-        ? ['realtimeSessionId', 'channelId', 'subscriptionId', 'generation', 'sequence', 'correlationId', 'occurredAt', 'event']
-        : ['control', 'event'];
-      assertProjectionKeys(event, eventKeys, this.command, 'Realtime event payload');
-      const waiter = this.waiting.shift();
-      if (waiter) waiter.resolve({ done: false, value: event });
-      else if (this.queued.length < 32) this.queued.push(event);
-      else throw new BridgeError('Local-app Realtime event buffer is exhausted', this.command, {
-        code: 'resource-exhausted', reasonCode: 'renderer-local-app-realtime-buffer-exhausted',
-        actionHint: 'consume_or_cancel_realtime_subscription', source: 'renderer',
-        details: { retryable: true, diagnosticStage: 'renderer_local_app_realtime_buffer_overflow' },
-      });
-    } catch (error) {
-      this.fail(error);
-      void this.cancel().catch(() => undefined);
-    }
-  }
-
-  private next(): Promise<IteratorResult<unknown>> {
-    if (this.queued.length > 0) return Promise.resolve({ done: false, value: this.queued.shift() });
-    if (this.terminalError) return Promise.reject(this.terminalError);
-    if (this.done) return Promise.resolve({ done: true, value: undefined });
-    return new Promise((resolve, reject) => this.waiting.push({ resolve, reject }));
-  }
-
-  private finish(): void {
-    if (this.done) return;
-    this.done = true;
-    this.unlisten?.();
-    this.unlisten = undefined;
-    for (const waiter of this.waiting.splice(0)) waiter.resolve({ done: true, value: undefined });
-  }
-
-  private fail(error: unknown): void {
-    if (this.done) return;
-    this.terminalError = error;
-    this.done = true;
-    this.unlisten?.();
-    this.unlisten = undefined;
-    for (const waiter of this.waiting.splice(0)) waiter.reject(error);
-  }
-}
-
 export class LocalAppPullSubscription implements NimiLocalAppConversationSubscription {
   readonly events: AsyncIterable<unknown> = this;
   private done = false;
   private cancelPromise: Promise<void> | undefined;
+  // Native streams admit one pending read. A shared iterator serializes concurrent requests.
+  private readonly reader = this.read();
 
   constructor(
     private readonly command: string,
     private readonly subscriptionId: string,
     private readonly label: string,
+    private readonly realtime?: { eventKeys: readonly string[]; refusalEpoch: number },
   ) {}
 
   [Symbol.asyncIterator](): AsyncIterator<unknown> {
     return {
-      next: () => this.next(),
+      next: () => this.reader.next(),
       return: async () => {
         await this.cancel();
         return { done: true, value: undefined };
@@ -459,8 +355,9 @@ export class LocalAppPullSubscription implements NimiLocalAppConversationSubscri
 
   cancel(): Promise<void> {
     if (this.cancelPromise) return this.cancelPromise;
+    if (this.done) return Promise.resolve();
     this.done = true;
-    this.cancelPromise = invokeChecked(
+    this.cancelPromise = invokeCheckedAtEpoch(
       this.command,
       { payload: { action: 'cancel', subscriptionId: this.subscriptionId } },
       (value) => {
@@ -470,13 +367,30 @@ export class LocalAppPullSubscription implements NimiLocalAppConversationSubscri
           throw new Error(`${this.command}: cancel result is invalid`);
         }
       },
+      this.realtime?.refusalEpoch ?? getNimiContentRefusalPresentationEpoch(),
     );
     return this.cancelPromise;
   }
 
-  private async next(): Promise<IteratorResult<unknown>> {
-    if (this.done) return { done: true, value: undefined };
-    const result = await invokeChecked(
+  private async *read(): AsyncGenerator<unknown> {
+    try {
+      while (!this.done) {
+        const result = await this.next();
+        if (this.done || result.completed) {
+          this.done = true;
+          return;
+        }
+        yield result.event;
+      }
+    } catch (error) {
+      if (this.done) return;
+      void this.cancel().catch(() => undefined);
+      throw error;
+    }
+  }
+
+  private next() {
+    return invokeCheckedAtEpoch(
       this.command,
       { payload: { action: 'next', subscriptionId: this.subscriptionId } },
       (value) => {
@@ -490,14 +404,12 @@ export class LocalAppPullSubscription implements NimiLocalAppConversationSubscri
         if (record.subscriptionId !== this.subscriptionId || record.completed !== false) {
           throw new Error(`${this.command}: subscription binding is invalid`);
         }
-        return { completed: false as const, event: parseSafeProjection(record.event, this.command) };
+        const event = parseSafeProjection(record.event, this.command);
+        if (this.realtime) assertProjectionKeys(event, this.realtime.eventKeys, this.command, 'Realtime event payload');
+        return { completed: false as const, event };
       },
+      this.realtime?.refusalEpoch ?? getNimiContentRefusalPresentationEpoch(),
     );
-    if (result.completed) {
-      this.done = true;
-      return { done: true, value: undefined };
-    }
-    return { done: false, value: result.event };
   }
 }
 

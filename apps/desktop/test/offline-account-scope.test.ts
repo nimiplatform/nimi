@@ -2,13 +2,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { IDBFactory, IDBKeyRange, IDBObjectStore } from 'fake-indexeddb';
 import { QueryClient } from '@tanstack/react-query';
+import type { RealmChatViewDto, RealmMessageViewDto } from '@nimiplatform/kit/features/chat/realm';
 import { OfflineCoordinator } from '@nimiplatform/kit/core/offline-coordinator';
 import { AccountReasonCode } from '@nimiplatform/kit/core/sdk-contract';
 import { createDesktopProductionOfflinePort } from '../src/shell/renderer/infra/offline/production-offline-port.js';
 import { deletedOfflineAccount } from '../src/shell/renderer/infra/offline/account-cleanup.js';
 import { offlineDatabaseName } from '../src/shell/renderer/infra/offline/database.js';
-import { loadChatList } from '../src/shell/renderer/features/chat/data/realm-human-chat-data.js';
-import { applyChatRecall } from '../src/shell/renderer/features/chat/data/chat-recall.js';
+import { createOfflineNimiError, ReasonCode } from '@nimiplatform/sdk/types';
+import { createRealmHumanChatData, loadChatList, loadChatMessages } from '../src/shell/renderer/features/chat/data/realm-human-chat-data.js';
+import { applyChatUpdate } from '../src/shell/renderer/features/chat/data/chat-update.js';
+import { createHumanChatNoticeSync } from '../src/shell/renderer/features/realtime/human-chat-notice-sync.js';
+import { createHumanChatNoticeTracker } from '../src/shell/renderer/features/realtime/human-chat-notices.js';
 import { loadUserProfileById } from '../src/shell/renderer/features/social/data/profile-data.js';
 import type { RealmSocialOfflinePort } from '../src/shell/renderer/features/social/data/social-offline-port.js';
 import type { OfflineAccessScope } from '../src/shell/renderer/infra/offline/types.js';
@@ -18,6 +22,141 @@ Object.assign(globalThis, { indexedDB: new IDBFactory(), IDBKeyRange });
 const alice = { realmEnvironmentId: 'realm-a', accountId: 'alice', generation: 0 };
 const bob = { ...alice, accountId: 'bob', generation: 1 };
 const create = (readScope: () => OfflineAccessScope | null) => createDesktopProductionOfflinePort(new OfflineCoordinator(), { readScope });
+
+test('a notice detail protects an in-flight page even when neither cached view contains the target', async t => {
+  const owner = { ...alice, accountId: 'notice-detail' };
+  const offline = create(() => owner);
+  const queries = new QueryClient();
+  const chatId = 'A';
+  const createdAt = '2026-01-01T00:00:00.000Z';
+  const original = { id: 'M', chatId, senderId: 'peer', createdAt, isRead: true,
+    type: 'TEXT', text: 'withdrawn', payload: { content: 'withdrawn' } } as const;
+  const quote = { id: original.id, senderId: original.senderId, type: original.type, text: original.text, payload: null };
+  const reply = { ...original, id: 'R', text: 'answer', payload: { content: 'answer' }, replyTo: quote };
+  const older = { ...original, id: 'O', text: 'older', payload: { content: 'older' } };
+  await offline.syncChatList([{ id: 'B' }]);
+  await offline.syncChatMessages(chatId, [older]);
+  let finish!: (page: { items: RealmMessageViewDto[] }) => void;
+  const response = new Promise<{ items: RealmMessageViewDto[] }>(resolve => { finish = resolve; });
+  const data = createRealmHumanChatData({
+    offline, socialData: { callApi: (run: (realm: object) => unknown) => run({ humanChats: {
+      listMessages: () => response,
+      getChatById: async () => ({
+        id: chatId, createdAt, updatedAt: createdAt, lastMessageAt: createdAt, unreadCount: 0,
+        otherUser: { id: 'peer', displayName: 'Peer', handle: 'peer', createdAt },
+        lastMessage: { ...reply, replyTo: { ...quote, type: 'RECALL', text: '' } },
+      }),
+    } }) },
+  } as never, queries);
+  const notices = createHumanChatNoticeSync({
+    queryClient: queries, chatKey: ['chats', owner.realmEnvironmentId, owner.accountId],
+    tracker: createHumanChatNoticeTracker(), loadChat: data.loadChatById, isCurrent: () => true, notify: async () => {},
+  });
+  t.after(() => { notices.dispose(); queries.clear(); offline.dispose(); });
+  const pending = queries.fetchInfiniteQuery({
+    queryKey: ['messages', chatId, owner.realmEnvironmentId, owner.accountId],
+    initialPageParam: null, getNextPageParam: () => undefined,
+    queryFn: ({ signal }) => data.loadChatMessages(chatId, 50, undefined, signal),
+  });
+  await notices.onInboxRefreshed({ kind: 'chat', chatId });
+  finish({ items: [reply, original, older] });
+  const page = await pending;
+  offline.dispose();
+  const reopened = create(() => owner);
+  t.after(() => reopened.dispose());
+  const saved = await reopened.getCachedMessages<RealmMessageViewDto>(chatId);
+  for (const items of [page.pages[0]!.items, saved]) {
+    const byId = new Map(items.map(row => [row.id, row]));
+    assert.equal(byId.get('M')?.type, 'RECALL');
+    assert.equal(byId.get('R')?.replyTo?.type, 'RECALL');
+    assert.equal(byId.get('R')?.text, 'answer');
+    assert.equal(byId.get('O')?.text, 'older');
+    assert.doesNotMatch(JSON.stringify(items), /withdrawn/);
+  }
+  assert.deepEqual(await reopened.getCachedChatList(), [{ id: 'B' }]);
+});
+
+for (const source of ['last', 'quote', 'timeline', 'older conversations', 'older messages', 'detail']) {
+  test(`a recall learned from ${source} covers both loaded views and a cold offline restart`, async t => {
+    const owner = { ...alice, accountId: 'reader-' + source };
+    const offline = create(() => owner);
+    const queries = new QueryClient();
+    t.after(() => { queries.clear(); offline.dispose(); });
+    const chatId = 'A';
+    const createdAt = '2026-01-01T00:00:00.000Z';
+    const otherUser = { id: 'peer', displayName: 'Peer', handle: 'peer', createdAt };
+    const original = { chatId, id: 'original', senderId: 'peer', type: 'ATTACHMENT', text: 'private caption',
+      payload: { attachment: { targetType: 'RESOURCE', targetId: 'image', externalUrl: 'https://image.test/private' } },
+      createdAt, isRead: true } as const;
+    const quote = { id: original.id, senderId: original.senderId, type: original.type, text: original.text, payload: original.payload };
+    const answer = { ...original, id: 'answer', type: 'TEXT', text: 'my reply', payload: { content: 'my reply' }, replyTo: quote } as const;
+    const unrelated = { ...original, id: 'same-caption' };
+    const hidden = { ...original, type: 'RECALL', text: null, payload: null } as const;
+    const safeAnswer = { ...answer, replyTo: { ...quote, type: 'RECALL', text: '', payload: null } };
+    const last = source === 'last';
+    const row = { id: chatId, otherUser, createdAt, updatedAt: createdAt, lastMessageAt: createdAt,
+      unreadCount: 0, lastMessage: last ? original : answer };
+    const sibling = { ...row, id: 'B', lastMessage: { ...answer, chatId: 'B' } };
+    const history = { pages: [{ items: [answer], nextBefore: 'older' }, { items: [original, unrelated] }], pageParams: [null, 'older'] };
+    const messages = ['messages', chatId, owner.realmEnvironmentId, owner.accountId];
+    const chats = ['chats', owner.realmEnvironmentId, owner.accountId];
+    const detail = ['human-chat-detail', chatId, owner.realmEnvironmentId, owner.accountId];
+    queries.setQueryData(messages, history);
+    queries.setQueryData([...messages.slice(0, -1), 'someone-else'], history);
+    queries.setQueryData(chats, { pages: [{ items: [sibling] }, { items: [row] }], pageParams: [null, 'older'] });
+    queries.setQueryData(detail, row);
+    await offline.syncChatList([row, sibling]);
+    await offline.syncChatMessages(chatId, [answer, original, unrelated]);
+    const stamp = { seconds: '1767225600', nanos: 0 };
+    const wire = { chatId, senderId: 'peer', isRead: true, createdAt: stamp, editedAt: null, clientMessageId: null };
+    const removed = { id: original.id, senderId: 'peer', messageType: 'recall', text: null, payload: null };
+    const item = { chatId, otherUser: { ...otherUser, createdAt: stamp }, createdAt: stamp, updatedAt: stamp,
+      lastMessageAt: stamp, unreadCount: 0, lastMessage: last ? { ...wire, ...removed, replyTo: null }
+        : { ...wire, id: answer.id, messageType: 'text', text: answer.text, payload: { type: 'text', content: answer.text }, replyTo: removed } };
+    const sdk = {
+      offline,
+      appProduct: () => ({ realm: { chat: { list: async () => ({ items: [item] }) } } }),
+      socialData: { callApi: (run: (realm: object) => unknown) => run({ humanChats: {
+        getChatById: async () => ({ ...row, lastMessage: safeAnswer }),
+        listMessages: async () => ({ items: source === 'timeline' ? [answer, hidden, unrelated] : [hidden] }),
+      } }) },
+    };
+    const data = createRealmHumanChatData(sdk as never, queries);
+    if (source === 'timeline') await data.loadChatMessages(chatId, 50);
+    else if (source === 'detail') await data.loadChatById(chatId);
+    else if (source === 'older messages') await data.loadMoreChatMessages(chatId, 'older');
+    else if (source === 'older conversations') await data.loadMoreChatList('older');
+    else await data.loadChatList();
+    offline.dispose();
+    const reopened = create(() => owner);
+    t.after(() => reopened.dispose());
+    const fail = async () => { throw createOfflineNimiError({
+      source: 'realm', reasonCode: ReasonCode.REALM_UNAVAILABLE, message: 'offline', actionHint: 'retry',
+    }); };
+    const cold = (await loadChatMessages(chatId, 50, undefined, { listMessages: fail }, undefined, reopened)).items;
+    const list = (await loadChatList({ listChats: fail }, undefined, 20, reopened)).items;
+    const check = (items: readonly RealmMessageViewDto[]) => {
+      const byId = new Map(items.map(item => [item.id, item]));
+      assert.equal(byId.get(original.id)?.type, 'RECALL');
+      assert.equal(byId.get(original.id)?.payload, null);
+      assert.equal(byId.get(original.id)?.text, null);
+      assert.equal(byId.get(answer.id)?.text, 'my reply');
+      assert.deepEqual(byId.get(answer.id)?.replyTo, safeAnswer.replyTo);
+      assert.equal(byId.get(unrelated.id)?.text, unrelated.text);
+      assert.equal(byId.get(unrelated.id)?.type, unrelated.type);
+    };
+    check(cold);
+    assert.equal(JSON.stringify(list.find(chat => chat.id === chatId)?.lastMessage).includes('private'), false);
+    if (source.startsWith('older')) assert.deepEqual(list.find(chat => chat.id === 'B'), sibling);
+    check(queries.getQueryData<{ pages: { items: RealmMessageViewDto[] }[] }>(messages)!.pages.flatMap(page => page.items));
+    assert.deepEqual(queries.getQueryData([...messages.slice(0, -1), 'someone-else']), history);
+    const loaded = queries.getQueryData<{ pages: { items: RealmChatViewDto[] }[] }>(chats)!;
+    assert.deepEqual(loaded.pages[0]?.items[0], sibling);
+    assert.equal(loaded.pages[1]?.items[0]?.lastMessage?.type, last ? 'RECALL' : 'TEXT');
+    if (!last) assert.deepEqual(loaded.pages[1]?.items[0]?.lastMessage?.replyTo, safeAnswer.replyTo);
+    assert.equal(JSON.stringify(queries.getQueryData(detail)).includes('private'), false);
+  });
+}
 
 test('the attachment upgrade invalidates only old chat views, preserving pending sends and drafts across restart', async () => {
   const owner = { ...alice, accountId: 'upgrading' };
@@ -83,7 +222,7 @@ test('overlapping local and realtime recalls both survive reopening the account 
   const otherChat = { id: 'other', lastMessage: { ...answer, chatId: 'other' } };
   await offline.syncChatList([{ id: chatId, lastMessage: answer }, otherChat]);
   await offline.syncChatMessages(chatId, messages);
-  await Promise.all(messages.map(({ id }) => applyChatRecall(queries, offline, owner, { chatId, messageId: id })));
+  await Promise.all(messages.map(({ id }) => applyChatUpdate(queries, offline, owner, { chatId, messageId: id })));
   offline.dispose();
   const reopened = create(() => owner);
   const saved = await reopened.getCachedMessages(chatId);
@@ -92,6 +231,201 @@ test('overlapping local and realtime recalls both survive reopening the account 
     ...answer, replyTo: { ...replyTo, type: 'RECALL', text: '', payload: null },
   } }]);
   reopened.dispose();
+});
+
+test('a snapshot replaces the covered messages and quotes before a failed refetch and survives restart', async t => {
+  const owner = { ...alice, accountId: 'snapshot', isCurrent: () => true };
+  const offline = create(() => owner);
+  const queries = new QueryClient();
+  t.after(() => { queries.clear(); offline.dispose(); });
+  const chatId = 'room';
+  const messages = ['messages', chatId, owner.realmEnvironmentId, owner.accountId];
+  const chats = ['chats', owner.realmEnvironmentId, owner.accountId];
+  const original = { chatId, id: 'original', senderId: 'peer', type: 'TEXT', text: 'quoted',
+    payload: { content: 'quoted' }, createdAt: '2026-01-01T00:00:00.000Z', isRead: true } as const;
+  const quote = { id: 'original', senderId: 'peer', type: 'TEXT', text: 'quoted', payload: original.payload };
+  const answer = { ...original, id: 'answer', text: 'kept', payload: { content: 'kept' }, replyTo: quote };
+  const older = { ...answer, id: 'older' };
+  const unrelated = { ...answer, id: 'unrelated', replyTo: { ...quote, id: 'different' } };
+  const history = { pages: [{ items: [answer, original], nextBefore: 'before', offlineOutbox: ['draft'] },
+    { items: [older, unrelated], nextBefore: 'more' }], pageParams: [null, 'before'] };
+  const createdAt = original.createdAt;
+  const chat = { id: chatId, createdAt, updatedAt: createdAt, lastMessageAt: createdAt, unreadCount: 2,
+    lastMessage: answer, otherUser: { id: 'peer', displayName: 'Peer', handle: 'peer', createdAt } };
+  const rows: RealmChatViewDto[] = [chat,
+    { ...chat, id: 'sibling', lastMessage: { ...answer, chatId: 'sibling' }, otherUser: { ...chat.otherUser, id: 'peer-2' } }];
+  const list = { pages: [{ items: rows }], pageParams: [null] };
+  queries.setQueryData(messages, history);
+  queries.setQueryData([...messages.slice(0, -1), 'bob'], history);
+  queries.setQueryData(chats, list);
+  await offline.syncChatList(rows);
+  await offline.syncChatMessages(chatId, [answer, original, older, unrelated]);
+  let finish!: () => void;
+  const pending = new Promise<void>(resolve => { finish = resolve; });
+  const staleReads: AbortSignal[] = [];
+  const late = [queries.fetchQuery({ queryKey: messages, queryFn: async ({ signal }) => {
+    staleReads.push(signal);
+    await loadChatMessages(chatId, 50, undefined, { listMessages: async () => {
+      await pending;
+      return { items: [answer, original] };
+    } }, undefined, offline, signal);
+    return history;
+  } }), queries.fetchQuery({ queryKey: chats, queryFn: async ({ signal }) => {
+    staleReads.push(signal);
+    await loadChatList({ listChats: async () => { await pending; return { items: rows }; } }, undefined, 20, offline, signal);
+    return list;
+  } })];
+  const cancelled = Promise.allSettled(late);
+  const stamp = { seconds: '1767225600', nanos: 0 };
+  const wire = { chatId, senderId: 'peer', isRead: true, createdAt: stamp, editedAt: null, clientMessageId: null };
+  await applyChatUpdate(queries, offline, owner, {
+    chatId, messages: [
+      { ...wire, id: 'answer', messageType: 'text', text: 'edited', payload: { type: 'text', content: 'edited' },
+        replyTo: { id: 'original', senderId: 'peer', messageType: 'recall', text: null, payload: null } },
+      { ...wire, id: 'original', messageType: 'recall', text: null, payload: null, replyTo: null },
+    ], unreadCount: 3,
+  });
+  finish();
+  await cancelled;
+  assert.deepEqual(staleReads.map(signal => signal.aborted), [true, true]);
+  await new Promise(resolve => setImmediate(resolve));
+  const updated = queries.getQueryData<typeof history>(messages)!;
+  assert.deepEqual(updated.pageParams, history.pageParams);
+  assert.deepEqual(updated.pages[0]?.offlineOutbox, ['draft']);
+  assert.equal(updated.pages[1]?.nextBefore, 'more');
+  assert.deepEqual(queries.getQueryData([...messages.slice(0, -1), 'bob']), history);
+  const byId = (items: readonly RealmMessageViewDto[]) => Object.fromEntries(items.map(row => [row.id, row]));
+  const saved = byId(updated.pages.flatMap(page => page.items));
+  assert.ok(saved.answer && saved.original && saved.older);
+  assert.equal(saved.answer.text, 'edited');
+  assert.equal(saved.original.type, 'RECALL');
+  assert.equal(saved.original.text, null);
+  assert.equal(saved.original.payload, null);
+  assert.equal(saved.older.text, 'kept');
+  assert.deepEqual(saved.unrelated, unrelated);
+  for (const item of [saved.older, saved.answer]) assert.deepEqual(item.replyTo, { ...quote, type: 'RECALL', text: '', payload: null });
+  const currentRows = queries.getQueryData<typeof list>(chats)!.pages[0]!.items;
+  assert.deepEqual(currentRows[1], rows[1]);
+  assert.deepEqual(currentRows[0]?.lastMessage, saved.answer);
+  assert.equal(currentRows[0]?.unreadCount, 3);
+  offline.dispose();
+  const reopened = create(() => owner);
+  t.after(() => reopened.dispose());
+  const fail = async () => { throw createOfflineNimiError({
+    source: 'realm', reasonCode: ReasonCode.REALM_UNAVAILABLE, message: 'offline', actionHint: 'retry',
+  }); };
+  const page = await loadChatMessages(chatId, 50, undefined, { listMessages: fail }, undefined, reopened);
+  assert.deepEqual(byId(page.items), saved);
+  assert.deepEqual((await loadChatList({ listChats: fail }, undefined, 20, reopened)).items, currentRows);
+  await applyChatUpdate(queries, reopened, owner, { chatId, messages: [], unreadCount: 0 });
+  assert.deepEqual(await reopened.getCachedMessages(chatId), []);
+  assert.equal((await reopened.getCachedChatList())[0]?.lastMessage, null);
+  assert.deepEqual((await reopened.getCachedChatList())[1], rows[1]);
+});
+
+test('a local recall survives an older snapshot and a late list and message read, including after restart', async t => {
+  const owner = { ...alice, accountId: 'local-first', isCurrent: () => true };
+  const offline = create(() => owner);
+  const queries = new QueryClient();
+  t.after(() => { queries.clear(); offline.dispose(); });
+  const chatId = 'room';
+  const key = ['messages', chatId, owner.realmEnvironmentId, owner.accountId];
+  const listKey = ['chats', owner.realmEnvironmentId, owner.accountId];
+  const createdAt = '2026-01-01T00:00:00.000Z';
+  const original = { id: 'original', chatId, senderId: owner.accountId, createdAt, isRead: true,
+    type: 'TEXT', text: 'old', payload: { content: 'old' } } as const;
+  const quote = { id: original.id, senderId: original.senderId, type: 'TEXT', text: 'old', payload: original.payload };
+  const reply = { ...original, id: 'answer', senderId: 'peer', text: 'answer', payload: { content: 'answer' }, replyTo: quote };
+  const older = { ...reply, id: 'older' };
+  const other = { ...reply, id: 'other', replyTo: { ...quote, id: 'same-text' } };
+  const row = { id: chatId, createdAt, updatedAt: createdAt, lastMessageAt: createdAt, unreadCount: 1, lastMessage: reply,
+    otherUser: { id: 'peer', displayName: 'Peer', handle: 'peer', createdAt } };
+  const history = { pages: [{ items: [reply], nextBefore: 'first' }, { items: [older, original, other], nextBefore: 'second' }],
+    pageParams: [null, 'first'] };
+  queries.setQueryData(key, history);
+  queries.setQueryData(listKey, { pages: [{ items: [row] }], pageParams: [null] });
+  await offline.syncChatList([row]);
+  await offline.syncChatMessages(chatId, [reply, older, original, other]);
+  let finish!: () => void;
+  const delayed = new Promise<void>(resolve => { finish = resolve; });
+  const lateList = loadChatList({ listChats: async () => { await delayed; return { items: [row] }; } }, undefined, 20, offline);
+  const lateMessages = loadChatMessages(chatId, 50, undefined, { listMessages: async () => {
+    await delayed;
+    return { items: [reply, original, older, other] };
+  } }, undefined, offline);
+  await applyChatUpdate(queries, offline, owner, { chatId, messageId: original.id });
+  const stamp = { seconds: '1767225600', nanos: 0 };
+  const old = { id: original.id, senderId: owner.accountId, messageType: 'text', text: 'old',
+    payload: { type: 'text', content: 'old' } } as const;
+  const wire = { chatId, createdAt: stamp, editedAt: null, isRead: true, clientMessageId: null };
+  const snapshot = { chatId, unreadCount: 1, messages: [
+    { ...wire, id: 'answer', senderId: 'peer', messageType: 'text', text: 'answer',
+      payload: { type: 'text', content: 'answer' }, replyTo: old },
+    { ...wire, ...old, replyTo: null },
+  ] } as const;
+  await applyChatUpdate(queries, offline, owner, snapshot);
+  const checkMessages = (items: readonly RealmMessageViewDto[]) => {
+    const byId = new Map(items.map(item => [item.id, item]));
+    assert.equal(byId.get(original.id)?.type, 'RECALL');
+    assert.equal(byId.get(original.id)?.text, null);
+    assert.equal(byId.get(original.id)?.payload, null);
+    for (const id of ['answer', 'older']) {
+      assert.equal(byId.get(id)?.text, 'answer');
+      assert.deepEqual(byId.get(id)?.replyTo, { ...quote, type: 'RECALL', text: '', payload: null });
+    }
+    assert.deepEqual(byId.get(other.id), other);
+  };
+  const updated = queries.getQueryData<typeof history>(key)!;
+  checkMessages(updated.pages.flatMap(page => page.items));
+  assert.deepEqual(updated.pageParams, history.pageParams);
+  assert.equal(updated.pages[1]?.nextBefore, 'second');
+  assert.equal(queries.getQueryData<{ pages: { items: RealmChatViewDto[] }[] }>(listKey)?.pages[0]?.items[0]?.lastMessage?.replyTo?.type, 'RECALL');
+  checkMessages(await offline.getCachedMessages<RealmMessageViewDto>(chatId));
+  assert.equal((await offline.getCachedChatList<RealmChatViewDto>())[0]?.lastMessage?.replyTo?.type, 'RECALL');
+  finish();
+  checkMessages((await lateMessages).items);
+  assert.equal((await lateList).items[0]?.lastMessage?.replyTo?.type, 'RECALL');
+  offline.dispose();
+  const reopened = create(() => owner);
+  t.after(() => reopened.dispose());
+  checkMessages(await reopened.getCachedMessages<RealmMessageViewDto>(chatId));
+  assert.equal((await reopened.getCachedChatList<RealmChatViewDto>())[0]?.lastMessage?.replyTo?.type, 'RECALL');
+  queries.clear();
+  await applyChatUpdate(queries, reopened, owner, snapshot);
+  const cold = queries.getQueryData<{ pages: { items: RealmMessageViewDto[] }[] }>(key)!;
+  assert.equal(cold.pages[0]?.items[0]?.replyTo?.type, 'RECALL');
+  assert.equal(cold.pages[0]?.items[1]?.type, 'RECALL');
+});
+
+test('an off-window recalled quote alone protects an older snapshot across all pages and the list', async t => {
+  const owner = { ...alice, accountId: 'quote-only', isCurrent: () => true };
+  const offline = create(() => owner);
+  const queries = new QueryClient();
+  t.after(() => { queries.clear(); offline.dispose(); });
+  const chatId = 'room';
+  const key = ['messages', chatId, owner.realmEnvironmentId, owner.accountId];
+  const listKey = ['chats', owner.realmEnvironmentId, owner.accountId];
+  const earlier = { id: 'earlier', chatId, senderId: 'peer', createdAt: '2026-01-01T00:00:00.000Z',
+    type: 'TEXT', text: 'answer', payload: { content: 'answer' }, isRead: true,
+    replyTo: { id: 'hidden', senderId: 'peer', type: 'RECALL', text: '', payload: null } };
+  queries.setQueryData(key, { pages: [{ items: [] }, { items: [earlier] }], pageParams: [null, 'older'] });
+  queries.setQueryData(listKey, { pages: [{ items: [{ id: chatId }] }], pageParams: [null] });
+  await offline.syncChatList([{ id: chatId }]);
+  await offline.syncChatMessages(chatId, []);
+  const old = { id: 'hidden', senderId: 'peer', messageType: 'text', text: 'old',
+    payload: { type: 'text', content: 'old' } } as const;
+  const wire = { chatId, createdAt: { seconds: '1767225600', nanos: 0 }, editedAt: null, isRead: true, clientMessageId: null };
+  await applyChatUpdate(queries, offline, owner, { chatId, unreadCount: 1, messages: [
+    { ...wire, ...old, replyTo: null },
+    { ...wire, ...old, id: 'later', replyTo: old },
+  ] });
+  const first = queries.getQueryData<{ pages: { items: RealmMessageViewDto[] }[] }>(key)!.pages[0]!.items;
+  assert.equal(first[0]?.type, 'RECALL');
+  assert.equal(first[1]?.text, 'old');
+  assert.deepEqual(first[1]?.replyTo, earlier.replyTo);
+  assert.equal(queries.getQueryData<{ pages: { items: RealmChatViewDto[] }[] }>(listKey)?.pages[0]?.items[0]?.lastMessage?.type, 'RECALL');
+  assert.equal((await offline.getCachedChatList<RealmChatViewDto>())[0]?.lastMessage?.type, 'RECALL');
+  assert.deepEqual((await offline.getCachedMessages<RealmMessageViewDto>(chatId)).find(row => row.id === 'later')?.replyTo, earlier.replyTo);
 });
 
 test('a rolled-back recall keeps the old text out of offline reads until refreshed', async t => {
@@ -111,7 +445,7 @@ test('a rolled-back recall keeps the old text out of offline reads until refresh
     concurrentReads = Promise.allSettled([concurrent.getCachedChatList(), concurrent.getCachedMessages('room')]);
     return request;
   }, { times: 1 });
-  await assert.rejects(offline.recallChatMessage('room', 'original'));
+  await assert.rejects(offline.applyChatUpdate({ chatId: 'room', recalled: new Set(['original']) }));
   assert.deepEqual((await concurrentReads)?.map(result => result.status), ['rejected', 'rejected']);
   concurrent.dispose();
   offline.dispose();

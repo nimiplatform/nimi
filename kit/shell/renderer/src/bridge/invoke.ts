@@ -58,13 +58,16 @@ function resolveShellInvoke(): ShellInvokeFn {
   return invokeShell;
 }
 
-export async function invoke(command: string, payload: unknown = {}): Promise<unknown> {
+export function invoke(command: string, payload: unknown = {}): Promise<unknown> {
+  return invokeAtEpoch(command, payload, getNimiContentRefusalPresentationEpoch());
+}
+
+async function invokeAtEpoch(command: string, payload: unknown, presentationEpoch: number): Promise<unknown> {
   if (!hasShellHostInvoke()) {
     throw createUnavailableBridgeError(command);
   }
   const shellInvoke = resolveShellInvoke();
   const correlation = nextNimiContentRefusalCorrelation();
-  const presentationEpoch = getNimiContentRefusalPresentationEpoch();
   try {
     return await shellInvoke(command, payload);
   } catch (error) {
@@ -84,12 +87,22 @@ export async function invoke(command: string, payload: unknown = {}): Promise<un
   }
 }
 
-export async function invokeChecked<T>(
+export function invokeChecked<T>(
   command: string,
   payload: unknown,
   parseResult: (value: unknown) => T,
 ): Promise<T> {
-  const value = await invoke(command, payload);
+  return invokeCheckedAtEpoch(command, payload, parseResult, getNimiContentRefusalPresentationEpoch());
+}
+
+/** A subscription's later reads still belong to the presentation that opened it. */
+export async function invokeCheckedAtEpoch<T>(
+  command: string,
+  payload: unknown,
+  parseResult: (value: unknown) => T,
+  presentationEpoch: number,
+): Promise<T> {
+  const value = await invokeAtEpoch(command, payload, presentationEpoch);
   try {
     return parseResult(value);
   } catch (error) {

@@ -120,7 +120,7 @@ export function createUnavailableDesktopRendererOfflinePort(
     getCachedChatList: unavailable,
     syncChatMessages: unavailable,
     getCachedMessages: unavailable,
-    recallChatMessage: unavailable,
+    applyChatUpdate: unavailable,
     syncProfileMetadata: unavailable,
     getCachedProfileMetadata: unavailable,
     removeProfileMetadata: unavailable,

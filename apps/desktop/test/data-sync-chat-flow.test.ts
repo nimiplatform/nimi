@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { QueryClient } from '@tanstack/react-query';
-import { applyChatRecall } from '../src/shell/renderer/features/chat/data/chat-recall.js';
+import { applyChatUpdate } from '../src/shell/renderer/features/chat/data/chat-update.js';
 import {
   createOfflineNimiError as createOfflineError,
   ReasonCode,
@@ -78,7 +78,7 @@ describe('desktop human chat behavior', () => {
         return history;
       },
     }).catch(() => undefined);
-    await applyChatRecall(queries, offline, owner, { chatId: 'chat-1', messageId: 'original' });
+    await applyChatUpdate(queries, offline, owner, { chatId: 'chat-1', messageId: 'original' });
     finish();
     await late;
     await new Promise(resolve => setImmediate(resolve));
@@ -96,7 +96,7 @@ describe('desktop human chat behavior', () => {
     // A reconnect can deliver the recall before the first read hydrates a new query client.
     await offline.syncChatList(list.pages[0]!.items);
     await offline.syncChatMessages('chat-1', [answer]);
-    await applyChatRecall(queries, offline, owner, { chatId: 'chat-1', messageId: 'original' });
+    await applyChatUpdate(queries, offline, owner, { chatId: 'chat-1', messageId: 'original' });
     assert.deepEqual(await offline.getCachedChatList(), updatedList);
     assert.deepEqual(await offline.getCachedMessages('chat-1'), [masked]);
     assert.equal(queries.getQueryData(keys), undefined);
@@ -229,7 +229,7 @@ describe('desktop human chat pagination', () => {
         }
         return { items: [{
           chatId: 'chat', createdAt: timestamp, updatedAt: timestamp, unreadCount: 0,
-          otherUser: { id: 'peer', handle: 'peer', displayName: 'Peer', createdAt: timestamp },
+          otherUser: { id: 'peer', handle: 'peer', displayName: 'Peer', createdAt: timestamp, presenceStatus: 'ONLINE' },
           lastMessage: {
             id: 'm', chatId: 'chat', senderId: 'peer', messageType: 'attachment', createdAt: timestamp,
             payload: { type: 'attachment', attachment },
@@ -241,6 +241,8 @@ describe('desktop human chat pagination', () => {
       } } } }),
     } as never);
     const first = await loadChatList(service, undefined, 20, createTestOfflinePort());
+    assert.equal(first.items[0]?.otherUser.presenceStatus, 'ONLINE');
+    assert.equal(first.items[0]?.otherUser.isOnline, undefined);
     const message = first.items[0]?.lastMessage;
     const expected = { targetType: 'RESOURCE', targetId: 'r', displayKind: 'AUDIO',
       delivery: null, externalUrl: attachment.externalUrl, unavailable: false, duration: 2 };

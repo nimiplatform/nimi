@@ -26,6 +26,9 @@ const subscriptionCommands = new Set<string>([
   NIMI_STANDARD_SHELL_COMMANDS['local-app.activitySubscribe'],
   NIMI_STANDARD_SHELL_COMMANDS['local-app.activityOpenRequestsSubscribe'],
   NIMI_STANDARD_SHELL_COMMANDS['local-app.conversationSubscribe'],
+  NIMI_STANDARD_SHELL_COMMANDS['local-app.realmRealtimeSubscribe'],
+  NIMI_STANDARD_SHELL_COMMANDS['local-app.aiRealtimeSubscribe'],
+  NIMI_STANDARD_SHELL_COMMANDS['local-app.agentRealtimeSubscribe'],
 ]);
 
 /** Own only renderer-initiated resources. Node business services keep their own lifetime. */
@@ -183,7 +186,7 @@ export function createElectronLocalAppStreamLifecycle() {
             : 'streamId' in result ? result.streamId : undefined : undefined;
         if (typeof id !== 'string' || !id) throw new NimiElectronLocalAppHostError('runtime-service-untrusted', false);
         const entry: Entry = { host, id, close: () => subscriptionOpen
-          ? dispatchElectronLocalAppCommand({ host, command, payload: { action: 'cancel', subscriptionId: id } })
+          ? dispatchElectronLocalAppCommand({ host, command, sender: scope.sender, payload: { action: 'cancel', subscriptionId: id } })
           : write ? host.assetWriteAbort({ streamId: id }) : host.assetReadClose({ streamId: id }) };
         if (disposed || scope.closed || scope.generation !== generation) {
           await Promise.resolve().then(entry.close).catch(() => undefined);
@@ -197,7 +200,7 @@ export function createElectronLocalAppStreamLifecycle() {
         result = await operation();
         return result;
       } finally {
-        const subscriptionEnded = subscription && (payload.action === 'cancel'
+        const subscriptionEnded = subscription && ((payload.action === 'cancel' && result !== undefined)
           || (result !== null && typeof result === 'object' && 'completed' in result && result.completed === true));
         if (terminalCommands.has(command) || subscriptionEnded) for (const scope of scopes.values()) for (const entry of scope.entries) {
           if (!entry.provider && entry.host === host && entry.id === (subscription ? payload.subscriptionId : payload.streamId)) scope.entries.delete(entry);

@@ -48,8 +48,11 @@ function useHumanMessageRenderers(input: {
 }) {
   const { t } = useTranslation();
   const viewer = useAppStore(state => state.auth.user);
-  const [reportMessage, setReportMessage] = useState<Parameters<CanonicalMessageAccessorySlot>[0] | null>(null);
-  useEffect(() => { setReportMessage(null); }, [input.selectedChatId, input.model.currentUserId]);
+  const [report, setReport] = useState<{ chatId: string; messageId: string; senderId: string } | null>(null);
+  useEffect(() => { setReport(null); }, [input.selectedChatId, input.model.currentUserId, viewer?.realmEnvironmentId]);
+  const preview = report && input.model.canonicalMessages.find(item =>
+    item.sessionId === report.chatId && item.id === report.messageId);
+  const recalled = (preview?.metadata?.realmMessage as RealmChatTimelineMessage | undefined)?.type === 'RECALL';
 
   const renderMessageAvatar = useCallback<CanonicalMessageAvatarSlot>((message) => {
     const isMe = message.role === 'human' || message.role === 'user';
@@ -82,8 +85,9 @@ function useHumanMessageRenderers(input: {
         {message.id === input.model.newestMessageId ? <ConversationReadMarker value={message.id} onVisible={input.model.acknowledgeRead} /> : null}
         {realmMessage?.deliveryState === 'sent' && realmMessage.type !== 'RECALL' && realmMessage.senderId === input.model.currentUserId
           ? <OwnMessageActions key={JSON.stringify([realmMessage.chatId, realmMessage.id, realmMessage.senderId])} message={realmMessage} />
-          : message.role !== 'human' && message.role !== 'user' && realmMessage?.type !== 'RECALL' ? <RelationshipActionsMenu label={t('Chat.rail.messageActions')}
-          items={[{ id: 'report', label: t('Relationship.report.action'), onSelect: () => setReportMessage(message) }]} /> : null}
+          : message.role !== 'human' && message.role !== 'user' && realmMessage && realmMessage.type !== 'RECALL' ? <RelationshipActionsMenu label={t('Chat.rail.messageActions')}
+          items={[{ id: 'report', label: t('Relationship.report.action'), onSelect: () =>
+            setReport({ chatId: realmMessage.chatId, messageId: realmMessage.id, senderId: realmMessage.senderId }) }]} /> : null}
       </>;
     }
     return (
@@ -95,10 +99,13 @@ function useHumanMessageRenderers(input: {
 
   const footerContent = (
     <ReportUserDialog
-      open={reportMessage !== null}
-      target={reportMessage ? { id: reportMessage.targetId, displayName: reportMessage.senderName || input.model.contactName } : null}
-      message={reportMessage ? { chatId: reportMessage.sessionId, messageId: reportMessage.id, previewText: reportMessage.text } : null}
-      onClose={() => setReportMessage(null)}
+      open={report !== null}
+      target={report ? { id: report.senderId, displayName: input.model.contactName } : null}
+      message={report ? {
+        chatId: report.chatId, messageId: report.messageId,
+        previewText: preview?.text, unavailable: !preview || recalled,
+      } : null}
+      onClose={() => setReport(null)}
     />
   );
 

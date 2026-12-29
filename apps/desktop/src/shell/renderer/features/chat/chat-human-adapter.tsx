@@ -85,7 +85,7 @@ export function useHumanConversationModeHost(
   const listedChats = ((chatsQuery.data as { items?: RealmChatViewDto[] } | undefined)?.items || []) as RealmChatViewDto[];
   const chatDetailQuery = useQuery({
     queryKey: ['human-chat-detail', selectedChatId, realmEnvironmentId, accountId],
-    queryFn: () => realmHumanChatData.loadChatById(selectedChatId!),
+    queryFn: ({ signal }) => realmHumanChatData.loadChatById(selectedChatId!, signal),
     enabled: authStatus === 'authenticated' && Boolean(selectedChatId) && !listedChats.some(chat => chat.id === selectedChatId),
   });
   const allChats = useMemo(() => chatDetailQuery.data && !listedChats.some(chat => chat.id === chatDetailQuery.data.id)

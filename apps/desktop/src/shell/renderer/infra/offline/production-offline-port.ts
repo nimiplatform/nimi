@@ -1,6 +1,7 @@
 import type { OfflineCoordinator } from '@nimiplatform/kit/core/offline-coordinator';
 import type { DesktopRendererOfflinePort } from '../../renderer/offline-port.js';
 import { OfflineCacheManager } from './cache-manager.js';
+import type { ChatReadOptions } from './chat-update.js';
 import { OfflineOutboxManager } from './outbox-manager.js';
 import { deleteOfflineDatabase } from './database.js';
 import { offlineScopeKey, type OfflineAccessScope, type OfflineAccountScope } from './types.js';
@@ -63,11 +64,11 @@ export function createDesktopProductionOfflinePort(
         }
         await deleteOfflineDatabase(account);
       },
-      syncChatList: <T extends object>(chats: T[]) => run(scope(), s => s.cache.syncChatList(chats)),
+      syncChatList: <T extends object>(chats: T[], options?: ChatReadOptions) => run(scope(), s => s.cache.syncChatList(chats, options)),
       getCachedChatList: <T extends object>() => run(scope(), s => s.cache.getCachedChatList<T>()),
-      syncChatMessages: <T extends object>(chatId: string, messages: T[]) => run(scope(), s => s.cache.syncChatMessages(chatId, messages)),
+      syncChatMessages: <T extends object>(chatId: string, messages: T[], options?: ChatReadOptions) => run(scope(), s => s.cache.syncChatMessages(chatId, messages, options)),
       getCachedMessages: <T extends object>(chatId: string) => run(scope(), s => s.cache.getCachedMessages<T>(chatId)),
-      recallChatMessage: (chatId, messageId) => run(scope(), s => s.cache.recallChatMessage(chatId, messageId)),
+      applyChatUpdate: update => run(scope(), s => s.cache.applyChatUpdate(update)),
       syncProfileMetadata: <T extends object>(key: string, payload: T) => run(scope(), s => s.cache.syncProfileMetadata(key, payload)),
       getCachedProfileMetadata: <T extends object>(key: string) => run(scope(), s => s.cache.getCachedProfileMetadata<T>(key)),
       removeProfileMetadata: key => run(scope(), s => s.cache.removeProfileMetadata(key)),

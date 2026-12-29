@@ -3,7 +3,7 @@ import test from 'node:test';
 import React, { act } from 'react';
 import { JSDOM } from 'jsdom';
 
-test('report dialog sends only a selected message reference and preserves the real submission receipt', async () => {
+test('report dialog sends only a selected message reference and preserves the real submission receipt', async t => {
   const dom = new JSDOM('<html><body><div id="root"></div></body></html>', { url: 'http://localhost', pretendToBeVisual: true });
   class Observer { observe() {} unobserve() {} disconnect() {} }
   const globals = { window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
@@ -11,7 +11,7 @@ test('report dialog sends only a selected message reference and preserves the re
     HTMLTextAreaElement: dom.window.HTMLTextAreaElement, HTMLFormElement: dom.window.HTMLFormElement, Element: dom.window.Element,
     Node: dom.window.Node, NodeFilter: dom.window.NodeFilter, DocumentFragment: dom.window.DocumentFragment,
     MutationObserver: dom.window.MutationObserver, CustomEvent: dom.window.CustomEvent, Event: dom.window.Event,
-    getComputedStyle: dom.window.getComputedStyle, ResizeObserver: Observer,
+    getComputedStyle: dom.window.getComputedStyle, ResizeObserver: Observer, IntersectionObserver: Observer,
     requestAnimationFrame: dom.window.requestAnimationFrame.bind(dom.window), cancelAnimationFrame: dom.window.cancelAnimationFrame.bind(dom.window),
     React, IS_REACT_ACT_ENVIRONMENT: true };
   const previous = new Map(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
@@ -51,6 +51,56 @@ test('report dialog sends only a selected message reference and preserves the re
     assert.equal(button('Submit report'), undefined);
     await act(async () => button('Copy report ID').click());
     assert.deepEqual(clipboard, ['real-receipt']);
+    await t.test('the transcript removes a recalled report preview without losing the description', async () => {
+      const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
+      const { RealmHumanChatDataProvider } = await import('../src/shell/renderer/features/chat/data/realm-human-chat-data-context.js');
+      const { useHumanCanonicalTranscriptProps } = await import('../src/shell/renderer/features/chat/chat-human-canonical-components.js');
+      const { ChatUploadPlaceholderProvider } = await import('../src/shell/renderer/features/turns/chat-upload-placeholder-context.js');
+      const { createChatUploadPlaceholderStore } = await import('../src/shell/renderer/features/turns/chat-upload-placeholder-store.js');
+      const queries = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, gcTime: Infinity } } });
+      const uploads = createChatUploadPlaceholderStore(Date.now);
+      const chatId = 'chat-1';
+      const key = ['messages', chatId, '', 'account-a'];
+      const message = { id: 'message-2', chatId, senderId: 'account-b', type: 'TEXT', text: 'sensitive text',
+        payload: { content: 'sensitive text' }, createdAt: '2026-01-01T00:00:00Z', isRead: true };
+      queries.setQueryData(key, { pages: [{ items: [message] }], pageParams: [null] });
+      function Transcript() {
+        const props = useHumanCanonicalTranscriptProps({
+          selectedChatId: chatId, selectedChat: { id: chatId, otherUser: { id: 'account-b', displayName: 'B' } } as never,
+        });
+        return <><article>{props.renderMessageAccessory?.(props.messages[0]!, {
+          groupIndex: 0, indexInGroup: 0, groupSize: 1, position: 'single',
+          isCurrentUser: false, isFocusedAssistantGroup: false, displayContext: 'transcript',
+        })}</article>{props.footerContent}</>;
+      }
+      await act(async () => root.render(<AppStoreProvider store={store}><DesktopRendererBindingProvider bindings={bindings}><DesktopMotionProvider>
+        <QueryClientProvider client={queries}><ChatUploadPlaceholderProvider store={uploads}>
+          <RealmHumanChatDataProvider resource={{} as never}><Transcript /></RealmHumanChatDataProvider>
+        </ChatUploadPlaceholderProvider></QueryClientProvider>
+      </DesktopMotionProvider></DesktopRendererBindingProvider></AppStoreProvider>));
+      const doc = dom.window.document;
+      await act(async () => doc.querySelector<HTMLButtonElement>('article button')!.click());
+      await act(async () => doc.querySelector<HTMLElement>('[role="menuitem"]')!.click());
+      assert.equal(doc.querySelector('blockquote')?.textContent, 'sensitive text');
+      await act(async () => {
+        const area = doc.querySelector('textarea')!;
+        Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!.call(area, 'Please investigate');
+        area.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+      });
+      await act(async () => {
+        queries.setQueryData(key, { pages: [{ items: [{ ...message, type: 'RECALL', text: null, payload: null }] }], pageParams: [null] });
+        await new Promise(resolve => setTimeout(resolve, 0));
+      });
+      assert.doesNotMatch(doc.body.textContent!, /sensitive text/);
+      assert.match(doc.body.textContent!, /Message recalled/);
+      assert.equal(doc.querySelector('textarea')?.value, 'Please investigate');
+      await act(async () => { doc.querySelector('form')!.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })); });
+      assert.deepEqual(submissions[1], { path: {}, body: {
+        targetType: 'USER', targetId: 'account-b', reason: 'OTHER', description: 'Please investigate',
+      } });
+      uploads.dispose();
+      queries.clear();
+    });
   } finally {
     await act(async () => { root.unmount(); await new Promise(resolve => setTimeout(resolve, 40)); }); store.navigation.dispose(); dom.window.close();
     for (const [key, descriptor] of previous) { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete (globalThis as Record<string, unknown>)[key]; }

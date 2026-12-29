@@ -1,4 +1,5 @@
 import type { JsonObject } from '@nimiplatform/sdk/types';
+import type { ChatReadOptions, ChatUpdate } from '../infra/offline/chat-update.js';
 import type {
   PersistentOutboxEntry,
   OfflineAccountScope,
@@ -11,11 +12,11 @@ export interface DesktopRendererOfflinePort {
   purgeAccount(scope: OfflineAccountScope): Promise<void>;
   saveHumanDraft(draft: HumanChatDraft): Promise<void>;
   loadHumanDraft(peerAccountId: string): Promise<HumanChatDraft | null>;
-  syncChatList<T extends object>(chats: T[]): Promise<void>;
+  syncChatList<T extends object>(chats: T[], options?: ChatReadOptions): Promise<T[]>;
   getCachedChatList<T extends object = JsonObject>(): Promise<T[]>;
-  syncChatMessages<T extends object>(chatId: string, messages: T[]): Promise<void>;
+  syncChatMessages<T extends object>(chatId: string, messages: T[], options?: ChatReadOptions): Promise<T[]>;
   getCachedMessages<T extends object = JsonObject>(chatId: string): Promise<T[]>;
-  recallChatMessage(chatId: string, messageId: string): Promise<void>;
+  applyChatUpdate(update: ChatUpdate): Promise<ReadonlySet<string>>;
   syncProfileMetadata<T extends object>(profileKey: string, payload: T): Promise<void>;
   getCachedProfileMetadata<T extends object = JsonObject>(profileKey: string): Promise<T | null>;
   removeProfileMetadata(profileKey: string): Promise<void>;

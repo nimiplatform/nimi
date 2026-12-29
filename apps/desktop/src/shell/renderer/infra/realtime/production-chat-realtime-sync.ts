@@ -1,5 +1,6 @@
 import { logRendererEvent } from '@nimiplatform/kit/telemetry';
 import type { NimiRealmRealtimeTarget } from '@nimiplatform/sdk/app';
+import { classifyOfflineError } from '@nimiplatform/sdk/types';
 
 import { getOfflineCoordinator } from '../offline/coordinator.js';
 import { invalidateNotificationQueries } from '../../features/notification/notification-query.js';
@@ -36,10 +37,10 @@ export function connectProductionChatRealtimeSync(input: Parameters<DesktopRende
     });
   };
 
-  const invalidateChat = async (chatId: string) => {
+  const invalidateChat = async (chatId?: string) => {
     await Promise.all([
       input.queryClient.invalidateQueries({ queryKey: ['chats'], exact: false }),
-      input.queryClient.invalidateQueries({ queryKey: ['messages', chatId], exact: false }),
+      chatId && input.queryClient.invalidateQueries({ queryKey: ['messages', chatId], exact: false }),
     ]);
   };
 
@@ -54,46 +55,124 @@ export function connectProductionChatRealtimeSync(input: Parameters<DesktopRende
       const subscription = await client.subscribe({ channelId, target });
       const cancel = () => { void subscription.cancel().catch(() => undefined); };
       signal.addEventListener('abort', cancel, { once: true });
+      let finished = false;
+      let replaying = target.type === 'chat';
+      let barrier = 0;
+      let accepted: Parameters<typeof client.ack>[0] | undefined;
+      let pending: { chatId?: string } | undefined;
+      let refreshing: Promise<void> | undefined;
+
+      // One read in flight and one dirty view per subscription. Runtime has
+      // already ordered the chat stream. Never acknowledge past the batch
+      // that started this read, or across a reconnect or snapshot barrier.
+      const refresh = async () => {
+        try {
+          while (pending && !finished && isCurrent()) {
+            const { chatId } = pending;
+            pending = undefined;
+            const ack = accepted;
+            const before = barrier;
+            const stale = () => finished || !isCurrent() || before !== barrier;
+            await invalidateChat(chatId);
+            if (stale()) continue;
+            if (target.type === 'inbox' && chatId) await input.onInboxRefreshed?.({ kind: 'chat', chatId });
+            if (!ack) continue;
+            try {
+              const result = await client.ack(ack);
+              if (stale()) continue;
+              if (!result.ok) {
+                if (classifyOfflineError(result)) continue;
+                throw new Error(result.reasonCode);
+              }
+              if (accepted === ack) accepted = undefined;
+            } catch (error) {
+              if (stale()) continue;
+              // No renderer reconnect or timer. A later Runtime ready or
+              // accepted event can confirm this cursor or a newer one.
+              if (!classifyOfflineError(error)) throw error;
+            }
+          }
+        } catch (error) {
+          if (!finished && isCurrent()) {
+            finished = true;
+            reportFailure(target.type, error);
+            cancel();
+          }
+        } finally {
+          refreshing = undefined;
+        }
+      };
+      const schedule = (chatId?: string) => {
+        pending = { chatId };
+        refreshing ??= refresh();
+      };
       try {
         if (!isCurrent()) return;
         for await (const event of subscription) {
-          if (!isCurrent()) return;
+          if (finished || !isCurrent()) return;
           subscriptionId = event.subscriptionId || subscriptionId;
           const value = event.event;
           switch (value.type) {
             case 'control':
               if (value.control.lifecycle === 'closed' || value.control.lifecycle === 'failed') return;
+              if (target.type === 'chat' && (value.control.lifecycle === 'reconnecting' || value.control.lifecycle === 'degraded')) {
+                replaying = true;
+                barrier++;
+                pending = undefined;
+              }
               if (value.control.lifecycle === 'ready') {
                 if (target.type === 'inbox') {
+                  if (refreshing) await refreshing;
+                  if (finished || !isCurrent()) return;
                   offlineCoordinator.markRealmSocketReachability('reachable');
                   await input.onInboxRefreshed?.({ kind: 'ready' });
+                  if (isCurrent()) schedule();
+                } else if (target.type === 'chat') {
+                  replaying = false;
+                  schedule(target.chatId);
                 }
-                if (isCurrent() && target.type === 'chat') await invalidateChat(target.chatId);
-                else if (isCurrent() && target.type === 'inbox') await input.queryClient.invalidateQueries({ queryKey: ['chats'], exact: false });
               }
               break;
-            case 'chat':
-              if (value.kind === 'message-recalled') {
-                await input.onMessageRecalled?.(value.payload);
-                if (!isCurrent()) return;
+            case 'chat': {
+              const recalls: string[] = [];
+              if (value.kind === 'message-recalled') recalls.push(value.payload.messageId);
+              if (value.kind === 'message-created' || value.kind === 'message-edited') {
+                const { message } = value.payload;
+                if (message.messageType === 'recall') recalls.push(message.id);
+                if (message.replyTo?.messageType === 'recall') recalls.push(message.replyTo.id);
               }
-              await invalidateChat(value.chatId);
-              if (isCurrent()) await client.ack({ channelId, subscriptionId: event.subscriptionId, cursor: value.cursor });
+              for (const messageId of recalls) {
+                // A cancelled read must not start a queued refetch before
+                // the recall has reached both in-memory and offline views.
+                pending = undefined;
+                await input.onChatUpdate?.({ chatId: value.chatId, messageId });
+                if (finished || !isCurrent()) return;
+              }
+              accepted = { channelId, subscriptionId: event.subscriptionId, cursor: value.cursor };
+              if (!replaying) schedule(value.chatId);
               break;
+            }
             case 'snapshot':
-              await invalidateChat(value.chatId);
+              barrier++;
+              accepted = undefined;
+              pending = undefined;
+              await input.onChatUpdate?.(value);
+              if (!replaying && isCurrent()) schedule(value.chatId);
               break;
             case 'presence':
-              await input.queryClient.invalidateQueries({ queryKey: ['chats'], exact: false });
+              schedule();
               break;
             case 'inbox':
-              await invalidateChat(value.chatId);
-              if (isCurrent()) await input.onInboxRefreshed?.({ kind: 'chat', chatId: value.chatId });
+              // Apply backpressure for distinct conversations without
+              // accumulating an unbounded set of notification candidates.
+              if (pending && pending.chatId !== value.chatId) await refreshing;
+              if (!finished && isCurrent()) schedule(value.chatId);
               break;
           }
           if (!isCurrent()) return;
         }
       } finally {
+        finished = true;
         signal.removeEventListener('abort', cancel);
         await subscription.cancel().catch(() => undefined);
       }
