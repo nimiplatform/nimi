@@ -4,6 +4,11 @@
 
 ## Unreleased — 0.28.0 candidate
 
+### World selection
+
+The protected WorldCore list forwards search and after-ID pagination through the existing request.
+Results use ascending ID order. A selection can remain active outside the current page.
+
 ### Realm chat
 
 Text sends now carry a per-message ID. Pass your existing `clientMessageId`

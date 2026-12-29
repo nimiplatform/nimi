@@ -64,6 +64,7 @@ func TestWorldCreatorBrokerRoutesAndCanonicalProjection(t *testing.T) {
 	}{
 		{"eligibility", LocalAppOperationRealmWorldCreationEligibilityGet, "getWorldCreationEligibility", nil, nil, nil, map[string]any{"canCreateWorld": false}, "GET /api/realm/core/world-creation-eligibility"},
 		{"world list", LocalAppOperationRealmWorldCoreList, "listWorldCores", nil, map[string]any{"take": 20}, nil, []any{world}, "GET /api/realm/core/worlds?take=20"},
+		{"world search page", LocalAppOperationRealmWorldCoreList, "listWorldCores", nil, map[string]any{"take": 20, "visibility": "private", "q": "海 & 风", "afterId": "界+A/%"}, nil, []any{world}, "GET /api/realm/core/worlds?afterId=%E7%95%8C%2BA%2F%25&q=%E6%B5%B7+%26+%E9%A3%8E&take=20&visibility=private"},
 		{"world create", LocalAppOperationRealmWorldCoreCreate, "createWorldCore", nil, nil, worldCreate, world, "POST /api/realm/core/worlds"},
 		{"world get", LocalAppOperationRealmWorldCoreGet, "getWorldCore", map[string]any{"worldId": "world-1"}, nil, nil, world, "GET /api/realm/core/worlds/world-1"},
 		{"world replace", LocalAppOperationRealmWorldCoreReplace, "replaceWorldCore", map[string]any{"worldId": "world-1"}, nil, worldInput, world, "PUT /api/realm/core/worlds/world-1"},
@@ -329,6 +330,29 @@ func TestWorldCreatorCharacterStatusResultsAreClosed(t *testing.T) {
 	}
 }
 
+func TestWorldCoreListSearchAndCursorBounds(t *testing.T) {
+	query := strings.Repeat("🌍", 100)
+	cursor := strings.Repeat("界", 170) + "AB"
+	validate := func(q, afterID any) error {
+		return validateLocalAppWorldCreatorRequest(LocalAppOperationRealmWorldCoreList, realmUnaryRequestJSON{
+			Query: map[string]any{"q": q, "afterId": afterID},
+		})
+	}
+	if err := validate(query, cursor); err != nil {
+		t.Fatal(err)
+	}
+	for _, invalid := range []any{query + "x", 42} {
+		if err := validate(invalid, cursor); err == nil {
+			t.Errorf("accepted invalid search %v", invalid)
+		}
+	}
+	for _, invalid := range []any{cursor + "x", "", ".", "..", "a b", "a\u0085b", "a\uFEFFb", 42} {
+		if err := validate(query, invalid); err == nil {
+			t.Errorf("accepted invalid cursor %v", invalid)
+		}
+	}
+}
+
 func TestWorldCreatorRejectsAuthoritySelectorsBeforeHTTP(t *testing.T) {
 	for _, tc := range []struct {
 		op      LocalAppOperation
@@ -338,6 +362,7 @@ func TestWorldCreatorRejectsAuthoritySelectorsBeforeHTTP(t *testing.T) {
 		{LocalAppOperationRealmWorldCreationEligibilityGet, `{"body":{"canCreateWorld":true}}`},
 		{LocalAppOperationRealmWorldCoreGet, `{"path":{"worldId":"world-1","accountId":"other"}}`},
 		{LocalAppOperationRealmWorldCharacterList, `{"path":{"worldId":"world-1"},"query":{"take":501}}`},
+		{LocalAppOperationRealmWorldCharacterList, `{"path":{"worldId":"world-1"},"query":{"q":"search"}}`},
 		{LocalAppOperationRealmWorldCoreReplace, `{"path":{"worldId":"world-1"},"body":{"id":"world-2","baseContentHash":"bad"}}`},
 	} {
 		var request realmUnaryRequestJSON

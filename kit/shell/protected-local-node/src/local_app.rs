@@ -1437,6 +1437,8 @@ pub async fn local_app_realm_world_core_list(input: NativeWorldCoreListInput) ->
             .realm_world_core_list(LocalAppWorldCoreListRequest {
                 take: input.take,
                 visibility: input.visibility,
+                q: input.q,
+                after_id: input.after_id,
             })
             .await
     })

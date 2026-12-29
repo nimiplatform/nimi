@@ -75,7 +75,9 @@ describe('zero-Kit desktop session, Electron renderer bridge, core app-session, 
     invoke.mockResolvedValue([{ id:'world-a', accessToken:'private-field' }]);
     await expect(surface.realm.worldCore.list()).rejects.toThrow(/frame/);
     invoke.mockResolvedValue([{ id:'world-a', core:{ title:'Test' } }]);
-    await expect(surface.realm.worldCore.list()).resolves.toEqual([{ id:'world-a',core:{title:'Test'} }]);
+    const page = { q: '海 & 风', afterId: '界+A/%', take: 20, visibility: 'private' } as const;
+    await expect(surface.realm.worldCore.list(page)).resolves.toEqual([{ id:'world-a',core:{title:'Test'} }]);
+    expect(invoke).toHaveBeenLastCalledWith('nimi.shell.localApp.realmWorldCoreList', { payload: page });
     invoke.mockResolvedValue([null]);
     await expect(surface.realm.worldCore.list()).rejects.toThrow(/record/);
   });

@@ -13893,6 +13893,25 @@ paths:
               - public
               - system
             type: string
+        - description: >-
+            Case-insensitive search over world IDs, names, summaries, genre, era
+            and themes.
+          in: query
+          name: q
+          required: false
+          schema:
+            maxLength: 100
+            type: string
+        - description: >-
+            Continue after the exact last world ID from the previous page (up to
+            512 UTF-8 bytes).
+          in: query
+          name: afterId
+          required: false
+          schema:
+            maxLength: 512
+            pattern: ^(?!\.{1,2}$)[^\s\x00-\x1f\x7f-\x9f]+$
+            type: string
         - description: If supplied, the account ID must match the authenticated account.
           in: header
           name: x-nimi-expected-account-id
@@ -13916,7 +13935,7 @@ paths:
           description: ''
       security:
         - bearer: []
-      summary: List viewer-readable WorldCore records
+      summary: List accessible WorldCore records in ascending ID order
       tags:
         - Realm Core
     post:

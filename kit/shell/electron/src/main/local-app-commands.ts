@@ -750,10 +750,15 @@ function validatePayload(
       return result;
     }
     case 'realmWorldCoreList': {
-      assertAllowedKeys(payload, ['take', 'visibility'], [], command);
+      assertAllowedKeys(payload, ['take', 'visibility', 'q', 'afterId'], [], command);
       const result: Record<string, NimiElectronLocalAppRecord[string]> = {};
       if (payload.take !== undefined) result.take = nonNegativeInteger(payload.take, command, 'take');
       if (payload.visibility !== undefined) result.visibility = worldVisibility(payload.visibility, command);
+      if (payload.q !== undefined) {
+        if (typeof payload.q !== 'string' || [...payload.q].length > 100) throw invalidPayload(command, 'q is invalid');
+        result.q = payload.q.trim();
+      }
+      if (payload.afterId !== undefined) result.afterId = requiredUtf8Text(payload.afterId, 'afterId', command, MAX_IDENTIFIER_LENGTH);
       return result;
     }
     case 'realmWorldCoreCreate':

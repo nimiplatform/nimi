@@ -14,7 +14,7 @@ var realmBrokerOperations = map[string]realmUnaryOperation{
 		authorizationProfile:   "protected_local_app_world_core",
 		pathParameterKinds:     map[string]realmUnaryParameterKind{},
 		requiredPathParameters: map[string]struct{}{},
-		queryParameterKinds:    map[string]realmUnaryParameterKind{"take": realmUnaryParameterNumber, "visibility": realmUnaryParameterString},
+		queryParameterKinds:    map[string]realmUnaryParameterKind{"take": realmUnaryParameterNumber, "visibility": realmUnaryParameterString, "q": realmUnaryParameterString, "afterId": realmUnaryParameterString},
 		requestBodyAllowed:     false,
 		requestBodyRequired:    false,
 		responseMaxBytes:       33554432,

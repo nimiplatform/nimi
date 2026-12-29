@@ -79,7 +79,7 @@ const calls = [
   ['localAppRealmWorldEntityCreate', { worldId: 'world-1', body: { core: {}, kind: 'person', origin: { kind: 'manual' } } }],
   ['localAppRealmWorldRelationshipList', { worldId: 'world-1', type: 'knows' }],
   ['localAppRealmWorldRelationshipGet', { relationshipId: 'relationship-1' }],
-  ['localAppRealmWorldCoreList', { take: 1, visibility: 'private' }],
+  ['localAppRealmWorldCoreList', { take: 1, visibility: 'private', q: '海 & 风', afterId: '界+A/%' }],
   ['localAppRealmWorldCoreCreate', {
     body: { core: {}, origin: { kind: 'manual' }, visibility: 'private' },
   }],
@@ -161,6 +161,10 @@ async function main() {
   }
   for (const appId of ['nimi.zhiyu', 'nimi.other', '']) {
     await assert.rejects(addon.desktopAssetWriteOpen(appId, Buffer.from([1])), /runtime-service-untrusted/u);
+  }
+  for (const key of ['q', 'afterId']) {
+    assert.throws(() => addon.localAppRealmWorldCoreList({ [key]: 123 }), /String|string/u,
+      `localAppRealmWorldCoreList must read the JavaScript ${key} field`);
   }
   assert.throws(
     () => addon.localAppRealmWorldRelationshipList({ worldId: 'world-1', type: 123 }),

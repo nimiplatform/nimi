@@ -25,10 +25,9 @@ const CARRIER_TIMEOUT: Duration = Duration::from_secs(35);
 const MAX_REQUEST_JSON_BYTES: usize = 2 * 1024 * 1024;
 const MAX_RESPONSE_JSON_BYTES: usize = 1024 * 1024;
 
-pub(super) async fn list(
-    channel: Channel,
+fn list_query(
     request: LocalAppWorldCoreListRequest,
-) -> Result<JsonValue, LocalAppOperationError> {
+) -> Result<JsonMap<String, JsonValue>, LocalAppOperationError> {
     let mut query = JsonMap::new();
     if let Some(take) = request.take {
         query.insert("take".to_string(), JsonValue::from(take));
@@ -37,6 +36,24 @@ pub(super) async fn list(
         validate_visibility(&visibility)?;
         query.insert("visibility".to_string(), JsonValue::String(visibility));
     }
+    if let Some(q) = request.q {
+        if q.chars().count() > 100 {
+            return Err(invalid_payload());
+        }
+        query.insert("q".to_string(), JsonValue::String(q));
+    }
+    if let Some(after_id) = request.after_id {
+        validate_identifier(&after_id)?;
+        query.insert("afterId".to_string(), JsonValue::String(after_id));
+    }
+    Ok(query)
+}
+
+pub(super) async fn list(
+    channel: Channel,
+    request: LocalAppWorldCoreListRequest,
+) -> Result<JsonValue, LocalAppOperationError> {
+    let query = list_query(request)?;
     let result = invoke_exact(
         channel,
         LIST_WORLD_CORES_METHOD_ID,
@@ -423,6 +440,25 @@ fn validate_visibility(value: &str) -> Result<(), LocalAppOperationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn world_search_preserves_the_exact_cursor_and_omits_unsupplied_filters() {
+        assert!(list_query(Default::default()).unwrap().is_empty());
+        let request = LocalAppWorldCoreListRequest {
+            take: Some(20),
+            visibility: Some("unlisted".into()),
+            q: Some("海 & 风".into()),
+            after_id: Some("界+A/%".into()),
+        };
+        assert_eq!(
+            JsonValue::Object(list_query(request).unwrap()),
+            json!({"take": 20, "visibility": "unlisted", "q": "海 & 风", "afterId": "界+A/%"})
+        );
+        assert!(list_query(LocalAppWorldCoreListRequest {
+            after_id: Some("界".repeat(171)),
+            ..Default::default()
+        }).is_err());
+    }
 
     #[test]
     fn world_lists_preserve_complete_large_pages_without_widening_single_object_reads() {

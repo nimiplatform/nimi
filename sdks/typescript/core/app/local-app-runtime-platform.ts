@@ -444,6 +444,10 @@ export type NimiAppAuthProjection = NimiAppLocalSessionProjection | NimiAppAuthU
 export type NimiLocalAppWorldCoreListInput = {
   readonly take?: number;
   readonly visibility?: 'private' | 'unlisted' | 'public' | 'system';
+  /** Case-insensitive search across world IDs, names, summaries, genre, era and themes. */
+  readonly q?: string;
+  /** Pass the last ID from the previous page unchanged, keeping the same search and filters. */
+  readonly afterId?: string;
 };
 
 export type NimiCurrentUserDisplay = {
@@ -713,10 +717,21 @@ function createAIClient(
 
 function worldCoreListReader(shell: Pick<NimiLocalAppStandardShell['realm']['worldCore'], 'list'>) {
   return async (input: NimiLocalAppWorldCoreListInput = {}): Promise<readonly RealmModel<'WorldCoreDto'>[]> => {
-    assertExactKeys(input, ['take', 'visibility'], 'WorldCore list input');
+    assertExactKeys(input, ['take', 'visibility', 'q', 'afterId'], 'WorldCore list input');
+    if (input.q !== undefined && (typeof input.q !== 'string' || [...input.q].length > 100)) {
+      localAppError('WorldCore q must be a string of at most 100 characters.', 'SDK_LOCAL_APP_INPUT_INVALID', 'provide_world_core_query');
+    }
+    if (input.afterId !== undefined && (typeof input.afterId !== 'string'
+      || !/^(?!\.{1,2}$)[^\s\p{Cc}]+$/u.test(input.afterId)
+      || new TextEncoder().encode(input.afterId).byteLength > 512)) {
+      localAppError('WorldCore afterId must be an exact world ID of at most 512 UTF-8 bytes.', 'SDK_LOCAL_APP_INPUT_INVALID', 'provide_world_core_after_id');
+    }
+    const q = input.q?.trim();
     const normalized: NimiLocalAppWorldCoreListInput = {
       ...(input.take === undefined ? {} : { take: requireWorldCoreTake(input.take) }),
       ...(input.visibility === undefined ? {} : { visibility: requireWorldVisibility(input.visibility) }),
+      ...(q ? { q } : {}),
+      ...(input.afterId === undefined ? {} : { afterId: input.afterId }),
     };
     const value = await shell.list(normalized);
     if (!Array.isArray(value)) localAppProjectionError('WorldCore list');

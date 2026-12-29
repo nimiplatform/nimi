@@ -735,6 +735,8 @@ pub struct LocalAppAssetAdoptRequest {
 pub struct LocalAppWorldCoreListRequest {
     pub take: Option<u32>,
     pub visibility: Option<String>,
+    pub q: Option<String>,
+    pub after_id: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -563,8 +563,9 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
     },
     realmWorldCoreList: async (record) => {
       const query: Record<string, NimiElectronLocalAppRecord[string]> = {};
-      if (record.take !== undefined) query.take = record.take;
-      if (record.visibility !== undefined) query.visibility = record.visibility;
+      for (const field of ['take', 'visibility', 'q', 'afterId'] as const) {
+        if (record[field] !== undefined) query[field] = record[field];
+      }
       const value = await invokeFormalRealm(runtime, 'WorldCoreController_listWorldCores', {
         path: {}, query,
       });

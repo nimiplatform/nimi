@@ -4321,6 +4321,8 @@ export interface RealmWorldCoreControllerListWorldCoresOperationRequest {
   readonly query?: {
     readonly take?: number;
     readonly visibility?: "private" | "unlisted" | "public" | "system";
+    readonly q?: string;
+    readonly afterId?: string;
   };
   readonly headers?: {
     readonly "x-nimi-expected-account-id"?: string;

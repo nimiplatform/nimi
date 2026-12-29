@@ -10,6 +10,7 @@ import {
   nonNegativeInteger,
   parseSafeProjection,
   requiredText,
+  requiredUtf8Text,
   validateProjectionValue,
   validateStorageJsonValue,
 } from './local-app-validation.js';
@@ -40,6 +41,8 @@ export type NimiLocalAppWorldRelationshipListInput = {
 export type NimiLocalAppWorldCoreListInput = {
   readonly take?: number;
   readonly visibility?: 'private' | 'unlisted' | 'public' | 'system';
+  readonly q?: string;
+  readonly afterId?: string;
 };
 
 export type NimiLocalAppPersonaCharacterListOwnedInput = {
@@ -53,10 +56,15 @@ export function listNimiLocalAppWorldCores(
   input: NimiLocalAppWorldCoreListInput = {},
 ): Promise<readonly JsonObject[]> {
   const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.realmWorldCoreList'];
-  assertAllowedInputKeys(input, ['take', 'visibility'], [], command);
+  assertAllowedInputKeys(input, ['take', 'visibility', 'q', 'afterId'], [], command);
   const payload: JsonObject = {};
   if (input.take !== undefined) payload.take = nonNegativeInteger(input.take, command, 'take');
   if (input.visibility !== undefined) payload.visibility = worldVisibility(input.visibility, command);
+  if (input.q !== undefined) {
+    if (typeof input.q !== 'string' || [...input.q].length > 100) throw invalidInput(command, 'q is invalid');
+    payload.q = input.q.trim();
+  }
+  if (input.afterId !== undefined) payload.afterId = requiredUtf8Text(input.afterId, 'afterId', command, MAX_IDENTIFIER_LENGTH);
   return invokeChecked(command, { payload }, (value) => {
     if (!Array.isArray(value)) throw new Error(`${command}: result must be an array`);
     return Object.freeze(value.map((entry) => parseWorldCreatorProjection(entry, command)));

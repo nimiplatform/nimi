@@ -30,6 +30,24 @@ test('remote Realm resource lists fix owned scope and expose only resource metho
   assert.equal(f.calls.length, 2);
 });
 
+test('remote world search keeps the exact last ID and rejects invalid filters before dispatch', async () => {
+  const f = fixture();
+  const q = '🌍'.repeat(100);
+  const afterId = '界'.repeat(170) + 'AB';
+  const page = { q, afterId, take: 20, visibility: 'unlisted' } as const;
+  assert.deepEqual(await f.client.worldCore.list(page), []);
+  assert.deepEqual(JSON.parse(f.calls[0].requestJson), { path: {}, query: page });
+  assert.deepEqual(await f.client.worldCore.list({ q: '   ' }), []);
+  assert.deepEqual(JSON.parse(f.calls[1].requestJson), { path: {}, query: {} });
+  for (const invalid of [
+    { q: q + 'a' }, { q: 123 }, { afterId: afterId + 'a' }, { afterId: '' },
+    { afterId: '..' }, { afterId: 'a b' }, { afterId: 'a\u0085b' }, { afterId: 'trim ' },
+  ]) {
+    await assert.rejects(f.client.worldCore.list(invalid as never), { reasonCode: 'SDK_LOCAL_APP_INPUT_INVALID' });
+  }
+  assert.equal(f.calls.length, 2);
+});
+
 test('remote Persona deletion keeps the exact id and requires the owner success projection', async () => {
   const f = fixture(); f.respond('{"personaCharacterId":"persona-1","deleted":true}');
   assert.deepEqual(await f.client.personaCharacter.delete('persona-1'), { personaCharacterId: 'persona-1', deleted: true });
