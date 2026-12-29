@@ -498,7 +498,10 @@ func (s *Service) RouteAndSubmitInput(ctx context.Context, req *runtimev1.RouteA
 			return nil, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
 		}
 		maxSeq := req.GetCardSourceMaxSeq()
-		events, err := s.store.ListBrainEvents(ctx, sourceRef, 0, maxSeq, 128)
+		if maxSeq <= 0 {
+			maxSeq = src.Record.HeadSeq
+		}
+		events, err := s.store.handoffMessages(ctx, sourceRef, maxSeq, req.CardSourceTurnRefs)
 		if err != nil {
 			return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
 		}

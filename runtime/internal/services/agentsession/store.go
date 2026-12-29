@@ -1594,6 +1594,27 @@ func (st *Store) CommitRoutedSubmission(ctx context.Context, in routedCommitInpu
 	}, false, nil
 }
 
+// Select before bounding the handoff. An explicitly chosen turn can be anywhere
+// in a long inbox, and intermediate deltas are never part of the brief.
+func (st *Store) handoffMessages(ctx context.Context, ref string, head int64, turns []string) ([]*runtimev1.BrainSessionEventEnvelope, error) {
+	const messages = `SELECT work_session_ref, seq, event_id, event_type, payload_json, created_at, moved_to_work_session_ref
+		FROM runtime_brain_event
+		WHERE work_session_ref = ? AND seq <= ? AND moved_to_work_session_ref = ''
+		  AND event_type IN ('user_message','assistant_message')`
+	if len(turns) == 0 {
+		return scanBrainEvents(st.readDB.QueryContext(ctx, `SELECT * FROM (`+messages+`
+			ORDER BY seq DESC LIMIT ?) ORDER BY seq`, ref, head, 2*maxHandoffHistoryTurns))
+	}
+	selected, err := json.Marshal(turns)
+	if err != nil {
+		return nil, err
+	}
+	return scanBrainEvents(st.readDB.QueryContext(ctx, messages+`
+		AND (CASE event_type WHEN 'user_message' THEN event_id ELSE json_extract(payload_json, '$.turnRef') END)
+			IN (SELECT value FROM json_each(?))
+		ORDER BY seq`, ref, head, string(selected)))
+}
+
 func (st *Store) ListBrainEvents(ctx context.Context, workSessionRef string, afterSeq int64, maxSeq int64, limit int) ([]*runtimev1.BrainSessionEventEnvelope, error) {
 	if limit <= 0 {
 		limit = 200
