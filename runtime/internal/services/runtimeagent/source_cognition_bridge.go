@@ -13,6 +13,8 @@ import (
 // @nimi-authority: rule.nimi.runtime.agent-service.r060
 // @nimi-authority: rule.nimi.cognition.runtime-bridge.r016
 type sourceCognitionBridge interface {
+	BuildAgentSource(context.Context, string, string, string, string, string, []cognitionservice.AgentSourceUnit, []cognitionservice.AgentSourceOmission, cognitionservice.AgentSourceBuild) error
+	InvalidateAgentSourceIndex(context.Context, string, string, string) error
 	IngestAgentSource(context.Context, string, string, string, string, string, []cognitionservice.AgentSourceUnit, []cognitionservice.AgentSourceOmission) (cognitionservice.AgentSourceOutcome, error)
 	SearchAgentSource(context.Context, string, string, string, string, cognitionservice.AgentSourceQuery) (cognitionservice.AgentSourceOutcome, error)
 	InspectAgentSource(context.Context, string, string, string) (cognitionservice.AgentSourceOutcome, error)
@@ -33,81 +35,48 @@ func validateSourceCognitionGenerationBinding(outcome cognitionservice.AgentSour
 	return nil
 }
 
-func (s *Service) activeSourceCognitionNeedsRebuild(ctx context.Context, accountID string) bool {
-	if s == nil || s.sourceCognitionBridge == nil || s.publicChatSourceSnapshotResolve == nil {
-		return false
+func (s *Service) invalidateSourceCognitionIndexes(ctx context.Context, accountID string) {
+	if s.sourceCognitionBridge == nil {
+		return
 	}
 	s.mu.RLock()
-	if s.accountTerminationFencedLocked(accountID) {
-		s.mu.RUnlock()
-		return false
-	}
-	refs := make([]string, 0)
+	snapshots := make(map[string]string)
 	for ref, entry := range s.agents {
-		if entry != nil && entry.Agent != nil && entry.Agent.GetOwnerUserId() == accountID && entry.Agent.GetLifecycleStatus() == runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_ACTIVE {
-			refs = append(refs, ref)
+		if entry != nil && entry.Agent.GetOwnerUserId() == accountID {
+			if hash := entry.Agent.GetSourceContextStatus().GetSnapshotHash(); hash != "" {
+				snapshots[ref] = hash
+			}
 		}
 	}
 	s.mu.RUnlock()
-	for _, localAgentRef := range refs {
-		snapshot, found, err := s.publicChatSourceSnapshotResolve(ctx, localAgentRef)
-		if err != nil || !found {
-			return true
-		}
-		scopeID := sourceCognitionScopeID(localAgentRef)
-		outcome, err := s.sourceCognitionBridge.InspectAgentSource(ctx, accountID, scopeID, snapshot.SnapshotHash)
-		if err != nil || validateSourceCognitionOutcomeBinding(outcome, scopeID, snapshot.SnapshotHash) != nil || validateSourceCognitionGenerationBinding(outcome, snapshot.Partition) != nil || outcome.Status != "ready" {
-			return true
+	for ref, hash := range snapshots {
+		if err := s.sourceCognitionBridge.InvalidateAgentSourceIndex(ctx, accountID, sourceCognitionScopeID(ref), hash); err != nil && s.logger != nil {
+			s.logger.Warn("source Cognition index invalidation failed", "error", err)
 		}
 	}
-	return false
 }
 
-func (s *Service) scheduleActiveSourceCognitionRebuild(ctx context.Context, accountID string, force bool) {
-	if s == nil || s.sourceCognitionBridge == nil {
-		return
-	}
-	_ = ctx
-	s.mu.RLock()
-	if s.accountTerminationFencedLocked(accountID) {
-		s.mu.RUnlock()
-		return
-	}
-	refs := make([]string, 0)
-	for ref, entry := range s.agents {
-		if entry != nil && entry.Agent != nil && entry.Agent.GetOwnerUserId() == accountID && entry.Agent.GetLifecycleStatus() == runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_ACTIVE {
-			refs = append(refs, ref)
-		}
-	}
-	s.mu.RUnlock()
-	for _, localAgentRef := range refs {
-		s.scheduleSourceCognitionRebuild(accountID, localAgentRef, force)
-	}
+// A zero build generation checks or repairs text only. A semantic request
+// supplies the precise generation it inspected, never a standing instruction
+// to build the next generation.
+type sourceCognitionWork struct {
+	accountID, localAgentRef, snapshotHash string
+	repairText                             bool
+	build                                  cognitionservice.AgentSourceBuild
 }
 
 // @nimi-authority: rule.nimi.runtime.agent-service.r060
-func (s *Service) scheduleSourceCognitionRebuild(accountID, localAgentRef string, force bool) {
-	if s == nil || s.sourceCognitionBridge == nil {
-		return
-	}
-	jobKey := accountID + "\x00" + localAgentRef
+func (s *Service) scheduleSourceCognitionRebuild(work sourceCognitionWork) {
+	jobKey := fmt.Sprintf("%s\x00%s\x00%s\x00%d", work.accountID, work.localAgentRef, work.snapshotHash, work.build.Generation)
 	s.sourceCognitionLifecycleMu.Lock()
-	if s.isClosed() {
-		s.sourceCognitionLifecycleMu.Unlock()
-		return
-	}
-	if _, exists := s.sourceCognitionJobs[jobKey]; exists {
-		if force {
-			s.sourceCognitionJobs[jobKey] = true
-		}
+	if s.isClosed() || s.sourceCognitionJobs[jobKey] {
 		s.sourceCognitionLifecycleMu.Unlock()
 		return
 	}
 	if s.sourceCognitionJobs == nil {
 		s.sourceCognitionJobs = make(map[string]bool)
 	}
-	// The value records a later force request, not the active job's own force.
-	s.sourceCognitionJobs[jobKey] = false
+	s.sourceCognitionJobs[jobKey] = true
 	s.sourceCognitionWG.Add(1)
 	lifecycleCtx := s.sourceCognitionLifecycleCtx
 	if lifecycleCtx == nil {
@@ -117,72 +86,40 @@ func (s *Service) scheduleSourceCognitionRebuild(accountID, localAgentRef string
 	go func() {
 		defer func() {
 			s.sourceCognitionLifecycleMu.Lock()
-			forceAgain := s.sourceCognitionJobs[jobKey]
 			delete(s.sourceCognitionJobs, jobKey)
 			s.sourceCognitionLifecycleMu.Unlock()
-			if forceAgain {
-				s.scheduleSourceCognitionRebuild(accountID, localAgentRef, true)
-			}
 			s.sourceCognitionWG.Done()
 		}()
 		ctx, cancel := context.WithTimeout(lifecycleCtx, 5*time.Minute)
 		defer cancel()
-		if err := s.rebuildSourceCognition(ctx, accountID, localAgentRef, force); err != nil && s.logger != nil {
-			s.logger.Warn("source Cognition snapshot replay did not complete", "status", "failure", "error", err)
+		if err := s.rebuildSourceCognition(ctx, work); err != nil && s.logger != nil {
+			s.logger.Warn("source Cognition snapshot replay did not complete", "error", err)
 		}
 	}()
 }
 
-func (s *Service) rebuildActiveSourceCognition(ctx context.Context, accountID string) error {
-	if s == nil || s.sourceCognitionBridge == nil || s.publicChatSourceSnapshotResolve == nil {
-		return nil
-	}
-	s.mu.RLock()
-	if s.accountTerminationFencedLocked(accountID) {
-		s.mu.RUnlock()
-		return nil
-	}
-	refs := make([]string, 0)
-	for ref, entry := range s.agents {
-		if entry == nil || entry.Agent == nil || entry.Agent.GetOwnerUserId() != accountID || entry.Agent.GetLifecycleStatus() != runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_ACTIVE {
-			continue
+func (s *Service) rebuildSourceCognition(ctx context.Context, work sourceCognitionWork) error {
+	if !work.repairText && work.build.Generation == 0 {
+		scopeID := sourceCognitionScopeID(work.localAgentRef)
+		outcome, inspectErr := s.sourceCognitionBridge.InspectAgentSource(ctx, work.accountID, scopeID, work.snapshotHash)
+		view, found := s.turnSourceView(work.localAgentRef)
+		if found && view.SnapshotHash == work.snapshotHash && inspectErr == nil && validateSourceCognitionOutcomeBinding(outcome, scopeID, work.snapshotHash) == nil &&
+			validateSourceCognitionGenerationBinding(outcome, view.Partition) == nil {
+			return nil
 		}
-		refs = append(refs, ref)
-	}
-	s.mu.RUnlock()
-	for _, localAgentRef := range refs {
-		if err := s.rebuildSourceCognition(ctx, accountID, localAgentRef, false); err != nil {
-			return err
+		if ctx.Err() != nil {
+			return ctx.Err()
 		}
 	}
-	return nil
-}
-
-func (s *Service) rebuildSourceCognition(ctx context.Context, accountID, localAgentRef string, force bool) error {
-	if s == nil || s.sourceCognitionBridge == nil || s.publicChatSourceSnapshotResolve == nil {
-		return fmt.Errorf("source Cognition rebuild owner is unavailable")
+	if s.publicChatSourceSnapshotResolve == nil {
+		return fmt.Errorf("source Cognition snapshot owner is unavailable")
 	}
-	s.mu.RLock()
-	entry := s.agents[localAgentRef]
-	active := !s.accountTerminationFencedLocked(accountID) && entry != nil && entry.Agent != nil && entry.Agent.GetOwnerUserId() == accountID && entry.Agent.GetLifecycleStatus() == runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_ACTIVE
-	s.mu.RUnlock()
-	if !active {
-		return fmt.Errorf("source Cognition rebuild LocalAgent binding is unavailable")
-	}
-	snapshot, found, err := s.publicChatSourceSnapshotResolve(ctx, localAgentRef)
+	snapshot, found, err := s.publicChatSourceSnapshotResolve(ctx, work.localAgentRef)
 	if err != nil {
 		return err
 	}
-	if !found {
-		return fmt.Errorf("source Cognition rebuild snapshot is absent")
-	}
-	scopeID := sourceCognitionScopeID(localAgentRef)
-	if !force {
-		if outcome, inspectErr := s.sourceCognitionBridge.InspectAgentSource(ctx, accountID, scopeID, snapshot.SnapshotHash); inspectErr == nil &&
-			validateSourceCognitionOutcomeBinding(outcome, scopeID, snapshot.SnapshotHash) == nil &&
-			validateSourceCognitionGenerationBinding(outcome, snapshot.Partition) == nil && outcome.Status == "ready" {
-			return nil
-		}
+	if !found || snapshot.SnapshotHash != work.snapshotHash {
+		return fmt.Errorf("source Cognition rebuild snapshot is absent or changed")
 	}
 	partition, err := projectLocalAgentSourcePartitionV1(snapshot)
 	if err != nil {
@@ -191,20 +128,7 @@ func (s *Service) rebuildSourceCognition(ctx context.Context, accountID, localAg
 	if partition.PartitionHash != snapshot.Partition.PartitionHash || uint32(len(partition.CognitionUnits)) != snapshot.Partition.UnitCount || uint32(len(partition.Omissions)) != snapshot.Partition.OmissionCount {
 		return fmt.Errorf("source Cognition rebuild partition binding changed")
 	}
-	outcome, err := s.ingestSourceCognitionWhileAgentActive(ctx, accountID, localAgentRef, snapshot, partition)
-	if err != nil {
-		return err
-	}
-	if err := validateSourceCognitionOutcomeBinding(outcome, scopeID, snapshot.SnapshotHash); err != nil {
-		return err
-	}
-	if err := validateSourceCognitionGenerationBinding(outcome, snapshot.Partition); err != nil {
-		return err
-	}
-	if outcome.Status != "building" {
-		return fmt.Errorf("source Cognition rebuild did not start a building generation")
-	}
-	return nil
+	return s.writeSourceCognitionWhileAgentActive(ctx, work, snapshot, partition)
 }
 
 func (s *Service) SetSourceCognitionBridge(bridge sourceCognitionBridge) {
@@ -222,7 +146,7 @@ func (s *Service) SetSourceCognitionBridge(bridge sourceCognitionBridge) {
 			}
 		}
 		s.mu.RLock()
-		accounts := make(map[string]struct{})
+		var checks []sourceCognitionWork
 		var terminationResumes []*runtimev1.AgentRequestContext
 		for _, entry := range s.agents {
 			if entry != nil && entry.Agent != nil {
@@ -236,7 +160,7 @@ func (s *Service) SetSourceCognitionBridge(bridge sourceCognitionBridge) {
 					continue
 				}
 				if entry.Agent.GetLifecycleStatus() == runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_ACTIVE && !s.accountTerminationFencedLocked(entry.Agent.GetOwnerUserId()) {
-					accounts[entry.Agent.GetOwnerUserId()] = struct{}{}
+					checks = append(checks, sourceCognitionWork{accountID: entry.Agent.GetOwnerUserId(), localAgentRef: entry.Agent.GetLocalAgentRef(), snapshotHash: entry.Agent.GetSourceContextStatus().GetSnapshotHash()})
 				}
 			}
 		}
@@ -252,8 +176,8 @@ func (s *Service) SetSourceCognitionBridge(bridge sourceCognitionBridge) {
 			}
 			s.scheduleRealmAccountTerminationRetry()
 		}
-		for accountID := range accounts {
-			s.scheduleActiveSourceCognitionRebuild(context.Background(), accountID, false)
+		for _, check := range checks {
+			s.scheduleSourceCognitionRebuild(check)
 		}
 	}
 }
@@ -283,47 +207,40 @@ func cognitionOmissionsFromPartition(partition localAgentSourcePartitionV1) []co
 	return result
 }
 
-func (s *Service) ingestSourceCognitionWhileAgentActive(
-	ctx context.Context,
-	accountID string,
-	localAgentRef string,
-	snapshot localAgentSourceSnapshotV2,
-	partition localAgentSourcePartitionV1,
-) (cognitionservice.AgentSourceOutcome, error) {
-	if s == nil || s.sourceCognitionBridge == nil {
-		return cognitionservice.AgentSourceOutcome{}, fmt.Errorf("source Cognition ingest owner is unavailable")
-	}
+func (s *Service) writeSourceCognitionWhileAgentActive(ctx context.Context, work sourceCognitionWork, snapshot localAgentSourceSnapshotV2, partition localAgentSourcePartitionV1) error {
+	scopeID := sourceCognitionScopeID(work.localAgentRef)
+	units, omissions := cognitionUnitsFromPartition(partition), cognitionOmissionsFromPartition(partition)
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	entry := s.agents[localAgentRef]
-	if s.isClosed() || s.accountTerminationFencedLocked(accountID) || entry == nil || entry.Agent == nil || entry.Agent.GetOwnerUserId() != accountID ||
-		entry.Agent.GetLocalAgentRef() != localAgentRef || entry.Agent.GetLifecycleStatus() != runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_ACTIVE ||
-		entry.Agent.GetSourceContextStatus() == nil || entry.Agent.GetSourceContextStatus().GetSnapshotHash() != snapshot.SnapshotHash {
-		return cognitionservice.AgentSourceOutcome{}, fmt.Errorf("source Cognition ingest LocalAgent binding is no longer active")
+	entry := s.agents[work.localAgentRef]
+	if s.isClosed() || s.accountTerminationFencedLocked(work.accountID) || s.agentDurableTerminationFenced(work.localAgentRef) || entry == nil || entry.Agent == nil || entry.Agent.GetOwnerUserId() != work.accountID ||
+		entry.Agent.GetLocalAgentRef() != work.localAgentRef || entry.Agent.GetLifecycleStatus() != runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_ACTIVE ||
+		entry.Agent.GetSourceContextStatus().GetSnapshotHash() != work.snapshotHash {
+		return fmt.Errorf("source Cognition ingest LocalAgent binding is no longer active")
 	}
-	return s.sourceCognitionBridge.IngestAgentSource(
-		ctx, accountID, localAgentRef, sourceCognitionScopeID(localAgentRef), snapshot.SnapshotHash,
-		partition.PartitionHash, cognitionUnitsFromPartition(partition), cognitionOmissionsFromPartition(partition),
-	)
+	if work.build.Generation != 0 {
+		return s.sourceCognitionBridge.BuildAgentSource(ctx, work.accountID, work.localAgentRef, scopeID, work.snapshotHash, partition.PartitionHash, units, omissions, work.build)
+	}
+	outcome, err := s.sourceCognitionBridge.IngestAgentSource(ctx, work.accountID, work.localAgentRef, scopeID, work.snapshotHash, partition.PartitionHash, units, omissions)
+	if err != nil {
+		return fmt.Errorf("ingest source Cognition text: %w", err)
+	}
+	if err := validateSourceCognitionOutcomeBinding(outcome, scopeID, work.snapshotHash); err != nil {
+		return err
+	}
+	if err := validateSourceCognitionGenerationBinding(outcome, snapshot.Partition); err != nil {
+		return err
+	}
+	if outcome.Status != "unconfigured" && outcome.Status != "unavailable" {
+		return fmt.Errorf("unexpected source Cognition text ingestion status %q", outcome.Status)
+	}
+	return nil
 }
 
 func (s *Service) ingestPreparedSourceCognition(ctx context.Context, accountID string, prepared *preparedRealmSourceMaterializationProductV3) error {
 	if s == nil || s.sourceCognitionBridge == nil || prepared == nil {
 		return nil
 	}
-	scopeID := sourceCognitionScopeID(prepared.localAgentRef)
-	outcome, err := s.ingestSourceCognitionWhileAgentActive(ctx, accountID, prepared.localAgentRef, prepared.snapshot, prepared.partition)
-	if err != nil {
-		return fmt.Errorf("ingest prepared source Cognition: %w", err)
-	}
-	if err := validateSourceCognitionOutcomeBinding(outcome, scopeID, prepared.snapshot.SnapshotHash); err != nil {
-		return err
-	}
-	if err := validateSourceCognitionGenerationBinding(outcome, prepared.snapshot.Partition); err != nil {
-		return err
-	}
-	if outcome.Status != "building" {
-		return fmt.Errorf("prepared source Cognition did not start a building generation")
-	}
-	return nil
+	work := sourceCognitionWork{accountID: accountID, localAgentRef: prepared.localAgentRef, snapshotHash: prepared.snapshot.SnapshotHash}
+	return s.writeSourceCognitionWhileAgentActive(ctx, work, prepared.snapshot, prepared.partition)
 }

@@ -47,7 +47,7 @@ func TestInspectRuntimeSourceStateRejectsCorruptCurrentScopeUnits(t *testing.T) 
 			Text:      "Owner source", ProvenanceRefs: []string{"realm:source"}, Priority: 1,
 		}},
 		[]RuntimeSourceOmission{},
-		"building", "", 0, 0, time.Now().UTC(),
+		"unavailable", "", 0, 0, time.Now().UTC(),
 	)
 	if err != nil {
 		t.Fatal(err)

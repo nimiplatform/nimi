@@ -1012,8 +1012,8 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 		if err := agentSvc.ConfigureCognitionMemory(memoryStore, memoryBridge, memoryFacade, memoryTermination); err != nil {
 			return nil, fmt.Errorf("configure Cognition Memory owner path: %w", err)
 		}
+		agentSvc.SetSourceCognitionBridge(cognitionSvc)
 	}
-	agentSvc.SetSourceCognitionBridge(cognitionSvc)
 	// Observe terminal Account deletion only after the complete local fence and
 	// Cognition owner composition is installed. An early refresh must never hand
 	// a terminal fact to a partially configured observer.

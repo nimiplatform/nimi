@@ -83,24 +83,32 @@ func (b *SQLiteBackend) ReplaceRuntimeSourceCorpus(
 		return RuntimeSourceState{}, fmt.Errorf("storage: begin runtime source replace: %w", err)
 	}
 	defer rollback(tx)
-	var existingSnapshot, existingPartition, existingStatus string
-	var generation uint64
-	err = tx.QueryRow(`SELECT snapshot_identity, partition_identity, status, generation FROM runtime_source_scope WHERE scope_id = ?`, scopeID).Scan(&existingSnapshot, &existingPartition, &existingStatus, &generation)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return RuntimeSourceState{}, fmt.Errorf("storage: inspect runtime source scope: %w", err)
+	state, err := readRuntimeSourceState(context.Background(), tx, scopeID)
+	if err != nil && !errors.Is(err, ErrRuntimeSourceScopeNotFound) {
+		return RuntimeSourceState{}, err
 	}
-	if err == nil && existingSnapshot != snapshotIdentity {
+	if err == nil && state.SnapshotIdentity != snapshotIdentity {
 		return RuntimeSourceState{}, ErrRuntimeSourceSnapshotMismatch
 	}
-	if status == "building" {
-		if expectedGeneration != 0 {
-			return RuntimeSourceState{}, errors.New("storage: building source generation cannot carry an expected generation")
+	if len(units) == 0 {
+		return RuntimeSourceState{}, errors.New("storage: empty runtime source corpus")
+	}
+	generation := state.Generation
+	switch {
+	case expectedGeneration == 0 && (status == "unconfigured" || status == "unavailable"):
+		generation++
+	case expectedGeneration == 0 || generation != expectedGeneration || state.PartitionIdentity != partitionIdentity ||
+		state.UnitCount != len(units) || state.OmissionCount != len(omissions):
+		return RuntimeSourceState{}, errors.New("storage: source generation or coverage changed")
+	case status == "building":
+		if state.Status == "building" {
+			return RuntimeSourceState{}, errors.New("storage: source build is already running")
 		}
 		generation++
-	} else {
-		if err != nil || existingPartition != partitionIdentity || existingStatus != "building" || expectedGeneration == 0 || generation != expectedGeneration {
-			return RuntimeSourceState{}, errors.New("storage: terminal source generation does not match building generation")
-		}
+	case state.Status != "building":
+		return RuntimeSourceState{}, errors.New("storage: terminal source generation does not match building generation")
+	case status == "ready" && (state.EmbeddingIdentity != embeddingIdentity || state.EmbeddingDimension != embeddingDimension):
+		return RuntimeSourceState{}, ErrRuntimeSourceEmbeddingMismatch
 	}
 	if _, err := tx.Exec(`INSERT INTO runtime_source_scope(scope_id,snapshot_identity,partition_identity,status,generation,embedding_identity,embedding_dimension,updated_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(scope_id) DO UPDATE SET partition_identity=excluded.partition_identity,status=excluded.status,generation=excluded.generation,embedding_identity=excluded.embedding_identity,embedding_dimension=excluded.embedding_dimension,updated_at=excluded.updated_at`, scopeID, snapshotIdentity, partitionIdentity, status, generation, embeddingIdentity, embeddingDimension, now.UTC().Format(time.RFC3339Nano)); err != nil {
 		return RuntimeSourceState{}, fmt.Errorf("storage: upsert runtime source scope: %w", err)
@@ -142,6 +150,34 @@ func (b *SQLiteBackend) ReplaceRuntimeSourceCorpus(
 	return RuntimeSourceState{ScopeID: scopeID, SnapshotIdentity: snapshotIdentity, PartitionIdentity: partitionIdentity, Status: status, Generation: generation, EmbeddingIdentity: embeddingIdentity, EmbeddingDimension: embeddingDimension, UnitCount: len(units), OmissionCount: len(omissions)}, nil
 }
 
+func (b *SQLiteBackend) InvalidateRuntimeSourceIndex(ctx context.Context, scopeID, snapshotIdentity, identity string, dimension int, status string, now time.Time) error {
+	tx, err := b.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("storage: begin source invalidation: %w", err)
+	}
+	defer rollback(tx)
+	state, err := readRuntimeSourceState(ctx, tx, scopeID)
+	if errors.Is(err, ErrRuntimeSourceScopeNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if state.SnapshotIdentity != snapshotIdentity {
+		return ErrRuntimeSourceSnapshotMismatch
+	}
+	if state.Status == status || ((state.Status == "ready" || state.Status == "building") && identity != "" && state.EmbeddingIdentity == identity && state.EmbeddingDimension == dimension) {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE runtime_source_scope SET status=?,generation=generation+1,embedding_identity='',embedding_dimension=0,updated_at=? WHERE scope_id=?`, status, now.UTC().Format(time.RFC3339Nano), scopeID); err != nil {
+		return fmt.Errorf("storage: invalidate runtime source generation: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE runtime_source_unit SET embedding_json=NULL WHERE scope_id=? AND embedding_json IS NOT NULL`, scopeID); err != nil {
+		return fmt.Errorf("storage: clear runtime source vectors: %w", err)
+	}
+	return tx.Commit()
+}
+
 func (b *SQLiteBackend) GetRuntimeSourceState(ctx context.Context, scopeID string) (RuntimeSourceState, error) {
 	return readRuntimeSourceState(ctx, b.db, scopeID)
 }
@@ -170,8 +206,11 @@ func (b *SQLiteBackend) InspectRuntimeSourceState(ctx context.Context, scopeID s
 	if err != nil {
 		return RuntimeSourceState{}, err
 	}
-	if state.Generation == 0 {
+	if state.Generation == 0 || state.UnitCount == 0 {
 		return RuntimeSourceState{}, errors.New("storage: runtime source generation is corrupt")
+	}
+	if state.Status == "ready" && (strings.TrimSpace(state.EmbeddingIdentity) == "" || state.EmbeddingDimension <= 0) {
+		return RuntimeSourceState{}, ErrRuntimeSourceVectorCorrupt
 	}
 	if err := validateStoredRuntimeSourceUnits(ctx, tx, scopeID, state); err != nil {
 		return RuntimeSourceState{}, err

@@ -48,6 +48,7 @@ type AgentSourceRef struct {
 }
 
 type AgentSourceOutcome struct {
+	Build             AgentSourceBuild
 	Status            string
 	ExactStatus       string
 	GenerationStatus  string
@@ -73,7 +74,39 @@ type AgentSourceEmbeddingExecution struct {
 	Vectors   [][]float64
 }
 
-type AgentSourceEmbeddingExecutor func(context.Context, string, string, []string, string) (AgentSourceEmbeddingExecution, error)
+// AgentSourceBuild binds the deferred work to the space admitted for this
+// request. A zero Generation means there is no work to schedule.
+type AgentSourceBuild struct {
+	Generation uint64
+	Space      AgentSourceEmbeddingSpace
+}
+
+type AgentSourceEmbeddingSpace struct {
+	Status    string
+	Identity  string
+	Dimension int
+}
+
+// Describe resolves local compatibility metadata only. Execute must capture
+// the expected space and authorize the specific LocalAgent before dispatch.
+type AgentSourceEmbeddingExecutor struct {
+	Describe func(context.Context, string) AgentSourceEmbeddingSpace
+	Execute  func(context.Context, string, string, []string, string, string) (AgentSourceEmbeddingExecution, error)
+}
+
+func (e AgentSourceEmbeddingExecutor) space(ctx context.Context, accountID string) AgentSourceEmbeddingSpace {
+	if e.Describe == nil || e.Execute == nil {
+		return AgentSourceEmbeddingSpace{Status: "unconfigured"}
+	}
+	return e.Describe(ctx, accountID)
+}
+
+func (space AgentSourceEmbeddingSpace) textStatus() string {
+	if space.Status == "unconfigured" {
+		return "unconfigured"
+	}
+	return "unavailable"
+}
 
 func (s *Service) SetAgentSourceEmbeddingExecutor(executor AgentSourceEmbeddingExecutor) {
 	if s == nil {
@@ -85,83 +118,103 @@ func (s *Service) SetAgentSourceEmbeddingExecutor(executor AgentSourceEmbeddingE
 }
 
 func (s *Service) agentSourceExecutor() AgentSourceEmbeddingExecutor {
-	if s == nil {
-		return nil
-	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.agentSourceEmbeddingExecutor
+}
+
+func agentSourceEnvelope(scopeID, snapshotIdentity, partitionIdentity string, units []AgentSourceUnit, omissions []AgentSourceOmission) nimicognition.RuntimeSourceIngestionEnvelope {
+	envelope := nimicognition.RuntimeSourceIngestionEnvelope{ScopeID: scopeID, SnapshotIdentity: snapshotIdentity, PartitionIdentity: partitionIdentity, Omissions: projectAgentSourceOmissions(omissions), CoverageCount: uint32(len(units) + len(omissions))}
+	for _, unit := range units {
+		projected := nimicognition.RuntimeSourceUnit{UnitID: unit.UnitID, Category: unit.Category, SourcePath: unit.SourcePath, SourceRef: nimicognition.RuntimeSourceRef{Kind: unit.SourceRef.Kind, WorldID: unit.SourceRef.WorldID, RefID: unit.SourceRef.RefID, SchemaVersion: unit.SourceRef.SchemaVersion, ContentHash: unit.SourceRef.ContentHash}, Text: unit.Text, ProvenanceRefs: append([]string{}, unit.ProvenanceRefs...), Priority: unit.Priority}
+		envelope.Units = append(envelope.Units, projected)
+	}
+	return envelope
 }
 
 func (s *Service) IngestAgentSource(ctx context.Context, accountID, localAgentRef, scopeID, snapshotIdentity, partitionIdentity string, units []AgentSourceUnit, omissions []AgentSourceOmission) (AgentSourceOutcome, error) {
 	if s == nil || s.sourceBridge == nil {
 		return AgentSourceOutcome{}, errors.New("cognition service unavailable")
 	}
-	envelope := nimicognition.RuntimeSourceIngestionEnvelope{ScopeID: scopeID, SnapshotIdentity: snapshotIdentity, PartitionIdentity: partitionIdentity, Omissions: projectAgentSourceOmissions(omissions), CoverageCount: uint32(len(units) + len(omissions)), EmbeddingStatus: "building"}
-	for _, unit := range units {
-		projected := nimicognition.RuntimeSourceUnit{UnitID: unit.UnitID, Category: unit.Category, SourcePath: unit.SourcePath, SourceRef: nimicognition.RuntimeSourceRef{Kind: unit.SourceRef.Kind, WorldID: unit.SourceRef.WorldID, RefID: unit.SourceRef.RefID, SchemaVersion: unit.SourceRef.SchemaVersion, ContentHash: unit.SourceRef.ContentHash}, Text: unit.Text, ProvenanceRefs: append([]string{}, unit.ProvenanceRefs...), Priority: unit.Priority}
-		envelope.Units = append(envelope.Units, projected)
-	}
-	building, err := s.sourceBridge.IngestAgentSource(ctx, agentSourceAuthorization(accountID, scopeID, nimicognition.RuntimeAuthorizationActionIngestAgentSource, nimicognition.RuntimeBridgeOperationIngestAgentSource), envelope)
-	if err != nil {
-		return AgentSourceOutcome{}, err
-	}
-	if building.ScopeID != scopeID || building.SnapshotIdentity != snapshotIdentity || building.PartitionIdentity != partitionIdentity ||
-		building.UnitCount != uint32(len(units)) || building.OmissionCount != uint32(len(omissions)) || building.Status != "building" || building.Generation == 0 {
-		return AgentSourceOutcome{}, errors.New("cognition service: building source generation binding is invalid")
-	}
-	s.startAgentSourceCompletion(accountID, localAgentRef, envelope, building.Generation)
-	return projectAgentSourceOutcome(building), nil
+	envelope := agentSourceEnvelope(scopeID, snapshotIdentity, partitionIdentity, units, omissions)
+	envelope.EmbeddingStatus = s.agentSourceExecutor().space(ctx, accountID).textStatus()
+	auth := agentSourceAuthorization(accountID, scopeID, nimicognition.RuntimeAuthorizationActionIngestAgentSource, nimicognition.RuntimeBridgeOperationIngestAgentSource)
+	out, err := s.sourceBridge.IngestAgentSource(ctx, auth, envelope)
+	return projectAgentSourceOutcome(out), err
 }
 
-func (s *Service) startAgentSourceCompletion(accountID, localAgentRef string, envelope nimicognition.RuntimeSourceIngestionEnvelope, generation uint64) {
-	s.agentSourceLifecycleMu.Lock()
-	if s.agentSourceLifecycleClosed {
-		s.agentSourceLifecycleMu.Unlock()
-		return
+func (s *Service) InvalidateAgentSourceIndex(ctx context.Context, accountID, scopeID, snapshotIdentity string) error {
+	space := s.agentSourceExecutor().space(ctx, accountID)
+	auth := agentSourceAuthorization(accountID, scopeID, nimicognition.RuntimeAuthorizationActionIngestAgentSource, nimicognition.RuntimeBridgeOperationIngestAgentSource)
+	return s.sourceBridge.InvalidateAgentSourceIndex(ctx, auth, scopeID, snapshotIdentity, space.Identity, space.Dimension, space.textStatus())
+}
+
+// BuildAgentSource claims only the text generation seen by a semantic request.
+// The snapshot projector runs in Runtime. Cognition never reads the snapshot.
+func (s *Service) BuildAgentSource(ctx context.Context, accountID, localAgentRef, scopeID, snapshotIdentity, partitionIdentity string, units []AgentSourceUnit, omissions []AgentSourceOmission, build AgentSourceBuild) error {
+	executor := s.agentSourceExecutor()
+	space := executor.space(ctx, accountID)
+	if space.Status != "ready" || space != build.Space {
+		return nil
 	}
+	if build.Generation == 0 {
+		return errors.New("cognition service: source build requires an existing generation")
+	}
+	envelope := agentSourceEnvelope(scopeID, snapshotIdentity, partitionIdentity, units, omissions)
+	envelope.EmbeddingStatus, envelope.Generation = "building", build.Generation
+	envelope.EmbeddingIdentity, envelope.EmbeddingDimension = space.Identity, space.Dimension
+	s.agentSourceLifecycleMu.Lock()
+	defer s.agentSourceLifecycleMu.Unlock()
+	if s.agentSourceLifecycleClosed {
+		return context.Canceled
+	}
+	auth := agentSourceAuthorization(accountID, scopeID, nimicognition.RuntimeAuthorizationActionIngestAgentSource, nimicognition.RuntimeBridgeOperationIngestAgentSource)
+	building, err := s.sourceBridge.IngestAgentSource(ctx, auth, envelope)
+	if err != nil {
+		return err
+	}
+	if building.ScopeID != scopeID || building.SnapshotIdentity != snapshotIdentity || building.PartitionIdentity != partitionIdentity ||
+		building.UnitCount != uint32(len(units)) || building.OmissionCount != uint32(len(omissions)) || building.Status != "building" || building.Generation <= build.Generation {
+		return errors.New("cognition service: building source generation binding is invalid")
+	}
+	envelope.Generation = building.Generation
 	s.agentSourceWG.Add(1)
 	lifecycleCtx := s.agentSourceLifecycleCtx
-	s.agentSourceLifecycleMu.Unlock()
 	go func() {
 		defer s.agentSourceWG.Done()
 		ctx, cancel := context.WithTimeout(lifecycleCtx, 5*time.Minute)
 		defer cancel()
-		s.completeAgentSourceGeneration(ctx, accountID, localAgentRef, envelope, generation)
+		s.completeAgentSourceGeneration(ctx, accountID, localAgentRef, envelope, executor, space)
 	}()
+	return nil
 }
 
-func (s *Service) completeAgentSourceGeneration(ctx context.Context, accountID, localAgentRef string, envelope nimicognition.RuntimeSourceIngestionEnvelope, generation uint64) {
-	execution := AgentSourceEmbeddingExecution{Status: "unconfigured"}
-	if executor := s.agentSourceExecutor(); executor != nil {
-		texts := make([]string, 0, len(envelope.Units))
-		for _, unit := range envelope.Units {
-			texts = append(texts, unit.Text)
-		}
-		resolved, executionErr := executor(ctx, accountID, localAgentRef, texts, "retrieval-document")
-		resolved.Status = normalizeAgentSourceEmbeddingStatus(resolved.Status)
-		if executionErr != nil && resolved.Status == "ready" {
-			resolved.Status = "failure"
-		}
-		execution = resolved
-		if executionErr != nil && s.logger != nil {
-			s.logger.Warn("source Cognition embedding generation did not reach ready", "status", execution.Status, "error", executionErr)
+func (s *Service) completeAgentSourceGeneration(ctx context.Context, accountID, localAgentRef string, terminal nimicognition.RuntimeSourceIngestionEnvelope, executor AgentSourceEmbeddingExecutor, space AgentSourceEmbeddingSpace) {
+	texts := make([]string, len(terminal.Units))
+	for index, unit := range terminal.Units {
+		texts[index] = unit.Text
+	}
+	execution, executionErr := executor.Execute(ctx, accountID, localAgentRef, texts, "retrieval-document", space.Identity)
+	terminal.EmbeddingStatus = normalizeAgentSourceEmbeddingStatus(execution.Status)
+	terminal.EmbeddingIdentity, terminal.EmbeddingDimension = "", 0
+	if executionErr != nil && s.logger != nil {
+		s.logger.Warn("source Cognition embedding generation did not reach ready", "status", execution.Status, "error", executionErr)
+	}
+	if terminal.EmbeddingStatus == "ready" {
+		switch {
+		case executionErr != nil || execution.Identity != space.Identity || execution.Dimension != space.Dimension || len(execution.Vectors) != len(terminal.Units):
+			terminal.EmbeddingStatus = "failure"
+		case ctx.Err() != nil || executor.space(ctx, accountID) != space:
+			terminal.EmbeddingStatus = "unavailable"
+		default:
+			terminal.EmbeddingIdentity = execution.Identity
+			terminal.EmbeddingDimension = execution.Dimension
+			for index := range terminal.Units {
+				terminal.Units[index].Embedding = execution.Vectors[index]
+			}
 		}
 	}
-	terminal := envelope
-	terminal.Generation = generation
-	terminal.EmbeddingStatus = execution.Status
-	terminal.EmbeddingIdentity = ""
-	terminal.EmbeddingDimension = 0
-	if execution.Status == "ready" && strings.TrimSpace(execution.Identity) != "" && execution.Dimension > 0 && len(execution.Vectors) == len(terminal.Units) {
-		terminal.EmbeddingIdentity = execution.Identity
-		terminal.EmbeddingDimension = execution.Dimension
-		for index := range terminal.Units {
-			terminal.Units[index].Embedding = append([]float64(nil), execution.Vectors[index]...)
-		}
-	} else if execution.Status == "ready" {
-		terminal.EmbeddingStatus = "failure"
-	}
+	generation := terminal.Generation
 	auth := agentSourceAuthorization(accountID, terminal.ScopeID, nimicognition.RuntimeAuthorizationActionIngestAgentSource, nimicognition.RuntimeBridgeOperationIngestAgentSource)
 	outcome, err := s.sourceBridge.IngestAgentSource(ctx, auth, terminal)
 	if err != nil && terminal.EmbeddingStatus == "ready" {
@@ -244,6 +297,7 @@ func (s *Service) DeleteAgentSource(ctx context.Context, accountID, scopeID, sna
 }
 
 type agentSourceBridge interface {
+	InvalidateAgentSourceIndex(context.Context, nimicognition.RuntimeAuthorization, string, string, string, int, string) error
 	IngestAgentSource(context.Context, nimicognition.RuntimeAuthorization, nimicognition.RuntimeSourceIngestionEnvelope) (nimicognition.RuntimeSourceOutcome, error)
 	InspectAgentSource(context.Context, nimicognition.RuntimeAuthorization, string, string) (nimicognition.RuntimeSourceOutcome, error)
 	SearchAgentSource(context.Context, nimicognition.RuntimeAuthorization, string, string, string, string, []float64, int) (nimicognition.RuntimeSourceOutcome, error)

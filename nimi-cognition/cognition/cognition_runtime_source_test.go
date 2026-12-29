@@ -9,6 +9,23 @@ import (
 	"time"
 )
 
+func claimRuntimeSourceBuild(t *testing.T, bridge *RuntimeSourceBridge, envelope RuntimeSourceIngestionEnvelope, identity string, dimension int) RuntimeSourceOutcome {
+	t.Helper()
+	auth := runtimeSourceTestAuthorization(envelope.ScopeID, RuntimeBridgeOperationIngestAgentSource, RuntimeAuthorizationActionIngestAgentSource)
+	envelope.EmbeddingStatus = "unavailable"
+	initial, err := bridge.IngestAgentSource(context.Background(), auth, envelope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	envelope.EmbeddingStatus, envelope.Generation = "building", initial.Generation
+	envelope.EmbeddingIdentity, envelope.EmbeddingDimension = identity, dimension
+	claimed, err := bridge.IngestAgentSource(context.Background(), auth, envelope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return claimed
+}
+
 func TestCopiedCognitionOwnerRootReopensSnapshotIdentity(t *testing.T) {
 	rootOne := filepath.Join(t.TempDir(), "cognition-root-one")
 	first, err := NewV1Owner(rootOne)
@@ -20,16 +37,16 @@ func TestCopiedCognitionOwnerRootReopensSnapshotIdentity(t *testing.T) {
 	partition := strings.Repeat("f", 64)
 	envelope := RuntimeSourceIngestionEnvelope{
 		ScopeID: scopeID, SnapshotIdentity: snapshot, PartitionIdentity: partition,
-		EmbeddingStatus: "building", CoverageCount: 1, Omissions: []RuntimeSourceOmission{},
+		CoverageCount: 1, Omissions: []RuntimeSourceOmission{},
 		Units: []RuntimeSourceUnit{{
 			UnitID: "portable-unit", Category: "biography_event", SourcePath: "profile.biography",
 			SourceRef: RuntimeSourceRef{Kind: "worldCharacter", WorldID: "world-portable", RefID: "character-portable", SchemaVersion: "realm.world-character-core/v1", ContentHash: strings.Repeat("a", 64)},
 			Text:      "Portable canonical source", ProvenanceRefs: []string{"realm:portable"}, Priority: 100,
 		}},
 	}
-	if _, err := first.SourceBridge().IngestAgentSource(context.Background(), runtimeSourceTestAuthorization(scopeID, RuntimeBridgeOperationIngestAgentSource, RuntimeAuthorizationActionIngestAgentSource), envelope); err != nil {
-		_ = first.Close()
-		t.Fatal(err)
+	claimed := claimRuntimeSourceBuild(t, first.SourceBridge(), envelope, "embed", 2)
+	if _, err := first.InspectStore(context.Background()); err != nil {
+		t.Errorf("in-flight index failed data root inspection: %v", err)
 	}
 	if err := first.Close(); err != nil {
 		t.Fatal(err)
@@ -49,7 +66,7 @@ func TestCopiedCognitionOwnerRootReopensSnapshotIdentity(t *testing.T) {
 		}
 	})
 	inspection, err := second.SourceBridge().InspectAgentSource(context.Background(), runtimeSourceTestAuthorization(scopeID, RuntimeBridgeOperationSearchAgentSource, RuntimeAuthorizationActionSearchAgentSource), scopeID, snapshot)
-	if err != nil || inspection.Status != "building" || inspection.SnapshotIdentity != snapshot || inspection.PartitionIdentity != partition || inspection.UnitCount != 1 {
+	if err != nil || inspection.Status != "unavailable" || inspection.Generation != claimed.Generation+1 || inspection.EmbeddingIdentity != "" || inspection.EmbeddingDimension != 0 || inspection.SnapshotIdentity != snapshot || inspection.PartitionIdentity != partition || inspection.UnitCount != 1 {
 		t.Fatalf("copied Cognition owner state = %#v err=%v", inspection, err)
 	}
 }
@@ -73,28 +90,37 @@ func TestRuntimeSourceBridgeEmbeddingGatesReadySearchAndSnapshotIsolation(t *tes
 	worldRef := RuntimeSourceRef{Kind: "worldCore", WorldID: "world-1", RefID: "world-1", SchemaVersion: "realm.world-core/v1", ContentHash: strings.Repeat("d", 64)}
 	envelope := RuntimeSourceIngestionEnvelope{
 		ScopeID: scopeID, SnapshotIdentity: snapshot, PartitionIdentity: partition,
-		EmbeddingStatus: "building", CoverageCount: 2,
-		Omissions: []RuntimeSourceOmission{},
+		CoverageCount: 2,
+		Omissions:     []RuntimeSourceOmission{},
 		Units: []RuntimeSourceUnit{
 			{UnitID: "unit-biography", Category: "biography_event", SourcePath: "profile.biography", SourceRef: ref, Text: "Li Yong served as a Tang official and calligrapher.", ProvenanceRefs: []string{"cbdb:BIOG_MAIN:31592"}, Priority: 900},
 			{UnitID: "unit-world", Category: "world_setting_detail", SourcePath: "world.identity", SourceRef: worldRef, Text: "Tang literati world", ProvenanceRefs: []string{}, Priority: 500},
 		},
 	}
-	building, err := bridge.IngestAgentSource(context.Background(), auth, envelope)
-	if err != nil || building.Status != "building" || building.Generation != 1 || building.PartitionIdentity != partition || building.UnitCount != 2 || building.OmissionCount != 0 {
-		t.Fatalf("building outcome = %#v, err=%v", building, err)
+	building := claimRuntimeSourceBuild(t, bridge, envelope, "embed-profile-1", 3)
+	if building.Status != "building" || building.Generation != 2 || building.PartitionIdentity != partition || building.UnitCount != 2 || building.OmissionCount != 0 {
+		t.Fatalf("building outcome = %#v", building)
 	}
-	envelope.EmbeddingStatus = "ready"
 	envelope.Generation = building.Generation
 	envelope.EmbeddingIdentity = "embed-profile-1"
 	envelope.EmbeddingDimension = 3
+	envelope.EmbeddingStatus = " ready "
+	if _, err := bridge.IngestAgentSource(context.Background(), auth, envelope); err == nil {
+		t.Fatal("noncanonical status skipped vector validation")
+	}
+	envelope.EmbeddingStatus = "ready"
+	envelope.EmbeddingIdentity = "embed-profile-2"
 	envelope.Units[0].Embedding = []float64{1, 0, 0}
 	envelope.Units[1].Embedding = []float64{0, 1, 0}
+	if _, err := bridge.IngestAgentSource(context.Background(), auth, envelope); err == nil {
+		t.Fatal("a different embedding space completed the current build")
+	}
+	envelope.EmbeddingIdentity = "embed-profile-1"
 	ready, err := bridge.IngestAgentSource(context.Background(), auth, envelope)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ready.Status != "ready" || ready.Generation != 1 || ready.PartitionIdentity != partition || ready.UnitCount != 2 || ready.OmissionCount != 0 {
+	if ready.Status != "ready" || ready.Generation != building.Generation || ready.PartitionIdentity != partition || ready.UnitCount != 2 || ready.OmissionCount != 0 {
 		t.Fatalf("ready outcome = %#v", ready)
 	}
 	inspection, err := bridge.InspectAgentSource(context.Background(), runtimeSourceTestAuthorization(scopeID, RuntimeBridgeOperationSearchAgentSource, RuntimeAuthorizationActionSearchAgentSource), scopeID, snapshot)
@@ -139,18 +165,12 @@ func TestRuntimeSourceBridgeUnconfiguredIsNotNoHits(t *testing.T) {
 	auth := runtimeSourceTestAuthorization(scopeID, RuntimeBridgeOperationIngestAgentSource, RuntimeAuthorizationActionIngestAgentSource)
 	envelope := RuntimeSourceIngestionEnvelope{
 		ScopeID: scopeID, SnapshotIdentity: snapshot, PartitionIdentity: strings.Repeat("1", 64),
-		EmbeddingStatus: "building", CoverageCount: 1, Omissions: []RuntimeSourceOmission{},
+		EmbeddingStatus: "unconfigured", CoverageCount: 1, Omissions: []RuntimeSourceOmission{},
 		Units: []RuntimeSourceUnit{{UnitID: "unit-1", Category: "world_setting_detail", SourcePath: "world.identity", SourceRef: ref, Text: "world text", ProvenanceRefs: []string{}, Priority: 1}},
 	}
-	building, err := bridge.IngestAgentSource(context.Background(), auth, envelope)
-	if err != nil {
-		t.Fatal(err)
-	}
-	envelope.EmbeddingStatus = "unconfigured"
-	envelope.Generation = building.Generation
-	_, err = bridge.IngestAgentSource(context.Background(), auth, envelope)
-	if err != nil {
-		t.Fatal(err)
+	initial, err := bridge.IngestAgentSource(context.Background(), auth, envelope)
+	if err != nil || initial.Status != "unconfigured" || initial.Generation != 1 {
+		t.Fatalf("initial text ingestion = %#v, err=%v", initial, err)
 	}
 	out, err := bridge.SearchAgentSource(context.Background(), runtimeSourceTestAuthorization(scopeID, RuntimeBridgeOperationSearchAgentSource, RuntimeAuthorizationActionSearchAgentSource), scopeID, snapshot, "", "world", nil, 4)
 	if err != nil {
@@ -158,6 +178,27 @@ func TestRuntimeSourceBridgeUnconfiguredIsNotNoHits(t *testing.T) {
 	}
 	if out.Status != "unconfigured" || len(out.Units) != 0 {
 		t.Fatalf("unconfigured search = %#v", out)
+	}
+	envelope.EmbeddingStatus, envelope.Generation = "building", initial.Generation
+	envelope.EmbeddingIdentity, envelope.EmbeddingDimension = "old", 1
+	claimed, err := bridge.IngestAgentSource(context.Background(), auth, envelope)
+	if err != nil || claimed.Generation != 2 || claimed.Status != "building" {
+		t.Fatalf("build claim = %#v err=%v", claimed, err)
+	}
+	if _, err := bridge.IngestAgentSource(context.Background(), auth, envelope); err == nil {
+		t.Fatal("a stale request claimed a second build")
+	}
+	envelope.Generation = 0
+	if _, err := bridge.IngestAgentSource(context.Background(), auth, envelope); err == nil {
+		t.Fatal("a request without a generation superseded the current build")
+	}
+	if err := bridge.InvalidateAgentSourceIndex(context.Background(), auth, scopeID, snapshot, "", 0, "unconfigured"); err != nil {
+		t.Fatal(err)
+	}
+	envelope.Generation, envelope.EmbeddingStatus = claimed.Generation, "ready"
+	envelope.Units[0].Embedding = []float64{1}
+	if _, err := bridge.IngestAgentSource(context.Background(), auth, envelope); err == nil {
+		t.Fatal("late completion replaced invalidated index")
 	}
 }
 
@@ -175,7 +216,7 @@ func TestRuntimeSourceBridgeRejectsDuplicateIndexedOrOmittedPathCoverage(t *test
 	snapshot := strings.Repeat("2", 64)
 	ref := RuntimeSourceRef{Kind: "worldCore", WorldID: "world-1", RefID: "world-1", SchemaVersion: "realm.world-core/v1", ContentHash: strings.Repeat("3", 64)}
 	envelope := RuntimeSourceIngestionEnvelope{
-		ScopeID: scopeID, SnapshotIdentity: snapshot, PartitionIdentity: strings.Repeat("4", 64), EmbeddingStatus: "building", CoverageCount: 2,
+		ScopeID: scopeID, SnapshotIdentity: snapshot, PartitionIdentity: strings.Repeat("4", 64), EmbeddingStatus: "unavailable", CoverageCount: 2,
 		Units:     []RuntimeSourceUnit{{UnitID: "unit-1", Category: "world_setting_detail", SourcePath: "world.identity", SourceRef: ref, Text: "world text", ProvenanceRefs: []string{}, Priority: 1}},
 		Omissions: []RuntimeSourceOmission{{UnitID: "unit-2", Category: "world_setting_detail", SourcePath: "world.identity", SourceRef: ref, OmissionReason: "explicit_source_section_empty", ProvenanceRefs: []string{}}},
 	}
@@ -198,12 +239,16 @@ func TestRuntimeSourceBridgeRejectsInvalidProvenanceAndOverBoundSemanticText(t *
 	scopeID := "agent_source_invalid_provenance"
 	ref := RuntimeSourceRef{Kind: "worldCore", WorldID: "world-1", RefID: "world-1", SchemaVersion: "realm.world-core/v1", ContentHash: strings.Repeat("5", 64)}
 	base := RuntimeSourceIngestionEnvelope{
-		ScopeID: scopeID, SnapshotIdentity: strings.Repeat("6", 64), PartitionIdentity: strings.Repeat("7", 64), EmbeddingStatus: "building", CoverageCount: 1,
+		ScopeID: scopeID, SnapshotIdentity: strings.Repeat("6", 64), PartitionIdentity: strings.Repeat("7", 64), EmbeddingStatus: "unavailable", CoverageCount: 1,
 		Units:     []RuntimeSourceUnit{{UnitID: "unit-1", Category: "world_setting_detail", SourcePath: "world.identity", SourceRef: ref, Text: "world text", ProvenanceRefs: []string{}}},
 		Omissions: []RuntimeSourceOmission{},
 	}
 	auth := runtimeSourceTestAuthorization(scopeID, RuntimeBridgeOperationIngestAgentSource, RuntimeAuthorizationActionIngestAgentSource)
 	for name, mutate := range map[string]func(*RuntimeSourceIngestionEnvelope){
+		"omissions only": func(value *RuntimeSourceIngestionEnvelope) {
+			value.Units = []RuntimeSourceUnit{}
+			value.Omissions = []RuntimeSourceOmission{{UnitID: "omitted", Category: "world_setting_detail", SourcePath: "world.identity", SourceRef: ref, OmissionReason: "empty", ProvenanceRefs: []string{}}}
+		},
 		"nil refs": func(value *RuntimeSourceIngestionEnvelope) { value.Units[0].ProvenanceRefs = nil },
 		"duplicate refs": func(value *RuntimeSourceIngestionEnvelope) {
 			value.Units[0].ProvenanceRefs = []string{"ref-1", "ref-1"}

@@ -23,11 +23,8 @@ func runtimeSourceExactReadFixture(t *testing.T, status string) (*RuntimeSourceB
 	})
 	scope, snapshot, partition := "agent_source_exact", strings.Repeat("a", 64), strings.Repeat("b", 64)
 	unit := RuntimeSourceUnit{UnitID: "fixed-page", Category: "world_fact", SourcePath: "world.fact.page.0", SourceRef: RuntimeSourceRef{Kind: "worldEntity", WorldID: "world", RefID: "world:page", SchemaVersion: "entity/v1", ContentHash: strings.Repeat("c", 64)}, Text: "这是固定原文。\n第二句仍须原样保留。", ProvenanceRefs: []string{"realm:fixed-page"}, Priority: 100}
-	envelope := RuntimeSourceIngestionEnvelope{ScopeID: scope, SnapshotIdentity: snapshot, PartitionIdentity: partition, EmbeddingStatus: "building", CoverageCount: 1, Units: []RuntimeSourceUnit{unit}, Omissions: []RuntimeSourceOmission{}}
-	building, err := owner.SourceBridge().IngestAgentSource(context.Background(), runtimeSourceTestAuthorization(scope, RuntimeBridgeOperationIngestAgentSource, RuntimeAuthorizationActionIngestAgentSource), envelope)
-	if err != nil {
-		t.Fatal(err)
-	}
+	envelope := RuntimeSourceIngestionEnvelope{ScopeID: scope, SnapshotIdentity: snapshot, PartitionIdentity: partition, CoverageCount: 1, Units: []RuntimeSourceUnit{unit}, Omissions: []RuntimeSourceOmission{}}
+	building := claimRuntimeSourceBuild(t, owner.SourceBridge(), envelope, "embed", 2)
 	if status != "building" {
 		envelope.Generation, envelope.EmbeddingStatus = building.Generation, status
 		if status == "ready" {
@@ -138,7 +135,7 @@ func TestRuntimeSourceExactReadKeepsBodyBeforeDescriptors(t *testing.T) {
 	evidence := body
 	evidence.UnitID, evidence.Category, evidence.SourcePath, evidence.Text, evidence.Priority = "evidence", "source_evidence", "entity.evidence", `{"completeness":"complete"}`, 900
 	units := []RuntimeSourceUnit{body, assets, evidence, identity}
-	envelope := RuntimeSourceIngestionEnvelope{ScopeID: request.ScopeID, SnapshotIdentity: request.SnapshotIdentity, PartitionIdentity: request.PartitionIdentity, EmbeddingStatus: "building", CoverageCount: 4, Units: units, Omissions: []RuntimeSourceOmission{}}
+	envelope := RuntimeSourceIngestionEnvelope{ScopeID: request.ScopeID, SnapshotIdentity: request.SnapshotIdentity, PartitionIdentity: request.PartitionIdentity, EmbeddingStatus: "unconfigured", CoverageCount: 4, Units: units, Omissions: []RuntimeSourceOmission{}}
 	if _, err := bridge.IngestAgentSource(context.Background(), runtimeSourceTestAuthorization(request.ScopeID, RuntimeBridgeOperationIngestAgentSource, RuntimeAuthorizationActionIngestAgentSource), envelope); err != nil {
 		t.Fatal(err)
 	}

@@ -19,8 +19,8 @@ func (b *SQLiteBackend) InspectRuntimeSourceStore(ctx context.Context) (RuntimeS
 	var hasScopes, invalid bool
 	if err := b.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM runtime_source_scope LIMIT 1), EXISTS(SELECT 1 FROM runtime_source_scope
 		WHERE generation <= 0
-		   OR (status = 'ready' AND (embedding_identity = '' OR embedding_dimension <= 0))
-		   OR (status <> 'ready' AND (embedding_identity <> '' OR embedding_dimension <> 0)) LIMIT 1)`).Scan(&hasScopes, &invalid); err != nil {
+		   OR (status IN ('building','ready') AND (embedding_identity = '' OR embedding_dimension <= 0))
+		   OR (status NOT IN ('building','ready') AND (embedding_identity <> '' OR embedding_dimension <> 0)) LIMIT 1)`).Scan(&hasScopes, &invalid); err != nil {
 		return RuntimeSourceStoreInspection{}, fmt.Errorf("storage: inspect runtime source scope structure: %w", err)
 	}
 	if invalid {

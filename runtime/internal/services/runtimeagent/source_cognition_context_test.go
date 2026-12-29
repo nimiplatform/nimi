@@ -5,14 +5,18 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unicode/utf8"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aiconfig"
+	"github.com/nimiplatform/nimi/runtime/internal/config"
 	cognitionservice "github.com/nimiplatform/nimi/runtime/internal/services/cognition"
 )
 
@@ -344,6 +348,34 @@ func TestPublicChatSourceCognitionValidatesBoundOutcomeAndPreservesNoResult(t *t
 	}
 }
 
+func TestSourceCognitionTimeoutPreservesExactBodyInTurn(t *testing.T) {
+	snapshot := agentTurnContextTestSnapshot(t, "worldCharacter")
+	source := sourceCognitionTestTurnView(t, snapshot)
+	unit := cognitionUnitsFromPartition(sourceCognitionTestPartition(t, snapshot))[0]
+	unit.SelectionBasis, unit.MatchedTerm = "source_ref", unit.SourceRef.RefID
+	bridge := &sourceCognitionBridgeStub{search: cognitionservice.AgentSourceOutcome{
+		Status: "timeout", ExactStatus: "ready", GenerationStatus: "ready", Generation: 2,
+		PartitionIdentity: source.Partition.PartitionHash, UnitCount: source.Partition.UnitCount, OmissionCount: source.Partition.OmissionCount,
+		Units: []cognitionservice.AgentSourceUnit{unit},
+	}}
+	runtime := publicChatRuntime{svc: &Service{sourceCognitionBridge: bridge}}
+	input := agentTurnContextTestInput(t, "worldCharacter")
+	input.Cognition = runtime.retrieveLocalAgentSourceCognition(context.Background(), "owner-1", snapshot.LocalAgentRef, source, agentTurnCurrentUserInput{Text: "tell me about " + unit.MatchedTerm}, nil, nil, nil, publicChatAvailableActions{})
+	compiled, err := compileAgentTurnContext(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest := compiled.Manifest.Cognition
+	if manifest.AdapterStatus != "unavailable" || manifest.ExactStatus != "ready" || manifest.IncludedUnitCount != 1 || len(manifest.Selections) != 1 || manifest.Selections[0].SemanticScore != nil {
+		t.Fatalf("timed out semantic read lost its exact body: %+v", manifest)
+	}
+	bridge.search.Units[0].Text += " unverified"
+	result := runtime.retrieveLocalAgentSourceCognition(context.Background(), "owner-1", snapshot.LocalAgentRef, source, agentTurnCurrentUserInput{Text: "tell me about " + unit.MatchedTerm}, nil, nil, nil, publicChatAvailableActions{})
+	if result.SelectionStatus != "no_result" || len(result.Candidates) != 0 {
+		t.Fatalf("unverified body survived timeout: %+v", result)
+	}
+}
+
 func TestActiveSourceCognitionRebuildReplaysSingularSnapshotPartition(t *testing.T) {
 	snapshot := agentTurnContextTestSnapshot(t, "worldCharacter")
 	partition := sourceCognitionTestPartition(t, snapshot)
@@ -358,7 +390,7 @@ func TestActiveSourceCognitionRebuildReplaysSingularSnapshotPartition(t *testing
 			return snapshot, true, nil
 		},
 	}
-	if err := svc.rebuildActiveSourceCognition(context.Background(), "owner-1"); err != nil {
+	if err := svc.rebuildSourceCognition(context.Background(), sourceCognitionWork{accountID: "owner-1", localAgentRef: snapshot.LocalAgentRef, snapshotHash: snapshot.SnapshotHash}); err != nil {
 		t.Fatal(err)
 	}
 	if seen := bridge.ingestObservation(); seen.calls != 1 || seen.snapshot != snapshot.SnapshotHash || seen.partition != snapshot.Partition.PartitionHash || seen.unitCount != len(partition.CognitionUnits) || seen.omissionsNil {
@@ -395,10 +427,10 @@ func TestSettingSourceCognitionBridgePreservesReadyGeneration(t *testing.T) {
 	lifecycleCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	svc := &Service{
-		agents:                          map[string]*agentEntry{snapshot.LocalAgentRef: {Agent: &runtimev1.LocalAgentRecord{LocalAgentRef: snapshot.LocalAgentRef, OwnerUserId: "owner-1", LifecycleStatus: runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_ACTIVE, SourceContextStatus: localAgentSourceContextStatusV2(snapshot)}}},
-		publicChatSourceSnapshotResolve: func(context.Context, string) (localAgentSourceSnapshotV2, bool, error) { return snapshot, true, nil },
-		sourceCognitionLifecycleCtx:     lifecycleCtx,
-		sourceCognitionJobs:             make(map[string]bool),
+		agents:                      map[string]*agentEntry{snapshot.LocalAgentRef: {Agent: &runtimev1.LocalAgentRecord{LocalAgentRef: snapshot.LocalAgentRef, OwnerUserId: "owner-1", LifecycleStatus: runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_ACTIVE, SourceContextStatus: localAgentSourceContextStatusV2(snapshot)}}},
+		turnSourceViews:             map[string]localAgentTurnSourceViewV1{snapshot.LocalAgentRef: sourceCognitionTestTurnView(t, snapshot)},
+		sourceCognitionLifecycleCtx: lifecycleCtx,
+		sourceCognitionJobs:         make(map[string]bool),
 	}
 	svc.SetSourceCognitionBridge(bridge)
 	svc.sourceCognitionWG.Wait()
@@ -440,51 +472,166 @@ func TestSettingSourceCognitionBridgeReplaysZeroReadyGeneration(t *testing.T) {
 	}
 }
 
-func TestSourceCognitionConfigChangeRetainsForceDuringActiveReplay(t *testing.T) {
-	snapshot := agentTurnContextTestSnapshot(t, "worldCharacter")
-	bridge := &sourceCognitionBridgeStub{inspectOutcome: cognitionservice.AgentSourceOutcome{
-		Status: "ready", ScopeID: sourceCognitionScopeID(snapshot.LocalAgentRef), SnapshotIdentity: snapshot.SnapshotHash,
-		PartitionIdentity: snapshot.Partition.PartitionHash, Generation: 3,
-		UnitCount: snapshot.Partition.UnitCount, OmissionCount: snapshot.Partition.OmissionCount,
-	}}
-	lifecycleCtx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	entered := make(chan struct{}, 1)
-	release := make(chan struct{})
-	svc := &Service{
-		sourceCognitionBridge: bridge,
-		agents: map[string]*agentEntry{snapshot.LocalAgentRef: {Agent: &runtimev1.LocalAgentRecord{
-			LocalAgentRef: snapshot.LocalAgentRef, OwnerUserId: "owner-1",
-			LifecycleStatus: runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_ACTIVE, SourceContextStatus: localAgentSourceContextStatusV2(snapshot),
-		}}},
-		publicChatSourceSnapshotResolve: func(ctx context.Context, _ string) (localAgentSourceSnapshotV2, bool, error) {
-			select {
-			case entered <- struct{}{}:
-			default:
+func TestSourceCognitionMaterializationBuildsOnlyOnSemanticDemand(t *testing.T) {
+	for _, vector := range []string{"world-character", "persona-character"} {
+		t.Run(vector, func(t *testing.T) {
+			svc, _, closeService := openRealmSourceMaterializationServiceTest(t, vector)
+			defer closeService()
+			svc.SetAIConfigStore(aiconfig.NewMemoryStore())
+			svc.SetMachineLocalExecutionResolver(sharedAIConfigLocalResolver{})
+			ctx, request := realmSourceMaterializationServiceTestRequest(t, vector, "lazy-source-"+vector)
+			accountID := request.GetContext().GetSubjectUserId()
+			owner, err := cognitionservice.NewV1Owner(nil, config.Config{LocalStatePath: filepath.Join(t.TempDir(), "runtime.db")})
+			if err != nil {
+				t.Fatal(err)
 			}
-			select {
-			case <-release:
-				return snapshot, true, nil
-			case <-ctx.Done():
-				return localAgentSourceSnapshotV2{}, false, ctx.Err()
+			defer func() {
+				if err := owner.Close(); err != nil {
+					t.Error(err)
+				}
+			}()
+			var builds, queries atomic.Int32
+			var blocked atomic.Bool
+			started, release := make(chan struct{}, 1), make(chan struct{})
+			owner.SetAgentSourceEmbeddingExecutor(cognitionservice.AgentSourceEmbeddingExecutor{
+				Describe: func(ctx context.Context, account string) cognitionservice.AgentSourceEmbeddingSpace {
+					cfg, _, _, err := svc.readSharedLocalAgentAIConfig(ctx, account)
+					if err != nil || sharedLocalAgentTextEmbedIntent(cfg) == nil {
+						return cognitionservice.AgentSourceEmbeddingSpace{Status: "unconfigured"}
+					}
+					if blocked.Load() {
+						return cognitionservice.AgentSourceEmbeddingSpace{Status: "unavailable"}
+					}
+					return cognitionservice.AgentSourceEmbeddingSpace{Status: "ready", Identity: "space", Dimension: 2}
+				},
+				Execute: func(ctx context.Context, account, agent string, texts []string, purpose, expectedSpace string) (cognitionservice.AgentSourceEmbeddingExecution, error) {
+					if err := svc.AuthorizeSourceEmbeddingTarget(account, agent); err != nil {
+						return cognitionservice.AgentSourceEmbeddingExecution{}, err
+					}
+					if purpose == "retrieval-document" {
+						builds.Add(1)
+						select {
+						case started <- struct{}{}:
+						default:
+						}
+						select {
+						case <-release:
+						case <-ctx.Done():
+							return cognitionservice.AgentSourceEmbeddingExecution{}, ctx.Err()
+						}
+					} else {
+						queries.Add(1)
+					}
+					vectors := make([][]float64, len(texts))
+					for i := range vectors {
+						vectors[i] = []float64{1, 0}
+					}
+					return cognitionservice.AgentSourceEmbeddingExecution{Status: "ready", Identity: expectedSpace, Dimension: 2, Vectors: vectors}, nil
+				},
+			})
+			svc.SetSourceCognitionBridge(owner)
+			rev := "0"
+			configure := func(enabled bool) {
+				t.Helper()
+				capabilities := []*runtimev1.AIConfigCapabilityIntent{sharedLocalIntent("text.generate")}
+				if enabled {
+					capabilities = append(capabilities, sharedLocalIntent("text.embed"))
+				}
+				cfgCtx, cfgRequest := sharedAIConfigTestContext(accountID, "nimi.desktop")
+				saved, err := svc.OverwriteSharedLocalAgentAIConfig(cfgCtx, &runtimev1.OverwriteSharedLocalAgentAIConfigRequest{Context: cfgRequest, ExpectedRevision: rev, Capabilities: capabilities})
+				if err != nil || !saved.GetCommitted() {
+					t.Fatalf("save config = %+v %v", saved, err)
+				}
+				rev = saved.GetRevision()
 			}
-		},
-		sourceCognitionLifecycleCtx: lifecycleCtx,
-	}
-	svc.scheduleSourceCognitionRebuild("owner-1", snapshot.LocalAgentRef, false)
-	select {
-	case <-entered:
-	case <-time.After(2 * time.Second):
-		t.Fatal("startup source replay did not enter")
-	}
-	// A saved embedding change must rotate the old ready generation even when
-	// its startup validation is still running. Repeated requests can coalesce.
-	svc.scheduleActiveSourceCognitionRebuild(context.Background(), "owner-1", true)
-	svc.scheduleActiveSourceCognitionRebuild(context.Background(), "owner-1", true)
-	close(release)
-	svc.sourceCognitionWG.Wait()
-	if seen := bridge.ingestObservation(); seen.calls != 1 {
-		t.Fatalf("embedding configuration force was lost or duplicated during replay: ingestCalls=%d", seen.calls)
+			initialStatus := "unconfigured"
+			if vector == "persona-character" {
+				configure(true)
+				initialStatus = "unavailable"
+			}
+			response, err := svc.MaterializeRealmSource(ctx, request)
+			assertRealmSourceMaterializationSuccess(t, response, err, vector)
+			ref := response.GetLocalAgentRef()
+			view, ok := svc.turnSourceView(ref)
+			if !ok {
+				t.Fatal("materialized turn view missing")
+			}
+			state := func() cognitionservice.AgentSourceOutcome {
+				t.Helper()
+				out, err := owner.InspectAgentSource(ctx, accountID, sourceCognitionScopeID(ref), view.SnapshotHash)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return out
+			}
+			initial := state()
+			svc.SetSourceCognitionBridge(owner)
+			svc.sourceCognitionWG.Wait()
+			if restored := state(); initial.Status != initialStatus || restored.Generation != initial.Generation || restored.Status != initial.Status {
+				t.Fatalf("startup rotated source generation: initial=%+v restored=%+v", initial, restored)
+			}
+			lookup := func(text string) agentTurnCognitionInput {
+				return svc.publicChatRuntime().retrieveLocalAgentSourceCognition(ctx, accountID, ref, view, agentTurnCurrentUserInput{Text: text}, nil, nil, nil, publicChatAvailableActions{})
+			}
+			exact := view.CognitionUnitBindings[0].SourceRef.RefID
+			if initialStatus == "unconfigured" {
+				if out := lookup("tell me more about " + exact); out.AdapterStatus != "unconfigured" || out.ExactStatus != "ready" {
+					t.Fatalf("unconfigured lookup = %+v", out)
+				}
+				configure(true)
+			}
+			blocked.Store(true)
+			if out := lookup("tell me more about " + exact); out.AdapterStatus != "unavailable" || out.ExactStatus != "ready" {
+				t.Fatalf("blocked lookup = %+v", out)
+			}
+			svc.sourceCognitionWG.Wait()
+			blocked.Store(false)
+			if out := lookup(exact); out.ExactStatus != "ready" || len(out.Candidates) == 0 {
+				t.Fatalf("direct lookup = %+v", out)
+			}
+			svc.sourceCognitionWG.Wait()
+			if builds.Load() != 0 || queries.Load() != 0 || state().Status != "unavailable" {
+				t.Fatalf("unexpected execution before semantic turn: builds=%d queries=%d state=%+v", builds.Load(), queries.Load(), state())
+			}
+			results := make(chan agentTurnCognitionInput, 6)
+			for range cap(results) {
+				go func() { results <- lookup("tell me more about " + exact) }()
+			}
+			for range cap(results) {
+				select {
+				case result := <-results:
+					if result.ExactStatus != "ready" || len(result.Candidates) == 0 || result.Candidates[0].HasSemanticScore {
+						t.Fatalf("first turn lost exact text = %+v", result)
+					}
+				case <-time.After(3 * time.Second):
+					t.Fatal("first turn waited for embedding")
+				}
+			}
+			svc.sourceCognitionWG.Wait()
+			select {
+			case <-started:
+			case <-time.After(2 * time.Second):
+				t.Fatal("no build started")
+			}
+			if state().Status != "building" || builds.Load() != 1 || queries.Load() != 0 {
+				t.Fatalf("concurrent requests started %d builds and %d queries", builds.Load(), queries.Load())
+			}
+			close(release)
+			deadline := time.Now().Add(3 * time.Second)
+			for state().Status != "ready" {
+				if time.Now().After(deadline) {
+					t.Fatalf("build did not finish: %+v", state())
+				}
+				time.Sleep(time.Millisecond * 10)
+			}
+			if got := lookup("a semantic question"); got.AdapterStatus != "ready" || builds.Load() != 1 || queries.Load() != 1 {
+				t.Fatalf("next query = %+v builds=%d queries=%d", got, builds.Load(), queries.Load())
+			}
+			configure(false)
+			if got := lookup("tell me more about " + exact); state().Status != "unconfigured" || got.ExactStatus != "ready" || len(got.Candidates) == 0 || got.Candidates[0].HasSemanticScore || builds.Load() != 1 || queries.Load() != 1 {
+				t.Fatalf("removing configuration lost exact text or dispatched inference: %+v", got)
+			}
+		})
 	}
 }
 
@@ -590,6 +737,14 @@ func (s *sourceCognitionBridgeStub) ingestObservation() sourceIngestObservation 
 	return s.seen
 }
 
+func (s *sourceCognitionBridgeStub) BuildAgentSource(context.Context, string, string, string, string, string, []cognitionservice.AgentSourceUnit, []cognitionservice.AgentSourceOmission, cognitionservice.AgentSourceBuild) error {
+	return errors.New("unexpected index build")
+}
+
+func (s *sourceCognitionBridgeStub) InvalidateAgentSourceIndex(context.Context, string, string, string) error {
+	return nil
+}
+
 func (s *sourceCognitionBridgeStub) IngestAgentSource(_ context.Context, _, _, scopeID, snapshot, partition string, units []cognitionservice.AgentSourceUnit, omissions []cognitionservice.AgentSourceOmission) (cognitionservice.AgentSourceOutcome, error) {
 	s.mu.Lock()
 	s.seen = sourceIngestObservation{calls: s.seen.calls + 1, snapshot: snapshot, partition: partition, unitCount: len(units), omissionsNil: omissions == nil}
@@ -600,7 +755,7 @@ func (s *sourceCognitionBridgeStub) IngestAgentSource(_ context.Context, _, _, s
 		default:
 		}
 	}
-	return cognitionservice.AgentSourceOutcome{Status: "building", ScopeID: scopeID, SnapshotIdentity: snapshot, PartitionIdentity: partition, Generation: 1, UnitCount: uint32(len(units)), OmissionCount: uint32(len(omissions))}, nil
+	return cognitionservice.AgentSourceOutcome{Status: "unconfigured", ScopeID: scopeID, SnapshotIdentity: snapshot, PartitionIdentity: partition, Generation: 1, UnitCount: uint32(len(units)), OmissionCount: uint32(len(omissions))}, nil
 }
 
 func (s *sourceCognitionBridgeStub) SearchAgentSource(_ context.Context, _, _, scopeID, snapshot string, _ cognitionservice.AgentSourceQuery) (cognitionservice.AgentSourceOutcome, error) {

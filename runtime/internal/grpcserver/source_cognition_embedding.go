@@ -17,32 +17,37 @@ import (
 // Source Cognition shares the canonical AI execution contract, while retaining
 // its own corpus and generation lifecycle. Capture all batches before dispatch.
 func newAgentSourceEmbeddingExecutor(agentSvc *runtimeagentservice.Service, aiSvc *aiservice.Service) cognitionservice.AgentSourceEmbeddingExecutor {
-	return func(ctx context.Context, accountID, localAgentRef string, texts []string, requestedPurpose string) (cognitionservice.AgentSourceEmbeddingExecution, error) {
-		if err := agentSvc.AuthorizeSourceEmbeddingTarget(accountID, localAgentRef); err != nil {
-			return cognitionservice.AgentSourceEmbeddingExecution{Status: "failure"}, err
-		}
-		ctx = cognitionMemoryEmbeddingExecutionContext(ctx, accountID)
-		description, err := aiSvc.DescribeMemoryEmbedding(ctx)
-		if err != nil {
-			return cognitionservice.AgentSourceEmbeddingExecution{Status: sourceCognitionEmbeddingFailureStatus(err)}, err
-		}
-		purpose, purposeErr := cognitionTextEmbeddingPurpose(requestedPurpose)
-		if purposeErr != nil {
-			return cognitionservice.AgentSourceEmbeddingExecution{Status: "failure"}, purposeErr
-		}
-		_, raw, err := aiSvc.CaptureMemoryEmbedding(ctx, texts, description.SpaceID, aiservice.EmbeddingOwner{Kind: "source", AgentRef: localAgentRef, OperationID: "source_embed_" + ulid.Make().String()}, purpose)
-		if err != nil {
-			return cognitionservice.AgentSourceEmbeddingExecution{Status: sourceCognitionEmbeddingFailureStatus(err)}, err
-		}
-		result, err := aiSvc.ExecuteMemoryEmbedding(ctx, raw)
-		if err != nil {
-			// Source owns the capture even if execution fails before claiming a Job.
-			if cleanupErr := aiSvc.DiscardMemoryEmbedding(context.WithoutCancel(ctx), raw); cleanupErr != nil {
-				err = errors.Join(err, fmt.Errorf("discard source embedding capture: %w", cleanupErr))
+	return cognitionservice.AgentSourceEmbeddingExecutor{
+		Describe: func(ctx context.Context, accountID string) cognitionservice.AgentSourceEmbeddingSpace {
+			description, err := aiSvc.DescribeMemoryEmbedding(cognitionMemoryEmbeddingExecutionContext(ctx, accountID))
+			if err != nil {
+				return cognitionservice.AgentSourceEmbeddingSpace{Status: sourceCognitionEmbeddingFailureStatus(err)}
 			}
-			return cognitionservice.AgentSourceEmbeddingExecution{Status: sourceCognitionEmbeddingFailureStatus(err)}, err
-		}
-		return cognitionservice.AgentSourceEmbeddingExecution{Status: "ready", Identity: result.SpaceID, Dimension: result.Dimension, Vectors: result.Vectors}, nil
+			return cognitionservice.AgentSourceEmbeddingSpace{Status: "ready", Identity: description.SpaceID, Dimension: description.Dimension}
+		},
+		Execute: func(ctx context.Context, accountID, localAgentRef string, texts []string, requestedPurpose, expectedSpaceID string) (cognitionservice.AgentSourceEmbeddingExecution, error) {
+			if err := agentSvc.AuthorizeSourceEmbeddingTarget(accountID, localAgentRef); err != nil {
+				return cognitionservice.AgentSourceEmbeddingExecution{Status: "failure"}, err
+			}
+			ctx = cognitionMemoryEmbeddingExecutionContext(ctx, accountID)
+			purpose, purposeErr := cognitionTextEmbeddingPurpose(requestedPurpose)
+			if purposeErr != nil {
+				return cognitionservice.AgentSourceEmbeddingExecution{Status: "failure"}, purposeErr
+			}
+			_, raw, err := aiSvc.CaptureMemoryEmbedding(ctx, texts, expectedSpaceID, aiservice.EmbeddingOwner{Kind: "source", AgentRef: localAgentRef, OperationID: "source_embed_" + ulid.Make().String()}, purpose)
+			if err != nil {
+				return cognitionservice.AgentSourceEmbeddingExecution{Status: sourceCognitionEmbeddingFailureStatus(err)}, err
+			}
+			result, err := aiSvc.ExecuteMemoryEmbedding(ctx, raw)
+			if err != nil {
+				// Source owns the capture even if execution fails before claiming a Job.
+				if cleanupErr := aiSvc.DiscardMemoryEmbedding(context.WithoutCancel(ctx), raw); cleanupErr != nil {
+					err = errors.Join(err, fmt.Errorf("discard source embedding capture: %w", cleanupErr))
+				}
+				return cognitionservice.AgentSourceEmbeddingExecution{Status: sourceCognitionEmbeddingFailureStatus(err)}, err
+			}
+			return cognitionservice.AgentSourceEmbeddingExecution{Status: "ready", Identity: result.SpaceID, Dimension: result.Dimension, Vectors: result.Vectors}, nil
+		},
 	}
 }
 

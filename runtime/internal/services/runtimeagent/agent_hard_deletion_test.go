@@ -503,12 +503,13 @@ func TestSourceCognitionIngestSerializesWithAgentTermination(t *testing.T) {
 	}
 	svc.mu.RLock()
 	ownerUserID := svc.agents[localAgentRef].Agent.GetOwnerUserId()
+	snapshotHash := svc.agents[localAgentRef].Agent.GetSourceContextStatus().GetSnapshotHash()
 	svc.mu.RUnlock()
 	bridge := newLifecycleBlockingSourceCognitionBridge()
 	svc.sourceCognitionBridge = bridge
 	rebuildDone := make(chan error, 1)
 	go func() {
-		rebuildDone <- svc.rebuildSourceCognition(ctx, ownerUserID, localAgentRef, true)
+		rebuildDone <- svc.rebuildSourceCognition(ctx, sourceCognitionWork{accountID: ownerUserID, localAgentRef: localAgentRef, snapshotHash: snapshotHash, repairText: true})
 	}()
 	select {
 	case <-bridge.ingestStarted:
@@ -517,7 +518,7 @@ func TestSourceCognitionIngestSerializesWithAgentTermination(t *testing.T) {
 	}
 	if svc.mu.TryLock() {
 		svc.mu.Unlock()
-		t.Fatal("source Cognition building commit did not hold the Agent lifecycle read lock")
+		t.Fatal("source Cognition text commit did not hold the Agent lifecycle read lock")
 	}
 	terminateDone := make(chan error, 1)
 	go func() {
@@ -552,6 +553,7 @@ func TestSourceCognitionIngestSerializesWithAgentTermination(t *testing.T) {
 }
 
 type lifecycleBlockingSourceCognitionBridge struct {
+	sourceCognitionBridgeStub
 	ingestStarted chan struct{}
 	ingestRelease chan struct{}
 	deleteCalled  chan struct{}
@@ -571,7 +573,7 @@ func (b *lifecycleBlockingSourceCognitionBridge) IngestAgentSource(_ context.Con
 	b.mu.Lock()
 	b.scopePresent = true
 	b.mu.Unlock()
-	return cognitionservice.AgentSourceOutcome{Status: "building", ScopeID: scopeID, SnapshotIdentity: snapshot, PartitionIdentity: partition, Generation: 1, UnitCount: uint32(len(units)), OmissionCount: uint32(len(omissions))}, nil
+	return cognitionservice.AgentSourceOutcome{Status: "unconfigured", ScopeID: scopeID, SnapshotIdentity: snapshot, PartitionIdentity: partition, Generation: 1, UnitCount: uint32(len(units)), OmissionCount: uint32(len(omissions))}, nil
 }
 
 func (b *lifecycleBlockingSourceCognitionBridge) SearchAgentSource(context.Context, string, string, string, string, cognitionservice.AgentSourceQuery) (cognitionservice.AgentSourceOutcome, error) {
