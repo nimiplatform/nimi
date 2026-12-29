@@ -301,10 +301,17 @@ message LocalAppAgentReference {
 message ListLocalAppAgentReferencesRequest {
   optional bool personal_only = 1;
 }
+enum PersonalAgentPreparation {
+  PERSONAL_AGENT_PREPARATION_UNSPECIFIED = 0;
+  PERSONAL_AGENT_PREPARATION_PREPARING = 1;
+  PERSONAL_AGENT_PREPARATION_UNAVAILABLE = 2;
+}
 message ListLocalAppAgentReferencesResponse {
   repeated LocalAppAgentReference references = 1;
   // Absent until the first choice. An empty value means the user unpinned.
   optional string pinned_agent_binding = 2;
+  // Personal inventory only. Reading the inventory never starts preparation.
+  optional PersonalAgentPreparation preparation = 3;
 }
 message SetPersonalAgentPinRequest {
   // Current handle, or empty to clear the account's pin on this host.

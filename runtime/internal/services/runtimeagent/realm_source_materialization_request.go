@@ -24,9 +24,10 @@ const (
 )
 
 type realmSourceMaterializationRequestV3 struct {
-	AccountID string
-	RequestID string
-	SourceRef sourceMaterializationCharacterSourceRefV3
+	AccountID  string
+	RequestID  string
+	SourceRef  sourceMaterializationCharacterSourceRefV3
+	initialPin bool
 }
 
 func validateRealmSourceMaterializationRequestV3(ctx context.Context, req *runtimev1.MaterializeRealmSourceRequest) (realmSourceMaterializationRequestV3, error) {

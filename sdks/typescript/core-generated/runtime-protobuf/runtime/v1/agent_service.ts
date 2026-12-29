@@ -1058,6 +1058,12 @@ export interface ListLocalAppAgentReferencesResponse {
      * @generated from protobuf field: optional string pinned_agent_binding = 2
      */
     pinnedAgentBinding?: string;
+    /**
+     * Personal inventory only. Reading the inventory never starts preparation.
+     *
+     * @generated from protobuf field: optional nimi.runtime.v1.PersonalAgentPreparation preparation = 3
+     */
+    preparation?: PersonalAgentPreparation;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.SetPersonalAgentPinRequest
@@ -3918,6 +3924,23 @@ export enum ConversationAnchorStatus {
      * @generated from protobuf enum value: CONVERSATION_ANCHOR_STATUS_CLOSED = 2;
      */
     CLOSED = 2
+}
+/**
+ * @generated from protobuf enum nimi.runtime.v1.PersonalAgentPreparation
+ */
+export enum PersonalAgentPreparation {
+    /**
+     * @generated from protobuf enum value: PERSONAL_AGENT_PREPARATION_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: PERSONAL_AGENT_PREPARATION_PREPARING = 1;
+     */
+    PREPARING = 1,
+    /**
+     * @generated from protobuf enum value: PERSONAL_AGENT_PREPARATION_UNAVAILABLE = 2;
+     */
+    UNAVAILABLE = 2
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.LocalAppAgentIntroductionTopicKind
@@ -7057,7 +7080,8 @@ class ListLocalAppAgentReferencesResponse$Type extends MessageType<ListLocalAppA
     constructor() {
         super("nimi.runtime.v1.ListLocalAppAgentReferencesResponse", [
             { no: 1, name: "references", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LocalAppAgentReference },
-            { no: 2, name: "pinned_agent_binding", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
+            { no: 2, name: "pinned_agent_binding", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "preparation", kind: "enum", opt: true, T: () => ["nimi.runtime.v1.PersonalAgentPreparation", PersonalAgentPreparation, "PERSONAL_AGENT_PREPARATION_"] }
         ]);
     }
     create(value?: PartialMessage<ListLocalAppAgentReferencesResponse>): ListLocalAppAgentReferencesResponse {
@@ -7078,6 +7102,9 @@ class ListLocalAppAgentReferencesResponse$Type extends MessageType<ListLocalAppA
                 case /* optional string pinned_agent_binding */ 2:
                     message.pinnedAgentBinding = reader.string();
                     break;
+                case /* optional nimi.runtime.v1.PersonalAgentPreparation preparation */ 3:
+                    message.preparation = reader.int32();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -7096,6 +7123,9 @@ class ListLocalAppAgentReferencesResponse$Type extends MessageType<ListLocalAppA
         /* optional string pinned_agent_binding = 2; */
         if (message.pinnedAgentBinding !== undefined)
             writer.tag(2, WireType.LengthDelimited).string(message.pinnedAgentBinding);
+        /* optional nimi.runtime.v1.PersonalAgentPreparation preparation = 3; */
+        if (message.preparation !== undefined)
+            writer.tag(3, WireType.Varint).int32(message.preparation);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

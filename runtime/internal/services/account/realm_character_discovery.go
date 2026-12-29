@@ -45,19 +45,13 @@ func (s *Service) ListRealmCharacterSources(ctx context.Context, accountID, quer
 }
 
 func (s *Service) GetRealmCharacterSource(ctx context.Context, accountID string, ref RealmSourceMaterializationSourceRefV3) (RealmCharacterDiscoveryItem, error) {
-	expected, err := realmSourceMaterializationSourceRefJSON(ref)
+	operationCtx, cancel := context.WithTimeout(ctx, realmUnaryDefaultTimeout)
+	defer cancel()
+	credential, err := s.captureRealmSourceMaterializationCredential(operationCtx, accountID)
 	if err != nil {
 		return RealmCharacterDiscoveryItem{}, err
 	}
-	body, err := json.Marshal(map[string]any{"sourceRef": expected})
-	if err != nil {
-		return RealmCharacterDiscoveryItem{}, err
-	}
-	raw, err := s.readRealmCharacterDiscovery(ctx, accountID, realmCharacterPublicAvatarOperationID, realmUnaryRequestJSON{Body: body})
-	if err != nil {
-		return RealmCharacterDiscoveryItem{}, err
-	}
-	card, err := decodeRealmCharacterPublicSource(raw, expected)
+	card, err := s.readExactRealmCharacterPublicCard(operationCtx, credential, ref)
 	if err != nil {
 		return RealmCharacterDiscoveryItem{}, err
 	}
@@ -120,6 +114,10 @@ func (s *Service) readRealmCharacterDiscovery(ctx context.Context, accountID, op
 	if err != nil {
 		return "", err
 	}
+	return s.readRealmCharacterWithCredential(ctx, credential, operationID, request)
+}
+
+func (s *Service) readRealmCharacterWithCredential(ctx context.Context, credential realmSourceMaterializationCredentialLease, operationID string, request realmUnaryRequestJSON) (string, error) {
 	operation, ok := realmBrokerOperations[operationID]
 	if !ok {
 		return "", fmt.Errorf("public character catalog unavailable")
@@ -137,6 +135,9 @@ func (s *Service) readRealmCharacterDiscovery(ctx context.Context, accountID, op
 		client = &copy
 	}
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	if err := s.RevalidateRealmSourceMaterializationAccount(ctx, credential.lease); err != nil {
+		return "", err
+	}
 	result := s.doRealmUnaryHTTP(ctx, client, target, operation, request, credential.bearer)
 	if result.err != nil {
 		return "", result.err

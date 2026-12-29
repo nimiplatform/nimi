@@ -216,7 +216,7 @@ func realmCharacterPublicAvatarTestSourceRef() RealmSourceMaterializationSourceR
 
 func TestPublicSourceRevisionResolutionKeepsIdentityAndPublicationGuards(t *testing.T) {
 	for _, kind := range []string{"worldCharacter", "personaCharacter"} {
-		for _, invalid := range []string{"", "world", "binding", "hash", "withdrawn", "race"} {
+		for _, invalid := range []string{"", "world", "binding", "hash", "private", "unlisted", "system", "unknown", "withdrawn", "race"} {
 			t.Run(kind+"/"+invalid, func(t *testing.T) {
 				pinned := realmCharacterPublicAvatarTestSourceRef()
 				pinned.Kind = kind
@@ -249,6 +249,10 @@ func TestPublicSourceRevisionResolutionKeepsIdentityAndPublicationGuards(t *test
 							}
 						case "hash":
 							record["sourceHash"] = "invalid"
+						case "private", "unlisted", "system", "unknown":
+							record["visibility"] = invalid
+						default:
+							record["visibility"] = "public"
 						}
 						_ = json.NewEncoder(w).Encode(record)
 						return
@@ -278,6 +282,16 @@ func TestPublicSourceRevisionResolutionKeepsIdentityAndPublicationGuards(t *test
 				svc := newRealmUnaryHarnessService(t, server.URL)
 				completeLogin(t, svc)
 				avatar, err := svc.ResolveRealmCharacterPublicAvatar(context.Background(), "acct-1", pinned)
+				if invalid == "private" || invalid == "unlisted" || invalid == "system" {
+					if err != nil || avatar != nil || calls != 1 {
+						t.Fatalf("non-public avatar = %v, err = %v, requests = %d", avatar, err, calls)
+					}
+					intro, err := svc.ResolveRealmCharacterPublicIntroduction(t.Context(), "acct-1", pinned)
+					if err != nil || intro != nil || calls != 2 {
+						t.Fatalf("non-public introduction = %v, err = %v, requests = %d", intro, err, calls)
+					}
+					return
+				}
 				if invalid == "" && (err != nil || avatar == nil) {
 					t.Fatalf("current publication failed: %v", err)
 				}
@@ -287,7 +301,7 @@ func TestPublicSourceRevisionResolutionKeepsIdentityAndPublicationGuards(t *test
 				if pinned.SourceHash != strings.Repeat("a", 64) {
 					t.Fatal("pinned source changed")
 				}
-				if (invalid == "world" || invalid == "binding" || invalid == "hash") && calls != 1 {
+				if (invalid == "world" || invalid == "binding" || invalid == "hash" || invalid == "unknown") && calls != 1 {
 					t.Fatal("invalid identity reached public card")
 				}
 			})

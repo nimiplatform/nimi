@@ -112,9 +112,9 @@ units:
         target: definition.nimi.runtime.agent-participation.conversation-anchor-plane
   - id: rule.nimi.runtime.agent-participation.r004
     kind: rule
-    title: Home can preselect a character without a platform default LocalAgent
+    title: Home uses a personal pin without a platform default LocalAgent
     modality: must_not
-    statement: Runtime, Desktop, Avatar, Home or an App infers a platform-wide current or default LocalAgent, takes a display name or list position as the selected identity, or accepts a raw localAgentId in a formal App or SDK operation. The visible Home preselection of the official nimi character is a product choice only. It requires explicit user intent, normal source acquisition where needed and a fresh session-scoped handle for the actual turn.
+    statement: Runtime, Desktop, Avatar, Home or an App infers a platform-wide current or default LocalAgent, takes a display name or list position as the selected identity, or accepts a raw localAgentId in a formal App or SDK operation. A personal pin, including a first-use pin, applies only to that account and host. Sending a turn requires explicit user intent and a fresh session-scoped handle.
     condition: Whenever a surface selects a LocalAgent or attaches to its conversation.
     failure: Require a current session-scoped agentHandle for each operation selecting a partner, keep Runtime-internal identity private, and reject a platform default, first-party selector exception or caller-authored raw identity.
     relations:

@@ -96,7 +96,7 @@ func (s *Service) ResolveDesktopAgentReference(ctx context.Context, req *runtime
 	if item.LocalAgentID != req.GetLocalAgentRef() {
 		return nil, localAppAgentAccessDenied()
 	}
-	item.AvatarURL, _ = s.localAppAgentDisplayAvatarURL(ctx, decision.AccountID, item.LocalAgentID, sourceHash)
+	item.AvatarURL, _ = s.localAppAgentDisplayAvatarURL(ctx, decision.AccountID, item.LocalAgentID, sourceHash, false)
 	references, valid := projectLocalAppAgentReferences(decision, []accountservice.LocalAgentOwnerProjection{item})
 	if !valid {
 		return nil, localAppAgentAccessDenied()

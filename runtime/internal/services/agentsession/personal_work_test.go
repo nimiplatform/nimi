@@ -675,6 +675,14 @@ func TestPersonalWorkOverviewReceiverAndAttentionOnlyChanges(t *testing.T) {
 	if offline := next(5); len(offline.UpsertedSessions) != 1 || offline.UpsertedSessions[0].GetReceiverOnline() {
 		t.Fatalf("disconnect: %v", offline)
 	}
+	svc.NotifyPersonalInventoryChanged("another-account")
+	svc.NotifyPersonalInventoryChanged("acct-1")
+	if delta := next(6); !delta.GetInventoryChanged() || delta.FullBaseline || len(delta.UpsertedSessions) != 0 {
+		t.Fatalf("inventory-only notification: %v", delta)
+	}
+	if len(stream.snapshot()) != 6 {
+		t.Fatal("another account triggered a refresh")
+	}
 	cancel()
 	if err := <-done; err != context.Canceled {
 		t.Fatal(err)

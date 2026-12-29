@@ -362,6 +362,12 @@ export enum NormalMapConvention {
   DIRECTX = 2,
 }
 
+export enum PersonalAgentPreparation {
+  UNSPECIFIED = 0,
+  PREPARING = 1,
+  UNAVAILABLE = 2,
+}
+
 export enum RealmAttachmentDisplayKind {
   UNSPECIFIED = 0,
   IMAGE = 1,

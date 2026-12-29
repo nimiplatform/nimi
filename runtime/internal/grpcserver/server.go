@@ -1252,6 +1252,9 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 		})
 	}
 	constructed = true
+	if agentSessionSvc != nil {
+		agentSvc.StartPersonalAgentPreinstall(accountSvc, agentSessionSvc.NotifyPersonalInventoryChanged)
+	}
 	startProductionAgentSessionBackgroundWork(agentSessionSvc)
 	remoteAccessSvc.Start()
 	return s, nil

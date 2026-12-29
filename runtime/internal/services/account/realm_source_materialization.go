@@ -41,6 +41,59 @@ type RealmSourceMaterializationAccountLease struct {
 	Generation uint64
 }
 
+// RealmSourceSession distinguishes trusted local sign-in from an uninterrupted
+// online session. Observer notifications can coalesce across a reconnect.
+type RealmSourceSession struct {
+	RealmSourceMaterializationAccountLease
+	OnlineSince uint64
+}
+
+func (s *Service) updateRealmSourceOnlineSinceLocked(reason runtimev1.AccountReasonCode) {
+	switch {
+	case !s.authenticatedRuntimeIdentity || !s.onlineAccessTokenLiveLocked() || strings.TrimSpace(s.material.RefreshToken) == "" ||
+		reason == runtimev1.AccountReasonCode_ACCOUNT_REASON_CODE_REFRESH_RETRY_DEFERRED:
+		s.realmSourceOnlineSince = 0
+	case s.state == runtimev1.AccountSessionState_ACCOUNT_SESSION_STATE_REFRESH_PENDING:
+		// A routine rotation of live credentials is the same online session.
+	case s.state != runtimev1.AccountSessionState_ACCOUNT_SESSION_STATE_AUTHENTICATED:
+		s.realmSourceOnlineSince = 0
+	case s.realmSourceOnlineSince == 0:
+		s.realmSourceOnlineSince = s.nextSequence
+	}
+}
+
+func (s *Service) CurrentRealmSourceSession() RealmSourceSession {
+	if !s.isActivated() {
+		return RealmSourceSession{}
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.currentRealmSourceSessionLocked()
+}
+
+func (s *Service) currentRealmSourceSessionLocked() RealmSourceSession {
+	if _, revision := s.projectedAccountAuthorizationLocked(); revision == "" {
+		return RealmSourceSession{}
+	}
+	session := RealmSourceSession{RealmSourceMaterializationAccountLease: RealmSourceMaterializationAccountLease{
+		AccountID: s.projection.GetAccountId(), Generation: s.accountGeneration,
+	}}
+	if s.onlineAccessTokenLiveLocked() && strings.TrimSpace(s.material.RefreshToken) != "" &&
+		strings.TrimSpace(s.material.AccountID) == session.AccountID {
+		session.OnlineSince = s.realmSourceOnlineSince
+	}
+	return session
+}
+
+func (s *Service) WithCurrentRealmSourceSession(ctx context.Context, session RealmSourceSession, commit func() error) error {
+	return s.WithCurrentRealmSourceMaterializationAccount(ctx, session.RealmSourceMaterializationAccountLease, func() error {
+		if session.OnlineSince == 0 || session.OnlineSince != s.realmSourceOnlineSince {
+			return ErrRealmSourceMaterializationAccountLease
+		}
+		return commit()
+	})
+}
+
 type RealmSourceMaterializationWorldEntityRefV3 struct {
 	WorldID  string
 	EntityID string
@@ -187,12 +240,8 @@ func (s *Service) WithCurrentRealmSourceMaterializationAccount(ctx context.Conte
 // Online Realm source materialization requires a live, unexpired online access
 // token, but natural access-token expiry never revokes local sign-in identity.
 func (s *Service) validateRealmSourceMaterializationAccountLocked(lease RealmSourceMaterializationAccountLease) error {
-	if s.state != runtimev1.AccountSessionState_ACCOUNT_SESSION_STATE_AUTHENTICATED ||
-		!s.authenticatedRuntimeIdentity ||
-		!s.onlineAccessTokenLiveLocked() ||
-		s.accountGeneration != lease.Generation ||
-		s.projection == nil ||
-		strings.TrimSpace(s.projection.GetAccountId()) != lease.AccountID {
+	session := s.currentRealmSourceSessionLocked()
+	if session.OnlineSince == 0 || session.RealmSourceMaterializationAccountLease != lease {
 		return ErrRealmSourceMaterializationAccountLease
 	}
 	return nil
@@ -203,20 +252,21 @@ func (s *Service) captureRealmSourceMaterializationCredential(ctx context.Contex
 	if s == nil || !s.isActivated() || accountID == "" || accountID != requestedAccountID {
 		return realmSourceMaterializationCredentialLease{}, ErrRealmSourceMaterializationAccountLease
 	}
-	_, reason, ok, err := s.realmUnaryAccessToken(ctx, nil)
+	_, generation, reason, ok, err := s.realmUnaryCredential(ctx)
 	if err != nil || (!ok && reason == runtimev1.AccountReasonCode_ACCOUNT_REASON_CODE_REFRESH_RETRY_DEFERRED) {
 		return realmSourceMaterializationCredentialLease{}, fmt.Errorf("%w: refresh current Realm bearer", ErrRealmSourceMaterializationUnavailable)
 	}
 	if !ok {
 		return realmSourceMaterializationCredentialLease{}, ErrRealmSourceMaterializationAccountLease
 	}
+	lease := RealmSourceMaterializationAccountLease{AccountID: accountID, Generation: generation}
 	s.mu.RLock()
-	if s.state != runtimev1.AccountSessionState_ACCOUNT_SESSION_STATE_AUTHENTICATED || !s.authenticatedRuntimeIdentity || !s.onlineAccessTokenLiveLocked() || s.accountGeneration == 0 || s.projection == nil || strings.TrimSpace(s.projection.GetAccountId()) != accountID || strings.TrimSpace(s.material.AccountID) != accountID {
+	if err := s.validateRealmSourceMaterializationAccountLocked(lease); err != nil {
 		s.mu.RUnlock()
-		return realmSourceMaterializationCredentialLease{}, ErrRealmSourceMaterializationAccountLease
+		return realmSourceMaterializationCredentialLease{}, err
 	}
 	credential := realmSourceMaterializationCredentialLease{
-		lease:   RealmSourceMaterializationAccountLease{AccountID: accountID, Generation: s.accountGeneration},
+		lease:   lease,
 		baseURL: s.realmBaseURL,
 		bearer:  s.material.AccessToken,
 	}

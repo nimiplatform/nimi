@@ -128,6 +128,7 @@ func (s *Service) newEventLocked(eventType runtimev1.AccountEventType, reason ru
 	s.nextSequence++
 	if eventType == runtimev1.AccountEventType_ACCOUNT_EVENT_TYPE_ACCOUNT_STATUS {
 		s.stateReason = reason
+		s.updateRealmSourceOnlineSinceLocked(reason)
 		s.rebuildRefreshTimerLocked()
 		s.notifyStateObserversLocked()
 	}

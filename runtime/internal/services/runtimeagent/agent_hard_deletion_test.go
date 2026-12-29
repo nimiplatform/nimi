@@ -324,11 +324,16 @@ func TestTerminateAgentHardDeletesProjectionAndCognitionBank(t *testing.T) {
 	if memories, err := owner.ListMemories(ctx, targetBankRef, true); err != nil || len(memories) != 1 {
 		t.Fatalf("target Cognition bank precondition: memories=%+v err=%v", memories, err)
 	}
+	var changedAccount string
+	svc.personalPreinstall.notify = func(accountID string) { changedAccount = accountID }
 	if _, err := svc.TerminateAgent(ctx, &runtimev1.TerminateAgentRequest{
 		Context: testRuntimeAgentIdentityContext(runtimeSourceRef),
 		Reason:  "agent friend removed",
 	}); err != nil {
 		t.Fatalf("TerminateAgent: %v", err)
+	}
+	if changedAccount != testRuntimeAgentIdentityContext(runtimeSourceRef).OwnerUserId {
+		t.Fatalf("deletion notified wrong personal inventory: %q", changedAccount)
 	}
 	for i, id := range anchorIDs {
 		var anchors, turns int
@@ -503,12 +508,12 @@ func TestSourceCognitionIngestSerializesWithAgentTermination(t *testing.T) {
 	}
 	svc.mu.RLock()
 	ownerUserID := svc.agents[localAgentRef].Agent.GetOwnerUserId()
+	snapshotHash := svc.agents[localAgentRef].Agent.GetSourceContextStatus().GetSnapshotHash()
 	svc.mu.RUnlock()
 	bridge := newLifecycleBlockingSourceCognitionBridge()
 	svc.sourceCognitionBridge = bridge
 	rebuildDone := make(chan error, 1)
 	go func() {
-	snapshotHash := svc.agents[localAgentRef].Agent.GetSourceContextStatus().GetSnapshotHash()
 		rebuildDone <- svc.rebuildSourceCognition(ctx, sourceCognitionWork{accountID: ownerUserID, localAgentRef: localAgentRef, snapshotHash: snapshotHash, repairText: true})
 	}()
 	select {
@@ -553,12 +558,12 @@ func TestSourceCognitionIngestSerializesWithAgentTermination(t *testing.T) {
 }
 
 type lifecycleBlockingSourceCognitionBridge struct {
+	sourceCognitionBridgeStub
 	ingestStarted chan struct{}
 	ingestRelease chan struct{}
 	deleteCalled  chan struct{}
 	startOnce     sync.Once
 	deleteOnce    sync.Once
-	sourceCognitionBridgeStub
 	mu            sync.Mutex
 	scopePresent  bool
 }

@@ -313,6 +313,7 @@ type Service struct {
 	projection                   *runtimev1.AccountProjection
 	material                     AccountMaterial
 	accountGeneration            uint64
+	realmSourceOnlineSince       uint64
 	accountGenerationInvalidated chan struct{}
 	authorizationRevision        string
 	authenticatedRuntimeIdentity bool

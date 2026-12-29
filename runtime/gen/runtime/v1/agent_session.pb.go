@@ -2930,8 +2930,10 @@ type SessionOverviewDelta struct {
 	AttentionItems         []*PendingAttentionRecord `protobuf:"bytes,5,rep,name=attention_items,json=attentionItems,proto3" json:"attention_items,omitempty"`
 	CarrierOnline          bool                      `protobuf:"varint,6,opt,name=carrier_online,json=carrierOnline,proto3" json:"carrier_online,omitempty"`
 	ActivePcCarrierAppId   string                    `protobuf:"bytes,7,opt,name=active_pc_carrier_app_id,json=activePcCarrierAppId,proto3" json:"active_pc_carrier_app_id,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// Re-read this account's personal inventory. No partner identifiers cross the stream.
+	InventoryChanged *bool `protobuf:"varint,8,opt,name=inventory_changed,json=inventoryChanged,proto3,oneof" json:"inventory_changed,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *SessionOverviewDelta) Reset() {
@@ -3011,6 +3013,13 @@ func (x *SessionOverviewDelta) GetActivePcCarrierAppId() string {
 		return x.ActivePcCarrierAppId
 	}
 	return ""
+}
+
+func (x *SessionOverviewDelta) GetInventoryChanged() bool {
+	if x != nil && x.InventoryChanged != nil {
+		return *x.InventoryChanged
+	}
+	return false
 }
 
 type SubscribeBrainSessionEventsRequest struct {
@@ -5423,7 +5432,7 @@ const file_runtime_v1_agent_session_proto_rawDesc = "" +
 	"\x10include_archived\x18\x02 \x01(\bR\x0fincludeArchived\x12,\n" +
 	"\x12after_overview_seq\x18\x03 \x01(\x04R\x10afterOverviewSeq\x12(\n" +
 	"\rpersonal_only\x18\x04 \x01(\bH\x00R\fpersonalOnly\x88\x01\x01B\x10\n" +
-	"\x0e_personal_only\"\x9b\x03\n" +
+	"\x0e_personal_only\"\xe3\x03\n" +
 	"\x14SessionOverviewDelta\x12!\n" +
 	"\foverview_seq\x18\x01 \x01(\x04R\voverviewSeq\x12#\n" +
 	"\rfull_baseline\x18\x02 \x01(\bR\ffullBaseline\x12O\n" +
@@ -5431,7 +5440,9 @@ const file_runtime_v1_agent_session_proto_rawDesc = "" +
 	"\x19removed_work_session_refs\x18\x04 \x03(\tR\x16removedWorkSessionRefs\x12P\n" +
 	"\x0fattention_items\x18\x05 \x03(\v2'.nimi.runtime.v1.PendingAttentionRecordR\x0eattentionItems\x12%\n" +
 	"\x0ecarrier_online\x18\x06 \x01(\bR\rcarrierOnline\x126\n" +
-	"\x18active_pc_carrier_app_id\x18\a \x01(\tR\x14activePcCarrierAppId\"\xa7\x01\n" +
+	"\x18active_pc_carrier_app_id\x18\a \x01(\tR\x14activePcCarrierAppId\x120\n" +
+	"\x11inventory_changed\x18\b \x01(\bH\x00R\x10inventoryChanged\x88\x01\x01B\x14\n" +
+	"\x12_inventory_changed\"\xa7\x01\n" +
 	"\"SubscribeBrainSessionEventsRequest\x12(\n" +
 	"\x10work_session_ref\x18\x01 \x01(\tR\x0eworkSessionRef\x12\x1b\n" +
 	"\tafter_seq\x18\x02 \x01(\x03R\bafterSeq\x12(\n" +
@@ -5871,6 +5882,7 @@ func file_runtime_v1_agent_session_proto_init() {
 	file_runtime_v1_agent_session_proto_msgTypes[30].OneofWrappers = []any{}
 	file_runtime_v1_agent_session_proto_msgTypes[32].OneofWrappers = []any{}
 	file_runtime_v1_agent_session_proto_msgTypes[36].OneofWrappers = []any{}
+	file_runtime_v1_agent_session_proto_msgTypes[37].OneofWrappers = []any{}
 	file_runtime_v1_agent_session_proto_msgTypes[38].OneofWrappers = []any{}
 	file_runtime_v1_agent_session_proto_msgTypes[40].OneofWrappers = []any{}
 	file_runtime_v1_agent_session_proto_msgTypes[62].OneofWrappers = []any{

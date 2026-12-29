@@ -82,6 +82,7 @@ type Service struct {
 	realmCharacterPublicAvatar               realmCharacterPublicAvatarResolver
 	realmCharacterPublicIntroduction         realmCharacterPublicIntroductionResolver
 	realmCharacterDiscovery                  realmCharacterDiscoveryReader
+	personalPreinstall                       personalAgentPreinstall
 	localAppIngressRevalidator               localAppIngressRevalidator
 	localAppWorkExecutions                   map[string]*localAppWorkExecution
 	localAppWorkActiveByAgent                map[string]string
@@ -99,10 +100,10 @@ type Service struct {
 	agentRealtimeAI                          agentRealtimeAIExecutor
 	agentRealtimeSessions                    map[string]*localAppAgentRealtimeSession
 	localAppAgentDisplayAvatarCacheMu        sync.Mutex
-	localAppAgentDisplayAvatarCache          map[localAppAgentDisplayAvatarCacheKey]localAppAgentDisplayAvatarCacheEntry
-	localAppAgentDisplayAvatarLookups        map[localAppAgentDisplayAvatarCacheKey]*localAppAgentDisplayAvatarLookup
+	localAppAgentDisplayAvatarCache          map[localAppAgentAvatarCacheKey]localAppAgentDisplayAvatarCacheEntry
+	localAppAgentDisplayAvatarLookups        map[localAppAgentAvatarCacheKey]*localAppAgentDisplayAvatarLookup
 	localAppAgentAvatarCacheMu               sync.Mutex
-	localAppAgentAvatarCache                 map[localAppAgentAvatarCacheKey]string
+	localAppAgentAvatarCache                 map[localAppAgentAvatarCacheKey]localAppAgentAvatarCacheEntry
 	localAppAgentAvatarLookups               map[localAppAgentAvatarCacheKey]*localAppAgentAvatarLookup
 	voiceAssetResolverMu                     sync.RWMutex
 	voiceAssetResolver                       VoiceAssetResolver
@@ -294,10 +295,14 @@ func (s *Service) Close() {
 		}
 		s.cognitionMemoryDrainMu.Unlock()
 		s.sourceCognitionLifecycleMu.Lock()
+		stopPreinstall := s.personalPreinstall.stop
 		if s.sourceCognitionLifecycleCancel != nil {
 			s.sourceCognitionLifecycleCancel()
 		}
 		s.sourceCognitionLifecycleMu.Unlock()
+		if stopPreinstall != nil {
+			stopPreinstall()
+		}
 		s.sourceCognitionWG.Wait()
 		s.cognitionMemoryWG.Wait()
 		s.StopLifeFrameLoop()
@@ -311,6 +316,21 @@ func (s *Service) Close() {
 
 func (s *Service) isClosed() bool {
 	return s == nil || s.closed.Load() || s.dataRootHandoffClosed.Load()
+}
+
+// Source lookups must drain alongside source ingestion during a data-root handoff.
+func (s *Service) startAgentSourceWork(work func(context.Context)) bool {
+	s.sourceCognitionLifecycleMu.Lock()
+	defer s.sourceCognitionLifecycleMu.Unlock()
+	if s.isClosed() || s.sourceCognitionLifecycleCtx == nil {
+		return false
+	}
+	s.sourceCognitionWG.Add(1)
+	go func(ctx context.Context) {
+		defer s.sourceCognitionWG.Done()
+		work(ctx)
+	}(s.sourceCognitionLifecycleCtx)
+	return true
 }
 
 func (s *Service) SetAuditStore(store *auditlog.Store) {
