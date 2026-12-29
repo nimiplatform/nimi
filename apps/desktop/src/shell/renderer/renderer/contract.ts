@@ -5,6 +5,7 @@ import type {
 } from '@nimiplatform/kit/shell/renderer/host';
 
 import type { NimiNavigationResult } from '@nimiplatform/kit/core/navigation';
+import type { NimiRealmRealtimeMessage } from '@nimiplatform/sdk/app';
 import type { AppAttentionState } from '../app-shell/providers/app-attention-state.js';
 import type {
   NimiManagedConnectorCredentialAcquisitionHost,
@@ -107,11 +108,14 @@ export interface DesktopRendererCommandPort {
 }
 
 export type ChatInboxRefresh = { readonly kind: 'ready' } | { readonly kind: 'chat'; readonly chatId: string };
+export type ChatRealtimeUpdate =
+  | { readonly chatId: string; readonly messageId: string }
+  | { readonly chatId: string; readonly messages: readonly NimiRealmRealtimeMessage[]; readonly unreadCount: number };
 
 export interface DesktopRendererEventPort {
   connectChatRealtimeSync(input: {
     readonly queryClient: QueryClient;
-    readonly onMessageRecalled?: (recall: { chatId: string; messageId: string }) => Promise<void>;
+    readonly onChatUpdate?: (update: ChatRealtimeUpdate) => Promise<void>;
     /** Ready precedes the authoritative list refetch, allowing recovery to survive a failed read. */
     readonly onInboxRefreshed?: (refresh: ChatInboxRefresh) => Promise<void>;
   }): { selectChat(chatId: string | null): void; dispose(): void };

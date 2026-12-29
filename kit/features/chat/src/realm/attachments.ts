@@ -36,7 +36,13 @@ export function resolveRealmMessageText(
   if (payload && 'attachment' in payload && payload.attachment.unavailable) {
     return text ? `${text}\n${attachmentUnavailableLabel}` : attachmentUnavailableLabel;
   }
-  return text || (payload && 'content' in payload ? normalizeString(payload.content) : resolveRealmChatAttachmentPreviewText(payload));
+  if (text || !payload) return text;
+  if ('content' in payload) return normalizeString(payload.content);
+  if ('url' in payload) return normalizeString(payload.title) || payload.url;
+  if ('userId' in payload) {
+    return normalizeString(payload.snapshot?.displayName) || `@${normalizeString(payload.snapshot?.handle) || payload.userId}`;
+  }
+  return resolveRealmChatAttachmentPreviewText(payload);
 }
 
 export function resolveRealmChatAttachmentPreviewText(payload: unknown): string {

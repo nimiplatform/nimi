@@ -7,7 +7,8 @@ import { useAppStoreApi } from '../../app-shell/providers/app-store.js';
 import { captureAccountActionScope } from '../../app-shell/providers/account-action-scope.js';
 import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
 import { RelationshipActionsMenu } from '../relationship/relationship-actions-menu.js';
-import { applyChatRecall } from './data/chat-recall.js';
+import { chatQueryKeys } from './data/chat-query.js';
+import { applyChatUpdate } from './data/chat-update.js';
 
 const RECALL_WINDOW_MS = 3 * 60 * 1000;
 
@@ -58,12 +59,10 @@ export function OwnMessageActions({ message }: { message: RealmChatTimelineMessa
       else await chats.recallMessage({ path }, { signal: scope.signal });
       if (!scope.isCurrent()) return;
       setAction(null);
-      if (action === 'recall') await applyChatRecall(queries, sdk.offline, scope, path);
+      if (action === 'recall') await applyChatUpdate(queries, sdk.offline, scope, path);
       if (!scope.isCurrent()) return;
-      await Promise.all([
-        queries.invalidateQueries({ queryKey: ['messages', message.chatId] }),
-        queries.invalidateQueries({ queryKey: ['chats'] }),
-      ]);
+      const keys = chatQueryKeys(scope, message.chatId);
+      await Promise.all(Object.values(keys).map(queryKey => queries.invalidateQueries({ queryKey })));
     } catch (cause) {
       if (scope.isCurrent()) {
         const expired = action === 'recall' && (Date.now() > deadline || /after 3 minutes/i.test(cause instanceof Error ? cause.message : ''));

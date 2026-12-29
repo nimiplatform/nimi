@@ -42,12 +42,13 @@ type AccountProvider interface {
 
 type Service struct {
 	runtimev1.UnimplementedRuntimeRealmRealtimeServiceServer
-	logger     *slog.Logger
-	accounts   AccountProvider
-	httpClient *http.Client
-	lifetime   context.Context
-	cancel     context.CancelFunc
-	opening    chan struct{}
+	logger      *slog.Logger
+	accounts    AccountProvider
+	httpClient  *http.Client
+	lifetime    context.Context
+	cancel      context.CancelFunc
+	opening     chan struct{}
+	subscribing chan struct{}
 
 	mu         sync.Mutex
 	closed     bool
@@ -61,7 +62,6 @@ type realmConnection struct {
 	driver           *socketIOClient
 	ctx              context.Context
 	cancel           context.CancelFunc
-	openMu           sync.Mutex
 	presenceMu       sync.Mutex
 	presenceRevision map[string]uint64
 }
@@ -87,18 +87,27 @@ const (
 	realmSubscriptionInbox
 )
 
+// A ready frame binds acknowledgements to one socket and remote session.
+// The server may reuse a session ID when it accepts a resume token.
+type chatAckTarget struct {
+	driver    *socketIOClient
+	sessionID string
+}
+
 type realmSubscription struct {
 	mu              sync.Mutex
 	id              string
 	kind            realmSubscriptionKind
 	chatID          string
+	driver          *socketIOClient
 	remoteSessionID string
 	resumeToken     string
 	lastCursor      uint64
 	highestSeen     uint64
 	lastAckCursor   uint64
+	ackTarget       *chatAckTarget
 	sequence        uint64
-	cancelRecovery  context.CancelFunc
+	recovery        *chatRecovery
 	snapshotPending bool
 	remoteOpening   bool
 	stream          *realtimecore.Stream[*runtimev1.SubscribeRealmRealtimeEventsResponse]
@@ -117,6 +126,7 @@ func New(logger *slog.Logger, accounts AccountProvider) *Service {
 		httpClient: accountservice.NewRealmHTTPClient(15 * time.Second),
 		channels:   make(map[string]*realmChannel),
 		lifetime:   lifetime, cancel: cancel, opening: make(chan struct{}, 1),
+		subscribing: make(chan struct{}, 1),
 	}
 }
 
@@ -172,7 +182,7 @@ func (s *Service) ListRealmChats(ctx context.Context, req *runtimev1.ListRealmCh
 		return nil, grpcerr.WithReasonCode(codes.DataLoss, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
 	if response.StatusCode != http.StatusOK {
-		return nil, realmChatListHTTPError(response.StatusCode)
+		return nil, realmChatHTTPError(response.StatusCode)
 	}
 	var result wireChatListResult
 	if err := decodeStrictJSON(body, &result); err != nil {
@@ -185,7 +195,7 @@ func (s *Service) ListRealmChats(ctx context.Context, req *runtimev1.ListRealmCh
 	return projected, nil
 }
 
-func realmChatListHTTPError(statusCode int) error {
+func realmChatHTTPError(statusCode int) error {
 	switch statusCode {
 	case http.StatusUnauthorized:
 		return grpcerr.WithReasonCode(codes.Unauthenticated, runtimev1.ReasonCode_AUTH_TOKEN_INVALID)
@@ -301,13 +311,6 @@ func (s *Service) SubscribeRealmRealtimeEvents(req *runtimev1.SubscribeRealmReal
 	default:
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
-	channel.mu.Lock()
-	if channel.closed {
-		channel.mu.Unlock()
-		return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_REALM_UNAVAILABLE)
-	}
-	channel.subscriptions[subscriptionID] = subscription
-	channel.mu.Unlock()
 	cleanup := true
 	defer func() {
 		if cleanup {
@@ -315,15 +318,8 @@ func (s *Service) SubscribeRealmRealtimeEvents(req *runtimev1.SubscribeRealmReal
 		}
 	}()
 
-	if subscription.kind == realmSubscriptionChat || subscription.kind == realmSubscriptionInbox {
-		if err := s.openRemoteChatSubscription(stream.Context(), channel, subscription); err != nil {
-			return err
-		}
-	} else {
-		_ = coreStream.Transition(channel.generation, realtimecore.LifecycleReady)
-		if err := s.publishControl(channel, subscription, runtimev1.RealtimeLifecycle_REALTIME_LIFECYCLE_READY, ""); err != nil {
-			return err
-		}
+	if err := s.startSubscription(stream.Context(), channel, subscription); err != nil {
+		return err
 	}
 	reader, release, err := coreStream.ClaimReader()
 	if err != nil {
@@ -368,28 +364,34 @@ func (s *Service) AckRealmRealtimeEvents(ctx context.Context, req *runtimev1.Ack
 		subscription.mu.Unlock()
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
+	target := subscription.ackTarget
+	if target == nil || target.driver != s.remoteDriver() {
+		subscription.mu.Unlock()
+		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_REALM_UNAVAILABLE)
+	}
 	if req.GetCursor() <= subscription.lastAckCursor {
 		subscription.mu.Unlock()
 		return &runtimev1.AckRealmRealtimeEventsResponse{Ack: &runtimev1.Ack{Ok: true}}, nil
 	}
-	remoteSessionID := subscription.remoteSessionID
 	subscription.mu.Unlock()
 	operationCtx, cancel := context.WithTimeout(ctx, realmOperationTimeout)
 	defer cancel()
-	response, err := s.emitRemoteAck(operationCtx, "chat:event.ack", map[string]any{
-		"chatId": subscription.chatID, "sessionId": remoteSessionID, "ackSeq": req.GetCursor(),
+	response, err := target.driver.emitOperation(operationCtx, "chat:event.ack", map[string]any{
+		"chatId": subscription.chatID, "sessionId": target.sessionID, "ackSeq": req.GetCursor(),
 	})
-	if err != nil {
+	subscription.mu.Lock()
+	defer subscription.mu.Unlock()
+	// Neither success nor a rejection for an earlier ready belongs to the
+	// replacement session. Its owner will confirm progress after the next ready.
+	if err != nil || target != subscription.ackTarget || target.driver != s.remoteDriver() {
 		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_REALM_UNAVAILABLE)
 	}
 	if response.Status != "ok" {
 		return nil, realmOperationError(response)
 	}
-	subscription.mu.Lock()
 	if req.GetCursor() > subscription.lastAckCursor {
 		subscription.lastAckCursor = req.GetCursor()
 	}
-	subscription.mu.Unlock()
 	return &runtimev1.AckRealmRealtimeEventsResponse{Ack: &runtimev1.Ack{Ok: true}}, nil
 }
 
@@ -443,47 +445,70 @@ func (s *Service) Close() {
 	}
 }
 
-func (s *Service) openRemoteChatSubscription(ctx context.Context, channel *realmChannel, subscription *realmSubscription) error {
+func (s *Service) startSubscription(ctx context.Context, channel *realmChannel, subscription *realmSubscription) error {
+	// Register on exactly one side of the driver swap and restore pass. A
+	// cancelled selection waiting behind another open must never reach Realm.
+	select {
+	case s.subscribing <- struct{}{}:
+		defer func() { <-s.subscribing }()
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-s.lifetime.Done():
+		return realmOpeningError(errRealmConnectionClosed)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	channel.mu.Lock()
 	s.mu.Lock()
 	remote := s.remote
+	valid := remote != nil && remote.lease.AccountID == channel.accountID && remote.lease.Generation == channel.accountGeneration
 	s.mu.Unlock()
-	if remote == nil {
+	if !valid {
+		channel.mu.Unlock()
 		return grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_REALM_UNAVAILABLE)
 	}
-	remote.openMu.Lock()
-	defer remote.openMu.Unlock()
-	subscription.mu.Lock()
-	subscription.remoteOpening = true
-	subscription.mu.Unlock()
-	defer func() {
-		subscription.mu.Lock()
-		subscription.remoteOpening = false
-		subscription.mu.Unlock()
-	}()
-	operationCtx, cancel := context.WithTimeout(ctx, realmOperationTimeout)
-	defer cancel()
-	event, payload := "chat:session.open", map[string]any{"chatId": subscription.chatID}
-	if subscription.kind == realmSubscriptionInbox {
-		event, payload = "chat:inbox.open", map[string]any{}
+	if channel.closed {
+		channel.mu.Unlock()
+		return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_REALM_UNAVAILABLE)
 	}
-	response, err := s.emitRemoteAck(operationCtx, event, payload)
+	channel.subscriptions[subscription.id] = subscription
+	channel.mu.Unlock()
+	driver := remote.driver
+	if driver.isClosed() {
+		_ = subscription.stream.Transition(channel.generation, realtimecore.LifecycleReconnecting)
+		return s.publishControl(channel, subscription, runtimev1.RealtimeLifecycle_REALTIME_LIFECYCLE_RECONNECTING, "reconnecting")
+	}
+	if subscription.kind == realmSubscriptionPresence {
+		_ = subscription.stream.Transition(channel.generation, realtimecore.LifecycleReady)
+		return s.publishControl(channel, subscription, runtimev1.RealtimeLifecycle_REALTIME_LIFECYCLE_READY, "")
+	}
+	binding := subscriptionBinding{channel, subscription}
+	event, payload, active := binding.beginOpen(driver)
+	if !active {
+		return nil
+	}
+	operationCtx, cancel := context.WithTimeout(remote.ctx, realmOperationTimeout)
+	defer cancel()
+	response, err := driver.emitOperation(operationCtx, event, payload)
+	if driver.isClosed() {
+		// The connection owner will restore this still-registered selection.
+		return nil
+	}
 	if err != nil {
 		return grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_REALM_UNAVAILABLE)
 	}
 	if response.Status != "opened" {
 		return realmOperationError(response)
 	}
-	if strings.TrimSpace(response.SessionID) == "" || strings.TrimSpace(response.SessionID) != response.SessionID {
+	active, err = binding.finishOpen(driver, response.SessionID)
+	if err != nil {
 		return grpcerr.WithReasonCode(codes.DataLoss, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
-	subscription.mu.Lock()
-	if subscription.remoteSessionID != "" && subscription.remoteSessionID != response.SessionID {
-		subscription.mu.Unlock()
-		return grpcerr.WithReasonCode(codes.DataLoss, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+	if ctx.Err() != nil {
+		return ctx.Err()
 	}
-	subscription.remoteSessionID = response.SessionID
-	subscription.mu.Unlock()
-	if subscription.kind == realmSubscriptionInbox {
+	if active && subscription.kind == realmSubscriptionInbox {
 		_ = subscription.stream.Transition(channel.generation, realtimecore.LifecycleReady)
 		if err := s.publishControl(channel, subscription, runtimev1.RealtimeLifecycle_REALTIME_LIFECYCLE_READY, "refresh-chat-list"); err != nil {
 			return err
@@ -492,14 +517,20 @@ func (s *Service) openRemoteChatSubscription(ctx context.Context, channel *realm
 	return nil
 }
 
-func (s *Service) emitRemoteAck(ctx context.Context, event string, payload any) (wireOperationResult, error) {
+func (s *Service) remoteDriver() *socketIOClient {
 	s.mu.Lock()
-	remote := s.remote
-	s.mu.Unlock()
-	if remote == nil || remote.driver == nil {
-		return wireOperationResult{}, errSocketClosed
+	defer s.mu.Unlock()
+	if s.remote == nil || s.remote.driver == nil {
+		return nil
 	}
-	raw, err := remote.driver.EmitAck(ctx, event, payload)
+	if s.remote.driver.isClosed() {
+		return nil
+	}
+	return s.remote.driver
+}
+
+func (driver *socketIOClient) emitOperation(ctx context.Context, event string, payload any) (wireOperationResult, error) {
+	raw, err := driver.EmitAck(ctx, event, payload)
 	if err != nil {
 		return wireOperationResult{}, err
 	}
@@ -566,16 +597,32 @@ func channelSubscription(channel *realmChannel, subscriptionID string) (*realmSu
 }
 
 func (s *Service) removeSubscription(channel *realmChannel, subscription *realmSubscription, reason realtimecore.TerminalReason) {
-	if channel == nil || subscription == nil {
+	binding := subscriptionBinding{channel, subscription}
+	if !binding.detach(nil) {
 		return
 	}
-	channel.mu.Lock()
-	if channel.subscriptions[subscription.id] == subscription {
-		delete(channel.subscriptions, subscription.id)
-	}
-	channel.mu.Unlock()
 	s.closeRemoteChatSubscription(subscription)
 	_ = subscription.stream.Close(channel.generation, reason)
+}
+
+// Check recovery ownership in the same critical section as removal. A ready
+// frame, a replacement socket or a local close can supersede the worker.
+func (b subscriptionBinding) detach(expected *chatRecovery) bool {
+	b.channel.mu.Lock()
+	defer b.channel.mu.Unlock()
+	sub := b.subscription
+	if b.channel.subscriptions[sub.id] != sub {
+		return false
+	}
+	if expected != nil {
+		sub.mu.Lock()
+		defer sub.mu.Unlock()
+		if !sub.currentRecoveryLocked(expected) {
+			return false
+		}
+	}
+	delete(b.channel.subscriptions, sub.id)
+	return true
 }
 
 func (s *Service) terminalizeSubscription(channel *realmChannel, subscription *realmSubscription, reason realtimecore.TerminalReason) {
@@ -587,18 +634,14 @@ func (s *Service) terminalizeSubscription(channel *realmChannel, subscription *r
 	} else if reason == realtimecore.TerminalCancelled || reason == realtimecore.TerminalRuntimeShutdown {
 		terminal = runtimev1.RealtimeTerminalReason_REALTIME_TERMINAL_REASON_CANCELLED
 	}
-	s.terminalizeSubscriptionWithReason(channel, subscription, reason, terminal)
+	s.terminalizeSubscriptionWithReason(subscriptionBinding{channel, subscription}, nil, reason, terminal, "reopen-subscription")
 }
 
-func (s *Service) terminalizeSubscriptionWithReason(channel *realmChannel, subscription *realmSubscription, reason realtimecore.TerminalReason, terminal runtimev1.RealtimeTerminalReason) {
-	if channel == nil || subscription == nil {
+func (s *Service) terminalizeSubscriptionWithReason(binding subscriptionBinding, expected *chatRecovery, reason realtimecore.TerminalReason, terminal runtimev1.RealtimeTerminalReason, actionHint string) {
+	if !binding.detach(expected) {
 		return
 	}
-	channel.mu.Lock()
-	if channel.subscriptions[subscription.id] == subscription {
-		delete(channel.subscriptions, subscription.id)
-	}
-	channel.mu.Unlock()
+	channel, subscription := binding.channel, binding.subscription
 	s.closeRemoteChatSubscription(subscription)
 	lifecycle := runtimev1.RealtimeLifecycle_REALTIME_LIFECYCLE_FAILED
 	if reason == realtimecore.TerminalCancelled || reason == realtimecore.TerminalRuntimeShutdown {
@@ -607,7 +650,7 @@ func (s *Service) terminalizeSubscriptionWithReason(channel *realmChannel, subsc
 	event := subscriptionEvent(channel, subscription)
 	event.Event = &runtimev1.SubscribeRealmRealtimeEventsResponse_Control{Control: channelControl(
 		channel, subscription.id, lifecycle, realtimecore.BackpressureBlocked, 0,
-		subscription.stream.Snapshot().Config.Capacity, terminal, "reopen-subscription",
+		subscription.stream.Snapshot().Config.Capacity, terminal, actionHint,
 	)}
 	_ = subscription.stream.PublishTerminal(channel.generation, event, reason)
 }
@@ -617,20 +660,26 @@ func (s *Service) closeRemoteChatSubscription(subscription *realmSubscription) {
 		return
 	}
 	subscription.mu.Lock()
-	chatID, remoteSessionID := subscription.chatID, subscription.remoteSessionID
-	subscription.endRecoveryLocked()
-	subscription.remoteSessionID = ""
+	driver, remoteSessionID := subscription.driver, subscription.remoteSessionID
+	opening := subscription.remoteOpening
+	subscription.retireRemoteSessionLocked()
 	subscription.mu.Unlock()
-	if remoteSessionID == "" || (subscription.kind == realmSubscriptionChat && chatID == "") {
+	if !opening && driver != nil && remoteSessionID != "" {
+		subscription.closeSession(driver, remoteSessionID)
+	}
+}
+
+func (subscription *realmSubscription) closeSession(driver *socketIOClient, remoteSessionID string) {
+	if driver.isClosed() {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), realmOperationTimeout)
 	defer cancel()
-	event, payload := "chat:session.close", map[string]any{"chatId": chatID, "sessionId": remoteSessionID}
+	event, payload := "chat:session.close", map[string]any{"chatId": subscription.chatID, "sessionId": remoteSessionID}
 	if subscription.kind == realmSubscriptionInbox {
 		event, payload = "chat:inbox.close", map[string]any{"subscriptionId": remoteSessionID}
 	}
-	_, _ = s.emitRemoteAck(ctx, event, payload)
+	_, _ = driver.emitOperation(ctx, event, payload)
 }
 
 func (s *Service) closeChannel(channel *realmChannel, reason realtimecore.TerminalReason) {
@@ -753,19 +802,22 @@ func (s *Service) fetchChatSnapshot(ctx context.Context, lease accountservice.Re
 			resultErr = fmt.Errorf("close Realm Chat snapshot response: %w", err)
 		}
 	}()
-	limited := io.LimitReader(response.Body, realmHTTPResponseMax+1)
-	body, err := io.ReadAll(limited)
-	if err != nil || len(body) > realmHTTPResponseMax {
-		return nil, fmt.Errorf("Realm Chat snapshot response is unavailable")
-	}
 	if response.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("Realm Chat snapshot returned HTTP %d", response.StatusCode)
+		return nil, realmChatHTTPError(response.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(response.Body, realmHTTPResponseMax+1))
+	if err != nil {
+		return nil, fmt.Errorf("read Realm Chat snapshot: %w", err)
 	}
 	var result wireChatSnapshotResult
-	if err := decodeStrictJSON(body, &result); err != nil {
-		return nil, fmt.Errorf("Realm Chat snapshot contract is invalid")
+	if len(body) > realmHTTPResponseMax || decodeStrictJSON(body, &result) != nil {
+		return nil, errSocketProtocol
 	}
-	return convertWireSnapshot(result, chatID)
+	snapshot, err := convertWireSnapshot(result, chatID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid Realm Chat snapshot: %w", errSocketProtocol, err)
+	}
+	return snapshot, nil
 }
 
 func parseOperationResult(raw json.RawMessage) (wireOperationResult, error) {
@@ -776,18 +828,23 @@ func parseOperationResult(raw json.RawMessage) (wireOperationResult, error) {
 	return result, nil
 }
 
-func realmOperationError(result wireOperationResult) error {
-	reason, code := runtimev1.ReasonCode_REALM_UNAVAILABLE, codes.Unavailable
+func realmOperationFailure(result wireOperationResult) (codes.Code, runtimev1.ReasonCode, runtimev1.RealtimeTerminalReason) {
 	switch strings.TrimSpace(result.ReasonCode) {
 	case "CHAT_AUTH_REQUIRED":
-		reason, code = runtimev1.ReasonCode_AUTH_TOKEN_INVALID, codes.Unauthenticated
+		return codes.Unauthenticated, runtimev1.ReasonCode_AUTH_TOKEN_INVALID, runtimev1.RealtimeTerminalReason_REALTIME_TERMINAL_REASON_UNAUTHENTICATED
 	case "CHAT_SESSION_INVALID", "CHAT_NOT_FOUND", "CHAT_TARGET_NOT_FOUND":
-		reason, code = runtimev1.ReasonCode_REALM_NOT_FOUND, codes.NotFound
+		return codes.NotFound, runtimev1.ReasonCode_REALM_NOT_FOUND, runtimev1.RealtimeTerminalReason_REALTIME_TERMINAL_REASON_NOT_FOUND
 	case "CHAT_TARGET_RESTRICTED", "CHAT_ACCESS_DENIED", "CHAT_FORBIDDEN":
-		reason, code = runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN, codes.PermissionDenied
+		return codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN, runtimev1.RealtimeTerminalReason_REALTIME_TERMINAL_REASON_PERMISSION_DENIED
 	case "CHAT_CONTRACT_INVALID", "CHAT_ACK_OUT_OF_RANGE", "CHAT_SYNC_CURSOR_INVALID":
-		reason, code = runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID, codes.InvalidArgument
+		return codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID, runtimev1.RealtimeTerminalReason_REALTIME_TERMINAL_REASON_PROTOCOL_FAILURE
+	default:
+		return codes.Unavailable, runtimev1.ReasonCode_REALM_UNAVAILABLE, runtimev1.RealtimeTerminalReason_REALTIME_TERMINAL_REASON_UNAVAILABLE
 	}
+}
+
+func realmOperationError(result wireOperationResult) error {
+	code, reason, _ := realmOperationFailure(result)
 	return grpcerr.WithReasonCodeOptions(code, reason, grpcerr.ReasonOptions{
 		ActionHint: strings.TrimSpace(result.ActionHint),
 		TraceID:    strings.TrimSpace(result.TraceID),

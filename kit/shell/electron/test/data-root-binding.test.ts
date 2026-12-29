@@ -155,7 +155,7 @@ describe('Electron standard data root binding', () => {
     });
   });
 
-  it.each(['activity', 'agentWork'] as const)('keeps a %s pull wait outside the exclusive product Host root gate', async (kind) => {
+  it.each(['activity', 'agentWork', 'embodiment', 'realmRealtime'] as const)('keeps %s pull waits outside the exclusive product Host root gate', async (kind) => {
     let chain = Promise.resolve();
     const exclusive = <T>(operation: () => Promise<T>): Promise<T> => {
       const run = chain.then(operation);
@@ -166,6 +166,8 @@ describe('Electron standard data root binding', () => {
     const localAppHost = {
       activitySubscribe: async () => ({ streamId: 'changes-1' }),
       agentWorkSubscribe: async () => ({ streamId: 'changes-1' }),
+      embodimentSubscribe: async () => ({ streamId: 'changes-1' }),
+      realmRealtimeSubscribe: async () => ({ streamId: 'changes-1' }),
       realtimeStreamNext: () => new Promise((resolve) => {
         releaseNext = () => resolve({ completed: true });
       }),
@@ -180,10 +182,13 @@ describe('Electron standard data root binding', () => {
       standardShellHost: { localAppHost: localAppHost as never, runDataRootOperation: exclusive },
     });
     const event = createInvokeEvent().event;
-    const command = NIMI_STANDARD_SHELL_COMMANDS[kind === 'activity' ? 'local-app.activitySubscribe' : 'local-app.agentWorkSubscribe'];
+    const command = NIMI_STANDARD_SHELL_COMMANDS[`local-app.${kind}Subscribe`];
     const opened = await invokeBridge(ipcMain, event, {
       command,
-      payload: kind === 'activity' ? { afterChangeSeq: '0' } : { agentHandle: `agent_ref_${'a'.repeat(43)}`, executionId: 'execution-1', afterSequence: '0' },
+      payload: kind === 'activity' ? { afterChangeSeq: '0' }
+        : kind === 'realmRealtime' ? { channelId: 'channel-1', target: { type: 'inbox' } }
+          : kind === 'embodiment' ? { agentHandle: 'lash_one', conversationAnchorId: 'anchor-1', afterSequence: '0' }
+            : { agentHandle: `agent_ref_${'a'.repeat(43)}`, executionId: 'execution-1', afterSequence: '0' },
     }) as { subscriptionId: string };
     const waiting = invokeBridge(ipcMain, event, {
       command,

@@ -85,7 +85,8 @@ const ACTIVE_SCENARIO_STREAMS = new WeakMap<
   NimiElectronLocalAppHost,
   Map<string, 'textTurnSubscribe' | 'scenarioJobSubscribe'>
 >();
-const ACTIVE_REALTIME_STREAMS = new WeakMap<NimiElectronLocalAppHost, Set<string>>();
+type ActiveRealtimeStream = { readonly method: RendererLocalAppHostMethod; readonly sender?: object };
+const ACTIVE_REALTIME_STREAMS = new WeakMap<NimiElectronLocalAppHost, Map<string, ActiveRealtimeStream>>();
 // Renderer-owned App activity pull streams by kind. Host-private open streams
 // are never registered here, so renderer code cannot pull or close them.
 const ACTIVE_ACTIVITY_STREAMS = new WeakMap<NimiElectronLocalAppHost, Map<string, 'changes' | 'deliveries'>>();
@@ -281,11 +282,18 @@ export function isElectronLocalAppCancel(command: string, payload: Readonly<Reco
   return method !== undefined && CANCELABLE_METHODS.has(method) && payload.action === 'cancel';
 }
 
+function isRealtimeSubscription(method: RendererLocalAppHostMethod | undefined): method is
+  'aiRealtimeSubscribe' | 'agentRealtimeSubscribe' | 'realmRealtimeSubscribe' | 'agentWorkSubscribe' | 'embodimentSubscribe' {
+  return method === 'aiRealtimeSubscribe' || method === 'agentRealtimeSubscribe' || method === 'realmRealtimeSubscribe'
+    || method === 'agentWorkSubscribe' || method === 'embodimentSubscribe';
+}
+
 /** Waits must leave the root gate free for cancellation and invalidation. */
 export function isElectronLocalAppPullWait(command: string, payload: Readonly<Record<string, unknown>>): boolean {
   const method = COMMAND_METHODS.get(command);
   return method === 'integrationPollProvider'
-    || ((method === 'activitySubscribe' || method === 'activityOpenDeliveriesSubscribe' || method === 'agentWorkSubscribe') && payload.action === 'next');
+    || (payload.action === 'next' && (method === 'activitySubscribe' || method === 'activityOpenDeliveriesSubscribe'
+      || isRealtimeSubscription(method)));
 }
 
 export async function dispatchElectronLocalAppCommand(input: {
@@ -420,45 +428,39 @@ export async function dispatchElectronLocalAppCommand(input: {
       streams.set(subscriptionId, kind);
       return { subscriptionId };
     }
-    if (method === 'embodimentSubscribe' || method === 'agentWorkSubscribe') {
-      if (payload.action === 'cancel') {
+    if (isRealtimeSubscription(method)) {
+      const streams = activeRealtimeStreams(input.host);
+      if (payload.action === 'next' || payload.action === 'cancel') {
         const subscriptionId = String(payload.subscriptionId);
-        activeRealtimeStreams(input.host).delete(subscriptionId);
-        const result = await input.host.realtimeStreamClose({ streamId: subscriptionId });
-        return { subscriptionId, closed: result.closed };
-      }
-      if (payload.action === 'next') {
-        const subscriptionId = String(payload.subscriptionId);
-        const result = await input.host.realtimeStreamNext({ streamId: subscriptionId });
-        if (result.completed === true) activeRealtimeStreams(input.host).delete(subscriptionId);
+        const owner = streams.get(subscriptionId);
+        if (!owner && payload.action === 'cancel') return { subscriptionId, closed: false };
+        if (owner?.method !== method || owner.sender !== input.sender) {
+          throw new NimiElectronLocalAppHostError('invalid-payload', false);
+        }
+        if (payload.action === 'cancel') {
+          streams.delete(subscriptionId);
+          const result = await input.host.realtimeStreamClose({ streamId: subscriptionId });
+          return { subscriptionId, closed: result.closed };
+        }
+        let result: NimiElectronLocalAppRecord;
+        try {
+          result = await input.host.realtimeStreamNext({ streamId: subscriptionId });
+        } catch (error) {
+          // A close can wake the native wait with an error. A retired stream
+          // must not publish a failure into the renderer's current session.
+          if (streams.get(subscriptionId) !== owner) return { subscriptionId, completed: true };
+          streams.delete(subscriptionId);
+          await input.host.realtimeStreamClose({ streamId: subscriptionId }).catch(() => undefined);
+          throw error;
+        }
+        if (streams.get(subscriptionId) !== owner) return { subscriptionId, completed: true };
+        if (result.completed === true) streams.delete(subscriptionId);
         return { subscriptionId, ...result };
       }
-      const opened = method === 'agentWorkSubscribe' ? await input.host.agentWorkSubscribe(payload) : await input.host.embodimentSubscribe(payload);
+      const opened = await input.host[method](payload);
       const subscriptionId = String(opened.streamId);
-      activeRealtimeStreams(input.host).add(subscriptionId);
+      streams.set(subscriptionId, { method, sender: input.sender });
       return { subscriptionId };
-    }
-    if (method === 'aiRealtimeSubscribe' || method === 'agentRealtimeSubscribe' || method === 'realmRealtimeSubscribe') {
-      if (payload.action === 'cancel') {
-        const subscriptionId = String(payload.subscriptionId);
-        activeRealtimeStreams(input.host).delete(subscriptionId);
-        const result = await input.host.realtimeStreamClose({ streamId: subscriptionId });
-        return { subscriptionId, closed: result.closed };
-      }
-      if (!input.sendEvent) throw carrierRequired(input.command);
-	  const opened = method === 'aiRealtimeSubscribe'
-		? await input.host.aiRealtimeSubscribe(payload)
-		: method === 'agentRealtimeSubscribe'
-		  ? await input.host.agentRealtimeSubscribe(payload)
-		  : await input.host.realmRealtimeSubscribe(payload);
-      const subscriptionId = String(opened.streamId);
-      const eventName = `local-app-realtime.${subscriptionId}`;
-      activeRealtimeStreams(input.host).add(subscriptionId);
-      const pumpTimer = setTimeout(() => {
-        void pumpRealtimeStream(input.host!, subscriptionId, eventName, input.sendEvent!, input.command);
-      }, 0);
-      pumpTimer.unref?.();
-      return { subscriptionId, eventName };
     }
     return await input.host[method](payload);
   } catch (error) {
@@ -1000,9 +1002,9 @@ function validatePayload(
 	  assertExactKeys(payload, [], command);
 	  return {};
     case 'realmRealtimeSubscribe': {
-	  if (payload.action === 'cancel') {
-		return { ...identifiers(payload, ['subscriptionId'], command, new Set(), ['action', 'subscriptionId']), action: 'cancel' };
-	  }
+      if (payload.action === 'next' || payload.action === 'cancel') {
+        return { ...identifiers(payload, ['subscriptionId'], command, new Set(), ['action', 'subscriptionId']), action: payload.action };
+      }
 	  assertExactKeys(payload, ['channelId', 'target'], command);
 	  const target = payload.target;
 	  if (!isPlainRecord(target) || typeof target.type !== 'string') throw invalidPayload(command, 'Realm Realtime target is invalid');
@@ -1140,8 +1142,8 @@ function validatePayload(
     }
     case 'aiRealtimeSubscribe':
     case 'agentRealtimeSubscribe':
-      if (payload.action === 'cancel') {
-        return { ...identifiers(payload, ['subscriptionId'], command, new Set(), ['action', 'subscriptionId']), action: 'cancel' };
+      if (payload.action === 'next' || payload.action === 'cancel') {
+        return { ...identifiers(payload, ['subscriptionId'], command, new Set(), ['action', 'subscriptionId']), action: payload.action };
       }
       return realtimeScope(payload, command, method === 'agentRealtimeSubscribe');
     case 'agentRealtimeStatus':
@@ -2210,10 +2212,10 @@ function activeActivityStreams(host: NimiElectronLocalAppHost): Map<string, 'cha
   return streams;
 }
 
-function activeRealtimeStreams(host: NimiElectronLocalAppHost): Set<string> {
+function activeRealtimeStreams(host: NimiElectronLocalAppHost): Map<string, ActiveRealtimeStream> {
   let streams = ACTIVE_REALTIME_STREAMS.get(host);
   if (!streams) {
-    streams = new Set();
+    streams = new Map();
     ACTIVE_REALTIME_STREAMS.set(host, streams);
   }
   return streams;
@@ -2232,7 +2234,7 @@ export async function invalidateElectronLocalAppCommandResources(
 export function takeElectronLocalAppCommandClosers(registryHost: NimiElectronLocalAppHost, closeHost: NimiElectronLocalAppHost): Array<() => Promise<unknown>> {
   const scenarios = [...activeScenarioStreams(registryHost).entries()];
   const conversations = [...activeConversationStreams(registryHost)];
-  const realtime = [...activeRealtimeStreams(registryHost)];
+  const realtime = [...activeRealtimeStreams(registryHost).keys()];
   const activity = [...activeActivityStreams(registryHost).keys()];
   // Session invalidation cancels every outstanding renderer Scenario call.
   const executions = ACTIVE_SCENARIO_EXECUTIONS.get(registryHost);
@@ -2377,62 +2379,6 @@ async function pumpConversationStream(
   } finally {
     if (!streams.has(subscriptionId)) {
       await host.conversationStreamClose({ streamId: subscriptionId }).catch(() => undefined);
-    }
-  }
-}
-
-async function pumpRealtimeStream(
-  host: NimiElectronLocalAppHost,
-  subscriptionId: string,
-  eventName: string,
-  sendEvent: (eventName: string, payload: NimiElectronLocalAppRecord) => void,
-  command: string,
-): Promise<void> {
-  const streams = activeRealtimeStreams(host);
-  try {
-    while (streams.has(subscriptionId)) {
-      const next = await host.realtimeStreamNext({ streamId: subscriptionId });
-      if (!streams.has(subscriptionId)) return;
-      if (next.completed === true) {
-        streams.delete(subscriptionId);
-        sendEvent(eventName, { subscriptionId, eventType: 'completed' });
-        return;
-      }
-      sendEvent(eventName, { subscriptionId, eventType: 'next', event: next.event ?? null });
-    }
-  } catch (error) {
-    if (!streams.delete(subscriptionId)) return;
-    const mapped = error instanceof NimiElectronLocalAppHostError
-      ? mapHostError(error, command)
-      : new NimiElectronShellHostError({
-          code: 'runtime-service-untrusted',
-          message: 'Electron local-app Realtime stream returned an untrusted failure',
-          reasonCode: 'runtime-service-untrusted',
-          actionHint: 'restart_fixed_runtime_service',
-          details: { command },
-        });
-    sendEvent(eventName, {
-      subscriptionId,
-      eventType: 'error',
-      error: {
-        code: mapped.code,
-        reasonCode: mapped.reasonCode,
-        actionHint: mapped.actionHint,
-        source: mapped.source,
-        ...(mapped.diagnostic ? { diagnostic: mapped.diagnostic as unknown as NimiElectronLocalAppRecord } : {}),
-        details: {
-          command,
-          retryable: error instanceof NimiElectronLocalAppHostError && error.retryable,
-          ...(error instanceof NimiElectronLocalAppHostError && Object.keys(error.reasonMetadata).length > 0
-            ? { reasonMetadata: error.reasonMetadata }
-            : {}),
-          ...(mapped.diagnostic ? { diagnostic: mapped.diagnostic as unknown as NimiElectronLocalAppRecord } : {}),
-        },
-      },
-    });
-  } finally {
-    if (!streams.has(subscriptionId)) {
-      await host.realtimeStreamClose({ streamId: subscriptionId }).catch(() => undefined);
     }
   }
 }

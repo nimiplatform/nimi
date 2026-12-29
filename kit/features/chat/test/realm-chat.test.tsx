@@ -705,6 +705,33 @@ describe('chat realm helpers', () => {
     });
   });
 
+  it('shows links and user references without captions in both the timeline and the conversation list', async () => {
+    const createdAt = '2026-03-24T09:02:00.000Z';
+    const cases = [
+      ['LINK_REF', { url: 'https://example.com', title: 'Example' }, null, 'Example'],
+      ['LINK_REF', { url: 'https://example.com/about' }, '', 'https://example.com/about'],
+      ['USER_REF', { userId: '123', snapshot: { displayName: 'Mika', handle: 'mika' } }, '', 'Mika'],
+      ['USER_REF', { userId: '123', snapshot: { handle: 'mika' } }, null, '@mika'],
+      ['USER_REF', { userId: '123' }, '', '@123'],
+      ['LINK_REF', { url: 'https://example.com' }, 'My caption', 'My caption'],
+    ] as const;
+    const messages = cases.map(([type, payload, text, expected], i) => {
+      const message = { id: String(i), chatId: 'chat', senderId: 'other', type, text, payload,
+        createdAt, isRead: true, deliveryState: 'sent' } as const;
+      const chat = { id: 'chat', lastMessage: message, unreadCount: 0, lastMessageAt: createdAt,
+        createdAt, updatedAt: createdAt, otherUser: { id: 'other', handle: 'other', displayName: 'Other', createdAt } };
+      expect(toRealmHumanConversationThreadSummary(chat).previewText).toBe(expected);
+      expect(toRealmHumanTargetSummary(chat).previewText).toBe(expected);
+      expect(getRealmChatTimelineDisplayModel(message, 'me').resolvedText).toBe(expected);
+      return message;
+    });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => { root!.render(<RealmChatTimeline currentUserId="me" messages={messages} />); });
+    for (const [, , , expected] of cases) expect(container.textContent).toContain(expected);
+  });
+
   it('keeps a caption and a localized notice in the timeline and conversation previews', async () => {
     const message = {
       id: 'caption', chatId: 'chat', senderId: 'other', type: 'ATTACHMENT', text: '原消息',

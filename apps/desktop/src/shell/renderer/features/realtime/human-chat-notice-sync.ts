@@ -26,8 +26,10 @@ export function createHumanChatNoticeSync(input: {
     if (notice && current()) await input.notify(notice);
   };
   const unsubscribe = input.queryClient.getQueryCache().subscribe(event => {
+    // A local recall or snapshot writes the same list via setQueryData.
+    // Only a completed list read can establish the Inbox recovery baseline.
     if (!current() || !pendingRefresh || event.type !== 'updated' || event.action.type !== 'success'
-      || JSON.stringify(event.query.queryKey) !== JSON.stringify(input.chatKey)) return;
+      || event.action.manual || JSON.stringify(event.query.queryKey) !== JSON.stringify(input.chatKey)) return;
     const chats = rows();
     if (!chats) return;
     pendingRefresh = false;

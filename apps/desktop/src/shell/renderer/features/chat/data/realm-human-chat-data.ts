@@ -1,4 +1,5 @@
 import { createNimiClientId } from '@nimiplatform/sdk';
+import type { QueryClient } from '@tanstack/react-query';
 import {
   buildRealmTextMessageInput,
   createRealmChatService,
@@ -26,6 +27,8 @@ import {
 } from '@nimiplatform/sdk/types';
 import type { DesktopRendererOfflinePort } from '../../../renderer/offline-port.js';
 import type { DesktopRendererSdkPort } from '../../../renderer/sdk-port.js';
+import type { ChatReadOptions } from '../../../infra/offline/chat-update.js';
+import { projectChatQueries } from './chat-query.js';
 
 type DesktopChatErrorEmitter = (
   action: string,
@@ -74,7 +77,6 @@ function projectCanonicalRealmChatListItem(item: NimiRealmChatListItem): RealmCh
       avatarResourceId: item.otherUser.avatarResourceId,
       avatarMedia: item.otherUser.avatarMedia,
       ...(item.otherUser.status ? { status: item.otherUser.status as RealmChatViewDto['otherUser']['status'] } : {}),
-      isOnline: item.otherUser.presenceStatus?.toLowerCase() === 'online',
       presenceStatus: item.otherUser.presenceStatus,
       presenceText: item.otherUser.presenceText,
       presenceEmoji: item.otherUser.presenceEmoji,
@@ -84,7 +86,7 @@ function projectCanonicalRealmChatListItem(item: NimiRealmChatListItem): RealmCh
   };
 }
 
-function projectCanonicalRealmMessage(message: NimiRealmRealtimeMessage): RealmMessageViewDto {
+export function projectCanonicalRealmMessage(message: NimiRealmRealtimeMessage): RealmMessageViewDto {
   return {
     id: message.id,
     chatId: message.chatId,
@@ -178,13 +180,13 @@ export async function loadChatList(
   limit = 20,
   offline?: DesktopRendererOfflinePort,
   signal?: AbortSignal,
+  options?: ChatReadOptions,
 ) {
   const cache = requireOffline(offline).capture();
   try {
     const result = await service.listChats(limit);
     signal?.throwIfAborted();
-    const items = filterRealmDirectHumanChats(result?.items);
-    await cache.syncChatList(items);
+    const items = await cache.syncChatList(filterRealmDirectHumanChats(result?.items), options);
     return {
       ...result,
       items,
@@ -192,10 +194,11 @@ export async function loadChatList(
   } catch (error) {
     if (signal?.aborted && error === signal.reason) throw error;
     if (isRealmOfflineError(error)) {
-      const cached = await cache.getCachedChatList();
+      const cached = await cache.getCachedChatList<RealmChatViewDto>();
+      const items = await cache.syncChatList(filterRealmDirectHumanChats(cached), { ...options, continuation: true });
       cache.markCacheFallbackUsed();
       return {
-        items: filterRealmDirectHumanChats(cached),
+        items,
         fromCache: true as const,
       };
     }
@@ -248,29 +251,32 @@ export async function loadChatMessages(
   emitChatError: DesktopChatErrorEmitter = emitNoop,
   offline?: DesktopRendererOfflinePort,
   signal?: AbortSignal,
+  options?: ChatReadOptions,
 ) {
   const offlinePort = requireOffline(offline).capture();
   try {
     const result = await service.listMessages(chatId, limit);
     signal?.throwIfAborted();
-    const items = Array.isArray(result?.items) ? result.items : [];
-    await offlinePort.syncChatMessages(chatId, items);
+    const items = await offlinePort.syncChatMessages(chatId, Array.isArray(result?.items) ? result.items : [], options);
     if (markChatRead) {
       await markChatRead(chatId);
     }
     return {
       ...result,
+      items,
       offlineOutbox: await offlinePort.getChatOutboxEntries(chatId),
     };
   } catch (error) {
     if (signal?.aborted && error === signal.reason) throw error;
     if (isRealmOfflineError(error)) {
-      const items = await offlinePort.getCachedMessages<RealmMessageViewDto>(chatId);
+      const cached = await offlinePort.getCachedMessages<RealmMessageViewDto>(chatId);
+      const items = await offlinePort.syncChatMessages(chatId, cached, { ...options, continuation: true });
       const offlineOutbox = await offlinePort.getChatOutboxEntries(chatId);
       offlinePort.markCacheFallbackUsed();
       return {
         items,
         offlineOutbox,
+        fromCache: true as const,
       };
     }
     emitChatError('load-messages', error, { chatId });
@@ -351,27 +357,73 @@ export async function markChatAsRead(
   }
 }
 
-export function createRealmHumanChatData(sdk: DesktopRendererSdkPort) {
+export function createRealmHumanChatData(sdk: DesktopRendererSdkPort, queries: QueryClient) {
   const service = createDesktopRealmChatService(sdk);
   const emit = sdk.socialData.emitDataError;
+  // A notification detail can reveal a recall before either cache contains
+  // the target. Keep those IDs only for reads already in flight at that time.
+  const pending = new Set<{ chatId: string | undefined; recalls: Map<string, Set<string>> }>();
+  async function read<T>(chatId: string | undefined, load: (options: ChatReadOptions) => Promise<T>) {
+    const current = { chatId, recalls: new Map<string, Set<string>>() };
+    pending.add(current);
+    try {
+      return await load({
+        project(owner, id, recalled) {
+          const key = JSON.stringify([owner.realmEnvironmentId, owner.accountId, id]);
+          for (const messageId of current.recalls.get(key) ?? []) recalled.add(messageId);
+          current.recalls.set(key, recalled);
+          projectChatQueries(queries, owner, id, recalled);
+          if (recalled.size) {
+            for (const other of pending) {
+              if (other === current || (other.chatId !== undefined && other.chatId !== id)) continue;
+              const known = other.recalls.get(key) ?? new Set<string>();
+              for (const messageId of recalled) known.add(messageId);
+              other.recalls.set(key, known);
+            }
+          }
+        },
+      });
+    } finally {
+      pending.delete(current);
+    }
+  }
   return Object.freeze({
-    loadChatById: (chatId: string) => service.getChatById(chatId),
-    loadChatList: (limit = 20, signal?: AbortSignal) => loadChatList(service, emit, limit, sdk.offline, signal),
-    loadMoreChatList: (cursor?: string) => loadMoreChatList(service, emit, cursor),
+    loadChatById: (chatId: string, signal?: AbortSignal) => read(chatId, async options => {
+      const cache = sdk.offline.capture();
+      const chat = await service.getChatById(chatId);
+      signal?.throwIfAborted();
+      return (await cache.syncChatList([chat], { ...options, continuation: true }))[0]!;
+    }),
+    loadChatList: (limit = 20, signal?: AbortSignal) =>
+      read(undefined, options => loadChatList(service, emit, limit, sdk.offline, signal, options)),
+    loadMoreChatList: (cursor?: string, signal?: AbortSignal) => read(undefined, async options => {
+      const cache = sdk.offline.capture();
+      const page = await loadMoreChatList(service, emit, cursor);
+      signal?.throwIfAborted();
+      if (!page) return undefined;
+      return { ...page, items: await cache.syncChatList(page.items, { ...options, continuation: true }) };
+    }),
     startChatWithTarget: (targetAccountId: string, initialMessage: string | null = null) =>
       startChatWithTarget(targetAccountId, initialMessage, service, emit),
     loadChatMessages: (chatId: string, limit: number, markRead?: (chatId: string) => Promise<void>, signal?: AbortSignal) =>
-      loadChatMessages(chatId, limit, markRead, service, emit, sdk.offline, signal),
-    refreshMessageMedia: async (chatId: string, messageId: string) => {
+      read(chatId, options => loadChatMessages(chatId, limit, markRead, service, emit, sdk.offline, signal, options)),
+    refreshMessageMedia: (chatId: string, messageId: string) => read(chatId, async options => {
       // Re-read the containing message even when it is older than the newest page.
       // `around` is the existing Realm-owned message-id read, not a synthesized paging cursor.
+      const cache = sdk.offline.capture();
       const result = await sdk.realm().humanChats.listMessages({ path: { chatId }, query: { around: messageId, limit: 1 } });
-      const message = result.items.find((item) => item.id === messageId && item.chatId === chatId);
+      const items = await cache.syncChatMessages(chatId, [...result.items], { ...options, continuation: true });
+      const message = items.find((item) => item.id === messageId && item.chatId === chatId);
       const payload = normalizeRealmMessagePayload(message?.payload);
       return payload && 'attachment' in payload && !payload.attachment.unavailable ? payload.attachment.delivery ?? null : null;
-    },
-    loadMoreChatMessages: (chatId: string, cursor?: string, pageSize = 20) =>
-      loadMoreChatMessages(chatId, cursor, pageSize, service, emit),
+    }),
+    loadMoreChatMessages: (chatId: string, cursor?: string, pageSize = 20, signal?: AbortSignal) => read(chatId, async options => {
+      const cache = sdk.offline.capture();
+      const page = await loadMoreChatMessages(chatId, cursor, pageSize, service, emit);
+      signal?.throwIfAborted();
+      if (!page) return undefined;
+      return { ...page, items: await cache.syncChatMessages(chatId, [...page.items], { ...options, continuation: true }) };
+    }),
     sendChatMessage: (chatId: string, content: string, options: Partial<RealmSendMessageInputDto>) =>
       sendChatMessage(chatId, content, options, service, emit, sdk.offline),
     markChatAsRead: (chatId: string, readThroughMessageId: string) => markChatAsRead(chatId, readThroughMessageId, service, emit),

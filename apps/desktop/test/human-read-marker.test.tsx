@@ -116,7 +116,9 @@ test('the mounted human timeline follows visible receipts and recalled quotes', 
     assert.equal(acknowledgements.length, 4, 'a focus for another target cannot mark the old thread read');
     await t.test('an off-page recall replaces the mounted quote and keeps the answer', async () => {
       const { useHumanCanonicalTranscriptProps } = await import('../src/shell/renderer/features/chat/chat-human-canonical-components.js');
-      const { applyChatRecall } = await import('../src/shell/renderer/features/chat/data/chat-recall.js');
+      const { applyChatUpdate } = await import('../src/shell/renderer/features/chat/data/chat-update.js');
+      const { loadChatMessages } = await import('../src/shell/renderer/features/chat/data/realm-human-chat-data.js');
+      const { createOfflineNimiError, ReasonCode } = await import('@nimiplatform/sdk/types');
       const { OfflineCoordinator } = await import('@nimiplatform/kit/core/offline-coordinator');
       const { createDesktopProductionOfflinePort } = await import('../src/shell/renderer/infra/offline/production-offline-port.js');
       const owner = { realmEnvironmentId: 'realm', accountId: 'alice', generation: 1, isCurrent: () => true };
@@ -128,7 +130,7 @@ test('the mounted human timeline follows visible receipts and recalled quotes', 
       function Reply() {
         const props = useHumanCanonicalTranscriptProps({ selectedChatId: 'chat', selectedChat: null });
         const item = props.messages.find(row => row.id === answer.id)!;
-        return <article>{item.text}{props.renderMessageAccessory?.(item, {
+        return <article>{props.messages.map(row => row.text).join(' ')}{props.renderMessageAccessory?.(item, {
           groupIndex: 0, indexInGroup: 0, groupSize: 1, position: 'single',
           isCurrentUser: false, isFocusedAssistantGroup: false, displayContext: 'transcript',
         })}</article>;
@@ -152,12 +154,79 @@ test('the mounted human timeline follows visible receipts and recalled quotes', 
       });
       assert.equal(dom.window.document.querySelector('blockquote')?.textContent, 'Attachment unavailable');
       await act(async () => {
-        await applyChatRecall(queryClient, offline, owner, { chatId: 'chat', messageId: 'original' });
+        await applyChatUpdate(queryClient, offline, owner, { chatId: 'chat', messageId: 'original' });
         await new Promise(resolve => setTimeout(resolve, 0));
       });
       assert.equal(dom.window.document.querySelector('blockquote')?.textContent, 'Message recalled');
       assert.match(dom.window.document.querySelector('article')!.textContent!, /answer/);
+      const key = ['messages', 'chat', 'realm', 'alice'];
+      const older = message('older', '2026-10-01T11:00:00Z');
+      const stamp = { seconds: '1790856060', nanos: 0 };
+      const restore = chatData.loadChatMessages;
+      let reads = 0;
+      chatData.loadChatMessages = (id, limit, markRead, signal) => loadChatMessages(id, limit, markRead, {
+        async listMessages() {
+          reads += 1;
+          throw createOfflineNimiError({ source: 'realm', reasonCode: ReasonCode.REALM_UNAVAILABLE, message: 'offline', actionHint: 'retry' });
+        },
+      }, undefined, offline, signal);
+      await act(async () => {
+        queryClient.setQueryData(key, {
+          pages: [{ items: [answer], nextBefore: 'before' }, { items: [older], nextBefore: 'older' }],
+          pageParams: [null, 'before'],
+        });
+        await applyChatUpdate(queryClient, offline, owner, { chatId: 'chat', unreadCount: 0, messages: [{
+          id: 'answer', chatId: 'chat', senderId: 'bob', clientMessageId: null, messageType: 'text',
+          text: 'kept', payload: { type: 'text', content: 'kept' }, isRead: false, createdAt: stamp, editedAt: null,
+          replyTo: { id: 'original', senderId: 'alice', messageType: 'recall', text: null, payload: null },
+        }] });
+        await queryClient.invalidateQueries({ queryKey: key });
+        await new Promise(resolve => setTimeout(resolve, 0));
+      });
+      assert.equal(reads, 1);
+      assert.equal(dom.window.document.querySelector('blockquote')?.textContent, 'Message recalled');
+      assert.match(dom.window.document.querySelector('article')!.textContent!, /kept/);
+      assert.match(dom.window.document.querySelector('article')!.textContent!, /older/);
+      assert.deepEqual(queryClient.getQueryData<{ pageParams: unknown[] }>(key)?.pageParams, [null, 'before']);
+      // A previous list-only refresh can leave a wider in-memory timeline
+      // than the offline page. The incoming recall still covers that history.
+      const target = message('older', older.createdAt);
+      await act(async () => {
+        queryClient.setQueryData(key, {
+          pages: [{ items: [answer], nextBefore: 'before' }, { items: [target], nextBefore: 'older' }],
+          pageParams: [null, 'before'],
+        });
+        await offline.syncChatMessages('chat', [{ ...target, type: 'RECALL', text: null, payload: null }]);
+        await queryClient.invalidateQueries({ queryKey: key });
+        await new Promise(resolve => setTimeout(resolve, 0));
+      });
+      const retained = queryClient.getQueryData<{ pages: { items: RealmMessageViewDto[] }[] }>(key)!;
+      assert.equal(retained.pages[1]?.items[0]?.type, 'RECALL');
+      assert.doesNotMatch(dom.window.document.querySelector('article')!.textContent!, /older/);
+      assert.match(dom.window.document.querySelector('article')!.textContent!, /answer/);
+      chatData.loadChatMessages = restore;
       offline.dispose();
+    });
+    await t.test('a moved chat on a later page cannot restore its earlier preview', async () => {
+      const { useHumanChatList } = await import('../src/shell/renderer/features/chat/use-human-chat-list.js');
+      const chat = { id: 'chat', otherUser: { id: 'bob' }, lastMessage: first };
+      const hidden = { ...chat, lastMessage: { ...first, type: 'RECALL', text: null, payload: null } };
+      const loadMore = async () => ({ items: [hidden] });
+      const resource = { ...chatData, loadMoreChatList: loadMore } as RealmHumanChatData;
+      function List() {
+        const list = useHumanChatList('authenticated');
+        return <button onClick={() => void list.fetchNextPage()}>{list.data?.items[0]?.lastMessage?.type}</button>;
+      }
+      const key = ['chats', 'realm', 'alice'];
+      queryClient.setQueryData(key, { pages: [{ items: [chat], nextCursor: 'more' }], pageParams: [null] });
+      await act(async () => root.render(<QueryClientProvider client={queryClient}><AppStoreProvider store={store}>
+        <RealmHumanChatDataProvider resource={resource}><List /></RealmHumanChatDataProvider>
+      </AppStoreProvider></QueryClientProvider>));
+      const button = dom.window.document.querySelector('button')!;
+      assert.equal(button.textContent, 'TEXT');
+      await act(async () => { button.click(); await new Promise(resolve => setTimeout(resolve, 10)); });
+      assert.equal(button.textContent, 'RECALL');
+      assert.doesNotMatch(JSON.stringify(queryClient.getQueryData(key)), /"content":"z-first"/);
     });
     await act(async () => root.unmount());
     assert.equal(disconnected, true);

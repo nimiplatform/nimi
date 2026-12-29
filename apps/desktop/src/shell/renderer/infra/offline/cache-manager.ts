@@ -1,10 +1,6 @@
 import type { JsonObject } from '@nimiplatform/sdk/types';
-import {
-  applyRealmMessageUpdateToChatsResult,
-  applyRealmMessageUpdateToMessagesResult,
-  type RealmChatViewDto,
-  type RealmMessageViewDto,
-} from '@nimiplatform/kit/features/chat/realm';
+import type { RealmChatViewDto, RealmMessageViewDto } from '@nimiplatform/kit/features/chat/realm';
+import { chatProjection, chatRecalls, collectRecalls, previewRecalls, redactMessage, redactPreview, type ChatReadOptions, type ChatUpdate } from './chat-update.js';
 import {
   OFFLINE_CACHE_MAX_CHATS,
   OFFLINE_CACHE_MAX_MESSAGES_PER_CHAT,
@@ -137,29 +133,72 @@ export class OfflineCacheManager {
     });
   }
 
-  async syncChatList<T extends object>(chats: T[]): Promise<void> {
-    const limited = chats.slice(0, OFFLINE_CACHE_MAX_CHATS);
+  // Commit revocation through the same two-store write as an event, even if
+  // replacing the ordinary cache window subsequently fails.
+  private applyReadRecalls(chatId: string, recalled: Set<string>, options: ChatReadOptions) {
+    options.project?.(this.options.scope, chatId, recalled);
+    return recalled.size ? this.applyChatUpdate({ chatId, recalled }) : undefined;
+  }
+
+  async syncChatList<T extends object>(chats: T[], options: ChatReadOptions = {}): Promise<T[]> {
+    // A request issued before a recall may finish after it. Only consult the
+    // previous list and the referenced messages, never unrelated histories.
+    const incoming = chats as (T & RealmChatViewDto)[];
+    const recalls = previewRecalls(incoming);
+    const updates = [];
+    for (const [id, recalled] of recalls) {
+      const update = this.applyReadRecalls(id, recalled, options);
+      if (update) updates.push(update);
+    }
+    if (updates.length) await Promise.all(updates);
+    const project = (previous: Map<string, object>, lookup: (chatId: string, id: string) => object | undefined) =>
+      incoming.map(chat => {
+        const last = chat.lastMessage;
+        if (!last) return chat;
+        const recalled = recalls.get(chat.id)!;
+        collectRecalls(recalled, (previous.get(chat.id) as RealmChatViewDto | undefined)?.lastMessage);
+        for (const id of [last.id, last.replyTo?.id]) {
+          if (!id) continue;
+          const row = lookup(chat.id, id) as RealmMessageViewDto | undefined;
+          if (row?.chatId === chat.id) collectRecalls(recalled, row);
+        }
+        return redactPreview(chat, recalled) as T;
+      });
     if (this.ephemeral) {
       const ephemeral = this.ensureEphemeralStore();
+      const items = project(ephemeral.chatList, (chatId, id) => ephemeral.chatMessages.get(chatId)?.get(id));
+      if (options.continuation) return items;
       ephemeral.chatList.clear();
       ephemeral.chatListReady = true;
-      for (const chat of limited) {
+      for (const chat of items.slice(0, OFFLINE_CACHE_MAX_CHATS)) {
         const record = chat as JsonObject;
         const id = String(record.id || '').trim();
         if (!id) continue;
         ephemeral.chatList.set(id, chat);
       }
-      return;
+      return items;
     }
     const db = this.ensureDb();
-    const tx = db.transaction([OFFLINE_STORE_CHAT_LIST, OFFLINE_STORE_PROFILE_METADATA], 'readwrite');
-    const store = tx.objectStore(OFFLINE_STORE_CHAT_LIST);
-    store.clear();
-    for (const chat of limited) {
-      store.put(chat);
+    const tx = db.transaction([OFFLINE_STORE_CHAT_LIST, OFFLINE_STORE_CHAT_MESSAGES, OFFLINE_STORE_PROFILE_METADATA], 'readwrite');
+    const messages = tx.objectStore(OFFLINE_STORE_CHAT_MESSAGES);
+    const referenced = new Map<string, IDBRequest>();
+    for (const { lastMessage } of incoming) {
+      for (const id of [lastMessage?.id, lastMessage?.replyTo?.id]) {
+        if (id && !referenced.has(id)) referenced.set(id, messages.get(id));
+      }
     }
-    tx.objectStore(OFFLINE_STORE_PROFILE_METADATA).put(toMetadataRow('cache-state:chat-list', { available: true }));
+    const store = tx.objectStore(OFFLINE_STORE_CHAT_LIST);
+    const previous = store.getAll();
+    let items: T[];
+    previous.onsuccess = () => {
+      items = project(new Map(previous.result.map(row => [row.id, row])), (_, id) => referenced.get(id)?.result);
+      if (options.continuation) return;
+      store.clear();
+      for (const chat of items.slice(0, OFFLINE_CACHE_MAX_CHATS)) store.put(chat);
+      tx.objectStore(OFFLINE_STORE_PROFILE_METADATA).put(toMetadataRow('cache-state:chat-list', { available: true }));
+    };
     await this.complete(tx);
+    return items!;
   }
 
   async getCachedChatList<T extends object = JsonObject>(): Promise<T[]> {
@@ -170,12 +209,22 @@ export class OfflineCacheManager {
     return this.readChatView<T>();
   }
 
-  async syncChatMessages<T extends object>(chatId: string, messages: T[]): Promise<void> {
-    const limited = messages.slice(0, OFFLINE_CACHE_MAX_MESSAGES_PER_CHAT);
+  async syncChatMessages<T extends object>(chatId: string, messages: T[], options: ChatReadOptions = {}): Promise<T[]> {
+    const incoming = messages as (T & RealmMessageViewDto)[];
+    const recalled = chatRecalls(incoming);
+    const update = this.applyReadRecalls(chatId, recalled, options);
+    if (update) await update;
+    const project = (previous: Iterable<object>, chat: RealmChatViewDto | undefined) => {
+      collectRecalls(recalled, chat?.lastMessage);
+      for (const item of previous) collectRecalls(recalled, item as RealmMessageViewDto);
+      return incoming.map(item => redactMessage(item, recalled) as T);
+    };
     if (this.ephemeral) {
       const ephemeral = this.ensureEphemeralStore();
+      const items = project(ephemeral.chatMessages.get(chatId)?.values() ?? [], ephemeral.chatList.get(chatId) as RealmChatViewDto | undefined);
+      if (options.continuation) return items;
       const byId = new Map<string, object>();
-      for (const message of limited) {
+      for (const message of items.slice(0, OFFLINE_CACHE_MAX_MESSAGES_PER_CHAT)) {
         const record = message as JsonObject;
         const id = String(record.id || '').trim();
         if (!id) continue;
@@ -185,31 +234,25 @@ export class OfflineCacheManager {
         });
       }
       ephemeral.chatMessages.set(chatId, byId);
-      return;
+      return items;
     }
     const db = this.ensureDb();
-    const tx = db.transaction([OFFLINE_STORE_CHAT_MESSAGES, OFFLINE_STORE_PROFILE_METADATA], 'readwrite');
+    const tx = db.transaction([OFFLINE_STORE_CHAT_LIST, OFFLINE_STORE_CHAT_MESSAGES, OFFLINE_STORE_PROFILE_METADATA], 'readwrite');
+    const chat = tx.objectStore(OFFLINE_STORE_CHAT_LIST).get(chatId);
     const store = tx.objectStore(OFFLINE_STORE_CHAT_MESSAGES);
     const index = store.index('chatId_createdAt');
     const range = IDBKeyRange.bound([chatId], [chatId, '\uffff']);
-    await new Promise<void>((resolve, reject) => {
-      const cursorRequest = index.openCursor(range);
-      cursorRequest.onsuccess = () => {
-        const cursor = cursorRequest.result;
-        if (cursor) {
-          cursor.delete();
-          cursor.continue();
-          return;
-        }
-        resolve();
-      };
-      cursorRequest.onerror = () => reject(cursorRequest.error);
-    });
-    for (const message of limited) {
-      store.put({ ...message, chatId });
-    }
-    tx.objectStore(OFFLINE_STORE_PROFILE_METADATA).put(toMetadataRow(`cache-state:messages:${chatId}`, { available: true }));
+    const previous = index.getAll(range);
+    let items: T[];
+    previous.onsuccess = () => {
+      items = project(previous.result, chat.result);
+      if (options.continuation) return;
+      for (const message of previous.result) store.delete(message.id);
+      for (const message of items.slice(0, OFFLINE_CACHE_MAX_MESSAGES_PER_CHAT)) store.put({ ...message, chatId });
+      tx.objectStore(OFFLINE_STORE_PROFILE_METADATA).put(toMetadataRow(`cache-state:messages:${chatId}`, { available: true }));
+    };
     await this.complete(tx);
+    return items!;
   }
 
   async getCachedMessages<T extends object = JsonObject>(chatId: string): Promise<T[]> {
@@ -220,25 +263,31 @@ export class OfflineCacheManager {
     return this.readChatView<T>(chatId);
   }
 
-  async recallChatMessage(chatId: string, messageId: string): Promise<void> {
-    const recall = { chatId, messageId };
-    const changedChat = (chat: RealmChatViewDto | undefined) => {
-      if (!chat) return;
-      const { data } = applyRealmMessageUpdateToChatsResult({ current: { items: [chat] }, chatId, message: recall });
-      const updated = data?.items[0];
-      return updated !== chat ? updated : undefined;
+  async applyChatUpdate(update: ChatUpdate): Promise<ReadonlySet<string>> {
+    const { chatId, snapshot } = update;
+    const recalled = new Set(update.recalled);
+    const project = (chat: RealmChatViewDto | undefined, previous: RealmMessageViewDto[], readable: boolean) => {
+      if (snapshot) {
+        collectRecalls(recalled, chat?.lastMessage);
+        for (const message of previous) collectRecalls(recalled, message);
+      }
+      const projection = chatProjection({ ...update, recalled });
+      const updated = chat && projection.chats({ items: [chat] }).items[0];
+      return {
+        changed: updated !== chat ? updated : undefined,
+        items: projection.messages({ items: readable ? previous : [] }).items.slice(0, OFFLINE_CACHE_MAX_MESSAGES_PER_CHAT),
+      };
     };
-    const changedMessages = (items: RealmMessageViewDto[]) =>
-      applyRealmMessageUpdateToMessagesResult({ items }, recall)!.items.filter((item, i) => item !== items[i]);
 
     if (this.ephemeral) {
-      const chat = changedChat(this.ephemeral.chatList.get(chatId) as RealmChatViewDto | undefined);
-      if (chat) this.ephemeral.chatList.set(chatId, chat);
+      const chat = this.ephemeral.chatList.get(chatId) as RealmChatViewDto | undefined;
       const messages = this.ephemeral.chatMessages.get(chatId);
-      if (messages) {
-        for (const item of changedMessages([...messages.values()] as RealmMessageViewDto[])) messages.set(item.id, item);
+      const { changed, items } = project(chat, messages ? [...messages.values()] as RealmMessageViewDto[] : [], true);
+      if (changed) this.ephemeral.chatList.set(chatId, changed);
+      if (messages || snapshot) {
+        this.ephemeral.chatMessages.set(chatId, new Map(items.map(item => [item.id, item])));
       }
-      return;
+      return recalled;
     }
 
     // Queue both transactions together. Readability must be revoked before
@@ -254,20 +303,27 @@ export class OfflineCacheManager {
     const tx = db.transaction([OFFLINE_STORE_CHAT_LIST, OFFLINE_STORE_CHAT_MESSAGES, OFFLINE_STORE_PROFILE_METADATA], 'readwrite');
     const chats = tx.objectStore(OFFLINE_STORE_CHAT_LIST);
     const chat = chats.get(chatId);
-    chat.onsuccess = () => {
-      const updated = changedChat(chat.result);
-      if (updated) chats.put(updated);
-    };
     const messages = tx.objectStore(OFFLINE_STORE_CHAT_MESSAGES);
     const range = IDBKeyRange.bound([chatId], [chatId, '\uffff']);
     const page = messages.index('chatId_createdAt').getAll(range);
     page.onsuccess = () => {
-      for (const item of changedMessages(page.result)) messages.put(item);
-      // Restore only previously hydrated views, atomically with the new text.
+      // A failed write leaves unreadable rows. Retain their recall IDs
+      // when redacting the snapshot, but never copy their bodies into it.
+      const previous: RealmMessageViewDto[] = page.result;
+      const { changed, items } = project(chat.result, previous, Boolean(markers[1]!.result));
+      if (changed) chats.put(changed);
+      const byId = new Map(items.map(item => [item.id, item]));
+      for (const item of previous) {
+        if (!byId.has(item.id)) messages.delete(item.id);
+        else if (byId.get(item.id) === item) byId.delete(item.id);
+      }
+      for (const item of byId.values()) messages.put(item);
       const restore = tx.objectStore(OFFLINE_STORE_PROFILE_METADATA);
-      for (const marker of markers) if (marker.result) restore.put(marker.result);
+      if (markers[0]!.result) restore.put(markers[0]!.result);
+      if (snapshot || markers[1]!.result) restore.put(toMetadataRow(`cache-state:messages:${chatId}`, { available: true }));
     };
     await Promise.all([this.complete(hide), this.complete(tx)]);
+    return recalled;
   }
 
   async syncProfileMetadata<T extends object>(profileKey: string, payload: T): Promise<void> {

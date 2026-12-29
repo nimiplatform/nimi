@@ -243,7 +243,7 @@ export function useChatSidebarData(
   const selectedChatId = position?.mode === 'human' ? position.threadId : undefined;
   const selectedChat = useQuery({
     queryKey: ['human-chat-detail', selectedChatId, String(realmEnvironmentId ?? ''), ownerUserId],
-    queryFn: () => realmHumanChatData.loadChatById(selectedChatId!),
+    queryFn: ({ signal }) => realmHumanChatData.loadChatById(selectedChatId!, signal),
     enabled: canRead && Boolean(selectedChatId) && !humanChatsQuery.data?.items.some(chat => chat.id === selectedChatId),
   });
 

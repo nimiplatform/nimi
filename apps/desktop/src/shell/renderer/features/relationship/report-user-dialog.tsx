@@ -8,7 +8,7 @@ import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
 import { toDesktopUserFacingError } from '../../ui/feedback/user-facing-error.js';
 
 export type ReportUserTarget = { id: string; displayName: string };
-export type ReportMessageReference = { chatId: string; messageId: string; previewText?: string | null; attachmentLabel?: string | null };
+export type ReportMessageReference = { chatId: string; messageId: string; previewText?: string | null; attachmentLabel?: string | null; unavailable?: boolean };
 export type ReportUserDialogProps = { open?: boolean; target: ReportUserTarget | null; message?: ReportMessageReference | null; onClose: () => void };
 const REASONS: RealmModel<'ReportReason'>[] = ['SPAM', 'NSFW', 'HATE_SPEECH', 'SCAM', 'OTHER'];
 
@@ -21,12 +21,10 @@ export function ReportUserDialog({ open = true, target, message, onClose }: Repo
   const accountId = useAppStore(state => String(state.auth.user?.id || ''));
   const realm = useAppStore(state => String(state.runtimeDefaults?.realm.realmBaseUrl || ''));
   const isOpen = open && target !== null;
-  const lastPropsRef = useRef<{ target: ReportUserTarget; message?: ReportMessageReference | null } | null>(null);
-  if (target) {
-    lastPropsRef.current = { target, message };
-  }
-  const activeTarget = target ?? lastPropsRef.current?.target ?? null;
-  const activeMessage = target ? message : lastPropsRef.current?.message;
+  const lastTarget = useRef<ReportUserTarget | null>(null);
+  if (target) lastTarget.current = target;
+  const activeTarget = target ?? lastTarget.current;
+  const activeMessage = isOpen && !message?.unavailable ? message : null;
   const sessionKey = [realm, accountId, target?.id || '', message?.messageId || ''].join('|');
   const [reason, setReason] = useState<RealmModel<'ReportReason'>>('OTHER');
   const [description, setDescription] = useState('');
@@ -120,6 +118,7 @@ export function ReportUserDialog({ open = true, target, message, onClose }: Repo
           <FieldShell label={t('Relationship.report.reason')}><SelectField aria-label={t('Relationship.report.reason')} value={reason} disabled={pending} options={REASONS.map(value => ({ value, label: t('Relationship.report.reasons.' + value) }))}
             onValueChange={value => { const next = REASONS.find(item => item === value); if (next) setReason(next); }} /></FieldShell>
           <FieldShell label={t('Relationship.report.description')} message={description.length + '/500'}><TextareaField value={description} rows={4} maxLength={500} disabled={pending} onChange={event => setDescription(event.target.value)} /></FieldShell>
+          {message?.unavailable && message.previewText ? <p className="text-sm text-[var(--nimi-text-secondary)]">{message.previewText}</p> : null}
           {activeMessage ? <div className="space-y-2 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] p-3">
             <Checkbox
               label={t('Relationship.report.includeMessage')}

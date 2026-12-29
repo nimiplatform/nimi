@@ -172,6 +172,12 @@ func socketIOHandshake(conn *websocket.Conn, accessToken string) error {
 }
 
 func (c *socketIOClient) EmitAck(ctx context.Context, eventName string, payload any) (json.RawMessage, error) {
+	return c.emitAck(ctx, eventName, payload, nil)
+}
+
+// During restore the connection's only event consumer is itself waiting for
+// open acknowledgements. Keep serving the same ordered input in that wait.
+func (c *socketIOClient) emitAck(ctx context.Context, eventName string, payload any, handle func(socketEvent) error) (json.RawMessage, error) {
 	if c == nil {
 		return nil, errSocketClosed
 	}
@@ -190,15 +196,41 @@ func (c *socketIOClient) EmitAck(ctx context.Context, eventName string, payload 
 		c.ackMu.Unlock()
 	}()
 	if err := c.send("42" + strconv.FormatUint(id, 10) + string(body)); err != nil {
+		if !c.isClosed() {
+			c.reportError(err)
+			c.Close()
+		}
 		return nil, err
 	}
+	var events <-chan socketEvent
+	if handle != nil {
+		events = c.events
+	}
+	for {
+		select {
+		case response := <-ack:
+			return response, nil
+		case event, ok := <-events:
+			if !ok {
+				return nil, c.failure()
+			}
+			if err := handle(event); err != nil {
+				return nil, err
+			}
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-c.closed:
+			return nil, c.failure()
+		}
+	}
+}
+
+func (c *socketIOClient) isClosed() bool {
 	select {
-	case response := <-ack:
-		return response, nil
-	case <-ctx.Done():
-		return nil, ctx.Err()
 	case <-c.closed:
-		return nil, c.failure()
+		return true
+	default:
+		return false
 	}
 }
 
@@ -263,9 +295,7 @@ func (c *socketIOClient) readLoop() {
 			}
 			select {
 			case c.events <- event:
-			default:
-				c.reportError(fmt.Errorf("Realm realtime event buffer exhausted"))
-				c.Close()
+			case <-c.closed:
 				return
 			}
 		case strings.HasPrefix(frame, "43"):
