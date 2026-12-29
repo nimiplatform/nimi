@@ -111,6 +111,9 @@ func (b *SQLiteBackend) initRuntimeSource() error {
 			PRIMARY KEY(scope_id, unit_id),
 			FOREIGN KEY(scope_id) REFERENCES runtime_source_scope(scope_id) ON DELETE CASCADE
 		);`,
+		// No previous embedding Job is owned by this activation. Keep the
+		// complete text and let the next semantic request claim a fresh build.
+		`UPDATE runtime_source_scope SET status='unavailable', generation=generation+1 WHERE status='building'`,
 	}
 	for _, statement := range statements {
 		if _, err := b.db.Exec(statement); err != nil {

@@ -508,7 +508,8 @@ func TestSourceCognitionIngestSerializesWithAgentTermination(t *testing.T) {
 	svc.sourceCognitionBridge = bridge
 	rebuildDone := make(chan error, 1)
 	go func() {
-		rebuildDone <- svc.rebuildSourceCognition(ctx, ownerUserID, localAgentRef, true)
+	snapshotHash := svc.agents[localAgentRef].Agent.GetSourceContextStatus().GetSnapshotHash()
+		rebuildDone <- svc.rebuildSourceCognition(ctx, sourceCognitionWork{accountID: ownerUserID, localAgentRef: localAgentRef, snapshotHash: snapshotHash, repairText: true})
 	}()
 	select {
 	case <-bridge.ingestStarted:
@@ -517,7 +518,7 @@ func TestSourceCognitionIngestSerializesWithAgentTermination(t *testing.T) {
 	}
 	if svc.mu.TryLock() {
 		svc.mu.Unlock()
-		t.Fatal("source Cognition building commit did not hold the Agent lifecycle read lock")
+		t.Fatal("source Cognition text commit did not hold the Agent lifecycle read lock")
 	}
 	terminateDone := make(chan error, 1)
 	go func() {
@@ -557,6 +558,7 @@ type lifecycleBlockingSourceCognitionBridge struct {
 	deleteCalled  chan struct{}
 	startOnce     sync.Once
 	deleteOnce    sync.Once
+	sourceCognitionBridgeStub
 	mu            sync.Mutex
 	scopePresent  bool
 }
@@ -571,7 +573,7 @@ func (b *lifecycleBlockingSourceCognitionBridge) IngestAgentSource(_ context.Con
 	b.mu.Lock()
 	b.scopePresent = true
 	b.mu.Unlock()
-	return cognitionservice.AgentSourceOutcome{Status: "building", ScopeID: scopeID, SnapshotIdentity: snapshot, PartitionIdentity: partition, Generation: 1, UnitCount: uint32(len(units)), OmissionCount: uint32(len(omissions))}, nil
+	return cognitionservice.AgentSourceOutcome{Status: "unconfigured", ScopeID: scopeID, SnapshotIdentity: snapshot, PartitionIdentity: partition, Generation: 1, UnitCount: uint32(len(units)), OmissionCount: uint32(len(omissions))}, nil
 }
 
 func (b *lifecycleBlockingSourceCognitionBridge) SearchAgentSource(context.Context, string, string, string, string, cognitionservice.AgentSourceQuery) (cognitionservice.AgentSourceOutcome, error) {

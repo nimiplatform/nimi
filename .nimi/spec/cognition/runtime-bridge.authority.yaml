@@ -158,7 +158,7 @@ units:
     kind: rule
     title: Source ingestion accepts only the Runtime partition envelope
     modality: must
-    statement: Cognition validates and ingests only a typed Runtime envelope containing the opaque per-Agent scope, immutable snapshot identity, stable unit ids, categories, bounded text, typed source paths or refs, entity or relation refs, provenance, and complete indexed-or-omitted coverage from one Runtime materialization partition and never parses or repartitions the raw snapshot.
+    statement: Cognition validates and ingests only a typed Runtime envelope containing the opaque per-Agent scope, immutable snapshot identity, stable unit ids, categories, bounded text, typed source paths or refs, entity or relation refs, provenance, and complete indexed-or-omitted coverage from one Runtime materialization partition. Initial ingestion commits at least one text unit and all declared omissions without embedding execution. Cognition never parses or repartitions the raw snapshot.
     condition: Whenever a LocalAgent source corpus is created or rebuilt.
     failure: Reject missing, duplicate, malformed, over-broad, incomplete, cross-scope, or cross-snapshot envelopes before changing a source generation.
     relations:
@@ -170,7 +170,7 @@ units:
     kind: rule
     title: Source semantic generation readiness is embedding gated
     modality: must
-    statement: A source semantic generation becomes ready only after complete envelope validation, required-unit ingestion, formally admitted text.embed execution, exact-dimension finite embeddings, complete index build, and scope plus snapshot identity agreement; lexical or entity signals cannot independently create semantic hits or ready state. Complete validated stored corpus text may independently answer bounded Runtime-issued explicit source references, names, or declared aliases with its true selection basis and unit content identity, without a vector score unless an actual semantic query supplied one.
+    statement: A source semantic generation becomes ready only after complete envelope validation, required-unit ingestion, formally admitted text.embed execution, exact-dimension finite embeddings for every unit, and a complete index matching the current scope, snapshot, partition, generation and embedding space. Runtime verifies space compatibility before embedding a query. Lexical or entity signals cannot independently create semantic hits or ready state. Validated stored text can answer bounded explicit source references, names or declared aliases with the true selection basis and unit content identity, without a vector score unless an actual semantic query supplied one.
     condition: Whenever Cognition builds, restores, or reports source generation readiness.
     failure: Preserve typed semantic unconfigured, building, unavailable, or failure with zero semantic candidates whenever a readiness condition is absent or invalid; valid exact text remains independently available, while missing, corrupt, or mismatched text returns no exact body.
     relations:
@@ -206,9 +206,9 @@ units:
     kind: rule
     title: Source rebuild uses the same typed snapshot projection
     modality: must
-    statement: A missing, corrupt, or unready source generation is rebuilt only from the same typed envelope replayed by Runtime's singular projector for the target LocalAgent immutable snapshot and opaque scope, without Cognition reading the snapshot, rereading Realm, copying another Agent, or requesting a full-source prompt path.
+    statement: Text repair and index construction use only the same typed envelope replayed by Runtime's singular projector for the target LocalAgent immutable snapshot and opaque scope. Cognition never reads the snapshot, rereads Realm, copies another Agent or requests a full-source prompt. Only an authorized semantic retrieval with a valid text.embed route may start or resume an index build. Concurrent requests share the in-flight build for the same scope and snapshot and continue without waiting or resending the turn. Configuration changes invalidate incompatible vectors locally and retain the text.
     condition: Whenever a LocalAgent source generation is repaired or rebuilt.
-    failure: Keep the semantic generation non-ready with the typed outcome and zero semantic candidates until a valid envelope completes; independently valid stored exact text remains readable, while missing, corrupt, or mismatched corpus text yields zero exact bodies.
+    failure: Report unconfigured without a configured route, unavailable without a usable index, building only during an actual build, or failure for a failed build. Reject late completions after invalidation or deletion. Valid stored exact text remains readable, while missing, corrupt or mismatched text yields zero exact bodies.
     relations:
       - type: applies_to
         target: definition.nimi.cognition.runtime-bridge.source-corpus

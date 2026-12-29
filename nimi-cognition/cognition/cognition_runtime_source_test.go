@@ -49,7 +49,7 @@ func TestCopiedCognitionOwnerRootReopensSnapshotIdentity(t *testing.T) {
 		}
 	})
 	inspection, err := second.SourceBridge().InspectAgentSource(context.Background(), runtimeSourceTestAuthorization(scopeID, RuntimeBridgeOperationSearchAgentSource, RuntimeAuthorizationActionSearchAgentSource), scopeID, snapshot)
-	if err != nil || inspection.Status != "building" || inspection.SnapshotIdentity != snapshot || inspection.PartitionIdentity != partition || inspection.UnitCount != 1 {
+	if err != nil || inspection.Status != "unavailable" || inspection.Generation != 2 || inspection.SnapshotIdentity != snapshot || inspection.PartitionIdentity != partition || inspection.UnitCount != 1 {
 		t.Fatalf("copied Cognition owner state = %#v err=%v", inspection, err)
 	}
 }
@@ -139,18 +139,12 @@ func TestRuntimeSourceBridgeUnconfiguredIsNotNoHits(t *testing.T) {
 	auth := runtimeSourceTestAuthorization(scopeID, RuntimeBridgeOperationIngestAgentSource, RuntimeAuthorizationActionIngestAgentSource)
 	envelope := RuntimeSourceIngestionEnvelope{
 		ScopeID: scopeID, SnapshotIdentity: snapshot, PartitionIdentity: strings.Repeat("1", 64),
-		EmbeddingStatus: "building", CoverageCount: 1, Omissions: []RuntimeSourceOmission{},
+		EmbeddingStatus: "unconfigured", CoverageCount: 1, Omissions: []RuntimeSourceOmission{},
 		Units: []RuntimeSourceUnit{{UnitID: "unit-1", Category: "world_setting_detail", SourcePath: "world.identity", SourceRef: ref, Text: "world text", ProvenanceRefs: []string{}, Priority: 1}},
 	}
-	building, err := bridge.IngestAgentSource(context.Background(), auth, envelope)
-	if err != nil {
-		t.Fatal(err)
-	}
-	envelope.EmbeddingStatus = "unconfigured"
-	envelope.Generation = building.Generation
-	_, err = bridge.IngestAgentSource(context.Background(), auth, envelope)
-	if err != nil {
-		t.Fatal(err)
+	initial, err := bridge.IngestAgentSource(context.Background(), auth, envelope)
+	if err != nil || initial.Status != "unconfigured" || initial.Generation != 1 {
+		t.Fatalf("initial text ingestion = %#v, err=%v", initial, err)
 	}
 	out, err := bridge.SearchAgentSource(context.Background(), runtimeSourceTestAuthorization(scopeID, RuntimeBridgeOperationSearchAgentSource, RuntimeAuthorizationActionSearchAgentSource), scopeID, snapshot, "", "world", nil, 4)
 	if err != nil {
@@ -158,6 +152,23 @@ func TestRuntimeSourceBridgeUnconfiguredIsNotNoHits(t *testing.T) {
 	}
 	if out.Status != "unconfigured" || len(out.Units) != 0 {
 		t.Fatalf("unconfigured search = %#v", out)
+	}
+	envelope.EmbeddingStatus, envelope.Generation = "building", initial.Generation
+	claimed, err := bridge.IngestAgentSource(context.Background(), auth, envelope)
+	if err != nil || claimed.Generation != 2 || claimed.Status != "building" {
+		t.Fatalf("build claim = %#v err=%v", claimed, err)
+	}
+	if _, err := bridge.IngestAgentSource(context.Background(), auth, envelope); err == nil {
+		t.Fatal("a stale request claimed a second build")
+	}
+	if err := bridge.InvalidateAgentSourceIndex(context.Background(), auth, scopeID, snapshot, "", 0, "unconfigured"); err != nil {
+		t.Fatal(err)
+	}
+	envelope.Generation, envelope.EmbeddingStatus = claimed.Generation, "ready"
+	envelope.EmbeddingIdentity, envelope.EmbeddingDimension = "old", 1
+	envelope.Units[0].Embedding = []float64{1}
+	if _, err := bridge.IngestAgentSource(context.Background(), auth, envelope); err == nil {
+		t.Fatal("late completion replaced invalidated index")
 	}
 }
 
@@ -204,6 +215,10 @@ func TestRuntimeSourceBridgeRejectsInvalidProvenanceAndOverBoundSemanticText(t *
 	}
 	auth := runtimeSourceTestAuthorization(scopeID, RuntimeBridgeOperationIngestAgentSource, RuntimeAuthorizationActionIngestAgentSource)
 	for name, mutate := range map[string]func(*RuntimeSourceIngestionEnvelope){
+		"omissions only": func(value *RuntimeSourceIngestionEnvelope) {
+			value.Units = []RuntimeSourceUnit{}
+			value.Omissions = []RuntimeSourceOmission{{UnitID: "omitted", Category: "world_setting_detail", SourcePath: "world.identity", SourceRef: ref, OmissionReason: "empty", ProvenanceRefs: []string{}}}
+		},
 		"nil refs": func(value *RuntimeSourceIngestionEnvelope) { value.Units[0].ProvenanceRefs = nil },
 		"duplicate refs": func(value *RuntimeSourceIngestionEnvelope) {
 			value.Units[0].ProvenanceRefs = []string{"ref-1", "ref-1"}

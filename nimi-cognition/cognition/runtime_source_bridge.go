@@ -84,16 +84,18 @@ type RuntimeSourceIngestionEnvelope struct {
 }
 
 type RuntimeSourceOutcome struct {
-	Status            string
-	ExactStatus       string
-	GenerationStatus  string
-	ScopeID           string
-	SnapshotIdentity  string
-	PartitionIdentity string
-	Generation        uint64
-	UnitCount         uint32
-	OmissionCount     uint32
-	Units             []RuntimeSourceUnit
+	Status             string
+	ExactStatus        string
+	GenerationStatus   string
+	ScopeID            string
+	SnapshotIdentity   string
+	PartitionIdentity  string
+	Generation         uint64
+	EmbeddingIdentity  string
+	EmbeddingDimension int
+	UnitCount          uint32
+	OmissionCount      uint32
+	Units              []RuntimeSourceUnit
 }
 
 var errRuntimeAuthorizationDenied = errors.New("runtime source bridge authorization denied")
@@ -138,7 +140,7 @@ func (s *RuntimeSourceBridge) IngestAgentSource(_ context.Context, auth RuntimeA
 	if err := s.validateRuntimeAuthorization(auth, RuntimeBridgeOperationIngestAgentSource, envelope.ScopeID, RuntimeAuthorizationActionIngestAgentSource); err != nil {
 		return RuntimeSourceOutcome{}, err
 	}
-	if strings.TrimSpace(envelope.ScopeID) == "" || strings.TrimSpace(envelope.SnapshotIdentity) == "" || envelope.Units == nil {
+	if strings.TrimSpace(envelope.ScopeID) == "" || strings.TrimSpace(envelope.SnapshotIdentity) == "" || len(envelope.Units) == 0 {
 		return RuntimeSourceOutcome{}, errors.New("runtime source bridge: source envelope is invalid")
 	}
 	if !runtimeSourceSHA256(envelope.SnapshotIdentity) || !runtimeSourceSHA256(envelope.PartitionIdentity) || envelope.Omissions == nil {
@@ -218,16 +220,12 @@ func (s *RuntimeSourceBridge) IngestAgentSource(_ context.Context, auth RuntimeA
 	}
 	status := strings.TrimSpace(envelope.EmbeddingStatus)
 	switch status {
-	case "building":
-		if envelope.Generation != 0 || envelope.EmbeddingIdentity != "" || envelope.EmbeddingDimension != 0 {
-			return RuntimeSourceOutcome{}, errors.New("runtime source bridge: building source generation is invalid")
-		}
-	case "unconfigured", "unavailable", "failure":
-		if envelope.Generation == 0 || envelope.EmbeddingIdentity != "" || envelope.EmbeddingDimension != 0 {
+	case "building", "unconfigured", "unavailable", "failure":
+		if (status == "failure" && envelope.Generation == 0) || envelope.EmbeddingIdentity != "" || envelope.EmbeddingDimension != 0 {
 			return RuntimeSourceOutcome{}, errors.New("runtime source bridge: non-ready source embedding identity is invalid")
 		}
 	case "ready":
-		if envelope.Generation == 0 || strings.TrimSpace(envelope.EmbeddingIdentity) == "" || envelope.EmbeddingDimension <= 0 || len(units) == 0 {
+		if envelope.Generation == 0 || strings.TrimSpace(envelope.EmbeddingIdentity) == "" || envelope.EmbeddingDimension <= 0 {
 			return RuntimeSourceOutcome{}, errors.New("runtime source bridge: ready source embedding identity is invalid")
 		}
 	default:
@@ -253,6 +251,18 @@ func (s *RuntimeSourceBridge) IngestAgentSource(_ context.Context, auth RuntimeA
 		return RuntimeSourceOutcome{}, fmt.Errorf("runtime source bridge: ingest agent source: %w", err)
 	}
 	return runtimeSourceOutcomeFromState(state), nil
+}
+
+// InvalidateAgentSourceIndex retains the immutable text and fences any late
+// completion for the old space. Only Runtime can supply the new space.
+func (s *RuntimeSourceBridge) InvalidateAgentSourceIndex(ctx context.Context, auth RuntimeAuthorization, scopeID, snapshotIdentity, identity string, dimension int, status string) error {
+	if err := s.validateRuntimeAuthorization(auth, RuntimeBridgeOperationIngestAgentSource, scopeID, RuntimeAuthorizationActionIngestAgentSource); err != nil {
+		return err
+	}
+	if !runtimeSourceSHA256(snapshotIdentity) || (status != "unconfigured" && status != "unavailable") {
+		return errors.New("runtime source bridge: invalid source index binding")
+	}
+	return s.store.InvalidateRuntimeSourceIndex(ctx, scopeID, snapshotIdentity, identity, dimension, status, s.now())
 }
 
 // @nimi-authority: rule.nimi.cognition.runtime-bridge.r014
@@ -364,6 +374,7 @@ func runtimeSourceOutcomeFromState(state storage.RuntimeSourceState) RuntimeSour
 	return RuntimeSourceOutcome{
 		Status: state.Status, ScopeID: state.ScopeID, SnapshotIdentity: state.SnapshotIdentity,
 		GenerationStatus:  state.Status,
+		EmbeddingIdentity: state.EmbeddingIdentity, EmbeddingDimension: state.EmbeddingDimension,
 		PartitionIdentity: state.PartitionIdentity, Generation: state.Generation,
 		UnitCount: uint32(state.UnitCount), OmissionCount: uint32(state.OmissionCount),
 	}

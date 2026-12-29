@@ -57,7 +57,12 @@ func (r publicChatRuntime) retrieveLocalAgentSourceCognition(ctx context.Context
 	if query == "" {
 		return agentTurnCognitionInput{AdapterStatus: "failure", SelectionStatus: "failure"}
 	}
+	if len(selections) == 1 && strings.TrimSpace(current.Text) == selections[0].Term && len(current.Media) == 0 {
+		// A direct lookup of one reference, name or alias needs no semantic supplement.
+		query = ""
+	}
 	scopeID := sourceCognitionScopeID(localAgentRef)
+	work := sourceCognitionWork{accountID: ownerUserID, localAgentRef: localAgentRef, snapshotHash: source.SnapshotHash}
 	outcome, err := r.svc.sourceCognitionBridge.SearchAgentSource(
 		ctx,
 		ownerUserID,
@@ -70,11 +75,13 @@ func (r publicChatRuntime) retrieveLocalAgentSourceCognition(ctx context.Context
 		if ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 			return agentTurnCognitionInput{AdapterStatus: "unavailable", SelectionStatus: "unavailable"}
 		}
-		r.svc.scheduleSourceCognitionRebuild(ownerUserID, localAgentRef, true)
+		work.repairText = true
+		r.svc.scheduleSourceCognitionRebuild(work)
 		return agentTurnCognitionInput{AdapterStatus: "failure", SelectionStatus: "failure"}
 	}
 	if err := validateSourceCognitionOutcomeBinding(outcome, scopeID, source.SnapshotHash); err != nil || validateSourceCognitionGenerationBinding(outcome, source.Partition) != nil {
-		r.svc.scheduleSourceCognitionRebuild(ownerUserID, localAgentRef, true)
+		work.repairText = true
+		r.svc.scheduleSourceCognitionRebuild(work)
 		return agentTurnCognitionInput{AdapterStatus: "failure", SelectionStatus: "failure"}
 	}
 	result := agentTurnCognitionInput{
@@ -83,8 +90,9 @@ func (r publicChatRuntime) retrieveLocalAgentSourceCognition(ctx context.Context
 		ExactStatus: outcome.ExactStatus, GenerationStatus: outcome.GenerationStatus, Ambiguous: matches.Ambiguous,
 	}
 	if outcome.Status != "ready" {
-		if outcome.Status == "failure" || outcome.Status == "unavailable" {
-			r.svc.scheduleSourceCognitionRebuild(ownerUserID, localAgentRef, false)
+		if outcome.Build.Generation != 0 && ctx.Err() == nil {
+			work.build = outcome.Build
+			r.svc.scheduleSourceCognitionRebuild(work)
 		}
 		if outcome.ExactStatus != "ready" {
 			return result

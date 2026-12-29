@@ -43,13 +43,27 @@ func TestCognitionCheckSyncRootMatchesPortableRuntimeOwnerState(t *testing.T) {
 	}
 }
 
+func testSourceExecutor(identity string, dimension int, execute func(context.Context, string, string, []string, string) (AgentSourceEmbeddingExecution, error)) AgentSourceEmbeddingExecutor {
+	return AgentSourceEmbeddingExecutor{
+		Describe: func(context.Context, string) AgentSourceEmbeddingSpace {
+			return AgentSourceEmbeddingSpace{Status: "ready", Identity: identity, Dimension: dimension}
+		},
+		Execute: func(ctx context.Context, account, agent string, texts []string, purpose, expectedSpace string) (AgentSourceEmbeddingExecution, error) {
+			if expectedSpace != identity {
+				return AgentSourceEmbeddingExecution{}, fmt.Errorf("expected space %q, got %q", identity, expectedSpace)
+			}
+			return execute(ctx, account, agent, texts, purpose)
+		},
+	}
+}
+
 func TestAgentSourceGenerationCommitsBuildingBeforeTerminalReady(t *testing.T) {
 	svc, cleanup := newSourceTestService(t)
 	defer cleanup()
 	started := make(chan struct{}, 1)
 	embeddedTexts := make(chan []string, 1)
 	release := make(chan struct{})
-	svc.SetAgentSourceEmbeddingExecutor(func(ctx context.Context, _, _ string, texts []string, _ string) (AgentSourceEmbeddingExecution, error) {
+	svc.SetAgentSourceEmbeddingExecutor(testSourceExecutor("embed-test", 2, func(ctx context.Context, _, _ string, texts []string, _ string) (AgentSourceEmbeddingExecution, error) {
 		select {
 		case embeddedTexts <- append([]string(nil), texts...):
 		default:
@@ -68,7 +82,7 @@ func TestAgentSourceGenerationCommitsBuildingBeforeTerminalReady(t *testing.T) {
 			vectors[index] = []float64{1, 0}
 		}
 		return AgentSourceEmbeddingExecution{Status: "ready", Identity: "embed-test", Dimension: 2, Vectors: vectors}, nil
-	})
+	}))
 	scopeID := "agent_source_generation_test"
 	snapshot := strings.Repeat("a", 64)
 	ref := AgentSourceRef{Kind: "worldCharacter", WorldID: "world-1", RefID: "character-1", SchemaVersion: "realm.world-character-core/v1", ContentHash: strings.Repeat("b", 64)}
@@ -76,12 +90,19 @@ func TestAgentSourceGenerationCommitsBuildingBeforeTerminalReady(t *testing.T) {
 	for index := range provenanceRefs {
 		provenanceRefs[index] = "cbdb:OFFICE_CODES:" + string(rune('a'+index%26)) + fmt.Sprintf(":%d", index)
 	}
-	building, err := svc.IngestAgentSource(context.Background(), "account-1", "local-agent-1", scopeID, snapshot, strings.Repeat("c", 64), []AgentSourceUnit{{UnitID: "unit-1", Category: "biography_event", SourcePath: "profile.narrative", SourceRef: ref, Text: "source text", ProvenanceRefs: provenanceRefs, Priority: 10}}, []AgentSourceOmission{{UnitID: "unit-omitted", Category: "behavior_detail", SourcePath: "profile.psychology", SourceRef: ref, OmissionReason: "optional_source_section_absent", ProvenanceRefs: []string{}}})
-	if err != nil {
-		t.Fatal(err)
+	units := []AgentSourceUnit{{UnitID: "unit-1", Category: "biography_event", SourcePath: "profile.narrative", SourceRef: ref, Text: "source text", ProvenanceRefs: provenanceRefs, Priority: 10}}
+	omissions := []AgentSourceOmission{{UnitID: "unit-omitted", Category: "behavior_detail", SourcePath: "profile.psychology", SourceRef: ref, OmissionReason: "optional_source_section_absent", ProvenanceRefs: []string{}}}
+	text, err := svc.IngestAgentSource(context.Background(), "account-1", "local-agent-1", scopeID, snapshot, strings.Repeat("c", 64), units, omissions)
+	if err != nil || text.Status != "unavailable" || text.Generation == 0 || len(started) != 0 {
+		t.Fatalf("text ingestion = %+v, err=%v", text, err)
 	}
-	if building.Status != "building" || building.ScopeID != scopeID || building.SnapshotIdentity != snapshot || building.PartitionIdentity != strings.Repeat("c", 64) || building.UnitCount != 1 || building.OmissionCount != 1 || building.Generation == 0 {
-		t.Fatalf("building outcome = %#v", building)
+	query := AgentSourceQuery{Text: "search", PartitionIdentity: text.PartitionIdentity, UnitCount: 1, OmissionCount: 1, Limit: 12}
+	out, err := svc.SearchAgentSource(context.Background(), "account-1", "local-agent-1", scopeID, snapshot, query)
+	if err != nil || out.Build.Generation != text.Generation || len(started) != 0 {
+		t.Fatalf("first semantic request = %+v, err=%v", out, err)
+	}
+	if err := svc.BuildAgentSource(context.Background(), "account-1", "local-agent-1", scopeID, snapshot, text.PartitionIdentity, units, omissions, out.Build); err != nil {
+		t.Fatal(err)
 	}
 	select {
 	case <-started:
@@ -97,7 +118,7 @@ func TestAgentSourceGenerationCommitsBuildingBeforeTerminalReady(t *testing.T) {
 		t.Fatal("embedding input was not captured")
 	}
 	inspected, err := svc.InspectAgentSource(context.Background(), "account-1", scopeID, snapshot)
-	if err != nil || inspected.Status != "building" || inspected.Generation != building.Generation || inspected.PartitionIdentity != building.PartitionIdentity || inspected.UnitCount != 1 || inspected.OmissionCount != 1 {
+	if err != nil || inspected.Status != "building" || inspected.Generation != text.Generation+1 || inspected.PartitionIdentity != text.PartitionIdentity || inspected.UnitCount != 1 || inspected.OmissionCount != 1 {
 		t.Fatalf("building inspection = %#v, err=%v", inspected, err)
 	}
 	close(release)
@@ -112,7 +133,7 @@ func TestAgentSourceGenerationCommitsBuildingBeforeTerminalReady(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if inspected.Generation != building.Generation || inspected.ScopeID != scopeID || inspected.SnapshotIdentity != snapshot {
+	if inspected.Generation != text.Generation+1 || inspected.ScopeID != scopeID || inspected.SnapshotIdentity != snapshot {
 		t.Fatalf("terminal generation changed binding = %#v", inspected)
 	}
 }

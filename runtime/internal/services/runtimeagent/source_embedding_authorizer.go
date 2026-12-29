@@ -27,7 +27,13 @@ func (s *Service) AuthorizeSourceEmbeddingTarget(accountID, localAgentRef string
 			},
 		)
 	}
-	if strings.TrimSpace(entry.Agent.GetLocalAgentRef()) != localAgentRef ||
+	s.mu.RLock()
+	current := s.agents[localAgentRef]
+	active := current != nil && current.Agent.GetLifecycleStatus() == runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_ACTIVE &&
+		!s.isClosed() && !s.accountTerminationFencedLocked(accountID) && !s.agentDurableTerminationFenced(localAgentRef)
+	s.mu.RUnlock()
+	if !active ||
+		strings.TrimSpace(entry.Agent.GetLocalAgentRef()) != localAgentRef ||
 		strings.TrimSpace(entry.Agent.GetOwnerUserId()) != accountID {
 		return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_PRINCIPAL_UNAUTHORIZED)
 	}

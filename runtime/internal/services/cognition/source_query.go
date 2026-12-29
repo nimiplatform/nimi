@@ -69,7 +69,8 @@ func (s *Service) SearchAgentSource(ctx context.Context, accountID, localAgentRe
 	if ctx.Err() != nil {
 		return AgentSourceOutcome{}, ctx.Err()
 	}
-	if err != nil && (len(query.ExactSourceRefs) == 0 || !(nimicognition.IsRuntimeSourceVectorCorrupt(err) || inspectTimeout)) {
+	corruptVector := nimicognition.IsRuntimeSourceVectorCorrupt(err)
+	if err != nil && (len(query.ExactSourceRefs) == 0 || !(corruptVector || inspectTimeout)) {
 		return AgentSourceOutcome{}, err
 	}
 	if remaining <= 0 {
@@ -83,24 +84,39 @@ func (s *Service) SearchAgentSource(ctx context.Context, accountID, localAgentRe
 			semantic.Status = "timeout"
 		}
 	}
-	execution := AgentSourceEmbeddingExecution{Status: "unconfigured"}
-	if state.Status == "ready" {
-		if executor := s.agentSourceExecutor(); executor != nil {
-			// Capture and execution remain under the caller cancellation and
-			// the existing AI Job deadline, not the index read deadline.
-			var executionErr error
-			execution, executionErr = executor(ctx, accountID, localAgentRef, []string{query.Text}, "retrieval-query")
-			execution.Status = normalizeAgentSourceEmbeddingStatus(execution.Status)
-			if execution.Status == "ready" && (executionErr != nil || len(execution.Vectors) != 1) {
-				execution.Status = "failure"
+	if err == nil && (state.PartitionIdentity != query.PartitionIdentity || state.UnitCount != query.UnitCount || state.OmissionCount != query.OmissionCount) {
+		return AgentSourceOutcome{}, errors.New("cognition service: source query partition changed")
+	}
+	var execution AgentSourceEmbeddingExecution
+	if err == nil && state.Status != "building" && query.Text != "" {
+		executor := s.agentSourceExecutor()
+		space := executor.space(ctx, accountID)
+		switch {
+		case space.Status != "ready":
+			semantic.Status = space.Status
+		case state.Status != "ready" || state.EmbeddingIdentity != space.Identity || state.EmbeddingDimension != space.Dimension:
+			semantic.Build = AgentSourceBuild{Generation: state.Generation, Space: space}
+			if state.Status != "failure" {
+				semantic.Status = "unavailable"
 			}
-			if executionErr != nil || execution.Status != "ready" {
-				if s.logger != nil {
-					s.logger.Warn("source Cognition query embedding did not reach ready", "status", execution.Status, "error", executionErr)
+		default:
+			// Capture pins the checked space before any provider dispatch.
+			var executionErr error
+			execution, executionErr = executor.Execute(ctx, accountID, localAgentRef, []string{query.Text}, "retrieval-query", space.Identity)
+			semantic.Status = normalizeAgentSourceEmbeddingStatus(execution.Status)
+			if semantic.Status == "ready" {
+				if executionErr != nil || execution.Identity != space.Identity || execution.Dimension != space.Dimension || len(execution.Vectors) != 1 {
+					semantic.Status = "failure"
+				} else if executor.space(ctx, accountID) != space {
+					semantic.Status = "unavailable"
 				}
 			}
+			if executionErr != nil && s.logger != nil {
+				s.logger.Warn("source Cognition query embedding did not reach ready", "status", semantic.Status, "error", executionErr)
+			}
 		}
-		semantic.Status = execution.Status
+	} else if state.Status == "ready" {
+		semantic.Status = "not_requested"
 	}
 	if ctx.Err() != nil {
 		return AgentSourceOutcome{}, ctx.Err()
@@ -155,6 +171,13 @@ func (s *Service) SearchAgentSource(ctx context.Context, accountID, localAgentRe
 	result := exact
 	result.Status = semantic.Status
 	if state.Generation == 0 {
+		// A corrupt vector cannot be scored. The independent exact read
+		// establishes the current binding for a fresh snapshot projection.
+		if corruptVector && query.Text != "" {
+			if space := s.agentSourceExecutor().space(ctx, accountID); space.Status == "ready" {
+				result.Build = AgentSourceBuild{Generation: exact.Generation, Space: space}
+			}
+		}
 		return result, nil
 	}
 	if semantic.Generation != exact.Generation {
@@ -163,6 +186,7 @@ func (s *Service) SearchAgentSource(ctx context.Context, accountID, localAgentRe
 		result.Status = "unavailable"
 		return result, nil
 	}
+	result.Build = semantic.Build
 	result.GenerationStatus = semantic.GenerationStatus
 	result.Generation = semantic.Generation
 	if semantic.ScopeID != exact.ScopeID || semantic.SnapshotIdentity != exact.SnapshotIdentity || semantic.PartitionIdentity != exact.PartitionIdentity || semantic.UnitCount != exact.UnitCount || semantic.OmissionCount != exact.OmissionCount {

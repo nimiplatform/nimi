@@ -164,8 +164,8 @@ func (s *Service) overwriteSharedLocalAgentAIConfig(
 		return nil, "", false, sharedLocalAgentAIConfigStoreError(err)
 	}
 	textEmbedChanged := !sameSharedLocalAgentTextEmbedIntent(before, beforeFound, committedConfig)
-	if committed && sharedLocalAgentTextEmbedIntent(committedConfig) != nil && (textEmbedChanged || s.activeSourceCognitionNeedsRebuild(ctx, accountNamespace)) {
-		s.scheduleActiveSourceCognitionRebuild(context.WithoutCancel(ctx), accountNamespace, textEmbedChanged)
+	if committed && textEmbedChanged {
+		s.invalidateSourceCognitionIndexes(context.WithoutCancel(ctx), accountNamespace)
 	}
 	return committedConfig, revision, committed, nil
 }
