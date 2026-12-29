@@ -1,4 +1,5 @@
 import type { JsonObject } from '@nimiplatform/sdk/types';
+import type { RealmModel } from '@nimiplatform/sdk/realm/generated';
 import type { AccountActionStore } from '../../../app-shell/providers/account-action-scope.js';
 import {
   createSocialSnapshotStore,
@@ -47,7 +48,7 @@ export function createRealmSocialData(input: {
   return Object.freeze({
     loadCurrentUser: () =>
       loadCurrentUserProfile(input.callApi, input.emitDataError),
-    updateUserProfile: (data: JsonObject) =>
+    updateUserProfile: (data: RealmModel<'UpdateUserDto'>) =>
       updateCurrentUserProfile(input.callApi, input.emitDataError, data),
     loadContacts: () =>
       loadContactList(input.callApi, input.emitDataError, snapshotStore),

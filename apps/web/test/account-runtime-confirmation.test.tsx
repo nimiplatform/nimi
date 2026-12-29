@@ -344,6 +344,25 @@ it.each([
   expect(host.textContent).not.toContain(retry);
 });
 
+it.each([
+  [401, 'AUTH_SESSION_REVOKED', 'sign-in has expired'],
+  [403, 'AUTH_ACCOUNT_RESTRICTED', 'account is restricted'],
+  [409, 'AUTH_ACCOUNT_CONTEXT_CHANGED', 'account has changed'],
+  [429, 'AUTH_RATE_LIMITED', 'Too many requests'],
+  [503, 'RUNTIME_CLIENT_REGISTRY_UNAVAILABLE', 'temporarily unavailable'],
+] as const)('explains owner authorization %i without replaying approval', async (status, reasonCode, hint) => {
+  const { connect } = await prepareManager();
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({
+    reasonCode, message: 'internal detail', traceId: 'test-only',
+  }), { status }));
+  await act(async () => connect.click());
+  expect(host.textContent).toContain(hint);
+  expect(host.textContent).not.toContain('internal detail');
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(api.connect).not.toHaveBeenCalled();
+  expect(manager.connected).toBe(false);
+});
+
 it('keeps unrelated connection failures distinct even if they also use HTTP 409', async () => {
   const { connect } = await prepareManager();
   api.connect.mockRejectedValueOnce(Object.assign(new Error('HTTP 409'), { reasonCode: 'PRIMARY_RUNTIME_BINDING_CHANGED' }));

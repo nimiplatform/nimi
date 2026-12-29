@@ -9,6 +9,7 @@ import {
   unblockNimiRealmUser,
   updateNimiRealmCurrentUserProfile,
 } from '@nimiplatform/sdk/realm';
+import type { RealmModel } from '@nimiplatform/sdk/realm/generated';
 import {
   isRealmOfflineErrorLike as isRealmOfflineError,
   ReasonCode,
@@ -40,7 +41,7 @@ export async function loadCurrentUserProfile(
 export async function updateCurrentUserProfile(
   callApi: RealmApiCaller,
   emitRealmDataError: RealmDataErrorEmitter,
-  data: JsonObject,
+  data: RealmModel<'UpdateUserDto'>,
 ) {
   return callApi(
     (realm) => updateNimiRealmCurrentUserProfile(realm, emitRealmDataError, data),

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { startTransition, useEffect, useRef, useState } from 'react';
 import { ArrowRight, Copy, Eye, Pencil, Shield } from 'lucide-react';
 import { Link, type Blocker } from 'react-router-dom';
 import {
@@ -70,6 +70,7 @@ export function AccountProfile({
   const active = useRef(true);
   const upload = useRef<AbortController | null>(null);
   const photoUrl = useRef<string | null>(null);
+  const pendingPhoto = useRef<{ accountId: string; requestId: string; resourceId: string } | null>(null);
   const busy = saving || uploading;
   const changed = profileChangedFields(baseline, draft, Boolean(pendingPresetId));
   const dirty = changed.length > 0;
@@ -79,8 +80,8 @@ export function AccountProfile({
   useEffect(() => {
     let current = true;
     void createWebAccountRealm(String(user.id)).account.getMySettings({ path: {} })
-      .then((settings) => { if (current) setVisibility(settings.profileVisibility); })
-      .catch(() => { if (current) setVisibility(undefined); });
+      .then((settings) => { if (current && !upload.current) setVisibility(settings.profileVisibility); })
+      .catch(() => { if (current && !upload.current) setVisibility(undefined); });
     return () => { current = false; };
   }, [user.id]);
   useEffect(() => {
@@ -107,6 +108,47 @@ export function AccountProfile({
     photoUrl.current = null;
   }
 
+  const cancellationFailed = isZh
+    ? '未能确认取消上次上传。未使用的图片到期后将自动撤下。'
+    : 'Cancellation was not confirmed. Unused uploads are withdrawn after expiry.';
+
+  async function abandonPhoto(): Promise<boolean> {
+    const pending = pendingPhoto.current;
+    pendingPhoto.current = null;
+    if (!pending || pending.accountId !== String(user.id)) return true;
+    const receipt = await createWebAccountRealm(pending.accountId).resources.cancelResourceUpload({
+      path: { resourceId: pending.resourceId },
+      body: { requestId: pending.requestId },
+    }, { signal: AbortSignal.timeout(5000) }).catch(() => null);
+    const operation = receipt?.deliveryStatus.upload;
+    const confirmed = receipt?.id === pending.resourceId
+      && operation?.requestId === pending.requestId && operation.state === 'CANCELED';
+    if (!confirmed && active.current) setError(cancellationFailed);
+    return confirmed;
+  }
+
+  async function discardAndLeave() {
+    if (blocker.state !== 'blocked') return;
+    upload.current?.abort();
+    if (pendingPhoto.current) {
+      setSaving(true);
+      const confirmed = await abandonPhoto();
+      if (!active.current) return;
+      setSaving(false);
+      if (!confirmed) {
+        // Reset the blocker and the draft together. A clean draft with an active
+        // blocker would otherwise resume the very navigation we just canceled.
+        startTransition(() => {
+          blocker.reset();
+          reset(baseline);
+          setError(cancellationFailed);
+        });
+        return;
+      }
+    }
+    blocker.proceed();
+  }
+
   function reset(next: HomeProfileDraft) {
     setBaseline(next);
     setDraft(next);
@@ -121,13 +163,24 @@ export function AccountProfile({
   async function uploadAvatar(file: File) {
     const controller = new AbortController();
     upload.current = controller;
-    const result = await uploadNimiRealmResourceFile(createWebAccountRealm(String(user.id)), {
+    const realm = createWebAccountRealm(String(user.id));
+    // Privacy may have changed in another tab since the preview loaded.
+    const { profileVisibility } = await realm.account.getMySettings({ path: {} }, { signal: controller.signal });
+    controller.signal.throwIfAborted();
+    setVisibility(profileVisibility);
+    if (!profileVisibility) throw new Error(c('unavailable'));
+    const result = await uploadNimiRealmResourceFile(realm, {
       kind: 'image',
       file,
       fileName: file.name,
-      deliveryAccess: 'PUBLIC',
+      deliveryAccess: profileVisibility === 'PUBLIC' ? 'PUBLIC' : 'SIGNED',
+      destination: { kind: 'profile', objectId: String(user.id), purpose: 'avatar' },
       options: { signal: controller.signal },
     });
+    if (active.current) {
+      void abandonPhoto();
+      pendingPhoto.current = { accountId: String(user.id), requestId: result.session.requestId, resourceId: result.resourceId };
+    }
     return result.resourceId;
   }
 
@@ -216,6 +269,7 @@ export function AccountProfile({
       const updated = await createWebAccountRealm(String(user.id)).account.updateMe({ path: {}, body });
       if (!active.current) return;
       const next = { ...updated };
+      pendingPhoto.current = null;
       reset(buildHomeProfileDraft(next));
       onSaved(next);
       setMessage(c('saved'));
@@ -258,7 +312,7 @@ export function AccountProfile({
     <>
       <AccountHeading
         title={preview ? previewLabel : c('profile')}
-        description={preview ? (isZh ? '这是当前草稿的预览，保存前不会发布。' : 'This draft stays private until you save it.') : c('profileIntro')}
+        description={preview ? (isZh ? '这是当前草稿的预览。保存后会更新个人资料。' : 'Preview your draft. Saving updates your profile.') : c('profileIntro')}
         action={(
           <>
             <Button tone="secondary" size="sm" asChild>
@@ -309,12 +363,19 @@ export function AccountProfile({
             selectedPresetId={selectedPresetId}
             pendingLabel={avatarDirty ? (isZh ? '头像待保存' : 'Photo not saved') : undefined}
             onRemove={pendingPresetId || draft.avatarUrl || draft.avatarResourceId ? () => {
+              void abandonPhoto();
               clearPhotoPreview();
               setPendingPresetId(null);
               edit({ avatarUrl: null, avatarResourceId: null });
             } : undefined}
             onUpload={uploadPhoto}
             onPreset={(id) => {
+              if (pendingPhoto.current && id !== matchingPresetId) {
+                void abandonPhoto();
+                clearPhotoPreview();
+                setUploadedPreset(null);
+                edit({ avatarUrl: baseline.avatarUrl, avatarResourceId: baseline.avatarResourceId });
+              }
               setPendingPresetId(id === matchingPresetId ? null : id);
               setError(null);
               setMessage(null);
@@ -404,12 +465,12 @@ export function AccountProfile({
             discardMessage: isZh ? '未保存的编辑将被撤销，恢复为上次保存的个人资料。' : 'Your unsaved edits will be reverted to your last saved profile.',
             keepEditing: c('keepEditing'),
           }}
-          onDiscard={() => reset(baseline)}
+          onDiscard={() => { void abandonPhoto(); reset(baseline); }}
           onSave={errors.languages || errors.tags ? undefined : save}
         />
       </div>
-      {blocker.state === 'blocked' && (
-        dirty && handleDraft === 'idle' && !uploading && !Object.keys(errors).length ? (
+      <AccountDraftDialog blocker={blocker} dirty={hasDraft} saving={saving} onDiscard={discardAndLeave}>
+        {blocker.state === 'blocked' && dirty && handleDraft === 'idle' && !uploading && !Object.keys(errors).length && (
           <HomeProfileLeaveDialog
             open
             labels={{
@@ -423,11 +484,11 @@ export function AccountProfile({
             saving={saving}
             error={error}
             onCancel={blocker.reset}
-            onLeave={blocker.proceed}
+            onLeave={discardAndLeave}
             onSaveAndLeave={save}
           />
-        ) : <AccountDraftDialog blocker={blocker} dirty={hasDraft} saving={saving} />
-      )}
+        )}
+      </AccountDraftDialog>
     </>
   );
 }

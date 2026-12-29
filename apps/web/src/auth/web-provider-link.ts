@@ -25,10 +25,14 @@ export function getWebGoogleClientId(): string {
     || getGoogleClientId();
 }
 
+export function getWebTikTokClientId(): string {
+  return import.meta.env?.VITE_NIMI_TIKTOK_CLIENT_ID?.trim() || '';
+}
+
 export function resolveWebAuthAlternatives(adapter: WebAccountAuthAdapter, comingSoon: string): WebAccountAuthAlternatives {
   return {
     googleDisabledReason: adapter.googleClientId ? undefined : comingSoon,
-    tikTokDisabledReason: import.meta.env?.VITE_NIMI_TIKTOK_CLIENT_ID?.trim() ? undefined : comingSoon,
+    tikTokDisabledReason: getWebTikTokClientId() ? undefined : comingSoon,
   };
 }
 
@@ -74,7 +78,7 @@ async function codeChallenge(verifier: string): Promise<string> {
 }
 
 async function beginTikTokAccountOAuth(mode: PendingProviderLink['mode'], search = '', expectedAccountId?: string): Promise<void> {
-  const clientId = String(import.meta.env.VITE_NIMI_TIKTOK_CLIENT_ID || '').trim();
+  const clientId = getWebTikTokClientId();
   if (!clientId) {
     throw new Error(oauthMessage('Account.tiktokNotConfigured', 'TikTok sign-in is not currently configured.'));
   }

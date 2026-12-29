@@ -11,7 +11,6 @@ import {
 } from '@nimiplatform/kit/ui';
 import { Check, Copy, ExternalLink, Eye, Pencil, Shield } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { JsonObject } from '@nimiplatform/sdk/types';
 import { useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { useDesktopI18nResource } from '../../i18n/i18n-context.js';
 import { EntityAvatar } from '../../components/entity-avatar.js';
@@ -29,11 +28,16 @@ import { buildEditableProfileDraft, previewProfileDraft, type EditableProfileDra
 
 export type ProfileVisibilitySummary = 'PUBLIC' | 'FRIENDS' | 'PRIVATE';
 
+type AvatarUpload = Pick<EditableProfileDraft, 'avatarUrl' | 'avatarMedia'> & {
+  avatarResourceId: string;
+  cancel: () => Promise<boolean>;
+};
+
 export type ProfileEditorProps = {
   profile: HumanProfileData;
   profileVisibility?: ProfileVisibilitySummary | null;
-  onSave: (patch: JsonObject) => Promise<HumanProfileData | null>;
-  onUploadAvatar: (file: File) => Promise<Pick<EditableProfileDraft, 'avatarUrl' | 'avatarResourceId' | 'avatarMedia'> | null>;
+  onSave: (patch: ReturnType<typeof profileDraftPatch>) => Promise<HumanProfileData | null>;
+  onUploadAvatar: (file: File) => Promise<AvatarUpload | null>;
   onRenderAvatarPreset?: (options: RenderAvatarMeshPresetOptions) => Promise<File>;
   onCopyHandle?: (handle: string) => Promise<void>;
   onManageUsernameInWeb?: () => Promise<void>;
@@ -161,6 +165,7 @@ export function PublicProfileEditor({
   const finishLeave = useRef<((allow: boolean) => void) | null>(null);
   const mounted = useRef(true);
   const latestOwnerProfile = useRef(profile);
+  const pendingAvatar = useRef<Pick<AvatarUpload, 'avatarResourceId' | 'cancel'> | null>(null);
 
   const changedFields = useMemo(
     () => profileChangedFields(baseline, draft, Boolean(pendingPresetId)),
@@ -220,6 +225,24 @@ export function PublicProfileEditor({
     setFeedback(null);
   };
 
+  const abandonAvatar = async () => {
+    const pending = pendingAvatar.current;
+    pendingAvatar.current = null;
+    if (!pending || pending.avatarResourceId === baseline.avatarResourceId
+      || pending.avatarResourceId === latestOwnerProfile.current.avatarResourceId) return true;
+    const confirmed = await pending.cancel().catch(() => false);
+    if (!confirmed && mounted.current) {
+      setFeedback({ kind: 'error', message: t('Integrations.cancelFailed') });
+    }
+    return confirmed;
+  };
+
+  const acceptAvatar = ({ cancel, ...avatar }: AvatarUpload) => {
+    void abandonAvatar();
+    pendingAvatar.current = { avatarResourceId: avatar.avatarResourceId, cancel };
+    return avatar;
+  };
+
   const focusFirstInvalidField = (errors: ReturnType<typeof profileDraftFieldErrors>) => {
     const target = errors.displayName
       ? displayNameRef.current
@@ -261,9 +284,9 @@ export function PublicProfileEditor({
         const renderPreset = onRenderAvatarPreset ?? renderAvatarMeshPresetFile;
         const file = await renderPreset({ name: draft.displayName.trim(), paletteId: selectedPresetId, scheme });
         if (!mounted.current) return false;
-        const avatar = await onUploadAvatar(file);
-        if (!mounted.current || !avatar) return false;
-        if (!avatar.avatarResourceId) throw new Error(failureMessage);
+        const upload = await onUploadAvatar(file);
+        if (!mounted.current || !upload) return false;
+        const avatar = acceptAvatar(upload);
         // Keep the uploaded resource in the draft if the profile update needs a retry.
         submission = { ...draft, ...avatar };
         setDraft(submission);
@@ -275,6 +298,7 @@ export function PublicProfileEditor({
       if (!Object.keys(patch).length) return true;
       const updated = await onSave(patch);
       if (!mounted.current || !updated) return false;
+      pendingAvatar.current = null;
       latestOwnerProfile.current = updated;
       const next = buildEditableProfileDraft(updated);
       setBaseline(next);
@@ -295,6 +319,7 @@ export function PublicProfileEditor({
   };
 
   const discard = () => {
+    const cancellation = abandonAvatar();
     const next = buildEditableProfileDraft(latestOwnerProfile.current);
     setBaseline(next);
     setDraft(next);
@@ -303,6 +328,7 @@ export function PublicProfileEditor({
     setSubmittedOnce(false);
     setPreview(false);
     setFeedback(null);
+    return cancellation;
   };
 
   const processAvatarFile = async (file: File | undefined) => {
@@ -318,9 +344,9 @@ export function PublicProfileEditor({
     setUploading(true);
     setFeedback(null);
     try {
-      const avatar = await onUploadAvatar(file);
-      if (mounted.current && avatar) {
-        edit(avatar);
+      const upload = await onUploadAvatar(file);
+      if (mounted.current && upload) {
+        edit(acceptAvatar(upload));
         setPendingPresetId(null);
         setFeedback({ kind: 'success', message: t('Profile.avatarUploadSuccess') });
       }
@@ -481,10 +507,16 @@ export function PublicProfileEditor({
           discardAndLeave: t('Settings.discardAndLeave'),
           saveAndLeave: t('Profile.saveAndLeave'),
         }}
-        saving={saving}
+        saving={busy}
         error={feedback?.kind === 'error' ? feedback.message : undefined}
         onCancel={() => finishLeave.current?.(false)}
-        onLeave={() => finishLeave.current?.(true)}
+        onLeave={async () => {
+          setUploading(true);
+          const canLeave = await discard();
+          if (!mounted.current) return;
+          setUploading(false);
+          finishLeave.current?.(canLeave);
+        }}
         onSaveAndLeave={chipError ? undefined : async () => {
           if (await save()) finishLeave.current?.(true);
         }}
@@ -551,12 +583,18 @@ export function PublicProfileEditor({
               }}
               pendingLabel={avatarDirty ? t('Profile.avatarPendingSave') : undefined}
               onRemove={pendingPresetId || draft.avatarUrl || draft.avatarResourceId ? () => {
+                void abandonAvatar();
                 setPendingPresetId(null);
                 edit({ avatarUrl: null, avatarResourceId: null, avatarMedia: null });
               } : undefined}
               selectedPresetId={selectedPresetId}
               onUpload={processAvatarFile}
               onPreset={(id) => {
+                if (pendingAvatar.current && id !== matchingPresetId) {
+                  void abandonAvatar();
+                  setUploadedPreset(null);
+                  edit({ avatarUrl: baseline.avatarUrl, avatarResourceId: baseline.avatarResourceId, avatarMedia: baseline.avatarMedia });
+                }
                 setPendingPresetId(id === matchingPresetId ? null : id);
                 setFeedback(null);
               }}

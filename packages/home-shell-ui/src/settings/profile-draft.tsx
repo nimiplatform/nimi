@@ -85,7 +85,7 @@ export function profileDraftFields(draft: HomeProfileDraft) {
   };
 }
 
-type ProfilePatch = Partial<ReturnType<typeof profileDraftFields> & Pick<HomeProfileDraft, 'avatarResourceId' | 'avatarUrl'>>;
+type ProfilePatch = Partial<ReturnType<typeof profileDraftFields> & Pick<HomeProfileDraft, 'avatarResourceId'>>;
 
 // Updating one field must not replay the editor's old copy of other fields.
 export function profileDraftPatch(baseline: HomeProfileDraft, draft: HomeProfileDraft): ProfilePatch {
@@ -102,15 +102,10 @@ export function profileDraftPatch(baseline: HomeProfileDraft, draft: HomeProfile
       patch[key] = after[key];
     }
   }
-  if (
-    baseline.avatarResourceId !== draft.avatarResourceId
-    || (!draft.avatarResourceId && baseline.avatarUrl !== draft.avatarUrl)
-  ) {
-    if (draft.avatarResourceId) patch.avatarResourceId = draft.avatarResourceId;
-    else {
-      patch.avatarResourceId = null;
-      patch.avatarUrl = draft.avatarUrl;
-    }
+  // Provider photos have no resource ID. Their URL is only for preview.
+  const removedPhoto = baseline.avatarUrl !== null && draft.avatarUrl === null && draft.avatarResourceId === null;
+  if (baseline.avatarResourceId !== draft.avatarResourceId || removedPhoto) {
+    patch.avatarResourceId = draft.avatarResourceId;
   }
   return patch;
 }
@@ -122,7 +117,7 @@ export function profileChangedFields(
 ): ProfileDraftFieldKey[] {
   const patch = profileDraftPatch(baseline, draft);
   const ordered: ProfileDraftFieldKey[] = [];
-  if (pendingPreset || 'avatarResourceId' in patch || 'avatarUrl' in patch) ordered.push('avatar');
+  if (pendingPreset || 'avatarResourceId' in patch) ordered.push('avatar');
   for (const key of ['displayName', 'bio', 'countryCode', 'city', 'gender', 'languages', 'tags'] as const) {
     if (key in patch) ordered.push(key);
   }

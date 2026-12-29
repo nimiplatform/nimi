@@ -521,15 +521,17 @@ export function AccountSignedOut({
 }
 
 export function AccountDraftDialog({
-  blocker, dirty = true, saving = false,
-}: { blocker: Blocker; dirty?: boolean; saving?: boolean }) {
+  blocker, dirty = true, saving = false, onDiscard, children,
+}: { blocker: Blocker; dirty?: boolean; saving?: boolean; onDiscard?: () => void; children?: ReactNode }) {
   const c = useAccountCopy();
-  // The blocker may have arrived after Save was clicked. Always resume the
-  // latest destination, and only after every edit has been accounted for.
+  // Keep this effect mounted while a custom save prompt opens and closes.
+  // Saving resumes the latest blocked destination only once the draft is clean.
   useEffect(() => {
     if (blocker.state === 'blocked' && !saving && !dirty) blocker.proceed();
   }, [blocker, dirty, saving]);
-  if (blocker.state !== 'blocked' || saving || !dirty) return null;
+  if (blocker.state !== 'blocked' || !dirty) return null;
+  if (children) return children;
+  if (saving) return null;
   return (
     <ConfirmDialog
       open
@@ -539,7 +541,7 @@ export function AccountDraftDialog({
       confirmLabel={c('discardChanges')}
       confirmTone="danger"
       onClose={blocker.reset}
-      onConfirm={blocker.proceed}
+      onConfirm={onDiscard ?? blocker.proceed}
     />
   );
 }

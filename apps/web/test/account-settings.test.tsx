@@ -11,6 +11,7 @@ import { AccountFriends } from '../src/auth/account-friends.js';
 const api = vi.hoisted(() => ({
   renderPreset: vi.fn(),
   upload: vi.fn(),
+  cancelResourceUpload: vi.fn().mockResolvedValue({}),
   updateMe: vi.fn(),
   getMyHandleChangeEligibility: vi.fn(),
   getMySettings: vi.fn(),
@@ -38,6 +39,7 @@ vi.mock('@nimiplatform/sdk/realm', async (importOriginal) => ({
 vi.mock('../src/auth/browser-realm.js', () => ({
   createWebAccountRealm: () => ({
     account: api,
+    resources: api,
     generated: api,
     social: api,
   }),
@@ -48,6 +50,7 @@ vi.mock('react-i18next', () => ({
 }));
 
 let root: ReturnType<typeof createRoot>;
+const renderErrors: unknown[] = [];
 const host = document.createElement('div');
 const settings = {
   profileVisibility: 'PUBLIC',
@@ -62,7 +65,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   document.body.append(host);
-  root = createRoot(host);
+  root = createRoot(host, { onCaughtError: error => { renderErrors.push(error); } });
   api.getMySettings.mockResolvedValue(settings);
   api.getMyHandleChangeEligibility.mockResolvedValue({ canChange: false });
 });
@@ -71,6 +74,7 @@ afterEach(() => {
   host.remove();
   vi.unstubAllGlobals();
   vi.resetAllMocks();
+  expect(renderErrors.splice(0)).toEqual([]);
 });
 
 async function mount(content: ReactNode) {
@@ -246,7 +250,7 @@ it('previews preset changes locally and uploads only the final dark avatar on ex
   const user = { id: 'account', handle: 'alice', displayName: 'Alice', city: 'Paris', countryCode: 'FR' };
   const saved = vi.fn();
   api.renderPreset.mockResolvedValue(new File(['avatar'], 'avatar.png', { type: 'image/png' }));
-  api.upload.mockResolvedValue({ resourceId: 'avatar' });
+  api.upload.mockResolvedValue({ resourceId: 'avatar', session: { requestId:'upload-avatar' } });
   api.updateMe.mockResolvedValue(user);
   await mountProfile(user, saved, vi.fn());
   const preset = (id: string) => host.querySelector<HTMLButtonElement>(`[data-testid="profile-avatar-preset-${id}"]`)!;
@@ -260,8 +264,46 @@ it('previews preset changes locally and uploads only the final dark avatar on ex
   await act(async () => button('Save changes').click());
   expect(api.renderPreset).toHaveBeenCalledExactlyOnceWith({ name: 'Alice', paletteId: 'mint', scheme: 'dark' });
   expect(api.upload).toHaveBeenCalledTimes(1);
+  expect(api.upload.mock.calls[0]?.[1]).toMatchObject({
+    destination: { kind: 'profile', objectId: 'account', purpose: 'avatar' }, deliveryAccess: 'PUBLIC',
+  });
   expect(api.updateMe).toHaveBeenCalledExactlyOnceWith({ path: {}, body: { avatarResourceId: 'avatar' } });
   expect(saved).toHaveBeenCalledWith(user);
+});
+
+it('checks current profile visibility before uploading and keeps the draft if that check fails', async () => {
+  await mountProfile(alice, vi.fn(), vi.fn());
+  api.renderPreset.mockResolvedValue(new File(['avatar'], 'avatar.png', { type: 'image/png' }));
+  api.upload.mockResolvedValue({ resourceId: 'avatar', session: { requestId: 'upload-avatar' } });
+  api.updateMe.mockResolvedValue({ ...alice, avatarResourceId: 'avatar' });
+  api.getMySettings.mockRejectedValueOnce(new Error('Privacy unavailable'))
+    .mockResolvedValueOnce({ ...settings, profileVisibility: 'FRIENDS' });
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="profile-avatar-preset-rose"]')!.click());
+  await act(async () => button('Save changes').click());
+  expect(api.upload).not.toHaveBeenCalled();
+  expect(api.updateMe).not.toHaveBeenCalled();
+  await act(async () => button('Save changes').click());
+  expect(api.upload).toHaveBeenCalledTimes(1);
+  expect(api.upload.mock.calls[0]?.[1].deliveryAccess).toBe('SIGNED');
+  expect(api.updateMe).toHaveBeenCalledExactlyOnceWith({ path: {}, body: { avatarResourceId: 'avatar' } });
+});
+
+it('abandons the pending upload on explicit discard and leaves a failed save available for review', async () => {
+  const user = { id:'account', handle:'alice', displayName:'Alice', avatarResourceId:'saved' };
+  api.renderPreset.mockResolvedValue(new File(['png'], 'photo.png', {type:'image/png'}));
+  api.upload.mockResolvedValue({resourceId:'draft',session:{requestId:'draft-request'}});
+  api.updateMe.mockRejectedValueOnce(new Error('Save not confirmed'));
+  api.cancelResourceUpload.mockResolvedValue({ id:'draft', deliveryStatus:{ upload:{requestId:'draft-request',state:'CANCELED'} } });
+  await mountProfile(user,vi.fn(),vi.fn());
+  await act(async()=>host.querySelector<HTMLButtonElement>('[data-testid="profile-avatar-preset-rose"]')!.click());
+  await act(async()=>button('Save changes').click());
+  expect(api.cancelResourceUpload).not.toHaveBeenCalled();
+  await act(async()=>button('Discard changes').click());
+  await act(async()=>button('Discard changes',document.querySelector('[role="dialog"]')!).click());
+  expect(api.cancelResourceUpload).toHaveBeenCalledExactlyOnceWith(
+    { path: { resourceId: 'draft' }, body: { requestId: 'draft-request' } },
+    { signal: expect.any(AbortSignal) },
+  );
 });
 
 it('previews optional details, enforces chip limits and saves only changed profile fields', async () => {
@@ -310,10 +352,10 @@ it('previews optional details, enforces chip limits and saves only changed profi
   expect(dirty).toHaveBeenLastCalledWith(false);
 });
 
-it('confirms avatar removal in the draft and supports discard before a later explicit save', async () => {
+it.each(['avatar', null])('confirms and saves photo removal with resource ID %s', async (avatarResourceId) => {
   const user = {
     id: 'account', handle: 'alice', displayName: 'Alice', avatarUrl: 'https://example.test/alice.png',
-    avatarResourceId: 'avatar', tags: ['books'],
+    avatarResourceId, tags: ['books'],
   };
   const dirty = vi.fn();
   const saved = vi.fn();
@@ -340,10 +382,29 @@ it('confirms avatar removal in the draft and supports discard before a later exp
   await confirm('Remove photo');
   expect(api.updateMe).not.toHaveBeenCalled();
   await act(async () => button('Save changes').click());
-  expect(api.updateMe).toHaveBeenCalledExactlyOnceWith({ path: {}, body: removal });
+  expect(api.updateMe).toHaveBeenCalledExactlyOnceWith({ path: {}, body: { avatarResourceId: null } });
   expect(api.upload).not.toHaveBeenCalled();
   expect(saved).toHaveBeenCalledWith({ ...user, ...removal });
   expect(dirty).toHaveBeenLastCalledWith(false);
+});
+
+it('keeps a failed cancellation visible on discard and leave without repeating the request', async () => {
+  const user = { id: 'account', handle: 'alice', displayName: 'Alice' };
+  const router = await mountProfile(user, vi.fn(), vi.fn());
+  api.renderPreset.mockResolvedValue(new File(['avatar'], 'avatar.png', { type: 'image/png' }));
+  api.upload.mockResolvedValue({ resourceId: 'temp', session: { requestId: 'temp-request' } });
+  api.updateMe.mockRejectedValueOnce(new Error('Save failed'));
+  api.cancelResourceUpload.mockRejectedValueOnce(new Error('offline'));
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="profile-avatar-preset-rose"]')!.click());
+  await act(async () => button('Save changes').click());
+  const leave = () => act(async () => host.querySelector<HTMLAnchorElement>('a[href="/account/privacy"]')!.click());
+  await leave();
+  await act(async () => button('Discard and leave', document).click());
+  expect(router.state.location.pathname).toBe('/account/profile');
+  expect(host.textContent).toContain('Cancellation was not confirmed');
+  await leave();
+  expect(router.state.location.pathname).toBe('/account/privacy');
+  expect(api.cancelResourceUpload).toHaveBeenCalledTimes(1);
 });
 
 it('blocks profile departure until the chosen save succeeds and keeps the uploaded preset after an error', async () => {
@@ -367,7 +428,7 @@ it('blocks profile departure until the chosen save succeeds and keeps the upload
   expect(api.updateMe).not.toHaveBeenCalled();
   const changes = { displayName: 'Ada', avatarResourceId: 'rose' };
   api.renderPreset.mockResolvedValue(new File(['avatar'], 'avatar.png', { type: 'image/png' }));
-  api.upload.mockResolvedValue({ resourceId: 'rose' });
+  api.upload.mockResolvedValue({ resourceId: 'rose', session: { requestId:'upload-rose' } });
   api.updateMe.mockRejectedValueOnce(new Error('Save failed')).mockResolvedValueOnce({ ...user, ...changes });
   await act(async () => button('Save and leave', document).click());
   expect(router.state.location.pathname).toBe('/account/profile');

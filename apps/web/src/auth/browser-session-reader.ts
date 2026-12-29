@@ -11,33 +11,32 @@ function signInRequired() {
   return createNimiError({ reasonCode: 'AUTH_REQUIRED', source: 'sdk', message: 'Sign in again to continue.' });
 }
 
-// Under the origin-wide Web Lock, only a confirmed login or renewal arms the next
-// rotation. An empty record means sign in: after expiry even a new tab must not
-// submit the old HttpOnly cookie with a different attempt ID.
+// With the origin lock held, absence of an attempt permits the first renewal.
+// An uncertain rotation must reuse the same id until its deadline.
 export function createBrowserSessionRenewal(input: {
   storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
   key: string;
   renew: (attemptId: string, signal: AbortSignal) => Promise<void>;
 }) {
-  function clearAttempt() {
-    try { input.storage.removeItem(input.key); } catch { /* Storage may be unavailable. */ }
+  function closeAttempt() {
+    try { input.storage.setItem(input.key, 'closed'); } catch { /* Storage is unavailable. */ }
   }
-  function ready() {
-    try { input.storage.setItem(input.key, 'ready'); } catch {
-      // The successful cookie response is authoritative even if storage is unavailable.
-    }
+  function clearAttempt() {
+    try { input.storage.removeItem(input.key); } catch { /* Cookie response is authoritative. */ }
   }
   return {
     async renew(): Promise<void> {
       let attemptId: string;
+      let startedHere = false;
       let remaining = RECOVERY_WINDOW_MS - NETWORK_MARGIN_MS;
       try {
         const stored = input.storage.getItem(input.key);
-        if (stored === 'ready') {
+        if (stored === null) {
+          startedHere = true;
           attemptId = crypto.randomUUID();
           input.storage.setItem(input.key, JSON.stringify({ attemptId, expiresAt: Date.now() + RECOVERY_WINDOW_MS }));
         } else {
-          if (stored === null) throw signInRequired();
+          if (stored === 'closed') throw signInRequired();
           const attempt = JSON.parse(stored);
           if (!attempt || typeof attempt.attemptId !== 'string' || !/^[\w-]{16,128}$/u.test(attempt.attemptId)
               || !Number.isSafeInteger(attempt.expiresAt)) {
@@ -48,7 +47,7 @@ export function createBrowserSessionRenewal(input: {
           attemptId = attempt.attemptId;
         }
       } catch {
-        clearAttempt();
+        closeAttempt();
         throw signInRequired();
       }
       const deadline = AbortSignal.timeout(remaining);
@@ -56,20 +55,23 @@ export function createBrowserSessionRenewal(input: {
         await input.renew(attemptId, deadline);
       } catch (error) {
         if (deadline.aborted) {
-          clearAttempt();
+          closeAttempt();
           throw signInRequired();
         }
         const { reasonCode } = asNimiError(error);
-        if (rejectedRefreshReasons.has(reasonCode) || reasonCode === 'ACCOUNT_DELETED') {
-          clearAttempt();
+        if (reasonCode === 'AUTH_ACCOUNT_CONTEXT_CHANGED') {
+          // No rotation took place. Don't discard another tab's uncertain attempt.
+          if (startedHere) clearAttempt();
+        } else if (rejectedRefreshReasons.has(reasonCode) || reasonCode === 'ACCOUNT_DELETED') {
+          closeAttempt();
         }
         throw error;
       }
-      ready();
+      clearAttempt();
     },
     async confirmLogin<T>(readAccount: () => Promise<T>): Promise<T> {
       const account = await readAccount();
-      ready();
+      clearAttempt();
       return account;
     },
   };

@@ -28,8 +28,8 @@ export function accountExportMarkdown(data: AccountTextExport, locale: 'en' | 'z
     zh ? '这是生成期间逐项读取的内容，不是同一时刻的全量快照，也不支持恢复。附件只包含可见元数据；文件不包含账号凭据、撤回正文、原始引用正文、附件或其他媒体文件、本机 AI/App 数据。'
       : 'This export contains data read item by item during generation; it is not a point-in-time snapshot or a restorable backup. Attachments include visible metadata only. Account credentials, withdrawn text, original quoted text, attachment or other media files, and local AI/App data are not included.',
     '', `## ${zh ? '导出范围与未完成项' : 'Coverage and incomplete sections'}`, '',
-    zh ? '| 内容 | 结果 | 项数 |' : '| Section | Result | Items |', '| --- | --- | --- |',
-    ...data.sections.map(section => `| ${cell(accountExportSectionLabel(data, section.name, locale))} | ${cell(zh ? ({ complete: '已读取', partial: '部分读取', unavailable: '读取失败' }[section.status]) : section.status)} | ${section.itemCount} |`),
+    zh ? '| 内容 | 结果 | 项数 | 读取时段 |' : '| Section | Result | Items | Read interval |', '| --- | --- | --- | --- |',
+    ...data.sections.map(section => `| ${cell(accountExportSectionLabel(data, section.name, locale))} | ${cell(zh ? ({ complete: '已读取', partial: '部分读取', unavailable: '读取失败' }[section.status]) : section.status)} | ${section.itemCount} | ${section.startedAt} — ${section.completedAt} |`),
     '', `## ${zh ? '本人资料' : 'My profile'}`, '',
     ...Object.entries(data.profile).map(([key, value]) => `- ${key}: ${printable(Array.isArray(value) ? value.join(', ') : value)}`),
     '', `## ${zh ? '设置' : 'Settings'}`, '',

@@ -1,7 +1,9 @@
 package account
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -10,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	realmv1 "github.com/nimiplatform/nimi/runtime/gen/realm/v1"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 )
 
@@ -31,9 +34,9 @@ type realmOAuthPresenceProviderConfig struct {
 
 type realmOAuthPresenceProvider struct {
 	authorizationURL string
-	tokenURL         string
+	exchanger        realmOAuthExchanger
+	logoutURL        string
 	clientID         string
-	httpClient       *http.Client
 	openURL          func(context.Context, string) error
 	now              func() time.Time
 	timeout          time.Duration
@@ -48,14 +51,19 @@ type realmPresenceCallback struct {
 func newRealmOAuthPresenceProvider(cfg realmOAuthPresenceProviderConfig) hostPresenceProvider {
 	authorizationURL := normalizeOAuthAuthorizeEndpoint(cfg.AuthorizationURL)
 	tokenURL := strings.TrimSpace(cfg.TokenURL)
+	logoutURL := realmv1.LogoutOperation.ResolveBaseURL(tokenURL)
 	clientID := strings.TrimSpace(cfg.ClientID)
-	if authorizationURL == "" || tokenURL == "" || clientID == "" {
+	if authorizationURL == "" || logoutURL == "" || clientID == "" {
 		return nil
 	}
-	client := cfg.HTTPClient
-	if client == nil {
-		client = &http.Client{Timeout: 20 * time.Second}
+	client := http.Client{Timeout: 20 * time.Second}
+	if cfg.HTTPClient != nil {
+		client = *cfg.HTTPClient
 	}
+	// Realm prioritizes browser cookies over the logout body. This exchange
+	// and its cleanup must only operate on the one temporary login.
+	client.Jar = nil
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	openURL := cfg.OpenURL
 	if openURL == nil {
 		openURL = openExternalURL
@@ -70,9 +78,9 @@ func newRealmOAuthPresenceProvider(cfg realmOAuthPresenceProviderConfig) hostPre
 	}
 	return realmOAuthPresenceProvider{
 		authorizationURL: authorizationURL,
-		tokenURL:         tokenURL,
+		exchanger:        realmOAuthExchanger{httpClient: &client, tokenURL: tokenURL},
+		logoutURL:        logoutURL,
 		clientID:         clientID,
-		httpClient:       client,
 		openURL:          openURL,
 		now:              now,
 		timeout:          timeout,
@@ -127,11 +135,17 @@ func (p realmOAuthPresenceProvider) RequestHostPresence(ctx context.Context, req
 			Method:  runtimev1.PresenceVerificationMethod_PRESENCE_VERIFICATION_METHOD_NIMI_REAUTH,
 		}, nil
 	}
-	material, err := p.exchangePresenceCode(ctx, attempt, received.code)
+	material, err := p.exchanger.exchangeForm(ctx, realmv1.OAuthTokenRequestDto{
+		GrantType: "authorization_code", ClientId: p.clientID, Code: received.code,
+		CodeVerifier: attempt.PKCEVerifier, RedirectUri: attempt.RedirectURI,
+	})
 	if err != nil {
 		return hostPresenceResult{Outcome: hostPresenceUnavailable}, err
 	}
-	if strings.TrimSpace(material.AccountID) != accountID {
+	if err := p.endPresenceSession(ctx, material.RefreshToken); err != nil {
+		return hostPresenceResult{Outcome: hostPresenceUnavailable}, err
+	}
+	if material.AccountID != accountID {
 		return hostPresenceResult{
 			Outcome: hostPresenceRejected,
 			Method:  runtimev1.PresenceVerificationMethod_PRESENCE_VERIFICATION_METHOD_NIMI_REAUTH,
@@ -163,24 +177,29 @@ func (p realmOAuthPresenceProvider) authorizationURLForPresence(attempt LoginAtt
 	return u.String(), nil
 }
 
-func (p realmOAuthPresenceProvider) exchangePresenceCode(ctx context.Context, attempt LoginAttempt, code string) (AccountMaterial, error) {
-	form := url.Values{}
-	form.Set("grant_type", "authorization_code")
-	form.Set("client_id", p.clientID)
-	form.Set("code", strings.TrimSpace(code))
-	form.Set("code_verifier", attempt.PKCEVerifier)
-	form.Set("redirect_uri", attempt.RedirectURI)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.tokenURL, strings.NewReader(form.Encode()))
+func (p realmOAuthPresenceProvider) endPresenceSession(ctx context.Context, refreshToken string) error {
+	// A cancellation after exchange must not skip cleanup or leave it unbounded.
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	op := realmv1.LogoutOperation
+	body, err := json.Marshal(realmv1.LogoutSessionDto{RefreshToken: refreshToken})
 	if err != nil {
-		return AccountMaterial{}, ErrLoginExchangeFailure
+		return fmt.Errorf("encode presence logout: %w", err)
 	}
-	req.Header.Set("content-type", "application/x-www-form-urlencoded")
-	resp, err := p.httpClient.Do(req)
+	req, err := http.NewRequestWithContext(cleanup, op.Method(), p.logoutURL, bytes.NewReader(body))
 	if err != nil {
-		return AccountMaterial{}, fmt.Errorf("%w: %v", ErrLoginExchangeFailure, err)
+		return fmt.Errorf("prepare presence logout: %w", err)
+	}
+	req.Header.Set("content-type", op.RequestContentType())
+	resp, err := p.exchanger.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("end presence session: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	return materialFromTokenResponse(resp)
+	if resp.StatusCode != op.SuccessStatus() {
+		return fmt.Errorf("end presence session: HTTP %d", resp.StatusCode)
+	}
+	return nil
 }
 
 type realmPresenceLoopback struct {

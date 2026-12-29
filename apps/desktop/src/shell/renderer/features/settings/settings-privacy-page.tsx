@@ -10,6 +10,7 @@ import {
 } from '@nimiplatform/sdk/realm';
 import { useTranslation } from 'react-i18next';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
+import type { DesktopRendererSdkPort } from '../../renderer/sdk-port.js';
 import { useQuery } from '@tanstack/react-query';
 import { InlineAlert, NimiText } from '@nimiplatform/kit/ui';
 import {
@@ -66,6 +67,13 @@ function formsEqual(left: PrivacyForm, right: PrivacyForm): boolean {
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
+export function privacySettingsOptions(sdk: DesktopRendererSdkPort, realmBaseUrl: string, accountId: string) {
+  return {
+    queryKey: ['settings-privacy', realmBaseUrl, accountId],
+    queryFn: async () => toPrivacyForm(await loadNimiRealmUserSettings(sdk.realm())),
+  };
+}
+
 export function PrivacyPage() {
   const accountId = useAppStore(state => String(state.auth.user?.id || ''));
   const realmBaseUrl = useAppStore(state => String(state.runtimeDefaults?.realm.realmBaseUrl || ''));
@@ -102,10 +110,7 @@ function AccountPrivacyPage({ accountId, realmBaseUrl }: { accountId: string; re
     setForm((previous) => ({ ...previous, ...patch }));
   };
 
-  const settingsQuery = useQuery({
-    queryKey: ['settings-privacy', realmBaseUrl, accountId],
-    queryFn: async () => toPrivacyForm(await loadNimiRealmUserSettings(bindings.sdk.realm())),
-  });
+  const settingsQuery = useQuery(privacySettingsOptions(bindings.sdk, realmBaseUrl, accountId));
 
   useEffect(() => {
     if (!settingsQuery.data) {

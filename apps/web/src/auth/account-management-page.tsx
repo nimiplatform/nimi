@@ -1,5 +1,5 @@
 import { AuthParticleBackground } from '@nimiplatform/home-shell-ui/particle-background';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, Navigate, Route, Routes, useBeforeUnload, useBlocker, useLocation, useOutletContext } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -8,7 +8,8 @@ import { HomeRecessedWell, HomeSettingsSection, HomeSettingsHeading as AccountHe
 import { LoaderCircle } from 'lucide-react';
 import { WebAccountAuthPage } from '@nimiplatform/kit/auth';
 import { fetchNimiRealmPendingFriendRequests, isNimiRealmExpectedAnonymousSessionError } from '@nimiplatform/sdk/realm';
-import { createWebAccountRealm, createWebBrowserRealm, logoutWebBrowserSession, onBrowserSessionChange, webRealmOrigin } from './browser-realm.js';
+import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
+import { createWebAccountRealm, createWebBrowserRealm, logoutWebBrowserSession, onBrowserSessionChange, onWebAccountError, webRealmOrigin } from './browser-realm.js';
 import { createWebAccountAuthAdapter, loadWebCurrentAccount } from './web-account-adapter.js';
 import { AccountSecurityControls } from './account-security-controls.js';
 import { AccountExport } from './account-export.js';
@@ -165,6 +166,7 @@ export function AccountManagementPage() {
   const confirmedOnEntry = useRef(false);
   const verifyingDeletion = location.pathname === '/account/delete';
   const [user, setUser] = useState<Record<string, unknown> | null>(null);
+  const currentOwnerId = user ? String(user.id) : null;
   const [checking, setChecking] = useState(true);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -196,6 +198,12 @@ export function AccountManagementPage() {
     ({ currentLocation, nextLocation }) =>
       dirty && currentLocation.pathname !== nextLocation.pathname,
   );
+  const pendingDeparture = useRef<{ owner: string; reset: () => void } | null>(null);
+  useEffect(() => {
+    pendingDeparture.current = currentOwnerId && blocker.state === 'blocked'
+      ? { owner: currentOwnerId, reset: blocker.reset } : null;
+    if (!currentOwnerId && blocker.state === 'blocked') blocker.reset();
+  }, [blocker, currentOwnerId]);
   useBeforeUnload(
     useCallback(
       (event) => {
@@ -208,22 +216,38 @@ export function AccountManagementPage() {
     ),
   );
   const observeTerminalError = useCallback((reason: unknown): boolean => {
-    try {
-      const receipt = recoverAccountTerminationReceipt(
-        window.sessionStorage,
-        webRealmOrigin(),
-        reason,
-      );
-      if (receipt) {
-        setDeleted(receipt);
-        setUser(null);
-        return true;
-      }
-    } catch {
-      /* Local state cannot establish deletion. */
+    const { reasonCode } = extractNimiErrorFields(reason);
+    let message: AccountCopyKey;
+    switch (reasonCode) {
+      case 'AUTH_SESSION_REVOKED': message = 'sessionExpired'; break;
+      case 'AUTH_ACCOUNT_CONTEXT_CHANGED': message = 'changed'; break;
+      case 'AUTH_ACCOUNT_RESTRICTED': message = 'accountRestricted'; break;
+      case 'ACCOUNT_DELETED':
+      case 'AUTH_ACCOUNT_NOT_FOUND': message = 'accountNoLongerAvailable'; break;
+      default: return false;
     }
-    return false;
-  }, []);
+    confirmedOnEntry.current = false;
+    request.current += 1;
+    setChecking(false);
+    setUser(null);
+    setPendingSignOut(null);
+    setCharacterChat(undefined);
+    clearPublicCatalog();
+    rememberPartnerIntent(null);
+    if (reasonCode === 'ACCOUNT_DELETED') {
+      try {
+        const receipt = recoverAccountTerminationReceipt(window.sessionStorage, webRealmOrigin(), reason);
+        if (receipt) {
+          setDeleted(receipt);
+          return true;
+        }
+      } catch {
+        // The old account must still leave the page if storage is unavailable.
+      }
+    }
+    setError(c(message));
+    return true;
+  }, [c]);
   const adapter = useMemo(
     () => createWebAccountAuthAdapter(observeTerminalError),
     [observeTerminalError],
@@ -234,7 +258,15 @@ export function AccountManagementPage() {
     try {
       const next = await loadWebCurrentAccount();
       if (mounted.current && current === request.current) {
-        setUser(next);
+        const pending = pendingDeparture.current;
+        if (pending && next && pending.owner !== next.id) {
+          // React Router resets the blocker in a transition. Mount the new
+          // account in that same transition so it never resumes the old draft.
+          startTransition(() => {
+            pending.reset();
+            setUser(next);
+          });
+        } else setUser(next);
         setError(null);
       }
     } catch (reason) {
@@ -269,7 +301,8 @@ export function AccountManagementPage() {
       stopSession();
     };
   }, [confirmation, refresh, verifyingOwner]);
-  const currentOwnerId = user ? String(user.id) : null;
+  useEffect(() => currentOwnerId ? onWebAccountError(currentOwnerId, observeTerminalError) : undefined,
+    [currentOwnerId, observeTerminalError]);
   useEffect(() => {
     if (!checking && !currentOwnerId && !error) {
       clearPublicCatalog();
@@ -333,14 +366,16 @@ export function AccountManagementPage() {
       setUser(null);
       if (verify) setVerifyingOwner(owner);
     } catch (reason) {
-      if (!mounted.current || observeTerminalError(reason)) return;
+      if (!mounted.current) return;
       if (isNimiRealmExpectedAnonymousSessionError(reason)) {
         confirmedOnEntry.current = false;
         request.current += 1;
         setPendingSignOut(null);
         setUser(null);
         if (verify) setVerifyingOwner(owner);
-      } else setError(reason instanceof Error ? reason.message : t('Account.logoutFailed'));
+      } else if (!observeTerminalError(reason)) {
+        setError(reason instanceof Error ? reason.message : t('Account.logoutFailed'));
+      }
     } finally {
       if (mounted.current) setWorking(false);
     }

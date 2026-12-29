@@ -14,7 +14,7 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
-import { createWebAccountRealm, createWebBrowserRealm } from './browser-realm.js';
+import { createWebAccountRealm } from './browser-realm.js';
 import { AccountFeedback } from './account-center-layout.js';
 import { accountCenterCopy, type AccountCopyKey } from './account-center-copy.js';
 import { deriveLivePhase, primaryPcStatus, type RuntimeLiveSummary } from './primary-pc-status.js';
@@ -28,7 +28,7 @@ const AccountRuntimeManager = lazy(() =>
   })),
 );
 
-type Api = ReturnType<typeof createWebBrowserRealm>['generated'];
+type Api = ReturnType<typeof createWebAccountRealm>['generated'];
 type Snapshot = Awaited<ReturnType<Api['getMyPrimaryRuntime']>>;
 type Intent = Awaited<ReturnType<Api['getMyPrimaryRuntimeIntent']>>;
 
@@ -396,7 +396,7 @@ export function AccountRuntime({
     setIntentLoading(true);
     setIntent(null);
     try {
-      const api = createWebBrowserRealm().generated;
+      const api = createWebAccountRealm(accountId).generated;
       const [pending] = await Promise.all([
         api.getMyPrimaryRuntimeIntent({ path: { intentId } }),
         forcePrimaryRefresh ? manager.refreshPrimary() : undefined,

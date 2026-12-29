@@ -4,7 +4,7 @@ import { Button, ConfirmDialog, InlineAlert, NimiText } from '@nimiplatform/kit/
 import { useTranslation } from 'react-i18next';
 import type { RealmModel } from '@nimiplatform/sdk/realm';
 import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
-import { createWebAccountRealm, createWebBrowserRealm, webRealmOrigin } from './browser-realm.js';
+import { createWebAccountRealm, webRealmOrigin } from './browser-realm.js';
 import { AccountFeedback } from './account-center-layout.js';
 import { accountReadProblem, useAccountCopy } from './account-center-copy.js';
 import {
@@ -55,7 +55,7 @@ export function AccountSecurityControls({
     setError(null);
     try {
       if (!alive.current || sequence !== loadSequence.current) return;
-      const next = await createWebBrowserRealm().generated.listMyAccountSessions({
+      const next = await createWebAccountRealm(accountId).generated.listMyAccountSessions({
         path: {},
         query: { expectedAccountId: accountId, limit: 20, ...(cursor ? { cursor } : {}) },
       });

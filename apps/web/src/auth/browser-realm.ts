@@ -1,4 +1,5 @@
 import { Realm, createRealmFetchTransport, type NimiRealmOAuthLoginResult } from '@nimiplatform/sdk/realm';
+import type { CoreUnaryRequest } from '@nimiplatform/sdk/types';
 import { isSecureBrowserSessionOrigin, readValidatedOauthNext } from './oauth-continuation.js';
 import { createBrowserSessionReader, createBrowserSessionRenewal } from './browser-session-reader.js';
 
@@ -51,15 +52,17 @@ export function onBrowserSessionChange(refresh: () => void) {
   };
 }
 
+function browserTransport(search: string, expectedAccountId?: string) {
+  return createRealmFetchTransport({
+    baseUrl: realmOrigin(search),
+    credentials: 'include',
+    ...(expectedAccountId !== undefined && { headers: { 'x-nimi-expected-account-id': expectedAccountId } }),
+  });
+}
+
 // @nimi-authority: rule.nimi.sdks.realm-consumer.r046
 export function createWebBrowserRealm(search = window.location.search, expectedAccountId?: string): Realm {
-  return new Realm({
-    transport: createRealmFetchTransport({
-      baseUrl: realmOrigin(search),
-      credentials: 'include',
-      ...(expectedAccountId !== undefined && { headers: { 'x-nimi-expected-account-id': expectedAccountId } }),
-    }),
-  });
+  return new Realm({ transport: browserTransport(search, expectedAccountId) });
 }
 
 export async function logoutWebBrowserSession(expectedAccountId: string): Promise<void> {
@@ -70,14 +73,39 @@ export async function logoutWebBrowserSession(expectedAccountId: string): Promis
   announceSessionChange();
 }
 
+// Only the page showing the account that initiated a request may act on its
+// rejection. Never forward a response or a deletion receipt between tabs.
+const accountErrors = new Set<(owner: string, reason: unknown) => void>();
+
+export function onWebAccountError(owner: string, observe: (reason: unknown) => void) {
+  const handle = (expectedAccountId: string, reason: unknown) => {
+    if (owner === expectedAccountId) observe(reason);
+  };
+  accountErrors.add(handle);
+  return () => { accountErrors.delete(handle); };
+}
+
 export function createWebAccountRealm(expectedAccountId: string): Realm {
-  return createWebBrowserRealm(window.location.search, expectedAccountId);
+  const transport = browserTransport(window.location.search, expectedAccountId);
+  return new Realm({
+    transport: {
+      ...transport,
+      async unary<Response, Body>(request: CoreUnaryRequest<Body>) {
+        try {
+          return await transport.unary<Response, Body>(request);
+        } catch (error) {
+          for (const observe of accountErrors) observe(expectedAccountId, error);
+          throw error;
+        }
+      },
+    },
+  });
 }
 
 type BrowserAccount = Awaited<ReturnType<Realm['me']>>;
 const accountReaders = new Map<string, () => Promise<BrowserAccount>>();
 
-function browserSessionRenewal(origin: string, realm: Realm) {
+function browserSessionRenewal(origin: string, realm: Realm, expectedAccountId?: string) {
   return createBrowserSessionRenewal({
     storage: {
       getItem: (key) => window.localStorage.getItem(key),
@@ -87,7 +115,11 @@ function browserSessionRenewal(origin: string, realm: Realm) {
     key: `nimi:browser-session-renewal:${origin}`,
     renew: async (attemptId, signal) => {
       await realm.generated.refreshBrowserSession({
-        path: {}, headers: { ...BROWSER_SESSION_RESPONSE.metadata, 'idempotency-key': attemptId },
+        path: {}, headers: {
+          ...BROWSER_SESSION_RESPONSE.metadata,
+          'idempotency-key': attemptId,
+          ...(expectedAccountId && { 'x-nimi-expected-account-id': expectedAccountId }),
+        },
       }, { signal });
     },
   });
@@ -107,6 +139,9 @@ export async function runWebBrowserSessionLogin<T extends NimiRealmOAuthLoginRes
     const result = await authenticate(realm);
     if (!result || result.loginState === 'ok' || result.loginState === 'needs_onboarding') {
       const account = await browserSessionRenewal(origin, realm).confirmLogin(() => realm.account.getMe({ path: {} }));
+      // A same-tab login may be the last account read before access expires.
+      // Keep any pending read for the previous login out of the new session.
+      accountReaders.set(origin, createAccountReader(origin, realm, account.id));
       announceSessionChange();
       onConfirmed?.(account);
     }
@@ -121,29 +156,32 @@ export function readWebBrowserAccount() {
   const origin = webRealmOrigin();
   let read = accountReaders.get(origin);
   if (!read) {
-    const realm = createWebBrowserRealm();
-    read = createBrowserSessionReader<BrowserAccount>({
-      read: async () => {
-        let hint: string | undefined;
-        try {
-          return {
-            account: await realm.account.getMe({ path: {} }, {
-              responseMetadataObserver: (metadata) => { hint = metadata['x-nimi-browser-session']; },
-            }),
-          };
-        } catch (error) {
-          return { error, noRefreshCookie: hint === 'no-refresh' };
-        }
-      },
-      renew: () => browserSessionRenewal(origin, realm).renew(),
-      exclusive: (work, originalError) => {
-        // Without an origin-wide lock, require ordinary sign-in instead of racing
-        // rotation against another tab. No credentials are read into JavaScript.
-        if (!navigator.locks) return Promise.reject(originalError);
-        return navigator.locks.request(`nimi:browser-session:${origin}`, work);
-      },
-    });
+    read = createAccountReader(origin, createWebBrowserRealm());
     accountReaders.set(origin, read);
   }
   return read();
+}
+
+function createAccountReader(origin: string, realm: Realm, currentAccountId?: string) {
+  return createBrowserSessionReader<BrowserAccount>({
+    read: async () => {
+      let hint: string | undefined;
+      try {
+        const account = await realm.account.getMe({ path: {} }, {
+          responseMetadataObserver: (metadata) => { hint = metadata['x-nimi-browser-session']; },
+        });
+        currentAccountId = account.id;
+        return { account };
+      } catch (error) {
+        return { error, noRefreshCookie: hint === 'no-refresh' };
+      }
+    },
+    renew: () => browserSessionRenewal(origin, realm, currentAccountId).renew(),
+    exclusive: (work, originalError) => {
+      // Without an origin-wide lock, require ordinary sign-in instead of racing
+      // rotation against another tab. No credentials are read into JavaScript.
+      if (!navigator.locks) return Promise.reject(originalError);
+      return navigator.locks.request(`nimi:browser-session:${origin}`, work);
+    },
+  });
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { selectMediaImage } from '@nimiplatform/kit/features/media/headless';
-import { loadNimiRealmUserSettings, uploadNimiRealmResourceFile } from '@nimiplatform/sdk/realm';
+import { uploadNimiRealmResourceFile } from '@nimiplatform/sdk/realm';
 import { Button, InlineAlert } from '@nimiplatform/kit/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -10,14 +10,10 @@ import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
 import { useRealmSocialData } from '../social/data/realm-social-data-context.js';
 import { useCurrentUserProfileProjection } from '../profile/current-user-profile.js';
 import { toHumanProfileData } from '../profile/profile-model.js';
-import { PublicProfileEditor, type ProfileVisibilitySummary } from '../profile/public-profile-editor.js';
+import { PublicProfileEditor } from '../profile/public-profile-editor.js';
+import { privacySettingsOptions } from './settings-privacy-page.js';
 import { openHomeSettings } from './settings-entry.js';
 import { Card, PageShell } from './settings-layout-components.js';
-
-function readProfileVisibility(value: unknown): ProfileVisibilitySummary | null {
-  if (value === 'PUBLIC' || value === 'FRIENDS' || value === 'PRIVATE') return value;
-  return null;
-}
 
 // @nimi-authority: rule.nimi.desktop.product-surfaces.r030
 export function ProfilePage() {
@@ -64,22 +60,20 @@ export function ProfilePage() {
     };
   }, [bindings, refreshProfileAfterWebHandoff]);
 
-  const privacyQuery = useQuery({
-    queryKey: ['settings-privacy-summary', realmBaseUrl, accountId],
-    queryFn: async () => {
-      const realm = bindings.sdk.realm();
-      if (typeof realm.account?.getMySettings !== 'function') return null;
-      const settings = await loadNimiRealmUserSettings(realm);
-      return readProfileVisibility(settings.profileVisibility);
-    },
-    enabled: Boolean(accountId),
-    staleTime: 60_000,
+  const privacyOptions = {
+    ...privacySettingsOptions(bindings.sdk, realmBaseUrl, accountId),
+    staleTime: 0,
     retry: false,
-  });
+  };
+  const privacyQuery = useQuery({ ...privacyOptions, enabled: Boolean(accountId) });
 
   const begin = () => {
     const scope = captureAccountActionScope(store);
-    if (!scope || scope.accountId !== accountId) throw new Error(t('Profile.accountUnavailable'));
+    if (!scope || scope.accountId !== accountId || scope.realmBaseUrl !== queryKey[1]
+      || scope.realmEnvironmentId !== environment || store.getState().auth.authorizationRevision !== queryKey[4]) {
+      scope?.dispose();
+      throw new Error(t('Profile.accountUnavailable'));
+    }
     operations.current.add(scope);
     return scope;
   };
@@ -110,7 +104,7 @@ export function ProfilePage() {
     <PublicProfileEditor
       key={queryKey.slice(0, 4).join('|')}
       profile={profile}
-      profileVisibility={privacyQuery.data ?? null}
+      profileVisibility={privacyQuery.data?.profileVisibility ?? null}
       onCopyHandle={bindings.app?.commands?.writeClipboardText
         ? (handle) => bindings.app.commands.writeClipboardText(handle)
         : undefined}
@@ -140,11 +134,14 @@ export function ProfilePage() {
       onUploadAvatar={async (file) => {
         const scope = begin();
         try {
+          const { profileVisibility } = await queryClient.fetchQuery(privacyOptions);
+          if (!scope.isCurrent()) return null;
           const uploaded = await uploadNimiRealmResourceFile(bindings.sdk.realm(), {
             kind: 'image',
             file,
             fileName: file.name,
-            deliveryAccess: 'PUBLIC',
+            deliveryAccess: profileVisibility === 'PUBLIC' ? 'PUBLIC' : 'SIGNED',
+            destination: { kind: 'profile', objectId: accountId, purpose: 'avatar' },
             failureMessage: t('Profile.avatarUploadFailed'),
             options: { signal: scope.signal },
             cancelOnAbort: false,
@@ -153,7 +150,23 @@ export function ProfilePage() {
           const avatarMedia = uploaded.resource.delivery;
           const avatarUrl = selectMediaImage(avatarMedia, 'avatar')?.src;
           if (!avatarUrl) throw new Error(t('Profile.avatarUploadFailed'));
-          return { avatarUrl, avatarMedia, avatarResourceId: uploaded.resourceId };
+          const { resourceId, session: { requestId } } = uploaded;
+          return {
+            avatarUrl, avatarMedia, avatarResourceId: resourceId,
+            cancel: async () => {
+              const cancellation = begin();
+              try {
+                const receipt = await bindings.sdk.realm().resources.cancelResourceUpload({
+                  path: { resourceId }, body: { requestId },
+                }, { signal: AbortSignal.any([cancellation.signal, AbortSignal.timeout(5000)]) });
+                const upload = receipt.deliveryStatus.upload;
+                return cancellation.isCurrent() && receipt.id === resourceId
+                  && upload?.requestId === requestId && upload.state === 'CANCELED';
+              } finally {
+                finish(cancellation);
+              }
+            },
+          };
         } finally {
           finish(scope);
         }

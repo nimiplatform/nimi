@@ -34,6 +34,14 @@ test('editing a field submits no unchanged or omitted profile fields', () => {
   );
 });
 
+test('a provider photo can be removed without submitting its URL or replaying a new preview', () => {
+  const baseline = buildEditableProfileDraft({ ...profile, avatarUrl: 'https://images.example/avatar' });
+  const clear = { ...baseline, avatarUrl: null };
+  assert.deepEqual(profileDraftPatch(baseline, clear), { avatarResourceId: null });
+  assert.deepEqual(profileChangedFields(baseline, clear), ['avatar']);
+  assert.deepEqual(profileDraftPatch(baseline, { ...baseline, avatarUrl: 'blob:preview' }), {});
+});
+
 test('public preview uses the draft without mutating saved identity or clearing input', () => {
   const draft = {
     ...buildEditableProfileDraft(profile),

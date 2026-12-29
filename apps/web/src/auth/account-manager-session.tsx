@@ -18,7 +18,7 @@ import {
 import type { RemoteRuntimeConnection, RemoteRuntimeConnectOptions } from '@nimiplatform/sdk/runtime/remote';
 import { RemoteSourceAccessState, RuntimeServiceMode, type GetRemoteAccessStateResponse } from '@nimiplatform/sdk/runtime/wire-types';
 import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
-import { createWebBrowserRealm, webRealmOrigin } from './browser-realm.js';
+import { createWebAccountRealm, createWebBrowserRealm, webRealmOrigin } from './browser-realm.js';
 import { loadWebCurrentAccount } from './web-account-adapter.js';
 import { accountCopyForLocale } from './account-center-copy.js';
 import { onAccountForeground } from './account-foreground.js';
@@ -93,16 +93,21 @@ export async function authorizeRuntimeClientOwnerInline(
     payload = null;
   }
   if (!response.ok) {
-    const serverMessage =
-      payload && typeof payload === 'object' && 'message' in payload && typeof (payload as { message?: unknown }).message === 'string'
-        ? (payload as { message: string }).message
-        : null;
-    throw new Error(
-      serverMessage
-        || (input.zh
-          ? '无法确认当前账号会话，请刷新页面或重新登录后重试。'
-          : 'Could not verify your owner session. Refresh or sign in again and retry.'),
-    );
+    const copy = accountCopyForLocale(input.zh ? 'zh' : 'en');
+    const reason = extractNimiErrorFields(payload).reasonCode;
+    if (response.status === 409) throw new Error(copy('changed'));
+    if (response.status === 429) throw new Error(copy('tooManyRequests'));
+    if (response.status === 401) throw new Error(copy('sessionExpired'));
+    if (reason === 'AUTH_ACCOUNT_RESTRICTED') {
+      throw new Error(input.zh ? '当前账号受限，无法管理主电脑。' : 'This account is restricted and can’t manage the primary PC.');
+    }
+    if (response.status === 403) {
+      throw new Error(input.zh ? '请从 Nimi 网页端登录后确认。' : 'Sign in on Nimi Web to confirm this connection.');
+    }
+    if (response.status >= 500) {
+      throw new Error(input.zh ? '暂时无法确认连接，请稍后重试。' : 'Connection approval is temporarily unavailable. Try again later.');
+    }
+    throw new Error(input.zh ? '无法确认本次连接，请重新打开主电脑页面。' : 'Reopen the primary PC page to confirm this connection.');
   }
   const record = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : null;
   const code = typeof record?.code === 'string' ? record.code : '';
@@ -224,7 +229,7 @@ function useManagerController(accountId: string) {
         setPrimaryStatus('loading');
       }
       try {
-        const snapshot = await createWebBrowserRealm().generated.getMyPrimaryRuntime({ path: {} });
+        const snapshot = await createWebAccountRealm(accountId).generated.getMyPrimaryRuntime({ path: {} });
         if (!mounted.current || sequence !== reading.current) return;
         if (snapshot.accountId !== accountId) {
           forgetPrimary();

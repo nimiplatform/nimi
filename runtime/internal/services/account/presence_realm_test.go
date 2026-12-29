@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -40,6 +42,8 @@ func TestRealmPresenceCallbackStaysBelowOSDynamicPortRange(t *testing.T) {
 func TestRealmOAuthPresenceProviderCompletesFreshReauth(t *testing.T) {
 	var authorizeQuery url.Values
 	var tokenForm url.Values
+	var ended []string
+	status := http.StatusNoContent
 	realm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/auth/oauth/authorize":
@@ -65,18 +69,36 @@ func TestRealmOAuthPresenceProviderCompletesFreshReauth(t *testing.T) {
 			w.Header().Set("content-type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"access_token":         "fresh-access",
-				"refresh_token":        "fresh-refresh",
+				"refresh_token":        "fresh-refresh-" + strconv.Itoa(len(ended)),
 				"token_type":           "Bearer",
 				"expires_in":           300,
 				"account_id":           "acct-1",
 				"display_name":         "Alice",
 				"realm_environment_id": "realm-local",
 			})
+		case "/api/auth/logout":
+			if r.Method != http.MethodPost || r.Header.Get("Content-Type") != "application/json" ||
+				r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" {
+				t.Error("expected only the temporary login in the JSON body")
+			}
+			var body struct{ RefreshToken string }
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Error(err)
+			}
+			ended = append(ended, body.RefreshToken)
+			w.WriteHeader(status)
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	defer realm.Close()
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	origin, _ := url.Parse(realm.URL)
+	jar.SetCookies(origin, []*http.Cookie{{Name: "refresh", Value: "main-login"}})
+	realm.Client().Jar = jar
 
 	provider := newRealmOAuthPresenceProvider(realmOAuthPresenceProviderConfig{
 		AuthorizationURL: realm.URL + "/api/auth/oauth/authorize",
@@ -89,7 +111,7 @@ func TestRealmOAuthPresenceProviderCompletesFreshReauth(t *testing.T) {
 		},
 	})
 
-	result, err := provider.RequestHostPresence(context.Background(), hostPresenceRequest{
+	request := hostPresenceRequest{
 		AccountID:   "acct-1",
 		DisplayName: "Alice",
 		Purpose:     "shijing.profile.reveal",
@@ -105,7 +127,8 @@ func TestRealmOAuthPresenceProviderCompletesFreshReauth(t *testing.T) {
 			defer func() { _ = resp.Body.Close() }()
 			return nil
 		},
-	})
+	}
+	result, err := provider.RequestHostPresence(context.Background(), request)
 	if err != nil {
 		t.Fatalf("RequestHostPresence: %v", err)
 	}
@@ -124,9 +147,21 @@ func TestRealmOAuthPresenceProviderCompletesFreshReauth(t *testing.T) {
 	if tokenForm.Get("code") != "presence-code" || tokenForm.Get("code_verifier") == "" {
 		t.Fatalf("token form = %v, want code + verifier", tokenForm)
 	}
+	if result, err := provider.RequestHostPresence(context.Background(), request); err != nil || result.Outcome != hostPresenceVerified {
+		t.Fatalf("repeat presence: %+v, %v", result, err)
+	}
+	status = http.StatusServiceUnavailable
+	if result, err := provider.RequestHostPresence(context.Background(), request); err == nil || result.Outcome != hostPresenceUnavailable {
+		t.Fatalf("logout failure: %+v, %v", result, err)
+	}
+	if !slices.Equal(ended, []string{"fresh-refresh-0", "fresh-refresh-1", "fresh-refresh-2"}) ||
+		len(jar.Cookies(origin)) != 1 || jar.Cookies(origin)[0].Value != "main-login" {
+		t.Fatal("presence must end only its own login on each attempt")
+	}
 }
 
 func TestRealmOAuthPresenceProviderRejectsMismatchedAccount(t *testing.T) {
+	var ended struct{ RefreshToken string }
 	realm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/auth/oauth/authorize":
@@ -151,6 +186,11 @@ func TestRealmOAuthPresenceProviderRejectsMismatchedAccount(t *testing.T) {
 				"display_name":         "Mallory",
 				"realm_environment_id": "realm-local",
 			})
+		case "/api/auth/logout":
+			if err := json.NewDecoder(r.Body).Decode(&ended); err != nil {
+				t.Error(err)
+			}
+			w.WriteHeader(http.StatusNoContent)
 		default:
 			http.NotFound(w, r)
 		}
@@ -188,5 +228,8 @@ func TestRealmOAuthPresenceProviderRejectsMismatchedAccount(t *testing.T) {
 	}
 	if result.Outcome != hostPresenceRejected {
 		t.Fatalf("outcome = %v, want rejected", result.Outcome)
+	}
+	if ended.RefreshToken != "fresh-refresh" {
+		t.Fatal("mismatched login was left active")
 	}
 }

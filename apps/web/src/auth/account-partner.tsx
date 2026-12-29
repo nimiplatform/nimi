@@ -42,6 +42,16 @@ function connectionMessage(snapshot: NimiAppSessionSnapshot | null, zh: boolean,
   switch (endedReason ?? snapshot?.issue?.reasonCode) {
     case loginExpired:
       return zh ? '伙伴连接已过期，请重新连接。草稿已保留。' : 'Your partner connection expired. Reconnect to continue with your draft.';
+    case 'AUTH_ACCOUNT_CONTEXT_CHANGED':
+      return zh ? '登录账号已变更，请刷新页面后继续。' : 'The signed-in account changed. Reload this page to continue.';
+    case 'AUTH_ACCOUNT_RESTRICTED':
+      return zh ? '当前账号受限，无法连接伙伴。' : 'This account is restricted and can’t connect to partners.';
+    case 'AUTH_RATE_LIMITED':
+      return zh ? '操作过于频繁，请稍后重试。' : 'Too many requests. Try again in a moment.';
+    case 'RUNTIME_CLIENT_REGISTRY_UNAVAILABLE':
+      return zh ? '暂时无法确认伙伴访问权限，请稍后重试。' : 'Partner access can’t be confirmed right now. Try again later.';
+    case 'AUTH_REQUIRED':
+    case 'AUTH_TOKEN_EXPIRED':
     case 'AUTH_SESSION_REVOKED':
     case 'RUNTIME_CLIENT_CONTEXT_INVALID':
       return zh ? '登录已失效或账号已变更，请重新登录。' : 'Your sign-in expired or changed. Sign in again.';
@@ -214,7 +224,7 @@ export default function AccountPartner(props: HomeEntry) {
   const locale = i18n.language.startsWith('zh') ? 'zh' : 'en';
   const zh = locale === 'zh';
   const { accountId, primary, primaryStatus, activationPending, access } = useAccountManager();
-  const clientId = String(import.meta.env.VITE_NIMI_RUNTIME_HOME_CLIENT_ID || 'nimiplatform.runtime-manager.home');
+  const clientId = import.meta.env.VITE_NIMI_RUNTIME_HOME_CLIENT_ID?.trim();
   const bindingId = primary?.bindingId ?? null;
   // The first binding can keep a local question. Leaving an existing PC drops all its private state.
   const [host, setHost] = useState({ bindingId, version: 0 });
@@ -227,7 +237,7 @@ export default function AccountPartner(props: HomeEntry) {
   useEffect(() => {
     if (paused || (host.version > 0 && !bindingId)) rememberPartnerIntent(null);
   }, [bindingId, host.version, paused]);
-  const unavailable = !import.meta.env.VITE_NIMI_REALM_ENVIRONMENT_ID || window.location.protocol !== 'https:';
+  const unavailable = !clientId || !import.meta.env.VITE_NIMI_REALM_ENVIRONMENT_ID || window.location.protocol !== 'https:';
   if (unavailable || primaryStatus === 'loading' || primaryStatus === 'error' || paused) {
     return <>
       {props.messageHost && createPortal(<Suspense fallback={null}>

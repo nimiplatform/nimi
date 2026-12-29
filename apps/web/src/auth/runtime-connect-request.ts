@@ -76,6 +76,20 @@ export function runtimeConnectSearch(request: RuntimeConnectRequest): string {
   }).toString();
 }
 
+type ExternalSource = {
+  clientId: string;
+  redirectUri: string;
+  role: string;
+  kind: string;
+  sourceRevision: number;
+  appAccess: readonly string[];
+};
+
+export function matchesExternalConnect(request: RuntimeConnectRequest, source: ExternalSource): boolean {
+  return source.role === 'app' && !source.appAccess.includes('agent.personal')
+    && source.clientId === request.clientId && source.redirectUri === request.redirectUri;
+}
+
 export type UnauthenticatedSilentConnectResult =
   | { readonly ok: true; readonly redirectUrl: string }
   | { readonly ok: false; readonly reason: 'invalid' | 'unavailable' };
@@ -86,14 +100,12 @@ export type UnauthenticatedSilentConnectResult =
  */
 export async function resolveUnauthenticatedSilentConnectRedirect(input: {
   readonly request: RuntimeConnectRequest & { readonly prompt: 'none' };
-  readonly fetchSource: (clientId: string) => Promise<{ readonly clientId: string; readonly redirectUri: string }>;
+  readonly fetchSource: (clientId: string) => Promise<ExternalSource>;
 }): Promise<UnauthenticatedSilentConnectResult> {
   try {
     const source = await input.fetchSource(input.request.clientId);
-    if (
-      source.clientId !== input.request.clientId
-      || source.redirectUri !== input.request.redirectUri
-    ) {
+    if (!matchesExternalConnect(input.request, source) || source.kind !== 'web'
+      || source.sourceRevision !== input.request.sourceRevision) {
       return { ok: false, reason: 'invalid' };
     }
     const callback = new URL(source.redirectUri);

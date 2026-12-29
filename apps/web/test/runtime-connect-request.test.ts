@@ -11,6 +11,7 @@ import {
 } from '../src/auth/runtime-connect-request.js';
 import {
   AccountConnectView,
+  isSilentConnectContinuation,
   isTier1AutoAdmitSource,
   shouldSuppressConnectConsentCard,
   type ConnectPrimaryRuntime,
@@ -99,6 +100,14 @@ test('AccountConnectView suppresses consent card, heading, and Cancel flash duri
     }),
     true,
   );
+
+  const personal = { ...source, appAccess: ['agent.personal'] };
+  assert.equal(isSilentConnectContinuation(silent, personal, 'acc_123'), false);
+  const blocked = renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(AccountConnectView, {
+    accountId: 'acc_123', displayName: 'Alice', request, source: personal,
+    loading: false, error: null, busy: false, confirmationAction: 'https://realm.nimi.test/confirm', onSubmit: () => {}, onCancel: () => {},
+  })));
+  assert.doesNotMatch(blocked, /<form|name="codeChallenge"/);
 
   const loadingHtml = renderToStaticMarkup(
     createElement(
@@ -338,10 +347,25 @@ test('unauthenticated prompt=none verifies registered redirectUri before redirec
     sourceRevision: 5,
   };
 
+  const external = {
+    clientId: silent.clientId, redirectUri: silent.redirectUri, role: 'app' as const,
+    appAccess: [] as string[], kind: 'web' as const, sourceRevision: 5,
+  };
+  for (const invalid of [
+    { ...external, appAccess: ['agent.personal'] },
+    { ...external, role: 'official_manager' as const },
+    { ...external, sourceRevision: 4 },
+  ]) {
+    const response = await resolveUnauthenticatedSilentConnectRedirect({
+      request: silent, fetchSource: async () => invalid,
+    });
+    assert.deepEqual(response, { ok: false, reason: 'invalid' });
+  }
+
   // Exact match succeeds and returns login_required to registered redirectUri
   const ok = await resolveUnauthenticatedSilentConnectRedirect({
     request: silent,
-    fetchSource: async () => ({ clientId: silent.clientId, redirectUri: silent.redirectUri }),
+    fetchSource: async () => external,
   });
   assert.deepEqual(ok, {
     ok: true,
@@ -351,14 +375,14 @@ test('unauthenticated prompt=none verifies registered redirectUri before redirec
   // Open Redirect attempt with attacker redirectUri fails closed
   const mismatchedRedirect = await resolveUnauthenticatedSilentConnectRedirect({
     request: { ...silent, redirectUri: 'https://evil.example/steal' },
-    fetchSource: async () => ({ clientId: silent.clientId, redirectUri: silent.redirectUri }),
+    fetchSource: async () => external,
   });
   assert.deepEqual(mismatchedRedirect, { ok: false, reason: 'invalid' });
 
   // Client ID mismatch fails closed
   const mismatchedClient = await resolveUnauthenticatedSilentConnectRedirect({
     request: silent,
-    fetchSource: async () => ({ clientId: 'other.client.web', redirectUri: silent.redirectUri }),
+    fetchSource: async () => ({ ...external, clientId: 'other.client.web' }),
   });
   assert.deepEqual(mismatchedClient, { ok: false, reason: 'invalid' });
 

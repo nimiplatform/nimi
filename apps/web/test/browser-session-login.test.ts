@@ -42,7 +42,7 @@ test('login and recovery share the origin lock and the SDK resends the same atte
   const origin = `http://127.0.0.1:${address.port}`;
   const search = `?oauth_next=${encodeURIComponent(`${origin}/api/auth/oauth/authorize?state=isolated-test`)}`;
   const markerKey = `nimi:browser-session-renewal:${origin}`;
-  const values = new Map<string, string>();
+  const values = new Map<string, string>([[markerKey, 'closed']]);
   const previous = new Map(['window', 'navigator'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   Object.defineProperty(globalThis, 'window', { configurable: true, value: {
     location: { origin, search },
@@ -66,19 +66,20 @@ test('login and recovery share the origin lock and the SDK resends the same atte
       return { loginState: 'needs_2fa' as const, tokens: null };
     }, search);
     assert.equal(reads, 0);
-    assert.equal(values.has(markerKey), false, 'an incomplete login cannot enable renewal');
+    assert.equal(values.get(markerKey), 'closed', 'an incomplete login cannot authorize another attempt');
     await runWebBrowserSessionLogin(async () => {
       assert.equal(locked, true);
       return { loginState: 'ok' as const, tokens: null };
     }, search);
     assert.equal(reads, 1);
-    assert.equal(values.get(markerKey), 'ready');
+    assert.equal(values.has(markerKey), false);
     assert.equal(locked, false);
     accessExpired = true;
     await assert.rejects(readWebBrowserAccount());
+    assert.equal(JSON.parse(values.get(markerKey)!).attemptId, attempts[0]);
     assert.equal((await readWebBrowserAccount()).id, 'account-1');
     assert.equal(attempts.length, 2);
-    assert.equal(values.get(markerKey), 'ready');
+    assert.equal(values.has(markerKey), false);
   } finally {
     for (const [key, descriptor] of previous) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
@@ -91,6 +92,9 @@ test('login and recovery share the origin lock and the SDK resends the same atte
 
 test('fresh account selection logout acquires the shared browser-session lock before a concurrent login can run', async () => {
   const events: string[] = [];
+  let account = 'account-old';
+  let expired = false;
+  let renewalOwner: string | undefined;
   let lockChain = Promise.resolve();
   let releaseLogout!: () => void;
   const logoutInFlight = new Promise<void>(resolve => { releaseLogout = resolve; });
@@ -107,9 +111,19 @@ test('fresh account selection logout acquires the shared browser-session lock be
       response.writeHead(204).end();
       return;
     }
+    if (request.url === '/api/auth/browser-session/refresh') {
+      renewalOwner = request.headers['x-nimi-expected-account-id'] as string | undefined;
+      expired = false;
+      response.writeHead(204).end();
+      return;
+    }
     assert.equal(request.url, '/api/human/me');
     response.setHeader('Content-Type', 'application/json');
-    response.end(JSON.stringify({ id: 'account-new', handle: 'bob', displayName: 'Bob', createdAt: '2026-11-17T00:00:00Z', role: 'USER' }));
+    if (expired) {
+      response.writeHead(401).end(JSON.stringify({ reasonCode: 'AUTH_TOKEN_EXPIRED', message: 'Access expired' }));
+      return;
+    }
+    response.end(JSON.stringify({ id: account, handle: 'bob', displayName: 'Bob', createdAt: '2026-11-17T00:00:00Z', role: 'USER' }));
   }).listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();
@@ -135,10 +149,12 @@ test('fresh account selection logout acquires the shared browser-session lock be
     },
   } } });
   try {
+    assert.equal((await readWebBrowserAccount()).id, 'account-old');
     const clearing = clearWebBrowserSessionForFreshAccountSelection('account-old');
     await onLogoutStarted;
     const loggingIn = runWebBrowserSessionLogin(async () => {
       events.push('login:start');
+      account = 'account-new';
       return { loginState: 'ok' as const, tokens: null };
     }, search);
     await new Promise(resolve => setTimeout(resolve, 25));
@@ -146,6 +162,9 @@ test('fresh account selection logout acquires the shared browser-session lock be
     releaseLogout();
     await Promise.all([clearing, loggingIn]);
     assert.deepEqual(events, ['logout:start', 'logout:end', 'login:start']);
+    expired = true;
+    assert.equal((await readWebBrowserAccount()).id, 'account-new');
+    assert.equal(renewalOwner, 'account-new');
   } finally {
     for (const [key, descriptor] of previous) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);

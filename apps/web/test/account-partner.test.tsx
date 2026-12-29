@@ -4,7 +4,9 @@ import { createRoot } from 'react-dom/client';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RemoteSourceAccessState } from '@nimiplatform/sdk/runtime/wire-types';
+import type { RealmModel } from '@nimiplatform/sdk/realm';
 import { createNimiError } from '@nimiplatform/sdk/types';
+import { NimiThemeProvider, TooltipProvider } from '@nimiplatform/kit/ui';
 import { AccountRoutes } from '../src/account-router.js';
 import { AccountManagementPage } from '../src/auth/account-management-page.js';
 import { initializeWebAccountI18n } from '../src/auth/i18n.js';
@@ -14,6 +16,7 @@ const api = vi.hoisted(() => ({
   authorize: vi.fn(), connect: vi.fn(), close: vi.fn(), end: vi.fn(async () => {}), ask: vi.fn(),
   inventory: vi.fn(),
   currentAccount: vi.fn(),
+  accountFetch: vi.fn(),
   getRuntimeClientSource: vi.fn(),
   accountId: 'alice', binding: 'pc-1' as string | null, paused: false, getMyPrimaryRuntime: vi.fn(),
 }));
@@ -60,8 +63,8 @@ async function typeQuestion(text: string) {
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
-async function click(label: string) {
-  const button = [...host.querySelectorAll('button')].find(element => element.textContent === label);
+async function click(label: string, scope: ParentNode = host) {
+  const button = [...scope.querySelectorAll('button')].find(element => element.textContent === label);
   expect(button, label).toBeDefined();
   await act(async () => button!.click());
 }
@@ -70,7 +73,13 @@ async function mount() {
     element: <AccountRoutes />, children: [{ path: '/account/*', element: <AccountManagementPage /> }],
   }], { initialEntries: ['/account'] });
   root = createRoot(host);
-  await act(async () => root.render(<StrictMode><RouterProvider router={router} /></StrictMode>));
+  await act(async () => root.render(
+    <StrictMode>
+      <NimiThemeProvider scheme="dark" density="compact">
+        <TooltipProvider><RouterProvider router={router} /></TooltipProvider>
+      </NimiThemeProvider>
+    </StrictMode>,
+  ));
 }
 async function refreshPrimary() {
   await act(async () => {
@@ -106,21 +115,38 @@ function connection() {
   };
 }
 
+function primarySnapshot(accountId: string): RealmModel<'PrimaryRuntimeSnapshotDto'> {
+  const serverTime = new Date().toISOString();
+  return {
+    accountId, serverTime,
+    binding: api.binding ? {
+      bindingId: api.binding, displayName: api.binding, runtimeId: 'runtime',
+      publicKey: 'test-key', validAfter: serverTime, presence: 'unknown',
+    } : null,
+  };
+}
+
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (new URL(url).pathname === '/api/auth/primary-runtime') {
+      const result = await api.getMyPrimaryRuntime(new Headers(init.headers).get('x-nimi-expected-account-id'));
+      return result instanceof Response ? result : Response.json(result);
+    }
+    return api.accountFetch(url, init);
+  });
+  api.accountFetch.mockReset();
   vi.stubEnv('VITE_NIMI_REALM_ENVIRONMENT_ID', 'prod');
-  vi.stubEnv('VITE_NIMI_RUNTIME_HOME_CLIENT_ID', '');
+  vi.stubEnv('VITE_NIMI_RUNTIME_HOME_CLIENT_ID', 'nimiplatform.runtime-manager.home');
   vi.stubEnv('VITE_NIMI_RUNTIME_MANAGER_CLIENT_ID', 'manager');
   await initializeWebAccountI18n();
   api.accountId = 'alice';
   api.currentAccount.mockImplementation(async () => ({ id: api.accountId }));
   api.binding = 'pc-1';
   api.paused = false;
-  api.getMyPrimaryRuntime.mockImplementation(async () => ({
-    accountId: api.accountId, binding: api.binding ? { bindingId: api.binding, displayName: api.binding } : null,
-  }));
+  api.getMyPrimaryRuntime.mockImplementation(async () => primarySnapshot(api.accountId));
   api.authorize.mockImplementation(async () => authorization());
   api.inventory.mockResolvedValue({ partners: [] });
   api.connect.mockImplementation(async () => connection());
@@ -149,6 +175,105 @@ it('restores Home after an account rate limit without starting either PC connect
   expect(api.getRuntimeClientSource).not.toHaveBeenCalled();
   expect(api.authorize).not.toHaveBeenCalled();
   expect(api.connect).not.toHaveBeenCalled();
+});
+
+it.each(['AUTH_ACCOUNT_RESTRICTED', 'ACCOUNT_DELETED', 'AUTH_ACCOUNT_NOT_FOUND', 'AUTH_ACCOUNT_CONTEXT_CHANGED'])(
+  'preserves the draft during an outage and removes the old account on %s without a deletion receipt',
+  async reasonCode => {
+    await mount();
+    await typeQuestion('private draft');
+    api.currentAccount.mockRejectedValueOnce(createNimiError({
+      source: 'realm', reasonCode: 'AUTH_TOKEN_VERIFICATION_UNAVAILABLE', message: 'Unavailable', details: { status: 503 },
+    }));
+    await refreshPrimary();
+    expect(question().value).toBe('private draft');
+    api.currentAccount.mockRejectedValueOnce(createNimiError({ source: 'realm', reasonCode, message: 'Rejected' }));
+    await refreshPrimary();
+    expect(question()).toBeNull();
+    expect(host.querySelector('[data-testid="home-shell-account-trigger"]')).toBeNull();
+    expect(host.textContent).toContain('Try again');
+  },
+);
+
+it.each([
+  ['profile', 403, 'AUTH_ACCOUNT_RESTRICTED'],
+  ['profile', 401, 'ACCOUNT_DELETED'],
+  ['profile', 409, 'AUTH_ACCOUNT_CONTEXT_CHANGED'],
+  ['profile', 401, 'AUTH_SESSION_REVOKED'],
+  ['privacy', 403, 'AUTH_ACCOUNT_RESTRICTED'],
+] as const)('keeps the %s draft after a temporary write failure and dismisses it on %i %s', async (page, status, reasonCode) => {
+  const writes: string[] = [];
+  api.currentAccount.mockResolvedValue({ id: 'alice', handle: 'alice', displayName: 'Alice' });
+  api.accountFetch.mockImplementation(async (url: string, init: RequestInit) => {
+    const path = new URL(url).pathname;
+    if (init.method === 'PATCH') {
+      writes.push(path);
+      return writes.length === 1
+        ? Response.json({ reasonCode: 'AUTH_TOKEN_VERIFICATION_UNAVAILABLE', message: 'Unavailable' }, { status: 503 })
+        : Response.json({ reasonCode, message: 'Rejected' }, { status });
+    }
+    if (path.endsWith('/handle-change-eligibility')) return Response.json({ canChange: false });
+    return Response.json({
+      profileVisibility: 'PUBLIC', friendRequestVisibility: 'PUBLIC', friendListVisibility: 'FRIENDS',
+      onlineStatusVisibility: 'PUBLIC', dmVisibility: 'PUBLIC', socialVisibility: 'PRIVATE',
+    });
+  });
+  await mount();
+  await act(async () => router.navigate('/account/' + page));
+  const input = () => host.querySelector<HTMLInputElement>('[data-testid="profile-edit-name"]');
+  if (page === 'profile') {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), 'Private draft');
+      input()!.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  } else {
+    await click('Strict');
+  }
+  await click('Save changes');
+  if (page === 'profile') expect(input()?.value).toBe('Private draft');
+  else expect(host.textContent).toContain('Unavailable');
+  if (reasonCode === 'AUTH_ACCOUNT_CONTEXT_CHANGED') {
+    await act(async () => router.navigate('/account/privacy'));
+    await click('Save and leave', document);
+  } else {
+    await click('Save changes');
+  }
+  const path = page === 'profile' ? '/api/human/me' : '/api/human/me/settings';
+  expect(writes).toEqual([path, path]);
+  expect(host.querySelector('[data-testid="home-shell-account-trigger"]')).toBeNull();
+  expect(host.textContent).toContain('Try again');
+  expect(input()).toBeNull();
+  if (reasonCode === 'AUTH_ACCOUNT_CONTEXT_CHANGED') {
+    api.currentAccount.mockResolvedValue({ id: 'bob', handle: 'bob', displayName: 'Bob' });
+    await click('Try again');
+    expect(router.state.location.pathname).toBe('/account/profile');
+    expect(input()?.value).toBe('Bob');
+  }
+});
+
+it('does not carry a blocked departure or a late write rejection into the next account', async () => {
+  let rejectSave!: () => void;
+  api.currentAccount.mockImplementation(async () => ({ id: api.accountId, handle: api.accountId, displayName: api.accountId }));
+  api.accountFetch.mockImplementation(async (_url: string, init: RequestInit) => {
+    if (init.method === 'PATCH') return new Promise<Response>(resolve => {
+      rejectSave = () => resolve(Response.json({ reasonCode: 'AUTH_ACCOUNT_CONTEXT_CHANGED' }, { status: 409 }));
+    });
+    return Response.json({});
+  });
+  await mount();
+  await act(async () => router.navigate('/account/profile'));
+  const input = () => host.querySelector<HTMLInputElement>('[data-testid="profile-edit-name"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), 'Private draft');
+    input().dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => router.navigate('/account/privacy'));
+  await click('Save and leave', document);
+  api.accountId = 'bob';
+  await refreshPrimary();
+  await act(async () => rejectSave());
+  expect(router.state.location.pathname).toBe('/account/profile');
+  expect(input().value).toBe('bob');
 });
 
 it('refreshes the current login before first authorization and ignores late reads after disconnect', async () => {
@@ -242,8 +367,8 @@ it('connects directly from the picker and shows the inventory without posting a 
   expect(api.ask).not.toHaveBeenCalled();
 });
 
-it('reports missing site configuration locally and leaves account navigation available', async () => {
-  vi.stubEnv('VITE_NIMI_REALM_ENVIRONMENT_ID', '');
+it.each(['VITE_NIMI_REALM_ENVIRONMENT_ID', 'VITE_NIMI_RUNTIME_HOME_CLIENT_ID'])('keeps account navigation available with %s unset', async key => {
+  vi.stubEnv(key, '');
   await mount();
   expect(host.textContent).toContain('Partner connections are unavailable on this site');
   expect(question()).toBeNull();
@@ -445,22 +570,44 @@ it('shows a local recovery link if no PC has been confirmed yet', async () => {
   expect(api.authorize).not.toHaveBeenCalled();
 });
 
-it.each(['revoked', 'different owner'])('withdraws partner access after a confirmed %s on refresh', async reason => {
+it.each(['revoked', 'restricted', 'different owner'])('withdraws partner access when the primary PC read reports %s', async reason => {
   await mount();
   await typeQuestion('private draft');
   await click('Send');
   if (reason === 'revoked') {
-    api.getMyPrimaryRuntime.mockRejectedValueOnce(Object.assign(new Error('Expired'), { reasonCode: 'AUTH_SESSION_REVOKED' }));
+    api.getMyPrimaryRuntime.mockResolvedValueOnce(Response.json({ reasonCode: 'AUTH_SESSION_REVOKED' }, { status: 401 }));
+  } else if (reason === 'restricted') {
+    api.getMyPrimaryRuntime.mockResolvedValueOnce(Response.json({ reasonCode: 'AUTH_ACCOUNT_RESTRICTED' }, { status: 403 }));
   } else {
-    api.getMyPrimaryRuntime.mockResolvedValueOnce({ accountId: 'bob', binding: { bindingId: 'pc-1' } });
+    api.getMyPrimaryRuntime.mockResolvedValueOnce(primarySnapshot('bob'));
   }
   await refreshPrimary();
   expect(question()).toBeNull();
   expect(api.close).toHaveBeenCalledOnce();
   expect(api.end).toHaveBeenCalledOnce();
+  expect(api.getMyPrimaryRuntime).toHaveBeenLastCalledWith('alice');
+  if (reason === 'restricted') expect(host.textContent).toContain('This account is restricted');
   await refreshPrimary();
   expect(question().value).toBe('');
   expect(api.authorize).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ['sessions', '/api/auth/my-sessions'],
+  ['security', '/api/auth/runtime-client-disclosures'],
+])('closes the old account if the %s read reports an account change', async (page, path) => {
+  const owners: string[] = [];
+  api.accountFetch.mockImplementation(async (url: string, init: RequestInit) => {
+    if (new URL(url).pathname === path) owners.push(new Headers(init.headers).get('x-nimi-expected-account-id')!);
+    return Response.json({ reasonCode: 'AUTH_ACCOUNT_CONTEXT_CHANGED' }, { status: 409 });
+  });
+  await mount();
+  await click('Connect partners');
+  await act(async () => router.navigate('/account/' + page));
+  expect(owners.length).toBeGreaterThan(0);
+  expect(new Set(owners)).toEqual(new Set(['alice']));
+  expect(host.textContent).toContain('The signed-in account has changed');
+  expect(api.close).toHaveBeenCalledOnce();
 });
 
 it('does not report a connected PC as partner access without the personal feature', async () => {
@@ -474,6 +621,19 @@ it('does not report a connected PC as partner access without the personal featur
   expect(host.textContent).not.toContain('Partners connected');
   expect(question().value).toBe('unsent question');
   expect(host.querySelector<HTMLButtonElement>('button[aria-label="Send question"]')?.disabled).toBe(true);
+});
+
+it.each([
+  ['AUTH_RATE_LIMITED', 'Too many requests'],
+  ['RUNTIME_CLIENT_REGISTRY_UNAVAILABLE', 'can’t be confirmed right now'],
+])('keeps the unsent draft after %s', async (reasonCode, hint) => {
+  api.authorize.mockRejectedValueOnce(Object.assign(new Error('Access pending'), { reasonCode }));
+  await mount();
+  await typeQuestion('keep this draft');
+  await click('Send');
+  expect(api.connect).not.toHaveBeenCalled();
+  expect(question().value).toBe('keep this draft');
+  expect(host.textContent).toContain(hint);
 });
 
 it('keeps the question and navigation usable when the source is unavailable', async () => {

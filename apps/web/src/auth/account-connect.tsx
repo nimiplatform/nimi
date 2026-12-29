@@ -3,10 +3,10 @@ import { Button, InlineAlert, NimiText, StatusBadge } from '@nimiplatform/kit/ui
 import { Laptop, LoaderCircle } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { createWebBrowserRealm, webRealmOrigin } from './browser-realm.js';
+import { createWebAccountRealm, createWebBrowserRealm, webRealmOrigin } from './browser-realm.js';
 import { HomeSettingsHeading as AccountHeading } from '@nimiplatform/home-shell-ui';
 import { useAccountCopy, type AccountCopyKey } from './account-center-copy.js';
-import { readRuntimeConnectRequest, type RuntimeConnectRequest } from './runtime-connect-request.js';
+import { matchesExternalConnect, readRuntimeConnectRequest, type RuntimeConnectRequest } from './runtime-connect-request.js';
 import { runtimeClientConfirmationUrl } from '@nimiplatform/sdk/realm/runtime-client';
 
 export type ConnectSource = Awaited<
@@ -40,11 +40,8 @@ export function isSilentConnectContinuation(
     && source
     && request.prompt === 'none'
     && request.expectedAccountId === accountId
-    && source.role === 'app'
-    && source.kind === 'web'
-    && source.sourceRevision === request.sourceRevision
-    && source.clientId === request.clientId
-    && source.redirectUri === request.redirectUri,
+    && source.kind === 'web' && source.sourceRevision === request.sourceRevision
+    && matchesExternalConnect(request, source),
   );
 }
 
@@ -146,7 +143,7 @@ export function AccountConnectView({
       : undefined;
 
   const formFields =
-    source?.role === 'app' && request && source.clientId === request.clientId && source.redirectUri === request.redirectUri
+    source && request && matchesExternalConnect(request, source)
       ? {
           clientId: request.clientId,
           redirectUri: request.redirectUri,
@@ -314,12 +311,11 @@ export function AccountConnect({ accountId, displayName }: { accountId: string; 
     }
     const api = createWebBrowserRealm().generated;
     const sourceRead = api.getRuntimeClientSource({ path: { clientId: request.clientId } });
-    const primaryRead = api.getMyPrimaryRuntime({ path: {} });
+    const primaryRead = createWebAccountRealm(accountId).generated.getMyPrimaryRuntime({ path: {} });
     void Promise.all([sourceRead, primaryRead])
       .then(([resolvedSource, resolvedPrimary]) => {
         if (current !== generation.current) return;
-        if (resolvedSource.role !== 'app' || resolvedSource.clientId !== request.clientId
-          || resolvedSource.redirectUri !== request.redirectUri || resolvedPrimary.accountId !== accountId) {
+        if (!matchesExternalConnect(request, resolvedSource) || resolvedPrimary.accountId !== accountId) {
           setError(c('connectInvalid'));
           return;
         }

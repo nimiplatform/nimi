@@ -35,6 +35,36 @@ function renewalStorage() {
   };
 }
 
+test('renews a browser credential with no local marker once for concurrent reads', async () => {
+  const ids: string[] = [];
+  const storage = renewalStorage();
+  const renewal = createBrowserSessionRenewal({
+    storage, key: 'origin', renew: async id => { ids.push(id); },
+  });
+  const read = createBrowserSessionReader({
+    read: async () => ids.length ? { account: 'current' } : { error: error('AUTH_TOKEN_EXPIRED') },
+    renew: renewal.renew, exclusive: direct,
+  });
+  assert.deepEqual(await Promise.all([read(),read()]), ['current','current']);
+  assert.equal(ids.length, 1);
+});
+
+test('a stale owner cannot block renewal by the new account or erase a pending rotation', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'] });
+  const storage = renewalStorage();
+  const session = (renew: (id: string) => Promise<void>) => createBrowserSessionRenewal({storage, key: 'session', renew});
+  const stale = session(async () => { throw error('AUTH_ACCOUNT_CONTEXT_CHANGED'); });
+  await assert.rejects(stale.renew(), {reasonCode: 'AUTH_ACCOUNT_CONTEXT_CHANGED'});
+  assert.equal(storage.getItem('session'), null);
+  t.mock.timers.tick(51_000);
+  await session(async () => {}).renew();
+  await assert.rejects(session(async () => { throw new TypeError('reply lost'); }).renew());
+  const pending = storage.getItem('session');
+  assert.ok(pending);
+  await assert.rejects(stale.renew(), {reasonCode: 'AUTH_ACCOUNT_CONTEXT_CHANGED'});
+  assert.equal(storage.getItem('session'), pending);
+});
+
 for (const lost of ['request', 'response'] as const) {
   test(`a lost refresh ${lost} reuses the attempt after reload until the cookie is recovered`, async () => {
     const storage = renewalStorage();
@@ -59,7 +89,7 @@ for (const lost of ['request', 'response'] as const) {
   });
 }
 
-test('expiry clears the attempt and reload cannot submit an uncertain cookie until fresh login', async (t) => {
+test('expiry closes the attempt and reload cannot submit an uncertain cookie until fresh login', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-01-01T00:00:00Z') });
   const storage = renewalStorage();
   const ids: string[] = [];
@@ -79,7 +109,7 @@ test('expiry clears the attempt and reload cannot submit an uncertain cookie unt
     renew: createBrowserSessionRenewal(input).renew, exclusive: direct,
   }));
   assert.equal(await signedOut(), null);
-  assert.equal(storage.getItem('origin'), null);
+  assert.equal(storage.getItem('origin'), 'closed');
   assert.equal(await signedOut(), null);
   assert.equal(ids.length, 2);
   await renewal.confirmLogin(async () => 'new credentials');
@@ -87,7 +117,7 @@ test('expiry clears the attempt and reload cannot submit an uncertain cookie unt
   assert.notEqual(ids[2], ids[0]);
 });
 
-test('definitive rejection clears the attempt, preserves its reason and stops further rotation', async () => {
+test('definitive rejection closes the attempt, preserves its reason and stops further rotation', async () => {
   const storage = renewalStorage();
   const failure = error('AUTH_ACCOUNT_RESTRICTED');
   let calls = 0;
@@ -95,7 +125,7 @@ test('definitive rejection clears the attempt, preserves its reason and stops fu
   const renewal = createBrowserSessionRenewal(input);
   await renewal.confirmLogin(async () => 'signed in');
   await assert.rejects(renewal.renew(), value => value === failure);
-  assert.equal(storage.getItem('origin'), null);
+  assert.equal(storage.getItem('origin'), 'closed');
   await assert.rejects(createBrowserSessionRenewal(input).renew(), { reasonCode: 'AUTH_REQUIRED' });
   assert.equal(calls, 1);
 });
@@ -128,7 +158,7 @@ test('an in-flight retry uses only the remaining recovery time and releases sing
   await assert.rejects(pending, { reasonCode: 'AUTH_REQUIRED' });
   await assert.rejects(read(), { reasonCode: 'AUTH_REQUIRED' });
   assert.equal(calls, 2);
-  assert.equal(storage.getItem('origin'), null);
+  assert.equal(storage.getItem('origin'), 'closed');
 });
 
 test('confirmed login remains available without storage and renewal fails before sending the cookie', async () => {

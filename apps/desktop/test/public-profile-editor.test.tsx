@@ -3,7 +3,13 @@ import test from 'node:test';
 import React, { act } from 'react';
 import { JSDOM } from 'jsdom';
 import type { JsonObject } from '@nimiplatform/sdk/types';
+import type { NimiRealmResourceUploadApi, RealmModel } from '@nimiplatform/sdk/realm';
 import { toHumanProfileData } from '../src/shell/renderer/features/profile/profile-model.js';
+
+const publicSettings = {
+  profileVisibility: 'PUBLIC', friendRequestVisibility: 'PUBLIC', friendListVisibility: 'PUBLIC',
+  onlineStatusVisibility: 'PUBLIC', dmVisibility: 'PUBLIC',
+};
 
 test('public profile editor', async (t) => {
   const dom = new JSDOM('<html><body><div id="root"></div></body></html>', {
@@ -238,6 +244,7 @@ test('public profile editor', async (t) => {
                       avatarUrl: `https://cdn.nimi.test/${file.name}`,
                       avatarResourceId: `res-${file.name}`,
                       avatarMedia: null,
+                      cancel: async () => assert.fail('a saved or retryable preset must not be canceled'),
                     };
                   }}
                   onSave={async (patch) => {
@@ -376,7 +383,7 @@ test('public profile editor', async (t) => {
         },
         sdk: {
           realm: () => ({
-            account: { getMySettings: async () => ({ profileVisibility: 'PUBLIC' }) },
+            account: { getMySettings: async () => publicSettings },
             resources: { createImageDirectUpload: async () => { throw Error('unexpected prepare'); } },
           }),
         },
@@ -445,7 +452,7 @@ test('public profile editor', async (t) => {
       const bindings = {
         sdk: {
           realm: () => ({
-            account: {},
+            account: { getMySettings: async () => publicSettings },
             resources: {
               createImageDirectUpload: async () => {
                 prepareCalls++;
@@ -488,7 +495,8 @@ test('public profile editor', async (t) => {
       queryClient.clear();
     });
 
-    await t.test('profile avatar upload requests PUBLIC delivery so preview and saved avatars render without signed grant failures', async () => {
+    await t.test('profile uploads follow privacy edits and cancel only the exact unclaimed avatar on explicit abandonment', async (ctx) => {
+      const { PrivacyPage } = await import('../src/shell/renderer/features/settings/settings-privacy-page.js');
       const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
       const { DesktopRendererBindingProvider } = await import('../src/shell/renderer/renderer/binding-context.js');
       const { RealmSocialDataProvider } = await import('../src/shell/renderer/features/social/data/realm-social-data-context.js');
@@ -507,29 +515,94 @@ test('public profile editor', async (t) => {
         accountReasonCode: 0,
         authorizationRevision: 'alice',
       });
-      queryClient.setQueryData(
-        currentUserProfileQueryKey('https://realm.test', 'realm', 'alice', 'alice'),
-        { id: 'alice', handle: 'alice', displayName: 'Alice' },
-      );
-      const preparedBodies: Array<Record<string, unknown>> = [];
+      const owner = { id: 'alice', handle: 'alice', displayName: 'Alice',
+        avatarResourceId: 'baseline', avatarUrl: 'https://img.example/baseline.png' };
+      await store.navigation.push({ id: 'settings', settingsSection: 'profile' });
+      queryClient.setQueryData(currentUserProfileQueryKey('https://realm.test', 'realm', 'alice', 'alice'), owner);
+      const preparedBodies: RealmModel<'CreateMediaDirectUploadDto'>[] = [];
+      const canceled: Array<{ path: { resourceId: string }; body: { requestId: string } }> = [];
+      const saves: JsonObject[] = [];
+      let unconfirmed = false;
+      const receipt = (id: string, canceled = false): RealmModel<'ResourceUploadReceiptDto'> => {
+        const request = preparedBodies[Number(id.slice(1)) - 1]!;
+        const url = 'https://img.example/' + id + '.webp';
+        return {
+          id, controllerId: 'alice', controllerKind: 'ACCOUNT', worldId: null, sourceRef: null,
+          resourceType: 'IMAGE', deliveryAccess: request.deliveryAccess!, width: 80, height: 80, durationSec: null,
+          hashSha256: request.hashSha256, mimeType: request.mimeType, sizeBytes: request.sizeBytes,
+          status: canceled ? 'DELETED' : 'READY', publicationGeneration: 1,
+          deliveryStatus: {
+            state: canceled ? 'REVOKING' : 'READY', failureCode: null, revocationNotBefore: null,
+            upload: { state: canceled ? 'CANCELED' : 'COMMITTED', requestId: request.requestId,
+              expectedHash: request.hashSha256, expectedMime: request.mimeType, expectedSize: request.sizeBytes,
+              expiresAt: '2031-01-01T00:00:00.000Z' },
+          },
+          delivery: canceled ? null : {
+            resourceId: id, contentVersion: request.hashSha256, publicationGeneration: 1, policyVersion: 'v1',
+            expiresAt: null, originalUrl: null, previewUrl: null, video: null, images: [
+              { purpose: 'avatar', families: [{ mimeType: 'image/webp',
+                sources: [{ url, width: 80, height: 80, mimeType: 'image/webp' }] }] },
+            ],
+          },
+        };
+      };
+      const resources: Pick<NimiRealmResourceUploadApi['resources'], 'createImageDirectUpload' | 'finalizeResource' | 'cancelResourceUpload'> = {
+        async createImageDirectUpload({ body }) {
+          if (body.label === 'failed.png') throw new Error('Upload unavailable');
+          preparedBodies.push(body);
+          return {
+            resourceId: 'r' + preparedBodies.length, requestId: body.requestId, deliveryAccess: body.deliveryAccess!,
+            resourceType: 'IMAGE', status: 'PENDING', uploadUrl: 'https://upload.example/avatar',
+            transport: { method: 'PUT', bodyKind: 'BINARY', contentType: body.mimeType },
+          };
+        },
+        async finalizeResource({ path }) { return receipt(path.resourceId); },
+        async cancelResourceUpload(request, options) {
+          assert.equal(options?.signal?.aborted, false);
+          canceled.push(request);
+          return receipt(request.path.resourceId, !unconfirmed);
+        },
+      };
+      ctx.mock.method(globalThis, 'fetch', async (url: string, options: RequestInit) => {
+        assert.equal(url, 'https://upload.example/avatar');
+        assert.equal(options.method, 'PUT');
+        return new Response(null, { status: 200 });
+      });
+      let settings = publicSettings;
+      let unavailable = false;
+      let autosave: ((result: { ok: true }) => void) | undefined;
       const bindings = {
+        clock: {
+          schedule: (_delay: number, listener: typeof autosave) => {
+            autosave = listener;
+            return () => { autosave = undefined; };
+          },
+        },
         sdk: {
           realm: () => ({
-            account: { getMySettings: async () => ({ profileVisibility: 'PUBLIC' }) },
-            resources: {
-              createImageDirectUpload: async (req: { body: Record<string, unknown> }) => {
-                preparedBodies.push(req.body);
-                throw new Error('stop_after_prepare');
+            account: {
+              getMySettings: async () => {
+                if (unavailable) throw new Error('Privacy unavailable');
+                return settings;
+              },
+              updateMySettings: async ({ body }: { body: Partial<typeof settings> }) => {
+                settings = { ...settings, ...body };
+                return settings;
               },
             },
+            resources,
           }),
         },
       };
       const socialResource = {
-        loadCurrentUser: async () => ({ id: 'alice', handle: 'alice', displayName: 'Alice' }),
-        updateUserProfile: async () => { throw new Error('not called'); },
+        loadCurrentUser: async () => owner,
+        updateUserProfile: async (patch: JsonObject) => {
+          saves.push(patch);
+          if (saves.length === 1) throw new Error('Profile conflict');
+          return { ...owner, avatarResourceId: patch.avatarResourceId, avatarUrl: 'https://img.example/saved.png' };
+        },
       };
-      await act(async () => {
+      const renderPage = async (page: React.ReactNode) => act(async () => {
         render(
           <AppStoreProvider store={store}>
             <DesktopI18nResourceProvider resource={productionDesktopI18n}>
@@ -537,7 +610,7 @@ test('public profile editor', async (t) => {
                 <DesktopRendererBindingProvider bindings={bindings as never}>
                   <QueryClientProvider client={queryClient}>
                     <RealmSocialDataProvider resource={socialResource as never}>
-                      <ProfilePage />
+                      {page}
                     </RealmSocialDataProvider>
                   </QueryClientProvider>
                 </DesktopRendererBindingProvider>
@@ -547,17 +620,91 @@ test('public profile editor', async (t) => {
         );
         await new Promise((resolve) => setTimeout(resolve, 20));
       });
-      const file = new File(['png-bytes'], 'nimi-avatar-rose.png', { type: 'image/png' });
-      const input = dom.window.document.querySelector<HTMLInputElement>('input[type=file]')!;
-      assert.ok(input, 'file input must be mounted on ProfilePage');
-      Object.defineProperty(input, 'files', { value: [file], configurable: true });
-      await act(async () => {
-        input.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-        await new Promise((resolve) => setTimeout(resolve, 40));
-      });
+      await renderPage(<ProfilePage />);
+      const select = async (name: string) => {
+        const input = dom.window.document.querySelector<HTMLInputElement>('input[type=file]')!;
+        const file = new File(['png-bytes'], name, { type: 'image/png' });
+        Object.defineProperty(input, 'files', { value: [file], configurable: true });
+        await act(async () => {
+          input.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+          await new Promise((resolve) => setTimeout(resolve, 40));
+        });
+      };
+      const confirm = async (text: string) => {
+        await act(async () => { button(text)!.click(); });
+        await act(async () => { buttonInDialog(text)!.click(); });
+      };
+      const intent = (n: number) => ({ path: { resourceId: 'r' + n }, body: { requestId: preparedBodies[n - 1]!.requestId } });
+      await select('nimi-avatar-rose.png');
       assert.equal(preparedBodies.length, 1);
       assert.equal(preparedBodies[0]!.deliveryAccess, 'PUBLIC');
+      assert.deepEqual(preparedBodies[0]!.destination, { kind: 'profile', objectId: 'alice', purpose: 'avatar' });
       assert.equal(preparedBodies[0]!.label, 'nimi-avatar-rose.png');
+      await select('failed.png');
+      assert.deepEqual(canceled, []);
+      await select('replacement.png');
+      assert.deepEqual(canceled, [intent(1)]);
+      await confirm('Discard changes');
+      assert.deepEqual(canceled, [intent(1), intent(2)]);
+      await renderPage(<PrivacyPage />);
+      const strict = [...dom.window.document.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
+        .find((button) => button.textContent === 'Strict')!;
+      await act(async () => { strict.click(); });
+      await act(async () => { autosave!({ ok: true }); });
+      assert.equal(settings.profileVisibility, 'FRIENDS');
+      await renderPage(<ProfilePage />);
+      unavailable = true;
+      await select('private-without-receipt.png');
+      assert.equal(preparedBodies.length, 2, 'failed privacy refresh must not reuse an earlier PUBLIC choice');
+      unavailable = false;
+      await select('to-remove.png');
+      assert.equal(preparedBodies[2]!.deliveryAccess, 'SIGNED');
+      await confirm('Remove photo');
+      await confirm('Discard changes');
+      assert.deepEqual(canceled, [intent(1), intent(2), intent(3)]);
+      await select('to-save.png');
+      await act(async () => { button('Save profile')!.click(); });
+      assert.match(dom.window.document.body.textContent!, /Profile conflict/);
+      await act(async () => { button('Save profile')!.click(); });
+      assert.deepEqual(saves, [{ avatarResourceId: 'r4' }, { avatarResourceId: 'r4' }]);
+      await confirm('Remove photo');
+      await confirm('Discard changes');
+      assert.deepEqual(canceled, [intent(1), intent(2), intent(3)]);
+      await select('unconfirmed.png');
+      unconfirmed = true;
+      await confirm('Discard changes');
+      assert.match(dom.window.document.body.textContent!, /Cancellation did not complete/);
+      unconfirmed = false;
+      await select('before-leaving.png');
+      let leave!: ReturnType<typeof store.navigation.push>;
+      await act(async () => { leave = store.navigation.push({ id: 'home' }); });
+      await act(async () => { buttonInDialog('Discard and leave')!.click(); await leave; });
+      assert.equal(store.navigation.getSnapshot().current.destination.id, 'home');
+      assert.deepEqual(canceled, [intent(1), intent(2), intent(3), intent(5), intent(6)]);
+      await act(async () => { await store.navigation.push({ id: 'settings', settingsSection: 'profile' }); });
+      await select('unconfirmed-on-leave.png');
+      unconfirmed = true;
+      await act(async () => { leave = store.navigation.push({ id: 'home' }); });
+      await act(async () => { buttonInDialog('Discard and leave')!.click(); await leave; });
+      assert.equal(store.navigation.getSnapshot().current.destination.id, 'settings');
+      assert.ok(!dom.window.document.querySelector('[role="dialog"][aria-modal="true"]'));
+      assert.ok(!dom.window.document.querySelector('[data-testid="profile-dirty-bar"]'));
+      assert.match(dom.window.document.getElementById('root')!.textContent!, /Cancellation did not complete/);
+      await act(async () => { await store.navigation.push({ id: 'home' }); });
+      assert.equal(store.navigation.getSnapshot().current.destination.id, 'home');
+      assert.deepEqual(canceled, [intent(1), intent(2), intent(3), intent(5), intent(6), intent(7)]);
+      unconfirmed = false;
+      await act(async () => { await store.navigation.push({ id: 'settings', settingsSection: 'profile' }); });
+      await select('old-authorization.png');
+      queryClient.setQueryData(currentUserProfileQueryKey('https://realm.test', 'realm', 'alice', 'new-authorization'), owner);
+      await act(async () => {
+        store.getState().applyRuntimeAccountProjection({
+          status: 'authenticated', user: { id: 'alice', realmEnvironmentId: 'realm' }, sequence: '2',
+          reasonCode: 0, accountReasonCode: 0, authorizationRevision: 'new-authorization',
+        });
+      });
+      await confirm('Discard changes');
+      assert.equal(canceled.length, 6, 'a new authorization cannot cancel an older upload');
       await act(async () => {
         root.render(null);
         store.setState({ bootstrapReady: false, runtimeDefaults: null });

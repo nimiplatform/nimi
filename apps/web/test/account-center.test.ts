@@ -139,7 +139,7 @@ test('profile editing sends only changed fields and explicitly clears optional i
   );
   assert.deepEqual(
     profileDraftPatch(original, { ...original, avatarResourceId: null, avatarUrl: null }),
-    { avatarResourceId: null, avatarUrl: null },
+    { avatarResourceId: null },
   );
   assert.equal(accountHandle('@alice'), 'alice');
   assert.equal(accountHandle('alice'), 'alice');

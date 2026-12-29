@@ -16,7 +16,7 @@ import {
 import { requestGoogleIdToken } from '@nimiplatform/kit/auth';
 import { createWebAccountRealm } from './browser-realm.js';
 import { loadWebCurrentAccount } from './web-account-adapter.js';
-import { beginTikTokAccountLink, getWebGoogleClientId } from './web-provider-link.js';
+import { beginTikTokAccountLink, getWebGoogleClientId, getWebTikTokClientId } from './web-provider-link.js';
 import { AccountFeedback } from './account-center-layout.js';
 import { useAccountCopy } from './account-center-copy.js';
 
@@ -295,7 +295,7 @@ export function AccountCredentials({
                   <Button
                     type="button"
                     tone="secondary"
-                    disabled={busy}
+                    disabled={busy || (provider === 'TIKTOK' && !providers.has(provider) && !getWebTikTokClientId())}
                     onClick={() =>
                       void action(
                         async () => {

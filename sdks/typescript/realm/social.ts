@@ -352,11 +352,11 @@ export async function loadNimiRealmCurrentUserProfile(
 export async function updateNimiRealmCurrentUserProfile(
   realm: Pick<NimiRealmSocialApi, 'account'>,
   emitRealmDataError: NimiRealmSocialDataErrorEmitter,
-  data: JsonObject,
+  data: UpdateUserDto,
   options?: RealmTypedCallOptions,
 ): Promise<UserPrivateDto> {
   try {
-    return await realm.account.updateMe({ path: {}, body: data as UpdateUserDto }, options);
+    return await realm.account.updateMe({ path: {}, body: data }, options);
   } catch (error) {
     emitRealmDataError('update-user-profile', error);
     throw error;
