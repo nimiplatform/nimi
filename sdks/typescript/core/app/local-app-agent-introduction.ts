@@ -87,15 +87,21 @@ export function createNimiLocalAppAgentIntroductionRuntimeClient(runtime: {
   });
 }
 
+// Realm policy identifiers are bounded to 32 characters, independent of the grant format.
+const ORIGINAL_PATH = /^\/m\/[A-Za-z0-9_-]{1,128}\/([a-f0-9]{64})\/v[1-9][0-9]{0,30}\/original\.bin$/u;
+
 function safeIntroductionOriginalUrl(value: unknown, hash: string | null): boolean {
-  if (safeAgentAvatarUrl(value)) return true;
-  if (typeof value !== 'string' || value.length > 2048 || !hash) return false;
+  if (typeof value !== 'string' || value.includes('#')) return false;
+  if (!value.includes('?')) return safeAgentAvatarUrl(value);
+  if (!hash || value.trim() !== value
+    || new TextEncoder().encode(value).byteLength > 2048 || /[\u0000-\u001f\u007f-\u009f]/u.test(value)) return false;
   try {
-    const url = new URL(value); const query = url.searchParams;
+    const url = new URL(value);
+    const query = url.searchParams;
     const grant = query.get('grant');
     if ([...query.keys()].length !== 1 || !grant || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/u.test(grant)) return false;
-    const parts = url.pathname.split('/').filter(Boolean);
-    if (parts.length !== 5 || parts[0] !== 'm' || parts[2] !== hash || parts[3] !== 'v1' || parts[4] !== 'original.bin') return false;
-    url.search = ''; return safeAgentAvatarUrl(url.toString());
+    if (ORIGINAL_PATH.exec(url.pathname)?.[1] !== hash) return false;
+    url.search = '';
+    return safeAgentAvatarUrl(url.toString());
   } catch { return false; }
 }

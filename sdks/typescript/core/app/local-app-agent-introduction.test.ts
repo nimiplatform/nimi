@@ -44,14 +44,28 @@ test('Introduction rejects coerced topic kinds and browser-normalized unsafe med
 });
 
 test('introduction keeps hash-bound original capabilities separate from playback previews', async () => {
- const hash='a'.repeat(64); const grant=`${Buffer.from('{}').toString('base64url')}.${'A'.repeat(43)}`;
- const original=`https://assets.example.test/m/voice-1/${hash}/v1/original.bin?grant=${grant}`;
- const projection={...value,voiceSampleUrl:original,voicePreviewUrl:'https://assets.example.test/preview.mp3',voiceSampleContentHash:hash,voiceSampleDurationSeconds:8};
- const client=createNimiLocalAppAgentIntroductionClient({getIntroduction:async()=>projection});
- const result=await client.getIntroduction({agentHandle});
- assert.equal(result.voiceSampleUrl,original); assert.equal(result.voicePreviewUrl,projection.voicePreviewUrl);
- for(const changed of [{voiceSampleContentHash:'b'.repeat(64)},{voicePreviewUrl:original},{voiceSampleUrl:original+'&extra=1'}]){
-  const invalid=createNimiLocalAppAgentIntroductionClient({getIntroduction:async()=>({...projection,...changed})});
-  await assert.rejects(()=>invalid.getIntroduction({agentHandle}));
+ const hash = 'a'.repeat(64);
+ const grant = `${Buffer.from('{}').toString('base64url')}.${'A'.repeat(43)}`;
+ const original = (version: string) => `https://assets.example.test/m/voice-1/${hash}/${version}/original.bin?grant=${grant}`;
+ const projection = { ...value, voiceSampleUrl: original('v2'), voicePreviewUrl: 'https://assets.example.test/preview.mp3', voiceSampleContentHash: hash, voiceSampleDurationSeconds: 8 };
+ const read = (fields: Partial<typeof projection>) => createNimiLocalAppAgentIntroductionClient({
+  getIntroduction: async () => ({ ...projection, ...fields }),
+ }).getIntroduction({ agentHandle });
+ for (const version of ['v2', 'v1', 'v10', 'v' + '9'.repeat(31)]) {
+  const voiceSampleUrl = original(version);
+  assert.deepEqual(await read({ voiceSampleUrl }), { ...projection, voiceSampleUrl });
+ }
+ for (const version of ['v', 'v0', 'v02', 'v-1', 'V2', 'v2x', 'v２', 'v' + '9'.repeat(32)]) {
+  await assert.rejects(() => read({ voiceSampleUrl: original(version) }), { reasonCode: 'SDK_LOCAL_APP_PROJECTION_INVALID' });
+ }
+ for (const changed of [{ voiceSampleContentHash: 'b'.repeat(64) }, { voicePreviewUrl: original('v2') }, { voiceSampleUrl: original('v2') + '&extra=1' }]) {
+  await assert.rejects(() => read(changed), { reasonCode: 'SDK_LOCAL_APP_PROJECTION_INVALID' });
+ }
+ for (const voiceSampleUrl of [
+  original('v2').replace('/voice-1/', '//'), original('/v2'), original('v\n2'),
+  original('v2').replace('/m/', '//m/'), original('v2').replace('original.bin?', 'original.bin/?'),
+  original('v2').replace('assets.example.test', '[::1]'), original('v2').replace('voice-1', 'x'.repeat(129)),
+ ]) {
+  await assert.rejects(() => read({ voiceSampleUrl }), { reasonCode: 'SDK_LOCAL_APP_PROJECTION_INVALID' });
  }
 });

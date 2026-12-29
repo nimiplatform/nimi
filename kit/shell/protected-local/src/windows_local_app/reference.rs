@@ -94,30 +94,33 @@ fn safe_display_name(value: &str) -> bool {
 }
 
 fn safe_avatar_url(value: &str) -> bool {
+    media_url(value).is_some_and(|url| url.query().is_none())
+}
+
+fn media_url(value: &str) -> Option<Url> {
     if value.is_empty()
         || value.trim() != value
         || value.len() > MAX_AVATAR_URL_BYTES
         || value.chars().any(char::is_control)
     {
-        return false;
+        return None;
     }
-    let Ok(parsed) = Url::parse(value) else {
-        return false;
+    let parsed = Url::parse(value).ok()?;
+    let url::Host::Domain(host) = parsed.host()? else {
+        return None;
     };
-    parsed.scheme() == "https"
+    let host = host.trim_end_matches('.');
+    (parsed.scheme() == "https"
         && parsed.username().is_empty()
         && parsed.password().is_none()
-        && parsed.query().is_none()
         && parsed.fragment().is_none()
         && parsed.port_or_known_default() == Some(443)
-        && parsed.host_str().is_some_and(|host| {
-            let host = host.trim_end_matches('.').to_ascii_lowercase();
-            host != "localhost"
-                && !host.ends_with(".localhost")
-                && !host.ends_with(".local")
-                && !host.ends_with(".internal")
-                && host.parse::<std::net::IpAddr>().is_err()
-        })
+        && !host.is_empty()
+        && host != "localhost"
+        && !host.ends_with(".localhost")
+        && !host.ends_with(".local")
+        && !host.ends_with(".internal"))
+        .then_some(parsed)
 }
 
 #[cfg(test)]
@@ -135,22 +138,73 @@ mod tests {
             "https://cdn.nimi.ai/avatar?token=private",
             "https://user:secret@cdn.nimi.ai/avatar", // pragma: allowlist secret
             "http://127.0.0.1:3002/avatar",
+            "https://[::1]/avatar",
             "file:///Users/private/avatar.png",
         ] {
             assert!(!safe_avatar_url(value), "{value}");
         }
     }
+
+    #[test]
+    fn introduction_original_url_accepts_policy_versions_and_keeps_grant_constraints() {
+        let hash = "a".repeat(64);
+        let grant = format!("e30.{}", "A".repeat(43));
+        let original = |version: &str| {
+            format!("https://assets.example.test/m/voice-1/{hash}/{version}/original.bin?grant={grant}")
+        };
+        for version in ["v2", "v1", "v10", &format!("v{}", "9".repeat(31))] {
+            assert!(safe_original_url(&original(version), Some(&hash)), "{version}");
+        }
+        for version in ["v", "v0", "v02", "v-1", "V2", "v2x", "v２", &format!("v{}", "9".repeat(32))] {
+            assert!(!safe_original_url(&original(version), Some(&hash)), "{version}");
+        }
+        let url = original("v2");
+        assert!(!safe_avatar_url(&url));
+        assert!(!safe_original_url(&url, Some(&"b".repeat(64))));
+        assert!(!safe_original_url(&format!("{url}&extra=1"), Some(&hash)));
+        for invalid in [
+            url.replace("/voice-1/", "//"),
+            url.replace("/v2/", "//v2/"),
+            url.replace("/v2/", "/v\n2/"),
+            url.replace("/m/", "//m/"),
+            url.replace("original.bin?", "original.bin/?"),
+            url.replace("assets.example.test", "[::1]"),
+            url.replace("voice-1", &"x".repeat(129)),
+        ] {
+            assert!(!safe_original_url(&invalid, Some(&hash)), "{invalid}");
+        }
+    }
+}
+
+fn valid_policy_version(value: &str) -> bool {
+    value.len() <= 32
+        && matches!(value.as_bytes(), [b'v', b'1'..=b'9', rest @ ..] if rest.iter().all(u8::is_ascii_digit))
 }
 
 fn safe_original_url(value: &str, content_hash: Option<&str>) -> bool {
-    if safe_avatar_url(value) { return true; }
-    if value.len() > MAX_AVATAR_URL_BYTES { return false; }
-    let (Some(hash), Ok(mut url)) = (content_hash, Url::parse(value)) else { return false; };
-    let parts: Vec<_> = url.path().trim_start_matches('/').split('/').collect();
-    if parts.len() != 5 || parts[0] != "m" || parts[2] != hash || parts[3] != "v1" || parts[4] != "original.bin" { return false; }
+    let Some(url) = media_url(value) else {
+        return false;
+    };
+    if url.query().is_none() {
+        return true;
+    }
+    let parts: Vec<_> = url.path().split('/').collect();
+    let ["", "m", resource, content, version, "original.bin"] = parts.as_slice() else {
+        return false;
+    };
+    if !(1..=128).contains(&resource.len())
+        || !resource.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+        || Some(*content) != content_hash
+        || !valid_policy_version(version)
+    {
+        return false;
+    }
     let pairs: Vec<_> = url.query_pairs().collect();
-    if pairs.len() != 1 || pairs[0].0 != "grant" { return false; }
+    if pairs.len() != 1 || pairs[0].0 != "grant" {
+        return false;
+    }
     let token: Vec<_> = pairs[0].1.split('.').collect();
-    if token.len() != 2 || token[1].len() != 43 || token.iter().any(|p| p.is_empty() || !p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')) { return false; }
-    url.set_query(None); safe_avatar_url(url.as_str())
+    token.len() == 2 && token[1].len() == 43 && token.iter().all(|part| {
+        !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    })
 }

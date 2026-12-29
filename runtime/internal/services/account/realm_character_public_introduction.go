@@ -2,8 +2,10 @@ package account
 
 import (
 	"context"
+	"net/url"
+	"strings"
 
-	"github.com/nimiplatform/nimi/runtime/internal/realmmedia"
+	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 )
 
 // RealmCharacterPublicIntroduction carries selected public display facts only.
@@ -28,7 +30,7 @@ func (s *Service) ResolveRealmCharacterPublicIntroduction(ctx context.Context, a
 	if err != nil {
 		return nil, err
 	}
-	result := &RealmCharacterPublicIntroduction{WorldName: source.WorldName, Role: source.Role, Topics: source.Tags}
+	result := &RealmCharacterPublicIntroduction{WorldName: source.WorldName, Role: source.Role, Topics: source.Topics}
 	if source.Media != nil {
 		result.ReferenceImageURL = source.Media.External.ReferenceImageURL
 		// Public Persona playback is preview-only, even when an older
@@ -51,31 +53,10 @@ func (s *Service) ResolveRealmCharacterPublicIntroduction(ctx context.Context, a
 					return nil, err
 				}
 			}
-			if !persona && result.VoiceSampleURL == nil {
-				result.VoiceSampleURL, err = realmCharacterPublicAssetURL(assets.VoiceSample, "original")
-				if err != nil {
-					return nil, err
-				}
-			}
 			if assets.VoiceSample != nil {
-				result.VoicePreviewURL, err = realmCharacterPublicAssetURL(assets.VoiceSample, "audio-preview")
-				if err != nil {
+				if err := result.projectVoice(assets.VoiceSample, persona); err != nil {
 					return nil, err
 				}
-				delivery, decodeErr := realmmedia.Decode(assets.VoiceSample.Delivery)
-				if decodeErr != nil {
-					return nil, decodeErr
-				}
-				if persona && (delivery == nil || !publicPersonaRendition(result.VoicePreviewURL, delivery.OriginalUrl)) {
-					result.VoicePreviewURL = nil
-				}
-				if result.VoiceSampleURL != nil {
-					result.VoiceSampleMimeType = assets.VoiceSample.MimeType
-				}
-				if delivery != nil && result.VoiceSampleURL != nil {
-					result.VoiceSampleContentHash = &delivery.ContentVersion
-				}
-				result.VoiceSampleDurationSec = assets.VoiceSample.DurationSec
 			}
 		}
 		if result.ReferenceImageURL == nil {
@@ -96,4 +77,65 @@ func (s *Service) ResolveRealmCharacterPublicIntroduction(ctx context.Context, a
 		}
 	}
 	return result, nil
+}
+
+func (intro *RealmCharacterPublicIntroduction) projectVoice(asset *realmCharacterPublicAsset, persona bool) error {
+	delivery, err := asset.delivery()
+	if err != nil {
+		return err
+	}
+	original, preview := asset.ExternalURL, asset.ExternalURL
+	if delivery != nil {
+		original, preview = nil, nil
+		if delivery.OriginalUrl != "" {
+			original = &delivery.OriginalUrl
+		}
+		if delivery.PreviewUrl != "" {
+			preview = &delivery.PreviewUrl
+		}
+	}
+	if persona {
+		if delivery == nil || !publicPersonaRendition(preview, delivery.OriginalUrl) {
+			return nil
+		}
+		original = nil
+	} else if selected := intro.VoiceSampleURL; selected != nil && (original == nil || *selected != *original) {
+		// Keep the separately published preview, but don't attribute the
+		// managed recording's hash, MIME or duration to an external file.
+		intro.VoicePreviewURL = preview
+		return nil
+	}
+	if original != nil && delivery != nil {
+		if matchesVoiceOriginal(delivery) {
+			intro.VoiceSampleContentHash = &delivery.ContentVersion
+		} else {
+			original = nil
+		}
+	}
+	intro.VoiceSampleURL, intro.VoicePreviewURL = original, preview
+	if original != nil {
+		intro.VoiceSampleMimeType = asset.MimeType
+	}
+	if original != nil || preview != nil {
+		intro.VoiceSampleDurationSec = asset.DurationSec
+	}
+	return nil
+}
+
+// Only the public card has all three identities. Runtime's introduction
+// projection separately checks the grant before returning reference audio.
+func matchesVoiceOriginal(delivery *runtimev1.RealmMediaDelivery) bool {
+	if len(delivery.OriginalUrl) > 2048 {
+		return false
+	}
+	u, err := url.Parse(delivery.OriginalUrl)
+	if err != nil || u.ForceQuery || strings.Contains(delivery.OriginalUrl, "#") {
+		return false
+	}
+	if u.RawQuery == "" && !strings.HasPrefix(u.Path, "/m/") {
+		return true
+	}
+	parts := strings.Split(u.EscapedPath(), "/")
+	return len(parts) == 6 && parts[0] == "" && parts[1] == "m" && parts[2] == delivery.ResourceId &&
+		parts[3] == delivery.ContentVersion && parts[4] == delivery.PolicyVersion && parts[5] == "original.bin"
 }

@@ -193,6 +193,8 @@ func realmCharacterPublicAvatarServer(
 		if err := json.NewEncoder(response).Encode(map[string]any{
 			"sourceRef": projectedSourceRef,
 			"media":     media,
+			"traits":    []string{"谨慎"},
+			"topics":    []string{"史学", "文献校勘"},
 		}); err != nil {
 			t.Errorf("encode Realm public source response: %v", err)
 		}

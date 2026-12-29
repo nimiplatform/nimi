@@ -5,11 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/nimiplatform/nimi/runtime/internal/realmmedia"
 	"net/http"
 	"net/url"
 	"strings"
 	"unicode/utf8"
+
+	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/realmmedia"
 )
 
 const realmCharacterPublicAvatarOperationID = "WorldPublicController_getCharacterSource"
@@ -24,9 +26,8 @@ type realmCharacterPublicSourceProjection struct {
 	Relation    struct {
 		State string `json:"state"`
 	} `json:"relation"`
-	WorldName          string   `json:"worldName"`
-	Role               *string  `json:"role"`
-	Tags               []string `json:"tags"`
+	WorldName          string  `json:"worldName"`
+	Role               *string `json:"role"`
 	CharacterBiography *struct {
 		LifeEvents []struct {
 			Kind  string `json:"kind"`
@@ -248,31 +249,27 @@ func canonicalPublicAvatarURL(value *string) bool {
 	return err == nil && parsed.Scheme == "https" && parsed.Hostname() != "" && parsed.User == nil && parsed.Fragment == ""
 }
 
+func (asset *realmCharacterPublicAsset) delivery() (*runtimev1.RealmMediaDelivery, error) {
+	delivery, err := realmmedia.Decode(asset.Delivery)
+	if err != nil {
+		return nil, err
+	}
+	if delivery != nil && delivery.ResourceId != asset.ID {
+		return nil, fmt.Errorf("Realm media Resource identity mismatch")
+	}
+	return delivery, nil
+}
+
 func realmCharacterPublicAssetURL(asset *realmCharacterPublicAsset, purpose string) (*string, error) {
 	if asset == nil {
 		return nil, nil
 	}
-	delivery, err := realmmedia.Decode(asset.Delivery)
+	delivery, err := asset.delivery()
 	if err != nil {
 		return nil, err
 	}
 	if delivery == nil {
 		return asset.ExternalURL, nil
-	}
-	if delivery.ResourceId != asset.ID {
-		return nil, fmt.Errorf("Realm media Resource identity mismatch")
-	}
-	if purpose == "original" {
-		if delivery.OriginalUrl == "" {
-			return nil, nil
-		}
-		return &delivery.OriginalUrl, nil
-	}
-	if purpose == "audio-preview" {
-		if delivery.PreviewUrl == "" {
-			return nil, nil
-		}
-		return &delivery.PreviewUrl, nil
 	}
 	width := int32(160)
 	if purpose == "detail" {
