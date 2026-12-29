@@ -2735,7 +2735,7 @@ it('carries an exact Persona check, private upload, permission and viewer detail
   const version = { personaCharacterId: 'persona-1', baseContentHash: 'a'.repeat(64), baseContentRevision: 3 };
   const target = { ...version, resourceId: 'voice-1', role: 'voiceSample' as const };
   const sha256 = 'sha256:' + 'f'.repeat(64);
-  const receipt = { resourceId: target.resourceId, role: target.role, publicationGeneration: 5, sha256, mediaType: 'audio/wav', sizeBytes: 144,
+  const receipt = { resourceId: target.resourceId, role: target.role, publicationGeneration: 5, sha256, mediaType: 'audio/wav', sizeBytes: 128 * 1024 * 1024,
     ready: true, deliveryAccess: 'SIGNED', deliveryState: 'READY', uploadState: 'COMMITTED', expiresAt: '2026-08-21T00:00:00Z',
     failureCode: '', revocationNotBefore: '', putConfirmed: false };
   const source = { kind: 'personaCharacter' as const, worldId: 'world-1', id: version.personaCharacterId, ownerAccountId: 'author', sourceHash: 'b'.repeat(64) };
@@ -2758,7 +2758,7 @@ it('carries an exact Persona check, private upload, permission and viewer detail
         calls.push([method, input]);
         switch (method) {
           case 'localAppPersonaReadiness': return { status: 'ok', value: readiness };
-          case 'localAppPersonaMediaStore': return { status: 'ok', value: { ...receipt, publicationGeneration: null, ready: false, deliveryState: 'PROCESSING', uploadState: 'PREPARED' } };
+          case 'localAppPersonaMediaStore': return { status: 'ok', value: { ...receipt, resourceId: 'local-voice', sizeBytes: 32 * 1024 * 1024, publicationGeneration: null, ready: false, deliveryState: 'PROCESSING', uploadState: 'PREPARED' } };
           case 'localAppPersonaMediaInspect': return { status: 'ok', value: receipt };
           case 'localAppPersonaMediaAccess': return { status: 'ok', value: { ...receipt, publicationGeneration: 6, deliveryAccess: 'PUBLIC' } };
           case 'localAppCharacterSourceList': return { status: 'ok', value: { nextCursor: '', items: [{
@@ -2783,17 +2783,18 @@ it('carries an exact Persona check, private upload, permission and viewer detail
   };
   const client = createNimiClient({ localApp: { standardShell: createNimiLocalAppStandardShellSurface() } });
   const media = client.realm.personaMedia!;
-  const transfer = { ...version, role: target.role, relativePath: 'art/voice.wav', mediaType: 'audio/wav', sizeBytes: 144,
+  const transfer = { ...version, role: target.role, relativePath: 'art/voice.wav', mediaType: 'audio/wav', sizeBytes: 32 * 1024 * 1024,
     action: 'prepare' as const, requestId: 'request-1', sha256 };
   const permission = { ...target, expectedPublicationGeneration: receipt.publicationGeneration, expectedAccess: 'SIGNED' as const, deliveryAccess: 'PUBLIC' as const, confirmed: true as const, sha256 };
   expect(await client.realm.personaCharacter.getReadiness!(source.id)).toEqual(readiness);
   expect((await media.storeMedia(transfer)).uploadState).toBe('PREPARED');
+  await expect(media.storeMedia({ ...transfer, sizeBytes: transfer.sizeBytes + 1 })).rejects.toBeDefined();
   expect(await media.inspectMedia(target)).toEqual(receipt);
   await expect(media.setAccess({ ...permission, confirmed: false } as never)).rejects.toBeDefined();
   const { expectedPublicationGeneration: _missing, ...withoutGeneration } = permission;
   await expect(media.setAccess(withoutGeneration as never)).rejects.toBeDefined();
   await expect(media.setAccess({ ...permission, expectedPublicationGeneration: 0 })).rejects.toBeDefined();
-  expect((await media.setAccess(permission)).deliveryAccess).toBe('PUBLIC');
+  expect(await media.setAccess(permission)).toMatchObject({ deliveryAccess: 'PUBLIC', sizeBytes: receipt.sizeBytes });
   const viewer = await client.agents.listCharacters({ sourceRef: source });
   expect(viewer.items[0]?.publicMedia).toEqual(publicMedia);
   expect(calls).toEqual([['localAppPersonaReadiness', { personaCharacterId: source.id }],

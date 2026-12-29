@@ -269,6 +269,9 @@ ${valueObject}
       realm.operations.map((operation) => [operation.operation_id, openApiSuccessSchema(operation)]),
     ),
   );
+  // Only mixed responses need status-based dispatch in the typed client.
+  const emptyAlternatives = operation =>
+    openApiSuccessSchema(operation).kind === 'unknown' ? undefined : operation.empty_success_statuses;
   const realmTypes = realm.operations.map((operation) => {
     const base = realmOperationTypeBase(operation.operation_id);
     const pathFields = (operation.path_parameters || []).map((parameter) => `    readonly ${tsPropertyName(parameter.name)}${parameter.required ? '' : '?'}: ${tsOpenApiType(parameter.schema)};`).join('\n');
@@ -286,18 +289,23 @@ ${headerFields}
   };
   readonly body${operation.request_schema.kind === 'unknown' ? '?' : ''}: ${tsOpenApiType(operation.request_schema)};
 }
-export type ${base}Response = ${tsOpenApiType(openApiSuccessSchema(operation))}${operation.empty_success_statuses?.length ? ' | undefined' : ''};`;
+export type ${base}Response = ${tsOpenApiType(openApiSuccessSchema(operation))}${emptyAlternatives(operation)?.length ? ' | undefined' : ''};`;
   }).join('\n');
   const realmMethods = realm.operations.map((operation) => {
     const base = realmOperationTypeBase(operation.operation_id);
-    const emptyStatuses = operation.empty_success_statuses;
+    const emptyStatuses = emptyAlternatives(operation);
     const requestModel = operation.request_schema.ref_name;
-    const checkEnvelope = closedRequestUnions.has(requestModel) || requestModel === 'ReplacePersonaCharacterCoreDto';
-    const createOnly = ['CreateMediaDirectUploadDto', 'CreateTextResourceDto'].includes(requestModel)
-      ? ['expectedPublicationGeneration'] : requestModel === 'CreatePersonaCharacterCoreDto' ? ['baseContentHash', 'baseContentRevision'] : [];
+    const checkEnvelope = closedRequestUnions.has(requestModel) || [
+      'CreateMediaDirectUploadDto', 'UpdateUserSettingsDto',
+      'CreatePersonaCharacterCoreDto', 'ReplacePersonaCharacterCoreDto',
+      'CreateWorldCoreDto', 'ReplaceWorldCoreDto',
+      'CreateWorldCharacterCoreDto', 'ReplaceWorldCharacterCoreDto',
+      'CreateWorldEntityCoreDto', 'ReplaceWorldEntityCoreDto',
+      'CreateWorldRelationshipCoreDto', 'ReplaceWorldRelationshipCoreDto',
+    ].includes(requestModel);
     const precondition = checkEnvelope
       ? 'assertRealmWriteEnvelope(' + quote(requestModel) + ', request.body);\n    '
-      : createOnly.length ? 'rejectWriteConditions(request.body, ' + JSON.stringify(createOnly) + ');\n    ' : '';
+      : '';
     const observer = emptyStatuses ? `metadata => {
         responseStatus = metadata.status;
         options.responseMetadataObserver?.(metadata);
@@ -405,10 +413,6 @@ function invalidRealmWrite(): never {
   });
 }
 
-function rejectWriteConditions(body: unknown, forbidden: readonly string[]): void {
-  if (!isRealmRecord(body) || forbidden.some(name => Object.hasOwn(body, name))) invalidRealmWrite();
-}
-
 // Check only the write envelope from OpenAPI. Realm retains ownership of
 // nested product data, normalization and comparisons against current state.
 function assertRealmWriteEnvelope(model: string, value: unknown): void {
@@ -421,10 +425,12 @@ function assertRealmWriteEnvelope(model: string, value: unknown): void {
     const fields = schema.properties;
     if (Object.keys(value).some(key => !fields.some(field => field.name === key))) return false;
     return fields.every(field => {
-      if (!Object.hasOwn(value, field.name)) return !field.required;
+      if (!Object.hasOwn(value, field.name) || value[field.name] === undefined) return !field.required;
       const v = value[field.name];
       const type = field.schema;
-      if (type.kind === 'ref') return isRealmRecord(v);
+      if (type.kind === 'ref' && type.ref_name && REALM_MODEL_SCHEMAS[type.ref_name]?.kind !== 'enum') {
+        return isRealmRecord(v);
+      }
       if (type.kind === 'scalar' && type.type === 'integer') {
         return typeof v === 'number' && Number.isSafeInteger(v)
           && (type.minimum == null || v >= type.minimum) && (type.maximum == null || v <= type.maximum);

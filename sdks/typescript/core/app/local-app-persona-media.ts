@@ -48,15 +48,19 @@ const revision = (v: unknown) => Number.isSafeInteger(v) && Number(v) >= 0 && Nu
 const generation = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 2147483647;
 const access = (v: unknown) => v === 'SIGNED' || v === 'PUBLIC';
 const when = (v: unknown) => v === '' || typeof v === 'string' && /^\d{4}-\d\d-\d\dT/.test(v) && Number.isFinite(Date.parse(v));
-const size = (v: unknown) => Number.isSafeInteger(v) && Number(v) >= 1 && Number(v) <= 32 * 1024 * 1024;
+const localFileLimit = 32 * 1024 * 1024;
+const realmAudioLimit = 128 * 1024 * 1024;
+const size = (v: unknown, limit: number) => Number.isSafeInteger(v) && Number(v) >= 1 && Number(v) <= limit;
 const targetKeys = ['personaCharacterId', 'baseContentHash', 'baseContentRevision', 'role', 'resourceId'];
-const mime = (role: unknown, v: unknown) => typeof v === 'string' && (role === 'voiceSample'
-  ? /^audio\/(wav|mpeg|flac|ogg|mp4|webm)$/u.test(v) : /^image\/(png|jpeg|webp|gif)$/u.test(v));
+const mime = (role: unknown, v: unknown, existing: boolean) => typeof v === 'string' && (role === 'voiceSample'
+  ? /^audio\/(wav|mpeg|flac|ogg|mp4|webm)$/u.test(v)
+  : /^image\/(png|jpeg|webp|gif)$/u.test(v) || existing && (v === 'image/avif' || v === 'image/svg+xml'));
 function invalid(): never {
   return localAppError('Invalid Persona media request.', 'SDK_LOCAL_APP_INPUT_INVALID', 'check_persona_media');
 }
 function target(input: Record<string, unknown>, needsResource: boolean) {
   if (!text(input.personaCharacterId) || !hash(input.baseContentHash) || !revision(input.baseContentRevision)
+    || !('action' in input) && Number(input.baseContentRevision) > 2147483647
     || (needsResource ? !identifier(input.resourceId) : input.resourceId !== undefined)
     || !['avatar','portrait','profileCover','referenceImage','voiceSample'].includes(input.role as string)) invalid();
 }
@@ -67,7 +71,7 @@ export function validatePersonaMedia(input: unknown): asserts input is NimiPerso
   if (!['prepare','upload','finalize','status','cancel'].includes(input.action as string) || !identifier(input.requestId)
     || !text(input.relativePath, 1024) || typeof input.relativePath !== 'string' || input.relativePath.includes('\\')
     || input.relativePath.split('/').some(part => !part || part === '..' || part === '.')
-    || !mime(input.role, input.mediaType) || !size(input.sizeBytes) || !sha(input.sha256)) invalid();
+    || !mime(input.role, input.mediaType, false) || !size(input.sizeBytes, localFileLimit) || !sha(input.sha256)) invalid();
 }
 export function validatePersonaMediaTarget(input: unknown): asserts input is NimiPersonaMediaTarget {
   assertExactKeys(input, targetKeys, 'Persona media target');
@@ -90,20 +94,25 @@ function receipt(value: unknown, input: NimiPersonaMediaInput | NimiPersonaMedia
   if (value.role !== input.role || !identifier(value.resourceId) || (input.resourceId && input.resourceId !== value.resourceId)
     || !sha(value.sha256) || 'sha256' in input && input.sha256 !== value.sha256 || !access(value.deliveryAccess)
     || 'deliveryAccess' in input && value.deliveryAccess !== input.deliveryAccess
-    || !mime(input.role, value.mediaType) || !size(value.sizeBytes)
+    || !mime(input.role, value.mediaType, !('action' in input)) || !size(value.sizeBytes, input.role === 'voiceSample' ? realmAudioLimit : localFileLimit)
     || 'action' in input && (value.mediaType !== input.mediaType || value.sizeBytes !== input.sizeBytes || !value.uploadState)
+    || 'action' in input && input.action === 'cancel' && value.uploadState !== 'CANCELED'
+    || 'action' in input && input.action === 'finalize' && value.uploadState === 'PREPARED'
     || typeof value.ready !== 'boolean' || typeof value.putConfirmed !== 'boolean'
     || (value.ready ? !generation(value.publicationGeneration) : value.publicationGeneration !== null)
     || (value.putConfirmed && (!('action' in input) || input.action !== 'upload' || value.uploadState !== 'PREPARED'))
     || !deliveryStates.includes(value.deliveryState as never) || !uploadStates.includes(value.uploadState as never)
-    || value.uploadState && value.uploadState !== 'COMMITTED' && value.deliveryAccess !== 'SIGNED'
+    || value.uploadState && value.uploadState !== 'COMMITTED' && value.uploadState !== 'CANCELED' && value.deliveryAccess !== 'SIGNED'
     || value.ready && (value.deliveryState !== 'READY' || value.uploadState && value.uploadState !== 'COMMITTED')
     || value.failureCode !== '' && !identifier(value.failureCode) || !when(value.expiresAt) || !when(value.revocationNotBefore)
     || value.uploadState === 'PREPARED' && !value.expiresAt) localAppProjectionError('Persona receipt');
-  if ('expectedPublicationGeneration' in input && generation(value.publicationGeneration)
-    && (input.expectedAccess === input.deliveryAccess
-      ? value.publicationGeneration !== input.expectedPublicationGeneration
-      : value.publicationGeneration <= input.expectedPublicationGeneration)) localAppProjectionError('Persona access receipt');
+  if ('expectedPublicationGeneration' in input) {
+    if (value.uploadState && value.uploadState !== 'COMMITTED') localAppProjectionError('Persona access receipt');
+    const changed = input.expectedAccess !== input.deliveryAccess;
+    if (value.ready
+      ? value.publicationGeneration !== input.expectedPublicationGeneration + (changed ? 1 : 0)
+      : !changed || !['PUBLISHING', 'REVOKING'].includes(value.deliveryState as string)) localAppProjectionError('Persona access receipt');
+  }
   return Object.freeze({ ...value }) as NimiPersonaMediaReceipt;
 }
 

@@ -8,12 +8,12 @@ components:
           type: number
         height:
           type: number
-        title:
-          type: string
         unavailable:
           type: boolean
         width:
           type: number
+      required:
+        - unavailable
       type: object
     AccountExportConversationDto:
       properties:
@@ -63,10 +63,12 @@ components:
             $ref: '#/components/schemas/AccountExportSectionDto'
           type: array
         settings:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/AccountExportSettingsDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         startedAt:
           type: string
         status:
@@ -199,11 +201,17 @@ components:
       type: object
     AccountExportSectionDto:
       properties:
+        completedAt:
+          format: date-time
+          type: string
         itemCount:
           type: number
         name:
           type: string
         reason:
+          type: string
+        startedAt:
+          format: date-time
           type: string
         status:
           enum:
@@ -213,6 +221,8 @@ components:
           type: string
       required:
         - name
+        - startedAt
+        - completedAt
         - status
         - itemCount
       type: object
@@ -239,6 +249,10 @@ components:
         - values
         - notifications
       type: object
+    AccountOrWriteConflictDto:
+      oneOf:
+        - $ref: '#/components/schemas/AuthErrorDto'
+        - $ref: '#/components/schemas/WriteConflictDto'
     AccountOwnerIntentDto:
       properties:
         expectedAccountId:
@@ -357,15 +371,16 @@ components:
         - VIDEO
         - AUDIO
         - TEXT
-        - CARD
       type: string
     AttachmentEnvelopeDto:
       properties:
         delivery:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/MediaDeliveryDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         displayKind:
           allOf:
             - $ref: '#/components/schemas/AttachmentDisplayKind'
@@ -376,17 +391,11 @@ components:
           type: string
         height:
           type: number
-        preview:
-          $ref: '#/components/schemas/AttachmentEnvelopeDto'
-        subtitle:
-          type: string
         targetId:
           type: string
         targetType:
           allOf:
             - $ref: '#/components/schemas/AttachmentTargetType'
-        title:
-          type: string
         unavailable:
           type: boolean
         width:
@@ -434,6 +443,9 @@ components:
         reasonCode:
           enum:
             - AUTH_REQUIRED
+            - RUNTIME_CLIENT_INPUT_INVALID
+            - RUNTIME_CLIENT_NOT_ADMITTED
+            - RUNTIME_CLIENT_REGISTRY_UNAVAILABLE
             - AUTH_SESSION_REVOKED
             - AUTH_RECENT_LOGIN_REQUIRED
             - AUTH_ACCOUNT_CONTEXT_CHANGED
@@ -453,13 +465,6 @@ components:
             - AUTH_2FA_SETUP_EXPIRED
             - AUTH_2FA_SETUP_UNAVAILABLE
             - AUTH_2FA_STATE_CHANGED
-            - AUTH_INVALID_WALLET_NONCE
-            - AUTH_INVALID_WALLET_SIGNATURE
-            - AUTH_WALLET_ADDRESS_REQUIRED
-            - AUTH_WALLET_MESSAGE_REQUIRED
-            - AUTH_WALLET_SIGNATURE_REQUIRED
-            - AUTH_WALLET_NONCE_REQUIRED
-            - AUTH_WALLET_CHALLENGE_UNAVAILABLE
             - AUTH_INVALID_OAUTH_CREDENTIAL
             - AUTH_OAUTH_PROVIDER_UNAVAILABLE
             - AUTH_OAUTH_IDENTITY_NOT_FOUND
@@ -474,6 +479,8 @@ components:
             - AUTH_INVALID_EMAIL_OTP
             - AUTH_EMAIL_OTP_UNAVAILABLE
             - AUTH_RATE_LIMITED
+            - AUTH_RATE_LIMIT_UNAVAILABLE
+            - PRIMARY_RUNTIME_PROOF_INVALID
             - AUTH_SESSION_REVOCATION_UNAVAILABLE
             - AUTH_ACCOUNT_NOT_FOUND
             - ACCOUNT_DELETED
@@ -487,6 +494,7 @@ components:
             - 403
             - 404
             - 409
+            - 415
             - 429
             - 503
           type: number
@@ -582,9 +590,12 @@ components:
         email:
           type: string
         gender:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/Gender'
-          nullable: true
+            - enum:
+                - null
+              nullable: true
+              type: object
         handle:
           type: string
         hasPassword:
@@ -691,10 +702,13 @@ components:
           description: 6-digit OTP sent to the target email address
           type: string
         password:
+          description: >-
+            Current password, required if set. Accounts without a password
+            require a recent sign-in.
+          minLength: 1
           type: string
       required:
         - email
-        - password
         - emailOtpCode
       type: object
     BlockUserBodyDto:
@@ -706,10 +720,12 @@ components:
     BlockedUserDto:
       properties:
         avatarMedia:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/MediaDeliveryDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         avatarUrl:
           nullable: true
           type: string
@@ -771,6 +787,50 @@ components:
         - newEmail
         - password
         - emailOtpCode
+      type: object
+    ChangePersonaMediaAccessDto:
+      additionalProperties: false
+      properties:
+        baseContentHash:
+          pattern: ^[a-f0-9]{64}$
+          type: string
+        baseContentRevision:
+          maximum: 2147483647
+          minimum: 0
+          type: integer
+        deliveryAccess:
+          enum:
+            - PUBLIC
+            - SIGNED
+          type: string
+        expectedAccess:
+          enum:
+            - PUBLIC
+            - SIGNED
+          type: string
+        expectedPublicationGeneration:
+          maximum: 2147483647
+          minimum: 1
+          type: integer
+        hashSha256:
+          pattern: ^[a-f0-9]{64}$
+          type: string
+        role:
+          enum:
+            - avatar
+            - portrait
+            - referenceImage
+            - profileCover
+            - voiceSample
+          type: string
+      required:
+        - role
+        - baseContentHash
+        - baseContentRevision
+        - hashSha256
+        - expectedAccess
+        - deliveryAccess
+        - expectedPublicationGeneration
       type: object
     CharacterLorebookDeclarationV1Dto:
       additionalProperties: false
@@ -1593,8 +1653,12 @@ components:
     ChatLinkRefPayloadDto:
       properties:
         title:
+          maxLength: 10000
           type: string
         url:
+          description: HTTP or HTTPS URL without credentials
+          format: uri
+          maxLength: 10000
           type: string
       required:
         - url
@@ -1730,9 +1794,20 @@ components:
     ChatTextPayloadDto:
       properties:
         content:
+          maxLength: 10000
+          minLength: 1
           type: string
       required:
         - content
+      type: object
+    ChatUserRefInputDto:
+      properties:
+        userId:
+          maxLength: 10000
+          minLength: 1
+          type: string
+      required:
+        - userId
       type: object
     ChatUserRefPayloadDto:
       properties:
@@ -1740,6 +1815,8 @@ components:
           additionalProperties: true
           type: object
         userId:
+          maxLength: 10000
+          minLength: 1
           type: string
       required:
         - userId
@@ -1752,10 +1829,12 @@ components:
         id:
           type: string
         lastMessage:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/MessageViewDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         lastMessageAt:
           format: date-time
           nullable: true
@@ -1800,7 +1879,24 @@ components:
         - available
         - entryRoute
       type: object
+    ConfirmRuntimeConflictDto:
+      oneOf:
+        - $ref: '#/components/schemas/AuthErrorDto'
+        - $ref: '#/components/schemas/ConfirmRuntimeReasonDto'
+    ConfirmRuntimeReasonDto:
+      additionalProperties: false
+      properties:
+        reasonCode:
+          enum:
+            - PRIMARY_RUNTIME_INTENT_UNAVAILABLE
+            - PRIMARY_RUNTIME_BINDING_CHANGED
+            - PRIMARY_RUNTIME_NEW_ID_REQUIRED
+          type: string
+      required:
+        - reasonCode
+      type: object
     CreateMediaDirectUploadDto:
+      additionalProperties: false
       properties:
         controllerId:
           type: string
@@ -1814,17 +1910,16 @@ components:
             - PUBLIC
             - SIGNED
           type: string
+        destination:
+          allOf:
+            - $ref: '#/components/schemas/MediaDestinationDto'
+          description: >-
+            Immutable business use. For chat use chat ID and clientMessageId.
+            For firstChat use recipient ID and clientMessageId.
         hashSha256:
           type: string
-        instrumental:
-          type: boolean
         label:
           type: string
-        lyricsSource:
-          type: string
-        metadata:
-          additionalProperties: true
-          type: object
         mimeType:
           type: string
         requestId:
@@ -1833,25 +1928,12 @@ components:
           maximum: 2147483647
           minimum: 1
           type: number
-        sourceArtifactId:
-          type: string
-        sourceJobId:
-          type: string
         sourceRef:
-          type: string
-        style:
-          type: string
-        tags:
-          items:
-            type: string
-          type: array
-        title:
-          type: string
-        traceId:
           type: string
         worldId:
           type: string
       required:
+        - destination
         - requestId
         - hashSha256
         - sizeBytes
@@ -1860,6 +1942,23 @@ components:
     CreatePersonaCharacterConflictDto:
       oneOf:
         - $ref: '#/components/schemas/AuthErrorDto'
+        - additionalProperties: false
+          properties:
+            error:
+              enum:
+                - Conflict
+              type: string
+            message:
+              type: string
+            statusCode:
+              enum:
+                - 409
+              type: integer
+          required:
+            - statusCode
+            - message
+            - error
+          type: object
         - additionalProperties: false
           properties:
             code:
@@ -1876,6 +1975,9 @@ components:
       additionalProperties: false
       properties:
         id:
+          description: Core ID, at most 512 UTF-8 bytes.
+          maxLength: 512
+          pattern: ^(?!\.{1,2}$)[^\s\x00-\x1f\x7f-\x9f]+$
           type: string
         lorebookDeclaration:
           $ref: '#/components/schemas/CharacterLorebookDeclarationV1Dto'
@@ -1964,61 +2066,13 @@ components:
         - challengeExpiresAt
         - publishedLimits
       type: object
-    CreateTextResourceDto:
-      properties:
-        content:
-          type: string
-        controllerId:
-          type: string
-        controllerKind:
-          enum:
-            - ACCOUNT
-            - WORLD
-          type: string
-        deliveryAccess:
-          enum:
-            - PUBLIC
-            - SIGNED
-          type: string
-        instrumental:
-          type: boolean
-        label:
-          type: string
-        lyricsSource:
-          type: string
-        metadata:
-          additionalProperties: true
-          type: object
-        mimeType:
-          type: string
-        requestId:
-          type: string
-        sourceArtifactId:
-          type: string
-        sourceJobId:
-          type: string
-        sourceRef:
-          type: string
-        style:
-          type: string
-        tags:
-          items:
-            type: string
-          type: array
-        title:
-          type: string
-        traceId:
-          type: string
-        worldId:
-          type: string
-      required:
-        - requestId
-        - content
-      type: object
     CreateWorldCharacterCoreDto:
       additionalProperties: false
       properties:
         id:
+          description: Core ID, at most 512 UTF-8 bytes.
+          maxLength: 512
+          pattern: ^(?!\.{1,2}$)[^\s\x00-\x1f\x7f-\x9f]+$
           type: string
         lorebookDeclaration:
           $ref: '#/components/schemas/CharacterLorebookDeclarationV1Dto'
@@ -2048,6 +2102,9 @@ components:
         core:
           $ref: '#/components/schemas/WorldCoreValueDto'
         id:
+          description: Core ID, at most 512 UTF-8 bytes.
+          maxLength: 512
+          pattern: ^(?!\.{1,2}$)[^\s\x00-\x1f\x7f-\x9f]+$
           type: string
         lorebookDeclaration:
           $ref: '#/components/schemas/WorldLorebookDeclarationV1Dto'
@@ -2072,6 +2129,9 @@ components:
         core:
           $ref: '#/components/schemas/WorldEntityCoreValueDto'
         id:
+          description: Core ID, at most 512 UTF-8 bytes.
+          maxLength: 512
+          pattern: ^(?!\.{1,2}$)[^\s\x00-\x1f\x7f-\x9f]+$
           type: string
         kind:
           type: string
@@ -2088,6 +2148,9 @@ components:
         core:
           $ref: '#/components/schemas/WorldRelationshipCoreValueDto'
         id:
+          description: Core ID, at most 512 UTF-8 bytes.
+          maxLength: 512
+          pattern: ^(?!\.{1,2}$)[^\s\x00-\x1f\x7f-\x9f]+$
           type: string
         origin:
           $ref: '#/components/schemas/RealmCoreOriginDto'
@@ -2151,12 +2214,12 @@ components:
               required:
                 - attachment
               type: object
-            - $ref: '#/components/schemas/ChatUserRefPayloadDto'
+            - $ref: '#/components/schemas/ChatUserRefInputDto'
             - $ref: '#/components/schemas/ChatLinkRefPayloadDto'
-            - $ref: '#/components/schemas/ChatFriendRequestPayloadDto'
-            - $ref: '#/components/schemas/ChatSystemPayloadDto'
           type: object
         text:
+          description: For TEXT edits, updates payload.content as well.
+          maxLength: 10000
           type: string
       type: object
     EmailOtpRequestDto:
@@ -2201,10 +2264,12 @@ components:
     FriendProfileDto:
       properties:
         avatarMedia:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/MediaDeliveryDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         avatarResourceId:
           nullable: true
           type: string
@@ -2234,9 +2299,12 @@ components:
           nullable: true
           type: string
         gender:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/Gender'
-          nullable: true
+            - enum:
+                - null
+              nullable: true
+              type: object
         handle:
           type: string
         id:
@@ -2259,10 +2327,12 @@ components:
           nullable: true
           type: string
         profileCoverMedia:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/MediaDeliveryDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         profileCoverResourceId:
           nullable: true
           type: string
@@ -2412,6 +2482,13 @@ components:
         - minLength
         - maxLength
       type: object
+    HumanMessageType:
+      enum:
+        - TEXT
+        - ATTACHMENT
+        - USER_REF
+        - LINK_REF
+      type: string
     IntrospectSessionErrorDto:
       properties:
         error:
@@ -2483,8 +2560,6 @@ components:
       type: object
     ListChatsResultDto:
       properties:
-        hasMore:
-          type: boolean
         items:
           items:
             $ref: '#/components/schemas/ChatViewDto'
@@ -2492,12 +2567,6 @@ components:
         nextCursor:
           nullable: true
           type: string
-        page:
-          type: number
-        pageSize:
-          type: number
-        total:
-          type: number
       required:
         - items
         - nextCursor
@@ -2542,6 +2611,7 @@ components:
             type: string
           type: array
         markAllBefore:
+          format: date-time
           type: string
       type: object
     MaterializationClosureSetManifestV3Dto:
@@ -3070,10 +3140,12 @@ components:
         resourceId:
           type: string
         video:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/MediaVideoDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
       required:
         - resourceId
         - contentVersion
@@ -3114,6 +3186,277 @@ components:
         - failureCode
         - revocationNotBefore
       type: object
+    MediaDestinationDto:
+      oneOf:
+        - additionalProperties: false
+          properties:
+            kind:
+              enum:
+                - profile
+              type: string
+            objectId:
+              maxLength: 128
+              minLength: 1
+              pattern: ^\S+$
+              type: string
+            purpose:
+              enum:
+                - avatar
+                - profileCover
+              type: string
+          required:
+            - kind
+            - objectId
+            - purpose
+          type: object
+        - additionalProperties: false
+          properties:
+            kind:
+              enum:
+                - chat
+              type: string
+            objectId:
+              maxLength: 128
+              minLength: 1
+              pattern: ^\S+$
+              type: string
+            operationId:
+              maxLength: 128
+              minLength: 1
+              pattern: ^\S+$
+              type: string
+            purpose:
+              enum:
+                - attachment
+              type: string
+          required:
+            - kind
+            - objectId
+            - purpose
+            - operationId
+          type: object
+        - additionalProperties: false
+          properties:
+            kind:
+              enum:
+                - firstChat
+              type: string
+            objectId:
+              maxLength: 128
+              minLength: 1
+              pattern: ^\S+$
+              type: string
+            operationId:
+              maxLength: 128
+              minLength: 1
+              pattern: ^\S+$
+              type: string
+            purpose:
+              enum:
+                - attachment
+              type: string
+          required:
+            - kind
+            - objectId
+            - purpose
+            - operationId
+          type: object
+        - additionalProperties: false
+          properties:
+            kind:
+              enum:
+                - world
+              type: string
+            objectId:
+              description: Core ID, at most 512 UTF-8 bytes.
+              maxLength: 512
+              minLength: 1
+              pattern: ^(?!\.{1,2}$)[^\s\x00-\x1f\x7f-\x9f]+$
+              type: string
+            purpose:
+              enum:
+                - icon
+                - banner
+                - hero
+                - highlight
+                - scene
+              type: string
+          required:
+            - kind
+            - objectId
+            - purpose
+          type: object
+        - additionalProperties: false
+          properties:
+            kind:
+              enum:
+                - scene
+              type: string
+            objectId:
+              description: Core ID, at most 512 UTF-8 bytes.
+              maxLength: 512
+              minLength: 1
+              pattern: ^(?!\.{1,2}$)[^\s\x00-\x1f\x7f-\x9f]+$
+              type: string
+            purpose:
+              enum:
+                - scene
+              type: string
+            worldId:
+              description: Core ID, at most 512 UTF-8 bytes.
+              maxLength: 512
+              minLength: 1
+              pattern: ^(?!\.{1,2}$)[^\s\x00-\x1f\x7f-\x9f]+$
+              type: string
+          required:
+            - kind
+            - worldId
+            - objectId
+            - purpose
+          type: object
+        - additionalProperties: false
+          properties:
+            kind:
+              enum:
+                - entity
+              type: string
+            objectId:
+              description: Core ID, at most 512 UTF-8 bytes.
+              maxLength: 512
+              minLength: 1
+              pattern: ^(?!\.{1,2}$)[^\s\x00-\x1f\x7f-\x9f]+$
+              type: string
+            purpose:
+              maxLength: 128
+              minLength: 1
+              pattern: ^\S+$
+              type: string
+            worldId:
+              description: Core ID, at most 512 UTF-8 bytes.
+              maxLength: 512
+              minLength: 1
+              pattern: ^(?!\.{1,2}$)[^\s\x00-\x1f\x7f-\x9f]+$
+              type: string
+          required:
+            - kind
+            - worldId
+            - objectId
+            - purpose
+          type: object
+        - additionalProperties: false
+          properties:
+            kind:
+              enum:
+                - worldCharacter
+              type: string
+            objectId:
+              description: Core ID, at most 512 UTF-8 bytes.
+              maxLength: 512
+              minLength: 1
+              pattern: ^(?!\.{1,2}$)[^\s\x00-\x1f\x7f-\x9f]+$
+              type: string
+            purpose:
+              enum:
+                - avatar
+                - portrait
+                - profileCover
+                - voiceSample
+              type: string
+            worldId:
+              description: Core ID, at most 512 UTF-8 bytes.
+              maxLength: 512
+              minLength: 1
+              pattern: ^(?!\.{1,2}$)[^\s\x00-\x1f\x7f-\x9f]+$
+              type: string
+          required:
+            - kind
+            - worldId
+            - objectId
+            - purpose
+          type: object
+        - additionalProperties: false
+          properties:
+            kind:
+              enum:
+                - worldCharacter
+              type: string
+            objectId:
+              description: Core ID, at most 512 UTF-8 bytes.
+              maxLength: 512
+              minLength: 1
+              pattern: ^(?!\.{1,2}$)[^\s\x00-\x1f\x7f-\x9f]+$
+              type: string
+            purpose:
+              enum:
+                - referenceImage
+              type: string
+            slot:
+              maxLength: 128
+              minLength: 1
+              pattern: ^\S+$
+              type: string
+            worldId:
+              description: Core ID, at most 512 UTF-8 bytes.
+              maxLength: 512
+              minLength: 1
+              pattern: ^(?!\.{1,2}$)[^\s\x00-\x1f\x7f-\x9f]+$
+              type: string
+          required:
+            - kind
+            - worldId
+            - objectId
+            - purpose
+          type: object
+        - additionalProperties: false
+          properties:
+            kind:
+              enum:
+                - persona
+              type: string
+            objectId:
+              description: Core ID, at most 512 UTF-8 bytes.
+              maxLength: 512
+              minLength: 1
+              pattern: ^(?!\.{1,2}$)[^\s\x00-\x1f\x7f-\x9f]+$
+              type: string
+            purpose:
+              enum:
+                - avatar
+                - portrait
+                - profileCover
+                - voiceSample
+              type: string
+          required:
+            - kind
+            - objectId
+            - purpose
+          type: object
+        - additionalProperties: false
+          properties:
+            kind:
+              enum:
+                - persona
+              type: string
+            objectId:
+              description: Core ID, at most 512 UTF-8 bytes.
+              maxLength: 512
+              minLength: 1
+              pattern: ^(?!\.{1,2}$)[^\s\x00-\x1f\x7f-\x9f]+$
+              type: string
+            purpose:
+              enum:
+                - referenceImage
+              type: string
+            slot:
+              maxLength: 128
+              minLength: 1
+              pattern: ^\S+$
+              type: string
+          required:
+            - kind
+            - objectId
+            - purpose
+          type: object
     MediaImageFamilyDto:
       properties:
         mimeType:
@@ -3331,10 +3674,12 @@ components:
     MutualFriendDto:
       properties:
         avatarMedia:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/MediaDeliveryDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         avatarUrl:
           nullable: true
           type: string
@@ -3382,14 +3727,13 @@ components:
     NotificationActorDto:
       properties:
         avatarMedia:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/MediaDeliveryDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         avatarUrl:
-          nullable: true
-          type: string
-        bio:
           nullable: true
           type: string
         createdAt:
@@ -3404,37 +3748,21 @@ components:
         status:
           allOf:
             - $ref: '#/components/schemas/AccountStatus'
-        tiers:
-          $ref: '#/components/schemas/NotificationActorTierSummaryDto'
       required:
         - id
         - handle
         - displayName
         - createdAt
       type: object
-    NotificationActorTierSummaryDto:
-      properties:
-        assetTier:
-          type: number
-        influenceTier:
-          type: number
-        interactionTier:
-          type: number
-        vitalityScore:
-          type: number
-      required:
-        - assetTier
-        - influenceTier
-        - interactionTier
-        - vitalityScore
-      type: object
     NotificationDto:
       properties:
         actor:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/NotificationActorDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         body:
           nullable: true
           type: string
@@ -3448,16 +3776,13 @@ components:
           type: string
         isRead:
           type: boolean
-        preview:
-          allOf:
-            - $ref: '#/components/schemas/MediaDeliveryDto'
-          nullable: true
-          type: object
         target:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/NotificationTargetDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         title:
           type: string
         type:
@@ -3525,6 +3850,9 @@ components:
         reasonCode:
           enum:
             - AUTH_REQUIRED
+            - RUNTIME_CLIENT_INPUT_INVALID
+            - RUNTIME_CLIENT_NOT_ADMITTED
+            - RUNTIME_CLIENT_REGISTRY_UNAVAILABLE
             - AUTH_SESSION_REVOKED
             - AUTH_RECENT_LOGIN_REQUIRED
             - AUTH_ACCOUNT_CONTEXT_CHANGED
@@ -3544,13 +3872,6 @@ components:
             - AUTH_2FA_SETUP_EXPIRED
             - AUTH_2FA_SETUP_UNAVAILABLE
             - AUTH_2FA_STATE_CHANGED
-            - AUTH_INVALID_WALLET_NONCE
-            - AUTH_INVALID_WALLET_SIGNATURE
-            - AUTH_WALLET_ADDRESS_REQUIRED
-            - AUTH_WALLET_MESSAGE_REQUIRED
-            - AUTH_WALLET_SIGNATURE_REQUIRED
-            - AUTH_WALLET_NONCE_REQUIRED
-            - AUTH_WALLET_CHALLENGE_UNAVAILABLE
             - AUTH_INVALID_OAUTH_CREDENTIAL
             - AUTH_OAUTH_PROVIDER_UNAVAILABLE
             - AUTH_OAUTH_IDENTITY_NOT_FOUND
@@ -3565,6 +3886,8 @@ components:
             - AUTH_INVALID_EMAIL_OTP
             - AUTH_EMAIL_OTP_UNAVAILABLE
             - AUTH_RATE_LIMITED
+            - AUTH_RATE_LIMIT_UNAVAILABLE
+            - PRIMARY_RUNTIME_PROOF_INVALID
             - AUTH_SESSION_REVOCATION_UNAVAILABLE
             - AUTH_ACCOUNT_NOT_FOUND
             - ACCOUNT_DELETED
@@ -3578,6 +3901,7 @@ components:
             - 403
             - 404
             - 409
+            - 415
             - 429
             - 503
           type: number
@@ -3661,10 +3985,12 @@ components:
           nullable: true
           type: string
         tokens:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/AuthTokensDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
       required:
         - loginState
       type: object
@@ -3800,17 +4126,20 @@ components:
           pattern: ^[a-f0-9]{64}$
           type: string
         contentRevision:
-          type: number
+          minimum: 0
+          type: integer
         createdAt:
           format: date-time
           type: string
         id:
           type: string
         lorebookDeclaration:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/CharacterLorebookDeclarationV1Dto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         materializationReadiness:
           $ref: '#/components/schemas/ReadinessResultDto'
         origin:
@@ -3924,7 +4253,8 @@ components:
           pattern: ^[a-f0-9]{64}$
           type: string
         contentRevision:
-          type: number
+          minimum: 0
+          type: integer
         discoveryBlockers:
           description: Empty when eligible for public catalog listing.
           items:
@@ -4000,6 +4330,10 @@ components:
         - ownerAccountId
         - sourceHash
       type: object
+    PersonaMediaConflictDto:
+      oneOf:
+        - $ref: '#/components/schemas/AccountOrWriteConflictDto'
+        - $ref: '#/components/schemas/ResourceConflictDto'
     PersonaMediaIssueDto:
       additionalProperties: false
       properties:
@@ -4023,6 +4357,73 @@ components:
         - refId
         - code
       type: object
+    PersonaMediaReceiptDto:
+      properties:
+        controllerId:
+          type: string
+        controllerKind:
+          enum:
+            - ACCOUNT
+            - WORLD
+          type: string
+        deliveryAccess:
+          enum:
+            - PUBLIC
+            - SIGNED
+          type: string
+        deliveryStatus:
+          $ref: '#/components/schemas/MediaDeliveryStateDto'
+        hashSha256:
+          nullable: true
+          type: string
+        id:
+          type: string
+        mimeType:
+          nullable: true
+          type: string
+        publicationGeneration:
+          description: Effective generation only when the requested media is ready.
+          minimum: 1
+          nullable: true
+          type: integer
+        resourceType:
+          enum:
+            - IMAGE
+            - VIDEO
+            - AUDIO
+            - TEXT
+          type: string
+        sizeBytes:
+          nullable: true
+          type: number
+        sourceRef:
+          nullable: true
+          type: string
+        status:
+          enum:
+            - PENDING
+            - READY
+            - FAILED
+            - DELETED
+          type: string
+        worldId:
+          nullable: true
+          type: string
+      required:
+        - id
+        - resourceType
+        - status
+        - controllerKind
+        - controllerId
+        - worldId
+        - sourceRef
+        - hashSha256
+        - mimeType
+        - sizeBytes
+        - deliveryAccess
+        - deliveryStatus
+        - publicationGeneration
+      type: object
     PrepareAiInputStagingDto:
       properties:
         appId:
@@ -4037,6 +4438,21 @@ components:
         - appId
         - jobId
         - items
+      type: object
+    PrepareRuntimeConflictDto:
+      oneOf:
+        - $ref: '#/components/schemas/AuthErrorDto'
+        - $ref: '#/components/schemas/PrepareRuntimeReasonDto'
+    PrepareRuntimeReasonDto:
+      additionalProperties: false
+      properties:
+        reasonCode:
+          enum:
+            - PRIMARY_RUNTIME_INTENT_LIMIT
+            - PRIMARY_RUNTIME_BINDING_CHANGED
+          type: string
+      required:
+        - reasonCode
       type: object
     PreparedAiInputDto:
       properties:
@@ -4175,10 +4591,12 @@ components:
             captured account context.
           type: string
         binding:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/PrimaryRuntimeBindingDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         dataMigrated:
           enum:
             - false
@@ -4242,10 +4660,12 @@ components:
             captured account context.
           type: string
         binding:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/PrimaryRuntimeBindingDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         serverTime:
           format: date-time
           type: string
@@ -4388,6 +4808,19 @@ components:
         - diagnostics
         - aggregateStatus
         - profileCoverageHash
+      type: object
+    ProposeRuntimeConnectionConflictDto:
+      additionalProperties: false
+      properties:
+        reasonCode:
+          enum:
+            - PRIMARY_RUNTIME_UNAVAILABLE
+            - PRIMARY_RUNTIME_OFFLINE
+            - PRIMARY_RUNTIME_ACTIVATION_PENDING
+            - RUNTIME_CONNECTION_PENDING_LIMIT
+          type: string
+      required:
+        - reasonCode
       type: object
     PublicAccountRole:
       enum:
@@ -4535,6 +4968,23 @@ components:
         - $ref: '#/components/schemas/AuthErrorDto'
         - additionalProperties: false
           properties:
+            error:
+              enum:
+                - Conflict
+              type: string
+            message:
+              type: string
+            statusCode:
+              enum:
+                - 409
+              type: integer
+          required:
+            - statusCode
+            - message
+            - error
+          type: object
+        - additionalProperties: false
+          properties:
             code:
               enum:
                 - persona_version_conflict
@@ -4556,6 +5006,9 @@ components:
           minimum: 0
           type: integer
         id:
+          description: Core ID, at most 512 UTF-8 bytes.
+          maxLength: 512
+          pattern: ^(?!\.{1,2}$)[^\s\x00-\x1f\x7f-\x9f]+$
           type: string
         lorebookDeclaration:
           $ref: '#/components/schemas/CharacterLorebookDeclarationV1Dto'
@@ -4587,7 +5040,14 @@ components:
         baseContentHash:
           pattern: ^[a-f0-9]{64}$
           type: string
+        baseContentRevision:
+          description: Required contentRevision from the same read as baseContentHash.
+          minimum: 0
+          type: integer
         id:
+          description: Core ID, at most 512 UTF-8 bytes.
+          maxLength: 512
+          pattern: ^(?!\.{1,2}$)[^\s\x00-\x1f\x7f-\x9f]+$
           type: string
         lorebookDeclaration:
           $ref: '#/components/schemas/CharacterLorebookDeclarationV1Dto'
@@ -4610,15 +5070,25 @@ components:
         - worldEntityRef
         - lorebookDeclaration
         - profile
+        - baseContentRevision
         - baseContentHash
       type: object
     ReplaceWorldCoreDto:
+      additionalProperties: false
       properties:
         baseContentHash:
+          pattern: ^[a-f0-9]{64}$
           type: string
+        baseContentRevision:
+          description: Required contentRevision from the same read as baseContentHash.
+          minimum: 0
+          type: integer
         core:
           $ref: '#/components/schemas/WorldCoreValueDto'
         id:
+          description: Core ID, at most 512 UTF-8 bytes.
+          maxLength: 512
+          pattern: ^(?!\.{1,2}$)[^\s\x00-\x1f\x7f-\x9f]+$
           type: string
         lorebookDeclaration:
           $ref: '#/components/schemas/WorldLorebookDeclarationV1Dto'
@@ -4636,15 +5106,25 @@ components:
         - origin
         - lorebookDeclaration
         - core
+        - baseContentRevision
         - baseContentHash
       type: object
     ReplaceWorldEntityCoreDto:
+      additionalProperties: false
       properties:
         baseContentHash:
+          pattern: ^[a-f0-9]{64}$
           type: string
+        baseContentRevision:
+          description: Required contentRevision from the same read as baseContentHash.
+          minimum: 0
+          type: integer
         core:
           $ref: '#/components/schemas/WorldEntityCoreValueDto'
         id:
+          description: Core ID, at most 512 UTF-8 bytes.
+          maxLength: 512
+          pattern: ^(?!\.{1,2}$)[^\s\x00-\x1f\x7f-\x9f]+$
           type: string
         kind:
           type: string
@@ -4654,15 +5134,25 @@ components:
         - kind
         - origin
         - core
+        - baseContentRevision
         - baseContentHash
       type: object
     ReplaceWorldRelationshipCoreDto:
+      additionalProperties: false
       properties:
         baseContentHash:
+          pattern: ^[a-f0-9]{64}$
           type: string
+        baseContentRevision:
+          description: Required contentRevision from the same read as baseContentHash.
+          minimum: 0
+          type: integer
         core:
           $ref: '#/components/schemas/WorldRelationshipCoreValueDto'
         id:
+          description: Core ID, at most 512 UTF-8 bytes.
+          maxLength: 512
+          pattern: ^(?!\.{1,2}$)[^\s\x00-\x1f\x7f-\x9f]+$
           type: string
         origin:
           $ref: '#/components/schemas/RealmCoreOriginDto'
@@ -4678,6 +5168,7 @@ components:
         - type
         - origin
         - core
+        - baseContentRevision
         - baseContentHash
       type: object
     ReportMessageReferenceDto:
@@ -4745,155 +5236,11 @@ components:
           enum:
             - RESOURCE_ACCESS_VERSION_CONFLICT
           type: string
-        error:
-          type: string
         message:
           type: string
-        statusCode:
-          enum:
-            - 409
-          type: number
       required:
         - message
-      type: object
-    ResourceControllerKind:
-      enum:
-        - ACCOUNT
-        - WORLD
-      type: string
-    ResourceDetailDto:
-      properties:
-        controllerId:
-          type: string
-        controllerKind:
-          enum:
-            - ACCOUNT
-            - WORLD
-          type: string
-        createdAt:
-          type: string
-        delivery:
-          allOf:
-            - $ref: '#/components/schemas/MediaDeliveryDto'
-          nullable: true
-          type: object
-        deliveryAccess:
-          enum:
-            - PUBLIC
-            - SIGNED
-          type: string
-        deliveryStatus:
-          $ref: '#/components/schemas/MediaDeliveryStateDto'
-        durationSec:
-          nullable: true
-          type: number
-        externalUrl:
-          description: Explicit externally owned URL; never a managed origin locator.
-          nullable: true
-          type: string
-        hashSha256:
-          nullable: true
-          type: string
-        height:
-          nullable: true
-          type: number
-        id:
-          type: string
-        instrumental:
-          nullable: true
-          type: boolean
-        label:
-          nullable: true
-          type: string
-        lyricsSource:
-          nullable: true
-          type: string
-        metadata:
-          additionalProperties: true
-          nullable: true
-          type: object
-        mimeType:
-          nullable: true
-          type: string
-        provenance:
-          enum:
-            - UPLOADED
-            - GENERATED
-            - IMPORTED
-            - REFERENCE
-          type: string
-        provider:
-          enum:
-            - CF_IMAGE
-            - CF_STREAM
-            - S3_OBJECT
-            - EXTERNAL_URL
-          type: string
-        resourceType:
-          enum:
-            - IMAGE
-            - VIDEO
-            - AUDIO
-            - TEXT
-          type: string
-        sizeBytes:
-          nullable: true
-          type: number
-        sourceArtifactId:
-          nullable: true
-          type: string
-        sourceJobId:
-          nullable: true
-          type: string
-        sourceRef:
-          nullable: true
-          type: string
-        status:
-          enum:
-            - PENDING
-            - READY
-            - FAILED
-            - DELETED
-          type: string
-        style:
-          nullable: true
-          type: string
-        tags:
-          items:
-            type: string
-          type: array
-        title:
-          nullable: true
-          type: string
-        traceId:
-          nullable: true
-          type: string
-        updatedAt:
-          type: string
-        uploaderAccountId:
-          type: string
-        width:
-          nullable: true
-          type: number
-        worldId:
-          nullable: true
-          type: string
-      required:
-        - id
-        - resourceType
-        - provider
-        - status
-        - delivery
-        - deliveryStatus
-        - externalUrl
-        - provenance
-        - uploaderAccountId
-        - controllerKind
-        - controllerId
-        - deliveryAccess
-        - tags
-        - createdAt
-        - updatedAt
+        - code
       type: object
     ResourceDirectUploadSessionDto:
       properties:
@@ -4954,34 +5301,96 @@ components:
         - bodyKind
         - contentType
       type: object
-    ResourceListDto:
+    ResourceUploadReceiptDto:
       properties:
-        items:
-          items:
-            $ref: '#/components/schemas/ResourceDetailDto'
-          type: array
-        nextCursor:
-          description: Opaque cursor for the next page.
+        controllerId:
+          type: string
+        controllerKind:
+          enum:
+            - ACCOUNT
+            - WORLD
+          type: string
+        delivery:
+          description: >-
+            An eligible unclaimed preview or a World producer readback. Claimed
+            content is read through its business object.
+          oneOf:
+            - $ref: '#/components/schemas/MediaDeliveryDto'
+            - enum:
+                - null
+              nullable: true
+              type: object
+        deliveryAccess:
+          enum:
+            - PUBLIC
+            - SIGNED
+          type: string
+        deliveryStatus:
+          $ref: '#/components/schemas/MediaDeliveryStateDto'
+        durationSec:
+          nullable: true
+          type: number
+        hashSha256:
+          nullable: true
+          type: string
+        height:
+          nullable: true
+          type: number
+        id:
+          type: string
+        mimeType:
+          nullable: true
+          type: string
+        publicationGeneration:
+          description: Effective generation only when the requested media is ready.
+          minimum: 1
+          nullable: true
+          type: integer
+        resourceType:
+          enum:
+            - IMAGE
+            - VIDEO
+            - AUDIO
+            - TEXT
+          type: string
+        sizeBytes:
+          nullable: true
+          type: number
+        sourceRef:
+          nullable: true
+          type: string
+        status:
+          enum:
+            - PENDING
+            - READY
+            - FAILED
+            - DELETED
+          type: string
+        width:
+          nullable: true
+          type: number
+        worldId:
           nullable: true
           type: string
       required:
-        - items
-        - nextCursor
+        - id
+        - resourceType
+        - status
+        - controllerKind
+        - controllerId
+        - worldId
+        - sourceRef
+        - hashSha256
+        - mimeType
+        - sizeBytes
+        - deliveryAccess
+        - deliveryStatus
+        - publicationGeneration
+        - width
+        - height
+        - durationSec
+        - delivery
       type: object
-    ResourceStatus:
-      enum:
-        - PENDING
-        - READY
-        - FAILED
-        - DELETED
-      type: string
-    ResourceType:
-      enum:
-        - IMAGE
-        - VIDEO
-        - AUDIO
-        - TEXT
-      type: string
     RevokeAccountSessionsResultDto:
       properties:
         currentRevoked:
@@ -4991,6 +5400,21 @@ components:
       required:
         - revokedCount
         - currentRevoked
+      type: object
+    RuntimeAnswerConflictDto:
+      oneOf:
+        - $ref: '#/components/schemas/AuthErrorDto'
+        - $ref: '#/components/schemas/RuntimeAnswerReasonDto'
+    RuntimeAnswerReasonDto:
+      additionalProperties: false
+      properties:
+        reasonCode:
+          enum:
+            - PRIMARY_RUNTIME_UNAVAILABLE
+            - RUNTIME_CONNECTION_ALREADY_ANSWERED
+          type: string
+      required:
+        - reasonCode
       type: object
     RuntimeClientAppAuthorizationDto:
       properties:
@@ -5069,90 +5493,6 @@ components:
         - codeChallengeMethod
         - state
       type: object
-    RuntimeClientAuthorizationInputErrorDto:
-      oneOf:
-        - additionalProperties: false
-          properties:
-            error:
-              type: string
-            message:
-              oneOf:
-                - type: string
-                - items:
-                    type: string
-                  type: array
-            statusCode:
-              enum:
-                - 400
-              type: integer
-          required:
-            - statusCode
-            - message
-          type: object
-        - additionalProperties: false
-          properties:
-            reasonCode:
-              enum:
-                - RUNTIME_CLIENT_INPUT_INVALID
-                - RUNTIME_CLIENT_NOT_ADMITTED
-              type: string
-          required:
-            - reasonCode
-          type: object
-    RuntimeClientAuthorizationMediaTypeErrorDto:
-      additionalProperties: false
-      properties:
-        error:
-          type: string
-        message:
-          type: string
-        statusCode:
-          enum:
-            - 415
-          type: integer
-      required:
-        - statusCode
-        - message
-      type: object
-    RuntimeClientAuthorizationSessionErrorDto:
-      oneOf:
-        - $ref: '#/components/schemas/AuthErrorDto'
-        - additionalProperties: false
-          properties:
-            error:
-              type: string
-            message:
-              type: string
-            statusCode:
-              enum:
-                - 401
-              type: integer
-          required:
-            - statusCode
-            - message
-          type: object
-        - additionalProperties: false
-          properties:
-            reasonCode:
-              enum:
-                - AUTH_REQUIRED
-                - RUNTIME_CLIENT_CONTEXT_INVALID
-              type: string
-          required:
-            - reasonCode
-          type: object
-    RuntimeClientAuthorizationUnavailableDto:
-      oneOf:
-        - $ref: '#/components/schemas/AuthErrorDto'
-        - additionalProperties: false
-          properties:
-            reasonCode:
-              enum:
-                - RUNTIME_CLIENT_REGISTRY_UNAVAILABLE
-              type: string
-          required:
-            - reasonCode
-          type: object
     RuntimeClientContextDto:
       properties:
         accountId:
@@ -5174,10 +5514,12 @@ components:
           nullable: true
           type: string
         primary:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/RuntimeClientPrimaryDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         realmEnvironmentId:
           type: string
         source:
@@ -5651,6 +5993,34 @@ components:
       required:
         - controlSessionId
       type: object
+    RuntimeHostConflictDto:
+      oneOf:
+        - $ref: '#/components/schemas/AuthErrorDto'
+        - $ref: '#/components/schemas/RuntimeUnavailableDto'
+    RuntimeIntentConflictDto:
+      oneOf:
+        - $ref: '#/components/schemas/AuthErrorDto'
+        - $ref: '#/components/schemas/RuntimeIntentReasonDto'
+    RuntimeIntentReasonDto:
+      additionalProperties: false
+      properties:
+        reasonCode:
+          enum:
+            - PRIMARY_RUNTIME_INTENT_UNAVAILABLE
+          type: string
+      required:
+        - reasonCode
+      type: object
+    RuntimeUnavailableDto:
+      additionalProperties: false
+      properties:
+        reasonCode:
+          enum:
+            - PRIMARY_RUNTIME_UNAVAILABLE
+          type: string
+      required:
+        - reasonCode
+      type: object
     SendMessageInputDto:
       properties:
         clientMessageId:
@@ -5674,18 +6044,18 @@ components:
               required:
                 - attachment
               type: object
-            - $ref: '#/components/schemas/ChatUserRefPayloadDto'
+            - $ref: '#/components/schemas/ChatUserRefInputDto'
             - $ref: '#/components/schemas/ChatLinkRefPayloadDto'
-            - $ref: '#/components/schemas/ChatFriendRequestPayloadDto'
-            - $ref: '#/components/schemas/ChatSystemPayloadDto'
           type: object
         replyToMessageId:
           type: string
         text:
+          description: For TEXT messages, must match payload.content when supplied.
+          maxLength: 10000
           type: string
         type:
           allOf:
-            - $ref: '#/components/schemas/MessageType'
+            - $ref: '#/components/schemas/HumanMessageType'
       required:
         - clientMessageId
         - type
@@ -6110,6 +6480,11 @@ components:
       type: object
     StartChatInputDto:
       properties:
+        clientMessageId:
+          description: >-
+            Required for an initial attachment. Use the operationId supplied to
+            firstChat upload.
+          type: string
         payload:
           description: >-
             Canonical attachment writes use payload.attachment with targetType
@@ -6127,18 +6502,18 @@ components:
               required:
                 - attachment
               type: object
-            - $ref: '#/components/schemas/ChatUserRefPayloadDto'
+            - $ref: '#/components/schemas/ChatUserRefInputDto'
             - $ref: '#/components/schemas/ChatLinkRefPayloadDto'
-            - $ref: '#/components/schemas/ChatFriendRequestPayloadDto'
-            - $ref: '#/components/schemas/ChatSystemPayloadDto'
           type: object
         targetAccountId:
           type: string
         text:
+          description: For TEXT messages, must match payload.content when supplied.
+          maxLength: 10000
           type: string
         type:
           allOf:
-            - $ref: '#/components/schemas/MessageType'
+            - $ref: '#/components/schemas/HumanMessageType'
       required:
         - targetAccountId
       type: object
@@ -6149,10 +6524,12 @@ components:
         created:
           type: boolean
         initialMessage:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/MessageViewDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
       required:
         - chatId
         - created
@@ -6227,113 +6604,12 @@ components:
       required:
         - newPassword
       type: object
-    UpdateResourceAccessDto:
-      additionalProperties: false
-      properties:
-        controllerId:
-          type: string
-        controllerKind:
-          enum:
-            - ACCOUNT
-            - WORLD
-          type: string
-        deliveryAccess:
-          enum:
-            - PUBLIC
-            - SIGNED
-          type: string
-        expectedPublicationGeneration:
-          description: >-
-            Use delivery.publicationGeneration from the READY resource the user
-            confirmed.
-          maximum: 2147483647
-          minimum: 1
-          type: integer
-        instrumental:
-          type: boolean
-        label:
-          type: string
-        lyricsSource:
-          type: string
-        metadata:
-          additionalProperties: true
-          type: object
-        sourceArtifactId:
-          type: string
-        sourceJobId:
-          type: string
-        sourceRef:
-          type: string
-        style:
-          type: string
-        tags:
-          items:
-            type: string
-          type: array
-        title:
-          type: string
-        traceId:
-          type: string
-        worldId:
-          type: string
-      required:
-        - deliveryAccess
-        - expectedPublicationGeneration
-      type: object
-    UpdateResourceConflictDto:
-      oneOf:
-        - $ref: '#/components/schemas/AuthErrorDto'
-        - $ref: '#/components/schemas/ResourceConflictDto'
-    UpdateResourceDto:
-      oneOf:
-        - $ref: '#/components/schemas/UpdateResourceMetadataDto'
-        - $ref: '#/components/schemas/UpdateResourceAccessDto'
-    UpdateResourceMetadataDto:
-      additionalProperties: false
-      properties:
-        controllerId:
-          type: string
-        controllerKind:
-          enum:
-            - ACCOUNT
-            - WORLD
-          type: string
-        instrumental:
-          type: boolean
-        label:
-          type: string
-        lyricsSource:
-          type: string
-        metadata:
-          additionalProperties: true
-          type: object
-        sourceArtifactId:
-          type: string
-        sourceJobId:
-          type: string
-        sourceRef:
-          type: string
-        style:
-          type: string
-        tags:
-          items:
-            type: string
-          type: array
-        title:
-          type: string
-        traceId:
-          type: string
-        worldId:
-          type: string
-      type: object
     UpdateUserDto:
       properties:
         avatarResourceId:
+          description: ID of your uploaded avatar. Send null to remove the current avatar.
           nullable: true
-          type: string
-        avatarUrl:
-          description: Explicit external avatar URL. Managed media uses avatarResourceId.
-          nullable: true
+          pattern: ^[A-Za-z0-9_-]{1,128}$
           type: string
         bio:
           description: User biography
@@ -6355,23 +6631,24 @@ components:
           description: Display name of the user
           type: string
         gender:
-          allOf:
-            - $ref: '#/components/schemas/Gender'
           description: Gender
-          nullable: true
+          oneOf:
+            - $ref: '#/components/schemas/Gender'
+            - enum:
+                - null
+              nullable: true
+              type: object
         languages:
           description: Spoken languages
           items:
             type: string
           type: array
         profileCoverResourceId:
-          nullable: true
-          type: string
-        profileCoverUrl:
           description: >-
-            Explicit external profile cover URL. Managed media uses
-            profileCoverResourceId.
+            ID of your uploaded profile cover. Send null to remove the current
+            cover.
           nullable: true
+          pattern: ^[A-Za-z0-9_-]{1,128}$
           type: string
         tags:
           description: User tags/interests
@@ -6380,6 +6657,7 @@ components:
           type: array
       type: object
     UpdateUserSettingsDto:
+      additionalProperties: false
       properties:
         dmVisibility:
           allOf:
@@ -6394,11 +6672,17 @@ components:
           allOf:
             - $ref: '#/components/schemas/Visibility'
         presenceEmoji:
+          description: Omit to keep the current value. Send null to clear it.
+          maxLength: 10
+          nullable: true
           type: string
         presenceStatus:
           allOf:
             - $ref: '#/components/schemas/PresenceStatus'
         presenceText:
+          description: Omit to keep the current value. Send null to clear it.
+          maxLength: 100
+          nullable: true
           type: string
         profileVisibility:
           allOf:
@@ -6410,10 +6694,12 @@ components:
     UserLiteDto:
       properties:
         avatarMedia:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/MediaDeliveryDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         avatarResourceId:
           nullable: true
           type: string
@@ -6445,10 +6731,12 @@ components:
           nullable: true
           type: string
         profileCoverMedia:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/MediaDeliveryDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         profileCoverResourceId:
           nullable: true
           type: string
@@ -6476,10 +6764,12 @@ components:
     UserPrivateDto:
       properties:
         avatarMedia:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/MediaDeliveryDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         avatarResourceId:
           nullable: true
           type: string
@@ -6506,9 +6796,12 @@ components:
         friendCount:
           type: number
         gender:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/Gender'
-          nullable: true
+            - enum:
+                - null
+              nullable: true
+              type: object
         handle:
           type: string
         hasPassword:
@@ -6540,10 +6833,12 @@ components:
           nullable: true
           type: string
         profileCoverMedia:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/MediaDeliveryDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         profileCoverResourceId:
           nullable: true
           type: string
@@ -6581,10 +6876,12 @@ components:
     UserProfileDto:
       properties:
         avatarMedia:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/MediaDeliveryDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         avatarResourceId:
           nullable: true
           type: string
@@ -6610,9 +6907,12 @@ components:
         friendCount:
           type: number
         gender:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/Gender'
-          nullable: true
+            - enum:
+                - null
+              nullable: true
+              type: object
         handle:
           type: string
         id:
@@ -6633,10 +6933,12 @@ components:
           nullable: true
           type: string
         profileCoverMedia:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/MediaDeliveryDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         profileCoverResourceId:
           nullable: true
           type: string
@@ -6694,6 +6996,7 @@ components:
         accountVisibility:
           allOf:
             - $ref: '#/components/schemas/Visibility'
+          readOnly: true
         blockedAccountIds:
           items:
             type: string
@@ -6710,10 +7013,12 @@ components:
         mentionVisibility:
           allOf:
             - $ref: '#/components/schemas/Visibility'
+          readOnly: true
         notificationSettings:
           $ref: '#/components/schemas/UserNotificationSettingsDto'
         nsfwChatEnabled:
-          description: Allow NSFW interactions with admitted runtime sources
+          description: Stored chat preference, retained for reading and export only.
+          readOnly: true
           type: boolean
         onlineStatusVisibility:
           allOf:
@@ -6728,7 +7033,10 @@ components:
           allOf:
             - $ref: '#/components/schemas/Visibility'
         showSensitiveContent:
-          description: Allow viewing of R18/Sensitive content
+          description: >-
+            Stored sensitive-content preference, retained for reading and export
+            only.
+          readOnly: true
           type: boolean
         socialVisibility:
           allOf:
@@ -6793,7 +7101,8 @@ components:
           pattern: ^[a-f0-9]{64}$
           type: string
         contentRevision:
-          type: number
+          minimum: 0
+          type: integer
         createdAt:
           format: date-time
           type: string
@@ -6802,10 +7111,12 @@ components:
         id:
           type: string
         lorebookDeclaration:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/CharacterLorebookDeclarationV1Dto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         materializationReadiness:
           $ref: '#/components/schemas/ReadinessResultDto'
         origin:
@@ -6948,9 +7259,11 @@ components:
       additionalProperties: false
       properties:
         contentHash:
+          pattern: ^[a-f0-9]{64}$
           type: string
         contentRevision:
-          type: number
+          minimum: 0
+          type: integer
         core:
           $ref: '#/components/schemas/WorldCoreValueDto'
         createdAt:
@@ -6962,10 +7275,12 @@ components:
         id:
           type: string
         lorebookDeclaration:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/WorldLorebookDeclarationV1Dto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         origin:
           $ref: '#/components/schemas/RealmCoreOriginDto'
         schemaVersion:
@@ -7517,9 +7832,11 @@ components:
       additionalProperties: false
       properties:
         contentHash:
+          pattern: ^[a-f0-9]{64}$
           type: string
         contentRevision:
-          type: number
+          minimum: 0
+          type: integer
         core:
           $ref: '#/components/schemas/WorldEntityCoreValueDto'
         createdAt:
@@ -7814,10 +8131,12 @@ components:
     WorldPublicAssetDto:
       properties:
         delivery:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/MediaDeliveryDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         durationSec:
           nullable: true
           type: number
@@ -7840,7 +8159,6 @@ components:
             - portrait
             - referenceImage
             - profileCover
-            - cover
             - voiceSample
           type: string
         label:
@@ -7916,10 +8234,12 @@ components:
     WorldPublicCharacterCatalogItemDto:
       properties:
         avatarMedia:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/MediaDeliveryDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         avatarUrl:
           nullable: true
           type: string
@@ -7928,10 +8248,12 @@ components:
         id:
           type: string
         portraitMedia:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/MediaDeliveryDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         portraitUrl:
           nullable: true
           type: string
@@ -8118,13 +8440,15 @@ components:
             - system
           type: string
         visualIdentity:
-          allOf:
-            - $ref: '#/components/schemas/WorldPublicVisualIdentityDto'
           description: >-
             Canonical world visual identity bible for cross-surface media
             continuity.
-          nullable: true
-          type: object
+          oneOf:
+            - $ref: '#/components/schemas/WorldPublicVisualIdentityDto'
+            - enum:
+                - null
+              nullable: true
+              type: object
       required:
         - id
         - name
@@ -8289,24 +8613,30 @@ components:
     WorldPublicMediaAssetsDto:
       properties:
         banner:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/WorldPublicAssetDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         hero:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/WorldPublicAssetDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         highlights:
           items:
             $ref: '#/components/schemas/WorldPublicAssetDto'
           type: array
         icon:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/WorldPublicAssetDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
       required:
         - highlights
       type: object
@@ -8370,20 +8700,24 @@ components:
         sceneId:
           type: string
         spatial:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/WorldPublicSceneSpatialDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         summary:
           type: string
         visualIdentity:
-          allOf:
-            - $ref: '#/components/schemas/WorldPublicVisualIdentityDto'
           description: >-
             Canonical world visual identity bible for cross-surface media
             continuity.
-          nullable: true
-          type: object
+          oneOf:
+            - $ref: '#/components/schemas/WorldPublicVisualIdentityDto'
+            - enum:
+                - null
+              nullable: true
+              type: object
         worldId:
           type: string
         worldName:
@@ -8430,10 +8764,12 @@ components:
         sceneId:
           type: string
         spatial:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/WorldPublicSceneSpatialDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         summary:
           type: string
       required:
@@ -8506,10 +8842,12 @@ components:
           nullable: true
           type: string
         characterBiography:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/WorldPublicCharacterBiographyDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         displayName:
           type: string
         disposition:
@@ -8633,34 +8971,44 @@ components:
     WorldPublicSourceMediaAssetsDto:
       properties:
         avatar:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/WorldPublicAssetDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         portrait:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/WorldPublicAssetDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         profileCover:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/WorldPublicAssetDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         referenceImage:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/WorldPublicAssetDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
         referenceImages:
           items:
             $ref: '#/components/schemas/WorldPublicAssetDto'
           type: array
         voiceSample:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/WorldPublicAssetDto'
-          nullable: true
-          type: object
+            - enum:
+                - null
+              nullable: true
+              type: object
       required:
         - referenceImages
       type: object
@@ -8962,9 +9310,11 @@ components:
       additionalProperties: false
       properties:
         contentHash:
+          pattern: ^[a-f0-9]{64}$
           type: string
         contentRevision:
-          type: number
+          minimum: 0
+          type: integer
         core:
           $ref: '#/components/schemas/WorldRelationshipCoreValueDto'
         createdAt:
@@ -9155,6 +9505,24 @@ components:
       required:
         - statement
       type: object
+    WriteConflictDto:
+      additionalProperties: false
+      properties:
+        error:
+          enum:
+            - Conflict
+          type: string
+        message:
+          type: string
+        statusCode:
+          enum:
+            - 409
+          type: integer
+      required:
+        - statusCode
+        - message
+        - error
+      type: object
   securitySchemes:
     bearer:
       bearerFormat: JWT
@@ -9274,7 +9642,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
-          description: Authentication rate limit exceeded
+          description: |-
+            Authentication rate limit exceeded
+
+            Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication dependency unavailable
       security:
         - bearer: []
       summary: Terminally delete the current Realm Account
@@ -9284,6 +9661,11 @@ paths:
     post:
       operationId: refreshBrowserSession
       parameters:
+        - in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
         - description: Client attemptId for bounded recovery of one cookie rotation
           in: header
           name: idempotency-key
@@ -9315,6 +9697,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
           description: Authentication credential rejected
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication state conflict
         '429':
           content:
             application/json:
@@ -9326,7 +9714,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
-          description: Authentication dependency unavailable
+          description: |-
+            Authentication dependency unavailable
+
+            Authentication dependency unavailable
       summary: Renew the existing secure browser session without exposing tokens
       tags:
         - Auth
@@ -9359,6 +9750,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
           description: Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication dependency unavailable
       summary: Check email availability
       tags:
         - Auth
@@ -9436,6 +9833,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
           description: Authentication credential rejected
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication state conflict
         '429':
           content:
             application/json:
@@ -9468,6 +9871,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
           description: Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication dependency unavailable
       summary: Get JWKS
       tags:
         - Jwks
@@ -9501,6 +9910,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
           description: Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication dependency unavailable
       summary: Get Realm source materialization verification JWKS
       tags:
         - Jwks
@@ -9554,7 +9969,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
-          description: Authentication dependency unavailable
+          description: |-
+            Authentication dependency unavailable
+
+            Authentication dependency unavailable
       summary: Logout
       tags:
         - Auth
@@ -9612,13 +10030,19 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
-          description: Authentication rate limit exceeded
+          description: |-
+            Authentication rate limit exceeded
+
+            Authentication rate limit exceeded
         '503':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
-          description: Authentication dependency unavailable
+          description: |-
+            Authentication dependency unavailable
+
+            Authentication dependency unavailable
       security:
         - bearer: []
       summary: Disable 2FA
@@ -9678,13 +10102,19 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
-          description: Authentication rate limit exceeded
+          description: |-
+            Authentication rate limit exceeded
+
+            Authentication rate limit exceeded
         '503':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
-          description: Authentication dependency unavailable
+          description: |-
+            Authentication dependency unavailable
+
+            Authentication dependency unavailable
       security:
         - bearer: []
       summary: Enable 2FA
@@ -9744,13 +10174,19 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
-          description: Authentication rate limit exceeded
+          description: |-
+            Authentication rate limit exceeded
+
+            Authentication rate limit exceeded
         '503':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
-          description: Authentication dependency unavailable
+          description: |-
+            Authentication dependency unavailable
+
+            Authentication dependency unavailable
       security:
         - bearer: []
       summary: Prepare 2FA
@@ -9923,7 +10359,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
+          description: Authentication state conflict
         '429':
           content:
             application/json:
@@ -9960,6 +10396,12 @@ paths:
           required: false
           schema:
             type: number
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -9967,6 +10409,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/AccountSessionListDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication dependency unavailable
       security:
         - bearer: []
       summary: List my unrevoked login sessions
@@ -10003,6 +10463,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
           description: Displayed account does not match the authenticated account
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication dependency unavailable
       security:
         - bearer: []
       summary: Revoke my other login sessions
@@ -10046,6 +10518,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
           description: Displayed account does not match the authenticated account
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication dependency unavailable
       security:
         - bearer: []
       summary: Revoke one of my login sessions
@@ -10128,6 +10612,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
           description: Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication dependency unavailable
       summary: OAuth authorize
       tags:
         - Auth
@@ -10233,6 +10723,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
           description: Authentication credential rejected
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication state conflict
         '429':
           content:
             application/json:
@@ -10283,6 +10779,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
           description: Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication dependency unavailable
       summary: OAuth token exchange
       tags:
         - Auth
@@ -10336,6 +10838,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
           description: Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication dependency unavailable
       security:
         - bearer: []
       summary: Unlink OAuth
@@ -10417,6 +10925,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
           description: Authentication credential rejected
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authenticated account or scope rejected
         '429':
           content:
             application/json:
@@ -10435,7 +10949,13 @@ paths:
   /api/auth/primary-runtime:
     get:
       operationId: getMyPrimaryRuntime
-      parameters: []
+      parameters:
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -10443,6 +10963,42 @@ paths:
               schema:
                 $ref: '#/components/schemas/PrimaryRuntimeSnapshotDto'
           description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication credential rejected
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authenticated account or scope rejected
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: |-
+            Authentication rate limit exceeded
+
+            Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: |-
+            Authentication dependency unavailable
+
+            Authentication dependency unavailable
       security:
         - bearer: []
       summary: Read my primary Runtime binding
@@ -10473,12 +11029,42 @@ paths:
               schema:
                 $ref: '#/components/schemas/PrimaryRuntimeMutationDto'
           description: ''
-        '409':
+        '401':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
+          description: Authentication credential rejected
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authenticated account or scope rejected
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfirmRuntimeConflictDto'
+          description: ''
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: |-
+            Authentication rate limit exceeded
+
+            Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: |-
+            Authentication dependency unavailable
+
+            Authentication dependency unavailable
       security:
         - bearer: []
       summary: Confirm a primary Runtime binding or no-data reinitialization
@@ -10513,8 +11099,20 @@ paths:
           content:
             application/json:
               schema:
+                $ref: '#/components/schemas/RuntimeAnswerConflictDto'
+          description: ''
+        '429':
+          content:
+            application/json:
+              schema:
                 $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
+          description: Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication dependency unavailable
       security:
         - bearer: []
       summary: Answer an exact pending direct connection with my primary host proof
@@ -10537,6 +11135,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/RuntimeControlHeartbeatResultDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeUnavailableDto'
+          description: ''
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication dependency unavailable
       summary: Refresh host presence and check for a signaling change
       tags:
         - Runtime access
@@ -10569,8 +11185,20 @@ paths:
           content:
             application/json:
               schema:
+                $ref: '#/components/schemas/RuntimeHostConflictDto'
+          description: ''
+        '429':
+          content:
+            application/json:
+              schema:
                 $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
+          description: Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication dependency unavailable
       security:
         - bearer: []
       summary: Register the current primary host for coordination
@@ -10605,8 +11233,20 @@ paths:
           content:
             application/json:
               schema:
+                $ref: '#/components/schemas/RuntimeAnswerConflictDto'
+          description: ''
+        '429':
+          content:
+            application/json:
+              schema:
                 $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
+          description: Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication dependency unavailable
       security:
         - bearer: []
       summary: Report a non-terminal status for a pending direct connection
@@ -10641,8 +11281,20 @@ paths:
           content:
             application/json:
               schema:
+                $ref: '#/components/schemas/RuntimeHostConflictDto'
+          description: ''
+        '429':
+          content:
+            application/json:
+              schema:
                 $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
+          description: Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication dependency unavailable
       security:
         - bearer: []
       summary: Read pending offers and validate active remote contexts
@@ -10657,6 +11309,12 @@ paths:
           required: true
           schema:
             type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -10664,6 +11322,42 @@ paths:
               schema:
                 $ref: '#/components/schemas/PrimaryRuntimeIntentDto'
           description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication credential rejected
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authenticated account or scope rejected
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeIntentConflictDto'
+          description: ''
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: |-
+            Authentication rate limit exceeded
+
+            Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: |-
+            Authentication dependency unavailable
+
+            Authentication dependency unavailable
       security:
         - bearer: []
       summary: Read my pending primary Runtime confirmation
@@ -10694,12 +11388,42 @@ paths:
               schema:
                 $ref: '#/components/schemas/PrimaryRuntimeIntentDto'
           description: ''
-        '409':
+        '401':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
+          description: Authentication credential rejected
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authenticated account or scope rejected
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrepareRuntimeConflictDto'
+          description: ''
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: |-
+            Authentication rate limit exceeded
+
+            Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: |-
+            Authentication dependency unavailable
+
+            Authentication dependency unavailable
       security:
         - bearer: []
       summary: Prepare a primary Runtime confirmation on the official website
@@ -10745,7 +11469,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
-          description: Authentication dependency unavailable
+          description: |-
+            Authentication dependency unavailable
+
+            Authentication dependency unavailable
       summary: Renew explicit bearer credentials
       tags:
         - Auth
@@ -10758,6 +11485,12 @@ paths:
           required: true
           schema:
             type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -10765,6 +11498,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/RuntimeClientDisclosuresDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication dependency unavailable
       security:
         - bearer: []
       summary: List Web App sources remembered for my Nimi identity
@@ -10805,6 +11556,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
           description: Displayed account does not match the authenticated account
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication dependency unavailable
       security:
         - bearer: []
       summary: Forget one remembered Web App source and revoke its live contexts
@@ -10823,6 +11586,42 @@ paths:
       responses:
         '303':
           description: Navigate to the registered callback or official sign-in
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication request rejected
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication credential rejected
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authenticated account or scope rejected
+        '415':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Unsupported authentication request media type
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication dependency unavailable
       summary: Confirm my identity for a registered Runtime client
       tags:
         - Runtime access
@@ -10847,14 +11646,14 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/RuntimeClientAuthorizationInputErrorDto'
-          description: ''
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication request rejected
         '401':
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/RuntimeClientAuthorizationSessionErrorDto'
-          description: ''
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication credential rejected
         '403':
           content:
             application/json:
@@ -10871,8 +11670,8 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/RuntimeClientAuthorizationMediaTypeErrorDto'
-          description: ''
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Unsupported authentication request media type
         '429':
           content:
             application/json:
@@ -10883,8 +11682,8 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/RuntimeClientAuthorizationUnavailableDto'
-          description: ''
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication dependency unavailable
       summary: >-
         Confirm my current sign-in inline for Nimi Home without approving host
         access
@@ -10911,14 +11710,14 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/RuntimeClientAuthorizationInputErrorDto'
-          description: ''
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication request rejected
         '401':
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/RuntimeClientAuthorizationSessionErrorDto'
-          description: ''
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication credential rejected
         '403':
           content:
             application/json:
@@ -10935,8 +11734,8 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/RuntimeClientAuthorizationMediaTypeErrorDto'
-          description: ''
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Unsupported authentication request media type
         '429':
           content:
             application/json:
@@ -10947,8 +11746,8 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/RuntimeClientAuthorizationUnavailableDto'
-          description: ''
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication dependency unavailable
       summary: >-
         Confirm my identity inline for an official Runtime manager on its
         verified origin
@@ -10970,6 +11769,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/RuntimeClientSourceDto'
           description: ''
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication dependency unavailable
       summary: Read the registered source shown by official Nimi sign-in
       tags:
         - Runtime access
@@ -11002,6 +11813,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
           description: Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication dependency unavailable
       summary: Introspect session
       tags:
         - Auth
@@ -11036,6 +11853,12 @@ paths:
           required: true
           schema:
             type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -11043,6 +11866,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserProfileDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Get user by id
@@ -11059,6 +11888,12 @@ paths:
           required: true
           schema:
             type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -11068,6 +11903,12 @@ paths:
                   type: string
                 type: array
           description: Friend IDs list
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Get user friend list
@@ -11181,6 +12022,12 @@ paths:
           required: true
           schema:
             type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -11188,6 +12035,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/MutualFriendListDto'
           description: Mutual friends list
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Get mutual friends
@@ -11206,6 +12059,12 @@ paths:
           required: true
           schema:
             type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -11213,6 +12072,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/MutualFriendCountDto'
           description: Mutual friends count
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Get mutual friends count
@@ -11227,6 +12092,12 @@ paths:
           required: true
           schema:
             type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -11234,6 +12105,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserRelationshipDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Get my relationship and contact permissions
@@ -11247,9 +12124,17 @@ paths:
           name: limit
           required: false
           schema:
+            maximum: 50
+            minimum: 1
             type: number
         - in: query
           name: cursor
+          required: false
+          schema:
+            type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
           required: false
           schema:
             type: string
@@ -11260,6 +12145,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/ListChatsResultDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: List chats
@@ -11293,8 +12184,8 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
+          description: ''
       security:
         - bearer: []
       summary: Start chat
@@ -11309,6 +12200,12 @@ paths:
           required: true
           schema:
             type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -11316,6 +12213,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/ChatViewDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Get chat by ID
@@ -11329,6 +12232,8 @@ paths:
           name: limit
           required: false
           schema:
+            maximum: 100
+            minimum: 1
             type: number
         - in: query
           name: around
@@ -11350,6 +12255,12 @@ paths:
           required: true
           schema:
             type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -11357,6 +12268,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/ListMessagesResultDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: List messages
@@ -11395,8 +12312,8 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
+          description: ''
       security:
         - bearer: []
       summary: Send message
@@ -11441,8 +12358,8 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
+          description: ''
       security:
         - bearer: []
       summary: Edit message
@@ -11477,8 +12394,8 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
+          description: ''
       security:
         - bearer: []
       summary: Recall message
@@ -11537,15 +12454,24 @@ paths:
           name: limit
           required: false
           schema:
+            maximum: 500
+            minimum: 1
             type: number
         - in: query
           name: afterSeq
           required: false
           schema:
+            minimum: 0
             type: number
         - in: path
           name: chatId
           required: true
+          schema:
+            type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
           schema:
             type: string
       responses:
@@ -11555,6 +12481,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/ChatSyncResultDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Sync chat events
@@ -11569,6 +12501,12 @@ paths:
           required: true
           schema:
             type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -11576,6 +12514,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/HandleAvailabilityDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Check handle availability
@@ -11590,6 +12534,12 @@ paths:
           required: true
           schema:
             type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -11597,6 +12547,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserProfileDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Get user by handle
@@ -11652,7 +12608,13 @@ paths:
   /api/human/me:
     get:
       operationId: getMe
-      parameters: []
+      parameters:
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -11660,6 +12622,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserPrivateDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Get current user profile
@@ -11693,8 +12661,8 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
+          description: ''
       security:
         - bearer: []
       summary: Update current user profile
@@ -11719,6 +12687,12 @@ paths:
           required: false
           schema:
             type: number
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -11726,6 +12700,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/BlockedUserListDto'
           description: Blocked users list with details
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Get my blocked users list
@@ -11805,7 +12785,13 @@ paths:
   /api/human/me/export:
     post:
       operationId: exportMyAccount
-      parameters: []
+      parameters:
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -11819,12 +12805,16 @@ paths:
               schema:
                 $ref: '#/components/schemas/AccountExportDto'
           description: ''
+        '403':
+          description: Account no longer available
         '409':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
           description: The authenticated account does not match the expected account
+        '429':
+          description: Export in progress or request limit exceeded
       security:
         - bearer: []
       summary: Export current account profile and human chat text
@@ -11833,7 +12823,13 @@ paths:
   /api/human/me/friends:
     get:
       operationId: listMyFriendIds
-      parameters: []
+      parameters:
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -11843,6 +12839,12 @@ paths:
                   type: string
                 type: array
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: List my friend IDs
@@ -11872,6 +12874,12 @@ paths:
           required: false
           schema:
             type: number
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -11879,6 +12887,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/FriendProfileListDto'
           description: Friends list with details
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: List my friends with details
@@ -11909,6 +12923,12 @@ paths:
               - received
               - sent
             type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -11916,6 +12936,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/PendingFriendRequestListDto'
           description: Pending friend requests
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Get pending friend requests
@@ -11960,7 +12986,13 @@ paths:
   /api/human/me/handle-change-eligibility:
     get:
       operationId: getMyHandleChangeEligibility
-      parameters: []
+      parameters:
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -11968,6 +13000,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/HandleChangeEligibilityDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Get handle change eligibility
@@ -11977,7 +13015,13 @@ paths:
     get:
       description: Returns the current notification settings with defaults applied
       operationId: getMyNotificationSettings
-      parameters: []
+      parameters:
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -11985,6 +13029,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserNotificationSettingsDto'
           description: User notification settings
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Get user notification settings
@@ -12031,7 +13081,13 @@ paths:
   /api/human/me/settings:
     get:
       operationId: getMySettings
-      parameters: []
+      parameters:
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -12039,6 +13095,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserSettingsDto'
           description: User settings
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Get current user settings
@@ -12108,6 +13170,12 @@ paths:
           required: false
           schema:
             type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -12115,6 +13183,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/NotificationListResultDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: List notifications
@@ -12155,7 +13229,13 @@ paths:
   /api/human/notifications/unread-count:
     get:
       operationId: getUnreadCount
-      parameters: []
+      parameters:
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -12163,6 +13243,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/UnreadNotificationCountDto'
           description: Unread count
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Get unread count
@@ -12236,6 +13322,12 @@ paths:
               - owned
               - public
             type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -12244,6 +13336,12 @@ paths:
                 items:
                   $ref: '#/components/schemas/PersonaCharacterCoreDto'
                 type: array
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
           description: ''
       security:
         - bearer: []
@@ -12334,12 +13432,24 @@ paths:
           required: true
           schema:
             type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/PersonaCharacterCoreDto'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
           description: ''
       security:
         - bearer: []
@@ -12403,6 +13513,12 @@ paths:
           required: true
           schema:
             type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -12414,6 +13530,12 @@ paths:
           description: Persona source is not readable by this account
         '404':
           description: Persona source not found or withdrawn
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
+          description: ''
       security:
         - bearer: []
       summary: >-
@@ -12493,8 +13615,8 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
+          description: ''
       security:
         - bearer: []
       summary: Delete an owned WorldCharacterCore
@@ -12508,12 +13630,24 @@ paths:
           required: true
           schema:
             type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/WorldCharacterCoreDto'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
           description: ''
       security:
         - bearer: []
@@ -12553,17 +13687,25 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
+          description: ''
       security:
         - bearer: []
-      summary: Replace a WorldCharacterCore with baseContentHash protection
+      summary: >-
+        Replace a WorldCharacterCore using both baseContentRevision and
+        baseContentHash
       tags:
         - Realm Core
   /api/realm/core/world-creation-eligibility:
     get:
       operationId: WorldCoreController_getWorldCreationEligibility
-      parameters: []
+      parameters:
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -12571,6 +13713,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/WorldCreationEligibilityDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Get the current account explicit world creation eligibility
@@ -12585,12 +13733,24 @@ paths:
           required: true
           schema:
             type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/WorldEntityCoreDto'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
           description: ''
       security:
         - bearer: []
@@ -12630,11 +13790,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
+          description: ''
       security:
         - bearer: []
-      summary: Replace a WorldEntityCore with baseContentHash protection
+      summary: >-
+        Replace a WorldEntityCore using both baseContentRevision and
+        baseContentHash
       tags:
         - Realm Core
   /api/realm/core/world-relationships/{relationshipId}:
@@ -12646,12 +13808,24 @@ paths:
           required: true
           schema:
             type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/WorldRelationshipCoreDto'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
           description: ''
       security:
         - bearer: []
@@ -12691,11 +13865,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
+          description: ''
       security:
         - bearer: []
-      summary: Replace a WorldRelationshipCore with baseContentHash protection
+      summary: >-
+        Replace a WorldRelationshipCore using both baseContentRevision and
+        baseContentHash
       tags:
         - Realm Core
   /api/realm/core/worlds:
@@ -12717,6 +13893,12 @@ paths:
               - public
               - system
             type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -12725,6 +13907,12 @@ paths:
                 items:
                   $ref: '#/components/schemas/WorldCoreDto'
                 type: array
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
           description: ''
       security:
         - bearer: []
@@ -12759,8 +13947,8 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
+          description: ''
       security:
         - bearer: []
       summary: Create a WorldCore with explicit account creation authorization
@@ -12775,12 +13963,24 @@ paths:
           required: true
           schema:
             type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/WorldCoreDto'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
           description: ''
       security:
         - bearer: []
@@ -12820,11 +14020,11 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
+          description: ''
       security:
         - bearer: []
-      summary: Replace a WorldCore with baseContentHash protection
+      summary: Replace a WorldCore using both baseContentRevision and baseContentHash
       tags:
         - Realm Core
   /api/realm/core/worlds/{worldId}/characters:
@@ -12856,6 +14056,12 @@ paths:
           required: true
           schema:
             type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -12864,6 +14070,12 @@ paths:
                 items:
                   $ref: '#/components/schemas/WorldCharacterCoreDto'
                 type: array
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
           description: ''
       security:
         - bearer: []
@@ -12903,8 +14115,8 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
+          description: ''
       security:
         - bearer: []
       summary: Create a world-owned WorldCharacterCore
@@ -12934,6 +14146,12 @@ paths:
           required: true
           schema:
             type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -12942,6 +14160,12 @@ paths:
                 items:
                   $ref: '#/components/schemas/WorldEntityCoreDto'
                 type: array
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
           description: ''
       security:
         - bearer: []
@@ -12981,8 +14205,8 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
+          description: ''
       security:
         - bearer: []
       summary: Create a world-owned WorldEntityCore
@@ -12995,6 +14219,12 @@ paths:
         - in: path
           name: worldId
           required: true
+          schema:
+            type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
           schema:
             type: string
       requestBody:
@@ -13012,6 +14242,12 @@ paths:
                   $ref: '#/components/schemas/WorldRelationshipTargetDto'
                 type: array
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: >-
@@ -13058,6 +14294,12 @@ paths:
           required: true
           schema:
             type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           content:
@@ -13066,6 +14308,12 @@ paths:
                 items:
                   $ref: '#/components/schemas/WorldRelationshipCoreDto'
                 type: array
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
           description: ''
       security:
         - bearer: []
@@ -13105,8 +14353,8 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
+          description: ''
       security:
         - bearer: []
       summary: Create a world-owned WorldRelationshipCore
@@ -13151,69 +14399,6 @@ paths:
       summary: Submit a report
       tags:
         - Governance
-  /api/resources:
-    get:
-      operationId: listResources
-      parameters:
-        - in: query
-          name: resourceType
-          required: false
-          schema:
-            allOf:
-              - $ref: '#/components/schemas/ResourceType'
-        - in: query
-          name: worldId
-          required: false
-          schema:
-            type: string
-        - in: query
-          name: sourceRef
-          required: false
-          schema:
-            type: string
-        - in: query
-          name: controllerKind
-          required: false
-          schema:
-            allOf:
-              - $ref: '#/components/schemas/ResourceControllerKind'
-        - in: query
-          name: controllerId
-          required: false
-          schema:
-            type: string
-        - in: query
-          name: status
-          required: false
-          schema:
-            allOf:
-              - $ref: '#/components/schemas/ResourceStatus'
-        - in: query
-          name: take
-          required: false
-          schema:
-            maximum: 100
-            minimum: 1
-            type: integer
-        - description: Opaque nextCursor from the preceding page.
-          in: query
-          name: cursor
-          required: false
-          schema:
-            maxLength: 2048
-            type: string
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ResourceListDto'
-          description: ''
-      security:
-        - bearer: []
-      summary: List my resources
-      tags:
-        - Resources
   /api/resources/audio/direct-upload:
     post:
       operationId: createAudioDirectUpload
@@ -13243,11 +14428,11 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
+          description: ''
       security:
         - bearer: []
-      summary: Prepare immutable audio upload
+      summary: Prepare a voice sample for a world character or Persona
       tags:
         - Resources
   /api/resources/images/direct-upload:
@@ -13279,17 +14464,90 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
+          description: ''
       security:
         - bearer: []
       summary: Prepare immutable image upload
       tags:
         - Resources
-  /api/resources/texts:
-    post:
-      operationId: createTextResource
+  /api/resources/personas/{personaCharacterId}/media/{resourceId}:
+    get:
+      operationId: inspectPersonaMedia
       parameters:
+        - in: query
+          name: role
+          required: true
+          schema:
+            enum:
+              - avatar
+              - portrait
+              - referenceImage
+              - profileCover
+              - voiceSample
+            type: string
+        - in: query
+          name: baseContentHash
+          required: true
+          schema:
+            pattern: ^[a-f0-9]{64}$
+            type: string
+        - in: query
+          name: baseContentRevision
+          required: true
+          schema:
+            maximum: 2147483647
+            minimum: 0
+            type: integer
+        - in: path
+          name: resourceId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: personaCharacterId
+          required: true
+          schema:
+            type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonaMediaReceiptDto'
+          description: ''
+        '404':
+          description: Persona or role unavailable.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonaMediaConflictDto'
+          description: ''
+      security:
+        - bearer: []
+      summary: Inspect a declared or pending Persona role
+      tags:
+        - Resources
+    patch:
+      operationId: changePersonaMediaAccess
+      parameters:
+        - in: path
+          name: resourceId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: personaCharacterId
+          required: true
+          schema:
+            type: string
         - description: >-
             Cookie-authenticated writes require the displayed account ID. Bearer
             credentials do not require this header.
@@ -13302,28 +14560,63 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CreateTextResourceDto'
+              $ref: '#/components/schemas/ChangePersonaMediaAccessDto'
         required: true
       responses:
-        '201':
+        '200':
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ResourceDetailDto'
+                $ref: '#/components/schemas/PersonaMediaReceiptDto'
           description: ''
+        '404':
+          description: Persona or role unavailable.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonaMediaConflictDto'
+          description: >-
+            The account, Persona revision or media publication changed. Inspect
+            again before changing access.
+      security:
+        - bearer: []
+      summary: Change delivery for one verified Persona role and publication
+      tags:
+        - Resources
+  /api/resources/uploads/{requestId}:
+    get:
+      operationId: getResourceUpload
+      parameters:
+        - in: path
+          name: requestId
+          required: true
+          schema:
+            type: string
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceUploadReceiptDto'
+          description: ''
+        '404':
+          description: No such upload for this account.
         '409':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthErrorDto'
           description: Displayed account does not match the authenticated account
-        '413':
-          description: Text JSON envelope exceeds the route byte budget.
-        '503':
-          description: Text submission is busy; retry without changing requestId.
       security:
         - bearer: []
-      summary: Submit text resource for verified publication
+      summary: Recover my upload by its exact request key
       tags:
         - Resources
   /api/resources/videos/direct-upload:
@@ -13355,115 +14648,11 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
-      security:
-        - bearer: []
-      summary: Prepare immutable video upload
-      tags:
-        - Resources
-  /api/resources/{resourceId}:
-    delete:
-      operationId: deleteResource
-      parameters:
-        - in: path
-          name: resourceId
-          required: true
-          schema:
-            type: string
-        - description: >-
-            Cookie-authenticated writes require the displayed account ID. Bearer
-            credentials do not require this header.
-          in: header
-          name: x-nimi-expected-account-id
-          required: false
-          schema:
-            type: string
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ResourceDetailDto'
-          description: ''
-        '409':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
-      security:
-        - bearer: []
-      summary: Delete resource and report actual delivery revocation state
-      tags:
-        - Resources
-    get:
-      operationId: getResource
-      parameters:
-        - in: path
-          name: resourceId
-          required: true
-          schema:
-            type: string
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ResourceDetailDto'
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
           description: ''
       security:
         - bearer: []
-      summary: Get managed resource and delivery operation state
-      tags:
-        - Resources
-    patch:
-      description: >-
-        Send deliveryAccess and expectedPublicationGeneration together. Omit
-        both for metadata-only edits.
-      operationId: updateResource
-      parameters:
-        - in: path
-          name: resourceId
-          required: true
-          schema:
-            type: string
-        - description: >-
-            Cookie-authenticated writes require the displayed account ID. Bearer
-            credentials do not require this header.
-          in: header
-          name: x-nimi-expected-account-id
-          required: false
-          schema:
-            type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateResourceDto'
-        required: true
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ResourceDetailDto'
-          description: ''
-        '400':
-          description: Invalid or unpaired access and generation fields.
-        '403':
-          description: Current account cannot manage this resource.
-        '409':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/UpdateResourceConflictDto'
-          description: >-
-            RESOURCE_ACCESS_VERSION_CONFLICT on stale or pending publication.
-            Read again and obtain fresh confirmation.
-      security:
-        - bearer: []
-      summary: Update resource metadata or conditionally change delivery access
+      summary: Prepare a signed video attachment for chat or the first message
       tags:
         - Resources
   /api/resources/{resourceId}/cancel-upload:
@@ -13494,17 +14683,17 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ResourceDetailDto'
+                $ref: '#/components/schemas/ResourceUploadReceiptDto'
           description: ''
         '409':
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
+          description: ''
       security:
         - bearer: []
-      summary: Cancel a pending resource upload
+      summary: Cancel or abandon an unclaimed resource upload
       tags:
         - Resources
   /api/resources/{resourceId}/finalize:
@@ -13535,14 +14724,14 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ResourceDetailDto'
+                $ref: '#/components/schemas/ResourceUploadReceiptDto'
           description: ''
         '409':
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthErrorDto'
-          description: Displayed account does not match the authenticated account
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
+          description: ''
       security:
         - bearer: []
       summary: Submit immutable upload for verification and publication
@@ -13565,6 +14754,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/RuntimeConnectionStateDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposeRuntimeConnectionConflictDto'
+          description: ''
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication dependency unavailable
       security:
         - bearer: []
       summary: Propose a direct peer connection to my leased primary Runtime
@@ -13586,6 +14793,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/RuntimeConnectionStateDto'
           description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeUnavailableDto'
+          description: ''
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication dependency unavailable
       security:
         - bearer: []
       summary: Read the answer to my bounded connection attempt
@@ -13602,6 +14827,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/RuntimeClientContextDto'
           description: ''
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication dependency unavailable
       security:
         - bearer: []
       summary: Read my current client identity and unique primary Runtime
@@ -13618,6 +14855,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/RuntimeClientEndDto'
           description: ''
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication dependency unavailable
       security:
         - bearer: []
       summary: End this client context without ending other logins
@@ -13640,13 +14889,31 @@ paths:
               schema:
                 $ref: '#/components/schemas/RuntimeClientTokenDto'
           description: ''
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication rate limit exceeded
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Authentication dependency unavailable
       summary: Exchange a single-use PKCE code for a current Runtime client context
       tags:
         - Runtime access
   /api/runtime/ai-input-staging/finalize:
     post:
       operationId: finalizeAiInputStaging
-      parameters: []
+      parameters:
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -13665,6 +14932,10 @@ paths:
         '404':
           description: Scoped lease or staged object is missing.
         '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
           description: Publication conflicts with the lease state or source revision.
         '422':
           description: Uploaded size, MIME type or revision metadata is invalid.
@@ -13676,7 +14947,13 @@ paths:
   /api/runtime/ai-input-staging/prepare:
     post:
       operationId: prepareAiInputStaging
-      parameters: []
+      parameters:
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -13693,6 +14970,10 @@ paths:
         '403':
           description: Requires the official desktop OAuth Bearer session.
         '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountOrWriteConflictDto'
           description: Conflicting item or closed upload window.
         '429':
           description: The job or account staging quota is exhausted.
@@ -13704,7 +14985,13 @@ paths:
   /api/runtime/ai-input-staging/release:
     post:
       operationId: releaseAiInputStaging
-      parameters: []
+      parameters:
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
       requestBody:
         content:
           application/json:
@@ -13722,6 +15009,12 @@ paths:
           description: Requires the official desktop OAuth Bearer session.
         '404':
           description: The requested lease is outside this scope or missing.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
       security:
         - bearer: []
       summary: Remove uploaded media and report the storage outcome

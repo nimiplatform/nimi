@@ -4,6 +4,39 @@
 
 ## Unreleased — 0.28.0 candidate
 
+### World creator replacements
+
+Pass both `baseContentHash` and `baseContentRevision` from the same read
+when replacing a world, entity, relationship, world character or Persona. Keep revision zero. The revision
+stays unchanged on an identical save and advances once per content change,
+including an edit that restores earlier content. On conflict, reload the
+record and review the changes before saving again.
+Use the optional `slot` only on reference image uploads.
+
+### 0.28.0 — Realm chat attachments
+
+Upgrade Realm, Runtime, the native carrier, SDK and Kit together. In chat
+messages and replies, read the single resource attachment directly. Remove
+the `CARD` display kind and the `title`, `subtitle` and `preview` fields
+from adapters and fixtures. Use the message text or the image, video, audio
+or text label. When `unavailable` is true, show an unavailable attachment
+and discard cached addresses. Image renditions with purpose `card` and
+audio `delivery.previewUrl` remain valid. Link references keep their titles.
+
+For chat lists, continue with `nextCursor`. Notifications use
+`page.hasNext` and `page.nextCursor`. Pass the cursor back unchanged with
+the same filters. Use the notification title and body directly and remove
+reads of `preview`, `actor.bio` and `actor.tiers`.
+
+### Realm uploads
+
+Declare the business destination when preparing an image, video or audio file.
+Use `realm.resources.getResourceUpload({ path: { requestId } })` to recover
+an upload for the signed-in account. Save `deliveryAccess` with the transfer
+record when resuming after restart. Read attached media through the profile,
+message or other object that owns it. The general resource list, details,
+edit and delete methods and standalone text creation have been removed.
+
 ### Account settings
 
 Remove `accountVisibility`, `mentionVisibility`, `showSensitiveContent` and
@@ -35,6 +68,12 @@ before offering these desktop actions. New uploads start with signed access.
 For either access change, confirm the current permission and the positive
 `publicationGeneration` from a ready receipt. Inspect pending delivery
 before offering another change.
+
+Keep the same request ID, file, role and Persona version when recovering a
+lost preparation reply. Only the original App and account can resume it.
+Managed files are limited to 32 MiB. `inspectMedia` and `setAccess` can
+describe a bound Realm voice sample up to 128 MiB without transferring its
+contents. The media receipt contains no playback or upload address.
 
 ## 0.27.1
 

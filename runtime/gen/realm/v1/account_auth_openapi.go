@@ -18,6 +18,9 @@ const (
 	RefreshTokenOperationID            = "refreshToken"
 	RefreshTokenMethod                 = "POST"
 	RefreshTokenPath                   = "/api/auth/refresh"
+	LogoutOperationID                  = "logout"
+	LogoutMethod                       = "POST"
+	LogoutPath                         = "/api/auth/logout"
 	TerminateCurrentAccountOperationID = "terminateCurrentAccount"
 	TerminateCurrentAccountMethod      = "POST"
 	TerminateCurrentAccountPath        = "/api/auth/account-terminal"
@@ -66,6 +69,14 @@ var RefreshTokenOperation = OperationDescriptor{
 	path:               RefreshTokenPath,
 	requestContentType: "application/json",
 	successStatus:      200,
+}
+
+var LogoutOperation = OperationDescriptor{
+	operationID:        LogoutOperationID,
+	method:             LogoutMethod,
+	path:               LogoutPath,
+	requestContentType: "application/json",
+	successStatus:      204,
 }
 
 var TerminateCurrentAccountOperation = OperationDescriptor{
@@ -192,6 +203,10 @@ const (
 	GenderNONBINARY    Gender = "NONBINARY"
 	GenderPREFERNOTSAY Gender = "PREFER_NOT_SAY"
 )
+
+type LogoutSessionDto struct {
+	RefreshToken string `json:"refreshToken,omitempty"`
+}
 
 type OAuthErrorResponseDto struct {
 	DeletedAt        string  `json:"deleted_at,omitempty"`

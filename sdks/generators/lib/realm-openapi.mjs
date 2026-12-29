@@ -63,6 +63,11 @@ export function parseOpenApiSchema(schema) {
   }
   if (schema.oneOf || schema.anyOf || schema.allOf) {
     const variants = schema.oneOf || schema.anyOf || schema.allOf;
+    // A nullable OpenAPI 3.0 reference is encoded as the named model or null.
+    if (schema.oneOf?.length === 2 && variants[0]?.$ref && variants[1]?.nullable === true
+        && variants[1].enum?.length === 1 && variants[1].enum[0] === null) {
+      return { ...parseOpenApiSchema(variants[0]), nullable: true };
+    }
     if (Array.isArray(schema.allOf) && variants.length === 1) {
       return withOpenApiNullable(parseOpenApiSchema(variants[0]), schema);
     }
@@ -333,9 +338,9 @@ function parseOpenApiOperations(spec) {
           schema_ref: response?.content?.['application/json']?.schema?.$ref || null,
         }))
         .filter((entry) => entry.schema_ref || entry.schema.kind !== 'unknown');
-      const emptyAlternatives = responseSchemas.some(entry => entry.status.startsWith('2'))
-        ? responses.filter(([status, response]) => ['204', '205'].includes(status) && !response?.content).map(([status]) => status)
-        : [];
+      const emptySuccessStatuses = responses
+        .filter(([status, response]) => ['204', '205'].includes(status) && !response?.content)
+        .map(([status]) => status);
       operations.push({
         operation_id: String(operation.operationId || `${verb}_${route}`),
         method: verb.toUpperCase(),
@@ -350,7 +355,7 @@ function parseOpenApiOperations(spec) {
         request_schema_ref: requestSchema?.$ref || null,
         request_content_type: requestContentType,
         response_schemas: responseSchemas,
-        ...(emptyAlternatives.length ? { empty_success_statuses: emptyAlternatives } : {}),
+        ...(emptySuccessStatuses.length ? { empty_success_statuses: emptySuccessStatuses } : {}),
         response_schema_refs: responseSchemas.filter((entry) => entry.schema_ref).map(({ status, schema_ref }) => ({ status, schema_ref })),
       });
     }

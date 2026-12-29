@@ -115,22 +115,10 @@ export const REALM_OPERATIONS: readonly RealmOperationDescriptor[] = [
     "path": "/api/runtime-access/connections"
   },
   {
-    "operationId": "createTextResource",
-    "service": "Resources",
-    "method": "POST",
-    "path": "/api/resources/texts"
-  },
-  {
     "operationId": "createVideoDirectUpload",
     "service": "Resources",
     "method": "POST",
     "path": "/api/resources/videos/direct-upload"
-  },
-  {
-    "operationId": "deleteResource",
-    "service": "Resources",
-    "method": "DELETE",
-    "path": "/api/resources/{resourceId}"
   },
   {
     "operationId": "disable2Fa",
@@ -253,10 +241,10 @@ export const REALM_OPERATIONS: readonly RealmOperationDescriptor[] = [
     "path": "/api/human/me/settings"
   },
   {
-    "operationId": "getResource",
+    "operationId": "getResourceUpload",
     "service": "Resources",
     "method": "GET",
-    "path": "/api/resources/{resourceId}"
+    "path": "/api/resources/uploads/{requestId}"
   },
   {
     "operationId": "getRuntimeClientContext",
@@ -371,12 +359,6 @@ export const REALM_OPERATIONS: readonly RealmOperationDescriptor[] = [
     "service": "Notifications",
     "method": "GET",
     "path": "/api/human/notifications"
-  },
-  {
-    "operationId": "listResources",
-    "service": "Resources",
-    "method": "GET",
-    "path": "/api/resources"
   },
   {
     "operationId": "logout",
@@ -575,12 +557,6 @@ export const REALM_OPERATIONS: readonly RealmOperationDescriptor[] = [
     "service": "Runtime access",
     "method": "POST",
     "path": "/api/auth/primary-runtime/connections/status"
-  },
-  {
-    "operationId": "updateResource",
-    "service": "Resources",
-    "method": "PATCH",
-    "path": "/api/resources/{resourceId}"
   },
   {
     "operationId": "verify2Fa",

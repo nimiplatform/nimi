@@ -8,6 +8,7 @@ surfaces:
   - oauthAuthorize
   - oauthToken
   - refreshToken
+  - logout
   - terminateCurrentAccount
   - getAuthJwks
   - introspectSession
@@ -23,6 +24,8 @@ surfaces:
   - prepareAiInputStaging
   - finalizeAiInputStaging
   - releaseAiInputStaging
+  - inspectPersonaMedia
+  - changePersonaMediaAccess
 owner: .nimi/spec/sdks
 source_rule: S-REALMAPI-002
 status: active
@@ -43,6 +46,12 @@ operations:
     family: account_auth
     method: POST
     path: /api/auth/refresh
+    runtime_projection: generated_carrier
+    public_sdk_disposition: retained
+  - operation_id: logout
+    family: account_auth
+    method: POST
+    path: /api/auth/logout
     runtime_projection: generated_carrier
     public_sdk_disposition: retained
   - operation_id: terminateCurrentAccount
@@ -134,4 +143,16 @@ operations:
     method: POST
     path: /api/runtime/ai-input-staging/release
     runtime_projection: generated_carrier
+    public_sdk_disposition: forbidden
+  - operation_id: inspectPersonaMedia
+    family: persona_media
+    method: GET
+    path: /api/resources/personas/{personaCharacterId}/media/{resourceId}
+    runtime_projection: protected_broker
+    public_sdk_disposition: forbidden
+  - operation_id: changePersonaMediaAccess
+    family: persona_media
+    method: PATCH
+    path: /api/resources/personas/{personaCharacterId}/media/{resourceId}
+    runtime_projection: protected_broker
     public_sdk_disposition: forbidden

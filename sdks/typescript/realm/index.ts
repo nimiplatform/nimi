@@ -97,12 +97,8 @@ export const REALM_RESOURCE_METHODS = [
   'createAudioDirectUpload',
   'createImageDirectUpload',
   'createVideoDirectUpload',
-  'createTextResource',
-  'deleteResource',
   'finalizeResource',
-  'getResource',
-  'listResources',
-  'updateResource',
+  'getResourceUpload',
 ] as const satisfies readonly RealmTypedMethodName[];
 
 export const REALM_NOTIFICATION_METHODS = [

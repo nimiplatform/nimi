@@ -46,9 +46,10 @@ function operationPolicy(realm) {
   for (const row of rows) {
     const operation = openApiOperations.get(row.operation_id);
     if (!operation) fail(`OpenAPI operation is missing: ${row.operation_id}`);
-    if (row.runtime_projection !== carrierProjection
-      || !publicSdkDispositions.has(row.public_sdk_disposition)
-      || !Object.hasOwn(carrierPaths, row.family)) {
+    const projected = row.family === 'persona_media'
+      ? row.runtime_projection === 'protected_broker' && row.public_sdk_disposition === 'forbidden'
+      : row.runtime_projection === carrierProjection && Object.hasOwn(carrierPaths, row.family);
+    if (!projected || !publicSdkDispositions.has(row.public_sdk_disposition)) {
       fail(`operation projection drift: ${row.operation_id}`);
     }
     if (operation.method !== row.method || operation.path !== row.path) {
@@ -359,6 +360,7 @@ export function projectRealmForPublicSdks(realm) {
 
 function successfulResponse(row, required = true) {
   const successful = row.openapi.response_schemas.filter((response) => String(response.status).startsWith('2'));
+  for (const status of row.openapi.empty_success_statuses || []) successful.push({ status });
   if (successful.length === 0 && !required) return null;
   if (successful.length !== 1 || !/^2[0-9]{2}$/.test(String(successful[0].status))) {
     fail(`operation must have one exact success status: ${row.operation_id}`);
@@ -455,7 +457,11 @@ function writeAccountAuthCarrier(realm, rows, claimedModels) {
   const oauthAuthorize = rows.find((row) => row.operation_id === 'oauthAuthorize');
   const oauthToken = rows.find((row) => row.operation_id === 'oauthToken');
   const refreshToken = rows.find((row) => row.operation_id === 'refreshToken');
-  if (!oauthAuthorize || !oauthToken || !refreshToken
+  const logout = rows.find((row) => row.operation_id === 'logout');
+  if (!oauthAuthorize || !oauthToken || !refreshToken || !logout
+    || logout.openapi.request_content_type !== 'application/json'
+    || logout.openapi.request_schema?.ref_name !== 'LogoutSessionDto'
+    || successfulResponse(logout).status !== '204'
     || oauthToken.openapi.request_content_type !== 'application/x-www-form-urlencoded'
     || oauthToken.openapi.request_schema?.ref_name !== 'OAuthTokenRequestDto'
     || refreshToken.openapi.request_content_type !== 'application/json'

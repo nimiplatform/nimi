@@ -37,6 +37,14 @@ var ReleaseAiInputStagingOperation = OperationDescriptor{
 	successStatus:      200,
 }
 
+type AccountOrWriteConflictDto interface {
+	isAccountOrWriteConflictDto()
+}
+
+func (*AuthErrorDto) isAccountOrWriteConflictDto() {}
+
+func (*WriteConflictDto) isAccountOrWriteConflictDto() {}
+
 type AiInputItemDto struct {
 	ContentIndex int64  `json:"contentIndex"`
 	MediaKind    string `json:"mediaKind"`
@@ -86,4 +94,10 @@ type ReleasedAiInputDto struct {
 
 type ReleasedAiInputsDto struct {
 	Items []ReleasedAiInputDto `json:"items"`
+}
+
+type WriteConflictDto struct {
+	Error      string `json:"error"`
+	Message    string `json:"message"`
+	StatusCode int64  `json:"statusCode"`
 }

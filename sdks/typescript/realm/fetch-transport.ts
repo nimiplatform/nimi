@@ -264,7 +264,8 @@ async function readRealmFetchResponse<Result>(
         : {};
     const errorRecord = asRecord(payload);
     const writeConflict = response.status === 409 && (
-      (descriptor.operationId === 'updateResource' && errorRecord.code === 'RESOURCE_ACCESS_VERSION_CONFLICT')
+      (descriptor.operationId === 'applyFriendshipAction' && errorRecord.code === 'FRIENDSHIP_STATE_CHANGED')
+      || (descriptor.operationId === 'WorldCoreController_createPersonaCharacter' && errorRecord.code === 'persona_id_conflict')
       || (descriptor.operationId === 'WorldCoreController_replacePersonaCharacter' && errorRecord.code === 'persona_version_conflict')
     ) ? String(errorRecord.code) : '';
     const retryAfterMs = response.status === 429 ? readRetryAfter(response.headers.get('retry-after')) : undefined;

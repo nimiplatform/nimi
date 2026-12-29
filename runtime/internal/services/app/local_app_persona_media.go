@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
+	"math"
 	"regexp"
 	"strings"
 	"unicode"
@@ -155,8 +156,8 @@ type personaPublicationOwner interface {
 	ReadOwnedPersonaReadiness(context.Context, accountservice.LocalAppCallerDecision, string, func() error) (*runtimev1.GetLocalAppPersonaReadinessResponse, error)
 }
 
-func validMediaTarget(id, hash, ref, role string) bool {
-	if !validWork(id, hash) || !personaMediaRequest.MatchString(ref) {
+func validMediaTarget(id, hash, ref, role string, revision uint32) bool {
+	if !validWork(id, hash) || !personaMediaRequest.MatchString(ref) || revision > math.MaxInt32 {
 		return false
 	}
 	switch role {
@@ -171,7 +172,7 @@ func (s *Service) InspectLocalAppPersonaMedia(ctx context.Context, r *runtimev1.
 	if err != nil {
 		return nil, err
 	}
-	if r == nil || len(r.ProtoReflect().GetUnknown()) != 0 || !validMediaTarget(r.PersonaCharacterId, r.BaseContentHash, r.ResourceId, r.Role) {
+	if r == nil || len(r.ProtoReflect().GetUnknown()) != 0 || !validMediaTarget(r.PersonaCharacterId, r.BaseContentHash, r.ResourceId, r.Role, r.BaseContentRevision) {
 		return nil, status.Error(codes.InvalidArgument, "Invalid Persona resource.")
 	}
 	owner, ok := s.accountProjection.(personaPublicationOwner)
@@ -193,7 +194,7 @@ func (s *Service) SetLocalAppPersonaMediaAccess(ctx context.Context, r *runtimev
 	if err != nil {
 		return nil, err
 	}
-	if r == nil || len(r.ProtoReflect().GetUnknown()) != 0 || !r.Confirmed || !validMediaTarget(r.PersonaCharacterId, r.BaseContentHash, r.ResourceId, r.Role) ||
+	if r == nil || len(r.ProtoReflect().GetUnknown()) != 0 || !r.Confirmed || !validMediaTarget(r.PersonaCharacterId, r.BaseContentHash, r.ResourceId, r.Role, r.BaseContentRevision) ||
 		!strings.HasPrefix(r.Sha256, "sha256:") || !personaMediaHash.MatchString(strings.TrimPrefix(r.Sha256, "sha256:")) ||
 		r.ExpectedPublicationGeneration < 1 || (r.ExpectedAccess != "SIGNED" && r.ExpectedAccess != "PUBLIC") ||
 		(r.DeliveryAccess != "SIGNED" && r.DeliveryAccess != "PUBLIC") {

@@ -11,12 +11,11 @@ surfaces:
   - createVideoDirectUpload
   - createAudioDirectUpload
   - finalizeResource
-  - getResource
-  - updateResource
-  - listResources
+  - getResourceUpload
+  - changePersonaMediaAccess
+  - inspectPersonaMedia
   - WorldCoreController_getPersonaCharacterReadiness
   - cancelResourceUpload
-  - deleteResource
   - WorldCoreController_createPersonaCharacter
   - WorldCoreController_getWorldCreationEligibility
   - WorldCoreController_createWorldCore
@@ -719,34 +718,34 @@ operations:
     response_schema_ref: realm-openapi://operation/WorldCoreController_getPersonaCharacterReadiness/response
 
   - <<: *desktop_product
-    operation_id: listResources
+    operation_id: inspectPersonaMedia
     authorization_profile: runtime_persona_owner_only
     allowed_runtime_caller_modes: []
-    protected_transport_ref: /nimi.runtime.v1.RuntimeAppService/StoreLocalAppPersonaMedia
+    protected_transport_ref: /nimi.runtime.v1.RuntimeAppService/InspectLocalAppPersonaMedia
     authority_ref: .nimi/spec/runtime/protected-session.authority.yaml#rule.nimi.runtime.protected-session.persona-media
     http_method: GET
-    path_template: /api/resources
-    request_schema_ref: realm-openapi://operation/listResources/request
-    response_schema_ref: realm-openapi://operation/listResources/response
+    path_template: /api/resources/personas/{personaCharacterId}/media/{resourceId}
+    request_schema_ref: realm-openapi://operation/inspectPersonaMedia/request
+    response_schema_ref: realm-openapi://operation/inspectPersonaMedia/response
 
   - <<: *desktop_product
-    operation_id: updateResource
+    operation_id: changePersonaMediaAccess
     authorization_profile: runtime_persona_owner_only
     allowed_runtime_caller_modes: []
     protected_transport_ref: /nimi.runtime.v1.RuntimeAppService/SetLocalAppPersonaMediaAccess
     authority_ref: .nimi/spec/runtime/protected-session.authority.yaml#rule.nimi.runtime.protected-session.persona-media
     http_method: PATCH
-    path_template: /api/resources/{resourceId}
-    request_schema_ref: realm-openapi://operation/updateResource/request
-    response_schema_ref: realm-openapi://operation/updateResource/response
+    path_template: /api/resources/personas/{personaCharacterId}/media/{resourceId}
+    request_schema_ref: realm-openapi://operation/changePersonaMediaAccess/request
+    response_schema_ref: realm-openapi://operation/changePersonaMediaAccess/response
 
   - <<: *desktop_product
-    operation_id: getResource
+    operation_id: getResourceUpload
     authority_ref: .nimi/spec/sdks/realm-consumer.authority.yaml#rule.nimi.sdks.realm-consumer.media-capabilities
     http_method: GET
-    path_template: /api/resources/{resourceId}
-    request_schema_ref: realm-openapi://operation/getResource/request
-    response_schema_ref: realm-openapi://operation/getResource/response
+    path_template: /api/resources/uploads/{requestId}
+    request_schema_ref: realm-openapi://operation/getResourceUpload/request
+    response_schema_ref: realm-openapi://operation/getResourceUpload/response
 
   - <<: *desktop_product
     operation_id: cancelResourceUpload
@@ -755,14 +754,6 @@ operations:
     path_template: /api/resources/{resourceId}/cancel-upload
     request_schema_ref: realm-openapi://operation/cancelResourceUpload/request
     response_schema_ref: realm-openapi://operation/cancelResourceUpload/response
-
-  - <<: *desktop_product
-    operation_id: deleteResource
-    authority_ref: .nimi/spec/sdks/realm-consumer.authority.yaml#rule.nimi.sdks.realm-consumer.media-capabilities
-    http_method: DELETE
-    path_template: /api/resources/{resourceId}
-    request_schema_ref: realm-openapi://operation/deleteResource/request
-    response_schema_ref: realm-openapi://operation/deleteResource/response
 
   - <<: *desktop_product
     operation_id: applyFriendshipAction

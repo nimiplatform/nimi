@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/appstorage"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
@@ -88,6 +89,41 @@ func TestStudioPersonaMediaRequiresItsOwnManagedFileAndCurrentAccount(t *testing
 	}
 }
 
+func TestPersonaMediaReadsOnlyBoundedManagedFiles(t *testing.T) {
+	f, admit := newLocalAppAssetFixture(t, "realm.data")
+	owner := &personaTestOwner{runtimeAccountProjectionProvider: f.service.accountProjection}
+	f.service.accountProjection = owner
+	const limit = 32 << 20
+	const path = "audio/review.wav"
+	stream := &localAppAssetWriteTestStream{
+		ctx: admit(localappop.IngressStorageAssetWrite),
+		requests: []*runtimev1.WriteLocalAppAssetRequest{
+			{Frame: &runtimev1.WriteLocalAppAssetRequest_Metadata{Metadata: &runtimev1.WriteLocalAppAssetMetadata{RelativePath: path, MediaType: "audio/wav"}}},
+		},
+	}
+	chunk := make([]byte, appstorage.AssetChunkBytes)
+	for range limit / appstorage.AssetChunkBytes {
+		stream.requests = append(stream.requests, &runtimev1.WriteLocalAppAssetRequest{
+			Frame: &runtimev1.WriteLocalAppAssetRequest_BodyChunk{BodyChunk: chunk},
+		})
+	}
+	if err := f.service.WriteLocalAppAsset(stream); err != nil {
+		t.Fatal(err)
+	}
+	req := &runtimev1.StoreLocalAppPersonaMediaRequest{
+		Action: "prepare", RequestId: "boundary", PersonaCharacterId: "persona", BaseContentHash: strings.Repeat("a", 64),
+		Role: "voiceSample", MediaType: "audio/wav", SizeBytes: limit, RelativePath: path, Sha256: stream.response.GetAsset().GetSha256(),
+	}
+	ctx := admit(localappop.IngressPersonaMediaStore)
+	if _, err := f.service.StoreLocalAppPersonaMedia(ctx, req); err != nil || len(owner.submitted) != 1 || len(owner.submitted[0]) != limit {
+		t.Fatalf("32 MiB managed file failed: %v", err)
+	}
+	req.SizeBytes++
+	if _, err := f.service.StoreLocalAppPersonaMedia(ctx, req); status.Code(err) != codes.InvalidArgument || len(owner.submitted) != 1 {
+		t.Fatalf("oversize request reached the owner: %v", err)
+	}
+}
+
 func TestPersonaMediaAdmissionRequiresRealmData(t *testing.T) {
 	f, _ := newLocalAppAssetFixture(t, "runtime.consume")
 	if _, err := f.service.AuthorizeLocalAppIngress(f.context, localappop.IngressPersonaMediaStore); err == nil {
@@ -120,6 +156,17 @@ func TestPersonaMediaAccessForwardsOnlyTheConfirmedPositiveGeneration(t *testing
 		}
 	}
 	r.ExpectedPublicationGeneration = 19
+	r.BaseContentRevision = 1 << 31
+	if _, err := f.service.SetLocalAppPersonaMediaAccess(ctx, r); status.Code(err) != codes.InvalidArgument || len(owner.reviewed) != 0 {
+		t.Fatal("out-of-range revision reached the account owner")
+	}
+	if _, err := f.service.InspectLocalAppPersonaMedia(admit(localappop.IngressPersonaMediaInspect), &runtimev1.InspectLocalAppPersonaMediaRequest{
+		PersonaCharacterId: r.PersonaCharacterId, BaseContentHash: r.BaseContentHash, BaseContentRevision: r.BaseContentRevision,
+		Role: r.Role, ResourceId: r.ResourceId,
+	}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("out-of-range inspection revision: %v", err)
+	}
+	r.BaseContentRevision = 0
 	r.Confirmed = false
 	if _, err := f.service.SetLocalAppPersonaMediaAccess(ctx, r); status.Code(err) != codes.InvalidArgument || len(owner.reviewed) != 0 {
 		t.Fatal("unconfirmed condition reached the account owner")

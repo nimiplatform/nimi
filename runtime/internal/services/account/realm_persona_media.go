@@ -9,8 +9,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/url"
-	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -34,7 +33,8 @@ type personaResource struct {
 		State, FailureCode, RevocationNotBefore string
 		Upload                                  *personaUploadProgress
 	}
-	Delivery json.RawMessage
+	PublicationGeneration *int32
+	Delivery              json.RawMessage
 }
 type personaWork struct {
 	ID, OwnerAccountID, ContentHash, Visibility, WorldID string
@@ -46,26 +46,8 @@ type personaWork struct {
 	}
 }
 
-type personaUpload struct {
-	ResourceID, RequestID, ResourceType, UploadURL, Status, DeliveryAccess string
-	Transport                                                              struct{ Method, BodyKind, ContentType string }
-}
-
-var personaResourceID = regexp.MustCompile("^[A-Za-z0-9_-]{1,128}$")
-
 func (r personaResource) owned(accountID, id, kind string) bool {
 	return r.ID == id && r.ControllerKind == "ACCOUNT" && r.ControllerID == accountID && (r.DeliveryAccess == "SIGNED" || r.DeliveryAccess == "PUBLIC") && r.ResourceType == kind
-}
-
-func (r personaResource) media() (*runtimev1.RealmMediaDelivery, error) {
-	if r.Status != "READY" || r.DeliveryStatus.State != "READY" {
-		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_REALM_CONFLICT)
-	}
-	delivery, err := realmmedia.Decode(r.Delivery)
-	if err != nil || delivery == nil || delivery.ResourceId != r.ID || delivery.ContentVersion != r.HashSHA256 {
-		return nil, invalidPersonaResponse()
-	}
-	return delivery, nil
 }
 
 func invalidPersonaResponse() error {
@@ -103,27 +85,25 @@ func (s *Service) personaResourceRequest(ctx context.Context, cred realmSourceMa
 	if result.failure != nil {
 		return invalidPersonaResponse()
 	}
+	expectedStatus := http.StatusOK
+	switch operation {
+	case "createImageDirectUpload", "createAudioDirectUpload":
+		expectedStatus = http.StatusCreated
+	case "finalizeResource":
+		expectedStatus = http.StatusAccepted
+	}
 	switch result.status {
-	case http.StatusOK, http.StatusCreated, http.StatusAccepted:
+	case expectedStatus:
 	case http.StatusBadRequest, http.StatusUnprocessableEntity:
 		return status.Error(codes.InvalidArgument, "Review the selected Persona media and role.")
 	case http.StatusConflict:
-		if operation == "updateResource" {
-			// This operation has two disjoint 409s. Only the classification is
-			// public. Never pass through a Realm body, message or account id.
-			var conflict struct {
-				ReasonCode string `json:"reasonCode"`
-				Code       string `json:"code"`
-			}
-			if jsonstrict.RejectDuplicateKeys(result.body) != nil || json.Unmarshal(result.body, &conflict) != nil {
-				return invalidPersonaResponse()
-			}
-			if conflict.ReasonCode == "AUTH_ACCOUNT_CONTEXT_CHANGED" {
-				return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCOUNT_CHANGED)
-			}
-			if conflict.Code == "RESOURCE_ACCESS_VERSION_CONFLICT" {
-				return mediaAccessConflict()
-			}
+		// Expose the classification only, never the Realm response or owner.
+		var conflict struct{ ReasonCode string }
+		if jsonstrict.RejectDuplicateKeys(result.body) != nil || json.Unmarshal(result.body, &conflict) != nil {
+			return invalidPersonaResponse()
+		}
+		if conflict.ReasonCode == "AUTH_ACCOUNT_CONTEXT_CHANGED" {
+			return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCOUNT_CHANGED)
 		}
 		return mediaAccessConflict()
 	case http.StatusTooManyRequests:
@@ -135,8 +115,14 @@ func (s *Service) personaResourceRequest(ctx context.Context, cred realmSourceMa
 	default:
 		return invalidPersonaResponse()
 	}
-	if scanRealmBrokerResponseHeadersForCredentials(result.header) != nil || jsonstrict.RejectDuplicateKeys(result.body) != nil ||
-		json.Unmarshal(result.body, dest) != nil {
+	if scanRealmBrokerResponseHeadersForCredentials(result.header) != nil {
+		return invalidPersonaResponse()
+	}
+	if op.mediaUpload {
+		if jsonstrict.Decode(result.body, dest) != nil {
+			return invalidPersonaResponse()
+		}
+	} else if jsonstrict.RejectDuplicateKeys(result.body) != nil || json.Unmarshal(result.body, dest) != nil {
 		return invalidPersonaResponse()
 	}
 	if s.RevalidateRealmSourceMaterializationAccount(ctx, cred.lease) != nil {
@@ -145,18 +131,13 @@ func (s *Service) personaResourceRequest(ctx context.Context, cred realmSourceMa
 	return nil
 }
 
-func (s *Service) putPersonaMedia(ctx context.Context, upload personaUpload, mediaType string, data []byte) error {
-	target, err := url.Parse(upload.UploadURL)
+func (s *Service) putPersonaMedia(ctx context.Context, upload realmMediaUploadSession, data []byte) error {
 	unavailable := grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_REALM_UNAVAILABLE)
-	if err != nil || target.Scheme != "https" || target.Hostname() == "" || target.User != nil || target.Fragment != "" ||
-		target.RawQuery == "" || upload.Transport.Method != "PUT" || upload.Transport.BodyKind != "BINARY" || upload.Transport.ContentType != mediaType {
-		return unavailable
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, target.String(), bytes.NewReader(data))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, upload.UploadURL, bytes.NewReader(data))
 	if err != nil {
 		return unavailable
 	}
-	req.Header.Set("Content-Type", mediaType)
+	req.Header.Set("Content-Type", upload.Transport.ContentType)
 	// The signed upload receives bytes only. Never send Realm cookies or bearer.
 	client := &http.Client{Timeout: realmUnaryDefaultTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	if s.realmHTTP != nil {
@@ -177,10 +158,13 @@ func (s *Service) putPersonaMedia(ctx context.Context, upload personaUpload, med
 	return nil
 }
 
-// Bind the receipt to one Persona, one media role and the approved bytes.
-// A file prepared for another work cannot satisfy this request.
-func personaAssetBinding(personaID, role, digest string) string {
-	id := sha256.Sum256([]byte("nimi.persona-media/v1\x00" + personaID + "\x00" + role + "\x00" + digest))
+// An unclaimed upload belongs to the registered App and the reviewed edition.
+// Do not send the App subject, local path or session identity to Realm.
+func personaAssetBinding(app string, work personaWork, role, digest string) string {
+	id := sha256.Sum256([]byte(strings.Join([]string{
+		"nimi.persona-media/v2", app, work.ID, role, work.ContentHash,
+		strconv.FormatUint(uint64(*work.ContentRevision), 10), digest,
+	}, "\x00")))
 	return "persona-media:" + hex.EncodeToString(id[:])
 }
 
@@ -227,7 +211,8 @@ func (s *Service) capturePersonaWork(ctx context.Context, d LocalAppCallerDecisi
 
 func (w personaWork) declares(role, resourceID string) bool {
 	for _, r := range w.Profile.Assets.ResourceRefs {
-		if r.RefID == resourceID && (r.Kind == role && (r.Purpose == "" || r.Purpose == role) || r.Purpose == role && strings.EqualFold(r.Kind, mediaKind(role))) {
+		// For reference images, purpose can name a slot within that role.
+		if r.RefID == resourceID && (r.Kind == role && (role == "referenceImage" || r.Purpose == "" || r.Purpose == role) || r.Purpose == role && strings.EqualFold(r.Kind, mediaKind(role))) {
 			return true
 		}
 	}
@@ -237,13 +222,14 @@ func (w personaWork) declares(role, resourceID string) bool {
 func (r personaResource) receipt(role string) (*runtimev1.LocalAppPersonaMediaReceipt, error) {
 	invalid := invalidPersonaResponse()
 	ds := r.DeliveryStatus
+	canceled := ds.Upload != nil && ds.Upload.State == "CANCELED"
 	if !oneOfText(ds.State, "PROCESSING", "PUBLISHING", "READY", "REVOKING", "REVOKED", "FAILED", "UNAVAILABLE") ||
-		!oneOfText(r.Status, "READY", "PENDING", "FAILED") || !personaResourceID.MatchString(r.ID) {
+		!(oneOfText(r.Status, "READY", "PENDING", "FAILED") || r.Status == "DELETED" && canceled) || !mediaIdentifier.MatchString(r.ID) {
 		return nil, invalid
 	}
 	response := &runtimev1.LocalAppPersonaMediaReceipt{ResourceId: r.ID, Role: role, DeliveryAccess: r.DeliveryAccess, DeliveryState: ds.State, RevocationNotBefore: ds.RevocationNotBefore}
 	if ds.FailureCode != "" {
-		if !personaResourceID.MatchString(ds.FailureCode) {
+		if !mediaIdentifier.MatchString(ds.FailureCode) {
 			return nil, invalid
 		}
 		response.FailureCode = ds.FailureCode
@@ -255,10 +241,10 @@ func (r personaResource) receipt(role string) (*runtimev1.LocalAppPersonaMediaRe
 	}
 	hash, mime, size := r.HashSHA256, r.MimeType, r.SizeBytes
 	if u := ds.Upload; u != nil {
-		if u.State != "COMMITTED" && r.DeliveryAccess != "SIGNED" {
+		if u.State != "COMMITTED" && !canceled && r.DeliveryAccess != "SIGNED" {
 			return nil, invalid
 		}
-		if !oneOfText(u.State, "PREPARED", "QUEUED", "FREEZING", "PROCESSING", "COMMITTED", "FAILED", "CANCELED") {
+		if !mediaIdentifier.MatchString(u.RequestID) || !validUploadState(r.Status, ds.State, u.State) {
 			return nil, invalid
 		}
 		if _, err := time.Parse(time.RFC3339Nano, u.ExpiresAt); err != nil {
@@ -274,22 +260,38 @@ func (r personaResource) receipt(role string) (*runtimev1.LocalAppPersonaMediaRe
 			hash, mime, size = u.ExpectedHash, u.ExpectedMime, u.ExpectedSize
 		}
 	}
-	if !localAppPersonaHashPattern.MatchString(hash) || size <= 0 || size > 32<<20 || len(mime) > 128 || !strings.HasPrefix(mime, strings.ToLower(mediaKind(role))+"/") {
+	// Size is a fact about the Realm object, not a payload allowance.
+	limit := int64(32 << 20)
+	if role == "voiceSample" {
+		limit = 128 << 20
+	}
+	if !localAppPersonaHashPattern.MatchString(hash) || size <= 0 || size > limit || !mediaUploadMIME(mediaKind(role), mime) {
 		return nil, invalid
 	}
 	response.Sha256 = "sha256:" + hash
 	response.MediaType = mime
 	response.SizeBytes = uint32(size)
-	if ds.State == "READY" {
-		if ds.Upload != nil && ds.Upload.State != "COMMITTED" {
+	delivery, err := realmmedia.Decode(r.Delivery)
+	if err != nil {
+		return nil, invalid
+	}
+	if ds.State != "READY" {
+		if r.PublicationGeneration != nil || delivery != nil {
 			return nil, invalid
 		}
-		delivery, err := r.media()
-		if err != nil {
-			return nil, err
+		return response, nil
+	}
+	if r.Status != "READY" || ds.Upload != nil && ds.Upload.State != "COMMITTED" ||
+		r.PublicationGeneration == nil || *r.PublicationGeneration < 1 {
+		return nil, invalid
+	}
+	// Persona receipts confirm the intended rendition without disclosing URLs.
+	// A delivery included in an upload receipt must identify that very edition.
+	response.Ready = true
+	if delivery != nil {
+		if delivery.ResourceId != r.ID || delivery.ContentVersion != hash || delivery.PublicationGeneration != *r.PublicationGeneration {
+			return nil, invalid
 		}
-		// A voice preview is the only audio rendition a publication can use.
-		// Do not project either URL to an authoring client.
 		switch role {
 		case "voiceSample":
 			response.Ready = delivery.PreviewUrl != "" && delivery.PreviewUrl != delivery.OriginalUrl
@@ -298,55 +300,16 @@ func (r personaResource) receipt(role string) (*runtimev1.LocalAppPersonaMediaRe
 		default:
 			response.Ready = realmmedia.Image(delivery, "detail", 960) != nil
 		}
-		if response.Ready {
-			// realmmedia.Decode already checked a positive int32 generation.
-			// Never infer it from a content hash or a Persona revision.
-			response.PublicationGeneration = &delivery.PublicationGeneration
-		}
+	}
+	if response.Ready {
+		response.PublicationGeneration = r.PublicationGeneration
 	}
 	return response, nil
 }
 
-func (s *Service) getPersonaResource(ctx context.Context, cred realmSourceMaterializationCredentialLease, id string) (personaResource, error) {
-	var r personaResource
-	err := s.personaResourceRequest(ctx, cred, "getResource", realmUnaryRequestJSON{Path: map[string]any{"resourceId": id}}, &r)
-	return r, err
-}
-
-func personaUploadID(d LocalAppCallerDecision, r *runtimev1.StoreLocalAppPersonaMediaRequest) string {
-	key := sha256.Sum256([]byte(d.RegisteredAppSubject + "\x00" + r.PersonaCharacterId + "\x00" + r.Role + "\x00" + r.RequestId + "\x00" + r.Sha256))
+func personaUploadID(binding, requestID string) string {
+	key := sha256.Sum256([]byte(binding + "\x00" + requestID))
 	return "persona-" + hex.EncodeToString(key[:])
-}
-
-// Only an exact matching intent can recover a lost preparation response.
-// The list operation is internal. Never return a user's file library to an App.
-func (s *Service) findPersonaUpload(ctx context.Context, cred realmSourceMaterializationCredentialLease, ref, requestID string, current func() error) (string, error) {
-	query := map[string]any{"sourceRef": ref, "controllerKind": "ACCOUNT", "take": float64(50)}
-	for i := 0; i < 8; i++ {
-		if err := current(); err != nil {
-			return "", err
-		}
-		var page struct {
-			Items      []personaResource
-			NextCursor string
-		}
-		if err := s.personaResourceRequest(ctx, cred, "listResources", realmUnaryRequestJSON{Query: query}, &page); err != nil {
-			return "", err
-		}
-		if page.Items == nil || len(page.Items) > 50 || len(page.NextCursor) > 2048 {
-			return "", invalidPersonaResponse()
-		}
-		for _, entry := range page.Items {
-			if entry.SourceRef == ref && entry.DeliveryStatus.Upload != nil && entry.DeliveryStatus.Upload.RequestID == requestID && personaResourceID.MatchString(entry.ID) {
-				return entry.ID, nil
-			}
-		}
-		if page.NextCursor == "" {
-			return "", nil
-		}
-		query["cursor"] = page.NextCursor
-	}
-	return "", status.Error(codes.ResourceExhausted, "Too many upload intents for this file.")
 }
 
 // @nimi-authority: rule.nimi.runtime.protected-session.persona-media
@@ -360,41 +323,44 @@ func (s *Service) StoreOwnedPersonaMedia(ctx context.Context, d LocalAppCallerDe
 		kind, operation = "AUDIO", "createAudioDirectUpload"
 	}
 	hash := strings.TrimPrefix(req.Sha256, "sha256:")
-	requestID := personaUploadID(d, req)
-	ref := personaAssetBinding(req.PersonaCharacterId, req.Role, hash)
+	ref := personaAssetBinding(d.RegisteredAppSubject, work, req.Role, hash)
+	requestID := personaUploadID(ref, req.RequestId)
 	id := req.ResourceId
 	invalid := grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_REALM_CONFLICT)
-	prepare := func() (personaUpload, error) {
-		var upload personaUpload
+	prepare := func() (realmMediaUploadSession, error) {
+		var upload realmMediaUploadSession
 		if err := current(); err != nil {
 			return upload, err
 		}
-		body, _ := json.Marshal(map[string]any{"requestId": requestID, "mimeType": req.MediaType, "sizeBytes": req.SizeBytes, "hashSha256": hash, "deliveryAccess": "SIGNED", "controllerKind": "ACCOUNT", "sourceRef": ref, "label": "Persona " + req.Role})
+		body, _ := json.Marshal(map[string]any{"destination": map[string]string{"kind": "persona", "objectId": req.PersonaCharacterId, "purpose": req.Role}, "requestId": requestID, "mimeType": req.MediaType, "sizeBytes": req.SizeBytes, "hashSha256": hash, "deliveryAccess": "SIGNED", "controllerKind": "ACCOUNT", "sourceRef": ref, "label": "Persona " + req.Role})
 		if err := s.personaResourceRequest(ctx, cred, operation, realmUnaryRequestJSON{Body: body}, &upload); err != nil {
 			return upload, err
 		}
-		if upload.RequestID != requestID || !personaResourceID.MatchString(upload.ResourceID) || upload.Status != "PENDING" || upload.DeliveryAccess != "SIGNED" || upload.ResourceType != kind {
-			return upload, invalid
+		if !upload.validFor(requestID, kind, req.MediaType, "SIGNED") {
+			return upload, invalidPersonaResponse()
 		}
 		return upload, nil
 	}
-	if req.Action == "prepare" {
-		id, err = s.findPersonaUpload(ctx, cred, ref, requestID, current)
-		if err != nil {
-			return nil, err
+	var detail personaResource
+	lookup := func() error {
+		if err := current(); err != nil {
+			return err
 		}
-		if id == "" {
-			upload, err := prepare()
-			if err != nil {
-				return nil, err
-			}
-			id = upload.ResourceID
+		return s.personaResourceRequest(ctx, cred, "getResourceUpload", realmUnaryRequestJSON{Path: map[string]any{"requestId": requestID}}, &detail)
+	}
+	// A lost preparation reply can be recovered after restart by the exact
+	// request key. Only a confirmed miss on prepare can start a new intent.
+	err = lookup()
+	if req.Action == "prepare" && status.Code(err) == codes.NotFound {
+		upload, prepareErr := prepare()
+		if prepareErr != nil {
+			return nil, prepareErr
 		}
+		id = upload.ResourceID
+		err = lookup()
+	} else if req.Action == "prepare" {
+		id = detail.ID
 	}
-	if err := current(); err != nil {
-		return nil, err
-	}
-	detail, err := s.getPersonaResource(ctx, cred, id)
 	if err != nil {
 		return nil, err
 	}
@@ -413,15 +379,18 @@ func (s *Service) StoreOwnedPersonaMedia(ctx context.Context, d LocalAppCallerDe
 	if err := current(); err != nil {
 		return nil, err
 	}
-	// Observing a queued, processing, terminal or released upload has no
-	// effect. In particular, reconnection never triggers a second PUT.
-	if req.Action == "prepare" || req.Action == "status" || result.UploadState != "PREPARED" {
+	// Recovery never triggers another PUT or finalize. Realm owns the
+	// unclaimed-intent check when abandoning even a committed upload.
+	if req.Action == "prepare" || req.Action == "status" || result.UploadState == "CANCELED" {
 		return result, nil
 	}
-	if detail.Status != "PENDING" || detail.DeliveryAccess != "SIGNED" {
-		return nil, invalid
-	}
 	if req.Action != "cancel" {
+		if result.UploadState != "PREPARED" {
+			return result, nil
+		}
+		if detail.Status != "PENDING" || detail.DeliveryAccess != "SIGNED" {
+			return nil, invalid
+		}
 		deadline, _ := time.Parse(time.RFC3339Nano, result.ExpiresAt)
 		if !time.Now().Before(deadline) {
 			return nil, invalid
@@ -439,7 +408,7 @@ func (s *Service) StoreOwnedPersonaMedia(ctx context.Context, d LocalAppCallerDe
 		if err := current(); err != nil {
 			return nil, err
 		}
-		if err := s.putPersonaMedia(ctx, upload, req.MediaType, content); err != nil {
+		if err := s.putPersonaMedia(ctx, upload, content); err != nil {
 			return nil, err
 		}
 		result.PutConfirmed = true
@@ -453,7 +422,8 @@ func (s *Service) StoreOwnedPersonaMedia(ctx context.Context, d LocalAppCallerDe
 		if err := s.personaResourceRequest(ctx, cred, method, realmUnaryRequestJSON{Path: map[string]any{"resourceId": id}, Body: body}, &updated); err != nil {
 			return nil, err
 		}
-		if !matches(updated) {
+		if !matches(updated) || req.Action == "cancel" && updated.DeliveryStatus.Upload.State != "CANCELED" ||
+			req.Action == "finalize" && updated.DeliveryStatus.Upload.State == "PREPARED" {
 			return nil, invalid
 		}
 		result, err = updated.receipt(req.Role)

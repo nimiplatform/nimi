@@ -81,6 +81,18 @@ var AnswerPrimaryRuntimeConnectionOperation = OperationDescriptor{
 	successStatus:      201,
 }
 
+type PrepareRuntimeConflictDto interface {
+	isPrepareRuntimeConflictDto()
+}
+
+func (*AuthErrorDto) isPrepareRuntimeConflictDto() {}
+
+func (*PrepareRuntimeReasonDto) isPrepareRuntimeConflictDto() {}
+
+type PrepareRuntimeReasonDto struct {
+	ReasonCode string `json:"reasonCode"`
+}
+
 type PrimaryRuntimeBindingDto struct {
 	BindingId   string `json:"bindingId"`
 	DisplayName string `json:"displayName"`
@@ -123,6 +135,18 @@ type PrimaryRuntimeSnapshotDto struct {
 	AccountId  string                    `json:"accountId"`
 	Binding    *PrimaryRuntimeBindingDto `json:"binding"`
 	ServerTime string                    `json:"serverTime"`
+}
+
+type RuntimeAnswerConflictDto interface {
+	isRuntimeAnswerConflictDto()
+}
+
+func (*AuthErrorDto) isRuntimeAnswerConflictDto() {}
+
+func (*RuntimeAnswerReasonDto) isRuntimeAnswerConflictDto() {}
+
+type RuntimeAnswerReasonDto struct {
+	ReasonCode string `json:"reasonCode"`
 }
 
 type RuntimeClientContextDto struct {
@@ -237,4 +261,16 @@ type RuntimeControlHeartbeatResultDto struct {
 
 type RuntimeControlRegisterResultDto struct {
 	ControlSessionId string `json:"controlSessionId"`
+}
+
+type RuntimeHostConflictDto interface {
+	isRuntimeHostConflictDto()
+}
+
+func (*AuthErrorDto) isRuntimeHostConflictDto() {}
+
+func (*RuntimeUnavailableDto) isRuntimeHostConflictDto() {}
+
+type RuntimeUnavailableDto struct {
+	ReasonCode string `json:"reasonCode"`
 }

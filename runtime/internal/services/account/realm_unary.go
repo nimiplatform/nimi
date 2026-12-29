@@ -214,8 +214,17 @@ func (s *Service) InvokeRealmUnary(ctx context.Context, req *runtimev1.InvokeRea
 	}
 	var projected *runtimev1.InvokeRealmUnaryResponse
 	desktopWorldRead := desktopWorldSourceReadOperation(methodID)
-	if operation.mediaUpload && result.status >= http.StatusOK && result.status < http.StatusMultipleChoices {
-		projected = projectRealmMediaUpload(result, parsedRequest)
+	if (operation.mediaUpload || methodID == "getResourceUpload" || methodID == "finalizeResource" || methodID == "cancelResourceUpload") &&
+		result.status >= http.StatusOK && result.status < http.StatusMultipleChoices {
+		owner, current, live := s.AuthenticatedRuntimeSecurityContext(operationCtx)
+		if !live || current != generation {
+			return realmUnaryFailure(runtimev1.ReasonCode_PRINCIPAL_UNAUTHORIZED, runtimev1.AccountReasonCode_ACCOUNT_REASON_CODE_ACCOUNT_UNAVAILABLE, "Account changed during Realm request", http.StatusUnauthorized), nil
+		}
+		if operation.mediaUpload {
+			projected = projectRealmMediaUpload(methodID, result, parsedRequest)
+		} else {
+			projected = projectRealmUploadReceipt(methodID, result, parsedRequest, owner.GetAccountId())
+		}
 	} else if localAppOperation == LocalAppOperationPersonaDelete {
 		personaCharacterID, _ := parsedRequest.Path["personaCharacterId"].(string)
 		projected = projectLocalAppPersonaCharacterDeleteResponse(result, personaCharacterID)
