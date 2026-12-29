@@ -4,6 +4,11 @@
 
 ## Unreleased — 0.28.0 candidate
 
+### Personal inventory
+
+The PC prepares the first partner. Read `personal.inventory().preparation` during setup and
+refresh inventory on a personal watch baseline or `inventoryChanged`. The inventory remains read-only.
+
 ### World selection
 
 Use `realm.worldCore.list({ q, afterId, take })` to search eligible worlds in ascending ID order.

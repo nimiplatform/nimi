@@ -324,11 +324,16 @@ func TestTerminateAgentHardDeletesProjectionAndCognitionBank(t *testing.T) {
 	if memories, err := owner.ListMemories(ctx, targetBankRef, true); err != nil || len(memories) != 1 {
 		t.Fatalf("target Cognition bank precondition: memories=%+v err=%v", memories, err)
 	}
+	var changedAccount string
+	svc.personalPreinstall.notify = func(accountID string) { changedAccount = accountID }
 	if _, err := svc.TerminateAgent(ctx, &runtimev1.TerminateAgentRequest{
 		Context: testRuntimeAgentIdentityContext(runtimeSourceRef),
 		Reason:  "agent friend removed",
 	}); err != nil {
 		t.Fatalf("TerminateAgent: %v", err)
+	}
+	if changedAccount != testRuntimeAgentIdentityContext(runtimeSourceRef).OwnerUserId {
+		t.Fatalf("deletion notified wrong personal inventory: %q", changedAccount)
 	}
 	for i, id := range anchorIDs {
 		var anchors, turns int
@@ -653,6 +658,8 @@ func TestTerminateAgentResumesAfterOwnerDeleteAndRuntimeCommitFailure(t *testing
 		closeFirst()
 		t.Fatalf("install final Runtime delete failure: %v", err)
 	}
+	var changedAccount string
+	svc.personalPreinstall.notify = func(accountID string) { changedAccount = accountID }
 	if _, err := svc.TerminateAgent(ctx, &runtimev1.TerminateAgentRequest{Context: testRuntimeAgentIdentityContext(runtimeSourceRef), Reason: "exercise durable termination recovery"}); err == nil {
 		closeFirst()
 		t.Fatal("TerminateAgent must report the failed final Runtime transaction")
@@ -668,6 +675,16 @@ func TestTerminateAgentResumesAfterOwnerDeleteAndRuntimeCommitFailure(t *testing
 	if !svc.agentDurableTerminationFenced(localRef) {
 		closeFirst()
 		t.Fatal("partial cross-owner termination did not retain a durable Runtime fence")
+	}
+	if changedAccount != testRuntimeAgentIdentityContext(runtimeSourceRef).OwnerUserId {
+		closeFirst()
+		t.Fatal("the durable termination did not notify the partner's account")
+	}
+	inventory := personalInventory(t, svc, personalAgentDecision(1, changedAccount))
+	if len(inventory.References) != 1 || inventory.References[0].GetAgentHandle() != "" ||
+		inventory.References[0].GetLifecycleStatus() != runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_TERMINATING {
+		closeFirst()
+		t.Fatalf("pending deletion exposed a usable partner: %v", inventory)
 	}
 	if _, err := svc.cognitionMemoryStore.BindingForAgent(ctx, localRef); err == nil {
 		closeFirst()

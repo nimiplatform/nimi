@@ -140,6 +140,24 @@ func realmCharacterPublicAvatarAsset(kind, url string) map[string]any {
 	}
 }
 
+func publicCharacterRecord(t *testing.T, sourceRef RealmSourceMaterializationSourceRefV3) map[string]any {
+	t.Helper()
+	ref, err := realmSourceMaterializationSourceRefJSON(sourceRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var record map[string]any
+	if err := json.Unmarshal(raw, &record); err != nil {
+		t.Fatal(err)
+	}
+	record["visibility"] = "public"
+	return record
+}
+
 func realmCharacterPublicAvatarServer(
 	t *testing.T,
 	sourceRef RealmSourceMaterializationSourceRefV3,
@@ -160,12 +178,8 @@ func realmCharacterPublicAvatarServer(
 			if request.Header.Get("Authorization") != "Bearer access-1" {
 				t.Fatal("missing account authorization")
 			}
-			current, err := realmSourceMaterializationSourceRefJSON(sourceRef)
-			if err != nil {
-				t.Fatal(err)
-			}
 			response.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(response).Encode(current)
+			_ = json.NewEncoder(response).Encode(publicCharacterRecord(t, sourceRef))
 			return
 		}
 		if request.Method != http.MethodPost ||
@@ -216,7 +230,7 @@ func realmCharacterPublicAvatarTestSourceRef() RealmSourceMaterializationSourceR
 
 func TestPublicSourceRevisionResolutionKeepsIdentityAndPublicationGuards(t *testing.T) {
 	for _, kind := range []string{"worldCharacter", "personaCharacter"} {
-		for _, invalid := range []string{"", "world", "binding", "hash", "withdrawn", "race"} {
+		for _, invalid := range []string{"", "world", "binding", "hash", "private", "unlisted", "system", "unknown", "missing", "withdrawn", "race"} {
 			t.Run(kind+"/"+invalid, func(t *testing.T) {
 				pinned := realmCharacterPublicAvatarTestSourceRef()
 				pinned.Kind = kind
@@ -231,13 +245,7 @@ func TestPublicSourceRevisionResolutionKeepsIdentityAndPublicationGuards(t *test
 					calls++
 					w.Header().Set("Content-Type", "application/json")
 					if r.Method == http.MethodGet {
-						value, err := realmSourceMaterializationSourceRefJSON(current)
-						if err != nil {
-							t.Fatal(err)
-						}
-						raw, _ := json.Marshal(value)
-						var record map[string]any
-						_ = json.Unmarshal(raw, &record)
+						record := publicCharacterRecord(t, current)
 						switch invalid {
 						case "world":
 							record["worldId"] = "another-world"
@@ -249,6 +257,10 @@ func TestPublicSourceRevisionResolutionKeepsIdentityAndPublicationGuards(t *test
 							}
 						case "hash":
 							record["sourceHash"] = "invalid"
+						case "private", "unlisted", "system", "unknown":
+							record["visibility"] = invalid
+						case "missing":
+							delete(record, "visibility")
 						}
 						_ = json.NewEncoder(w).Encode(record)
 						return
@@ -278,6 +290,16 @@ func TestPublicSourceRevisionResolutionKeepsIdentityAndPublicationGuards(t *test
 				svc := newRealmUnaryHarnessService(t, server.URL)
 				completeLogin(t, svc)
 				avatar, err := svc.ResolveRealmCharacterPublicAvatar(context.Background(), "acct-1", pinned)
+				if invalid == "private" || invalid == "unlisted" || invalid == "system" {
+					if err != nil || avatar != nil || calls != 1 {
+						t.Fatalf("non-public avatar = %v, err = %v, requests = %d", avatar, err, calls)
+					}
+					intro, err := svc.ResolveRealmCharacterPublicIntroduction(t.Context(), "acct-1", pinned)
+					if err != nil || intro != nil || calls != 2 {
+						t.Fatalf("non-public introduction = %v, err = %v, requests = %d", intro, err, calls)
+					}
+					return
+				}
 				if invalid == "" && (err != nil || avatar == nil) {
 					t.Fatalf("current publication failed: %v", err)
 				}
@@ -287,7 +309,7 @@ func TestPublicSourceRevisionResolutionKeepsIdentityAndPublicationGuards(t *test
 				if pinned.SourceHash != strings.Repeat("a", 64) {
 					t.Fatal("pinned source changed")
 				}
-				if (invalid == "world" || invalid == "binding" || invalid == "hash") && calls != 1 {
+				if (invalid == "world" || invalid == "binding" || invalid == "hash" || invalid == "unknown" || invalid == "missing") && calls != 1 {
 					t.Fatal("invalid identity reached public card")
 				}
 			})

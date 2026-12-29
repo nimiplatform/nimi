@@ -338,6 +338,8 @@ message SessionOverviewDelta {
   repeated PendingAttentionRecord attention_items = 5;
   bool carrier_online = 6;
   string active_pc_carrier_app_id = 7;
+  // Re-read this account's personal inventory. No partner identifiers cross the stream.
+  optional bool inventory_changed = 8;
 }
 
 message SubscribeBrainSessionEventsRequest {

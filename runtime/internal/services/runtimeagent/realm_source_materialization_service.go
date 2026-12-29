@@ -47,7 +47,13 @@ func (s *Service) materializeRealmSource(ctx context.Context, request realmSourc
 	}
 
 	release := requestLocks.acquire(request.AccountID, request.RequestID)
-	defer release()
+	var notifyInventory bool
+	defer func() {
+		release()
+		if notifyInventory {
+			s.notifyPersonalInventoryChanged(request.AccountID)
+		}
+	}()
 	stage := "intent-digest"
 	report := func(code sourceMaterializationFailureCodeV3, cause error) {
 		reportRealmSourceMaterializationFailureV3(stage, code, request.RequestID, cause)
@@ -118,7 +124,12 @@ func (s *Service) materializeRealmSource(ctx context.Context, request realmSourc
 
 	fail := func(cause error) (*runtimev1.MaterializeRealmSourceResponse, error) {
 		code := sourceMaterializationV3FailureCode(cause)
-		if failureErr := repository.failAttempt(ctx, request.AccountID, request.RequestID, code, s.sourceMaterializationClock()().UTC()); failureErr != nil {
+		cleanupCtx := ctx
+		if request.initialPin {
+			// A cancelled session still owns cleanup of its durable attempt.
+			cleanupCtx = context.WithoutCancel(ctx)
+		}
+		if failureErr := repository.failAttempt(cleanupCtx, request.AccountID, request.RequestID, code, s.sourceMaterializationClock()().UTC()); failureErr != nil {
 			cause = errors.Join(cause, failureErr)
 			code = sourceMaterializationFailurePersistenceV3
 		}
@@ -256,6 +267,7 @@ func (s *Service) materializeRealmSource(ctx context.Context, request realmSourc
 		return fail(sourceMaterializationV3Error(sourceMaterializationFailurePersistenceV3, "prepare LocalAgent product: %v", err))
 	}
 	prepared = preparedProduct
+	prepared.initialPin = request.initialPin
 	sourceStatus = statusProjection
 	stage = "commit-guard"
 	if commitGuard == nil {
@@ -300,6 +312,7 @@ func (s *Service) materializeRealmSource(ctx context.Context, request realmSourc
 		return fail(sourceMaterializationV3Error(sourceMaterializationFailureAccountBindingV3, "account commit guard failed: %v", guardErr))
 	}
 	prepared.committed()
+	notifyInventory = !request.initialPin
 	if err := s.ingestPreparedSourceCognition(ctx, request.AccountID, prepared); err != nil {
 		s.logger.Warn("LocalAgent source Cognition ingestion unavailable", "local_agent_ref", localAgentRef, "error", err)
 	}

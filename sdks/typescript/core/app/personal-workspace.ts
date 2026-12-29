@@ -4,6 +4,7 @@ import type {
 import { RouteAndSubmitInputRequest, RouteAndSubmitOutcome, SplitOrRedirectInputRequest } from '../../core-generated/runtime-protobuf/runtime/v1/agent_session.js';
 import type { NimiLocalAppAgentHandle } from './local-app-agent-selector.js';
 import { projectRuntimeAgentLifecycle, runtimeEffectiveState } from './local-app-runtime-platform-configure.js';
+import { PersonalAgentPreparation } from '../../core-generated/runtime-protobuf/runtime/v1/agent_service.js';
 import { RoutePolicy } from '../../core-generated/runtime-protobuf/runtime/v1/ai.js';
 import { localAppProjectionError } from './local-app-runtime-platform-validation.js';
 
@@ -70,12 +71,14 @@ function inboxEvent({ seq, eventType, payloadJson }: BrainSessionEventEnvelope) 
 export function createPersonalWorkspaceClient(runtime: Reader) {
   return Object.freeze({
     async inventory(options?: ReadOptions) {
-      const { references, pinnedAgentBinding } = await runtime.listLocalAppAgentReferences({ personalOnly: true }, options);
+      const { references, pinnedAgentBinding, preparation } = await runtime.listLocalAppAgentReferences({ personalOnly: true }, options);
       const partners = references.map(({ agentHandle, agentBinding, displayName, avatarUrl, lifecycleStatus }) => ({
         agentBinding, displayName, avatarUrl: avatarUrl ?? null, lifecycleStatus: projectRuntimeAgentLifecycle(lifecycleStatus),
         agentHandle: agentHandle ? agentHandle as NimiLocalAppAgentHandle : null,
       }));
-      return { partners, pinnedAgentBinding };
+      return { partners, pinnedAgentBinding, preparation:
+        preparation === PersonalAgentPreparation.PREPARING ? 'preparing' as const :
+        preparation === PersonalAgentPreparation.UNAVAILABLE ? 'unavailable' as const : undefined };
     },
     async pin(agentHandle: NimiLocalAppAgentHandle | null, options?: ReadOptions) {
       return (await runtime.setPersonalAgentPin({ agentHandle: agentHandle ?? '' }, options)).pinnedAgentBinding;
@@ -187,6 +190,7 @@ export function createPersonalWorkspaceClient(runtime: Reader) {
       for await (const delta of stream) {
         const { fullBaseline, overviewSeq, removedWorkSessionRefs, upsertedSessions } = delta;
         yield { fullBaseline, overviewSeq, removedWorkSessionRefs, upsertedSessions: upsertedSessions.map(session),
+          ...(delta.inventoryChanged ? { inventoryChanged: true } : {}),
           attentionItems: delta.attentionItems.map(attention), carrierOnline: delta.carrierOnline };
       }
     },

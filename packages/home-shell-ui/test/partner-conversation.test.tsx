@@ -70,7 +70,7 @@ afterEach(() => {
 type Options = { visible?: boolean; first?: boolean; locale?: 'zh' | 'en' };
 function Chat({ visible = true, first, locale = 'en' }: Options) {
   const [draft, setDraft] = useState('My draft');
-  const [partner, setPartner] = useState(first ? { ...ada, agentBinding: null, agentHandle: null } : ada);
+  const [partner, setPartner] = useState(first ? character('a') : ada);
   return <PartnerConversation client={c.client as never} partners={{
     partners: [ada], target: null, status: 'ready', resolve: c.resolve,
   } as never} partner={partner as never} locale={locale} draft={draft} onDraft={setDraft}
@@ -426,6 +426,28 @@ it('keeps the one-time chat request when focus refreshes the same inventory', as
   expect(inventory).toHaveBeenCalledTimes(2);
   expect(handled).toHaveBeenCalledOnce();
   expect(c.conversation.send).not.toHaveBeenCalled();
+});
+
+it('opens the newly reported partner even when an older inventory lookup finishes late', async () => {
+  const client = portalClient(c, 'current-handle');
+  const old = Promise.withResolvers<Awaited<ReturnType<typeof client.personal.inventory>>>();
+  const empty = { partners: [], pinnedAgentBinding: '' };
+  const inventory = vi.fn(client.personal.inventory).mockResolvedValueOnce(empty).mockReturnValueOnce(old.promise);
+  client.personal.inventory = inventory;
+  const handled = vi.fn();
+  const render = (inventoryRevision: number) => act(async () => root.render(
+    <HomePartnerPanel client={client as never} scopeKey="account:pc" locale="en" onConnect={vi.fn()}
+      work={{ inventoryRevision, sessions: [], attentionItems: [], carrierOnline: true }}
+      connecting={false} chatRequest="a" onRequestHandled={handled} />,
+  ));
+  await render(1);
+  expect(inventory).toHaveBeenCalledTimes(2);
+  await render(2);
+  await act(async () => vi.dynamicImportSettled());
+  await act(async () => old.resolve(empty));
+  expect(c.conversation.open).toHaveBeenCalledExactlyOnceWith({ agentHandle: 'current-handle' });
+  expect(handled).toHaveBeenCalledOnce();
+  expect(host.textContent).not.toContain('Check the original partner');
 });
 
 it('does not share a pending chat lookup across connections', async () => {

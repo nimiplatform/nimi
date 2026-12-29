@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
@@ -18,21 +19,25 @@ type realmCharacterPublicAvatarResolver interface {
 	) (*string, error)
 }
 
+const localAppAgentMissingAvatarTTL = 30 * time.Second
+
 type localAppAgentAvatarCacheKey struct {
+	accountID     string
 	localAgentRef string
 	sourceHash    string
 }
 
+type localAppAgentAvatarCacheEntry struct {
+	avatarURL    string
+	missingUntil time.Time
+}
+
 type localAppAgentAvatarLookup struct {
+	notify    bool
 	done      chan struct{}
 	avatarURL string
 	hasURL    bool
 	err       error
-}
-
-type localAppAgentDisplayAvatarCacheKey struct {
-	localAgentRef string
-	sourceHash    string
 }
 
 type localAppAgentDisplayAvatarCacheEntry struct {
@@ -111,6 +116,7 @@ func (s *Service) listOwnedLocalAgents(ctx context.Context, accountID string, in
 			accountID,
 			agents[index].LocalAgentID,
 			sourceHashes[agents[index].LocalAgentID],
+			includeInactive,
 		)
 		if err != nil {
 			agents[index].AvatarURL = nil
@@ -174,14 +180,15 @@ func (s *Service) pruneLocalAppAgentDisplayAvatarCache() {
 	defer s.localAppAgentDisplayAvatarCacheMu.Unlock()
 	for key := range s.localAppAgentDisplayAvatarCache {
 		entry := s.agents[key.localAgentRef]
-		if entry == nil || localAppAgentCurrentSourceHash(entry.Agent) != key.sourceHash {
+		if entry == nil || entry.Agent.GetOwnerUserId() != key.accountID || localAppAgentCurrentSourceHash(entry.Agent) != key.sourceHash {
 			delete(s.localAppAgentDisplayAvatarCache, key)
 		}
 	}
 }
 
-func (s *Service) localAppAgentDisplayAvatarURL(ctx context.Context, accountID, localAgentRef, sourceHash string) (*string, error) {
-	key := localAppAgentDisplayAvatarCacheKey{
+func (s *Service) localAppAgentDisplayAvatarURL(ctx context.Context, accountID, localAgentRef, sourceHash string, personal bool) (*string, error) {
+	key := localAppAgentAvatarCacheKey{
+		accountID:     accountID,
 		localAgentRef: strings.TrimSpace(localAgentRef),
 		sourceHash:    strings.TrimSpace(sourceHash),
 	}
@@ -190,13 +197,13 @@ func (s *Service) localAppAgentDisplayAvatarURL(ctx context.Context, accountID, 
 		if err != nil {
 			return nil, err
 		}
-		return s.resolvePreparedLocalAppAgentDisplayAvatar(ctx, accountID, localAgentRef, entry)
+		return s.resolvePreparedLocalAppAgentDisplayAvatar(ctx, accountID, localAgentRef, entry, personal)
 	}
 
 	s.localAppAgentDisplayAvatarCacheMu.Lock()
 	if cached, ok := s.localAppAgentDisplayAvatarCache[key]; ok {
 		s.localAppAgentDisplayAvatarCacheMu.Unlock()
-		return s.resolvePreparedLocalAppAgentDisplayAvatar(ctx, accountID, localAgentRef, cached)
+		return s.resolvePreparedLocalAppAgentDisplayAvatar(ctx, accountID, localAgentRef, cached, personal)
 	}
 	if lookup, ok := s.localAppAgentDisplayAvatarLookups[key]; ok {
 		s.localAppAgentDisplayAvatarCacheMu.Unlock()
@@ -205,16 +212,16 @@ func (s *Service) localAppAgentDisplayAvatarURL(ctx context.Context, accountID, 
 			if lookup.err != nil {
 				return nil, lookup.err
 			}
-			return s.resolvePreparedLocalAppAgentDisplayAvatar(ctx, accountID, localAgentRef, lookup.entry)
+			return s.resolvePreparedLocalAppAgentDisplayAvatar(ctx, accountID, localAgentRef, lookup.entry, personal)
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}
 	}
 	if s.localAppAgentDisplayAvatarCache == nil {
-		s.localAppAgentDisplayAvatarCache = make(map[localAppAgentDisplayAvatarCacheKey]localAppAgentDisplayAvatarCacheEntry)
+		s.localAppAgentDisplayAvatarCache = make(map[localAppAgentAvatarCacheKey]localAppAgentDisplayAvatarCacheEntry)
 	}
 	if s.localAppAgentDisplayAvatarLookups == nil {
-		s.localAppAgentDisplayAvatarLookups = make(map[localAppAgentDisplayAvatarCacheKey]*localAppAgentDisplayAvatarLookup)
+		s.localAppAgentDisplayAvatarLookups = make(map[localAppAgentAvatarCacheKey]*localAppAgentDisplayAvatarLookup)
 	}
 	lookup := &localAppAgentDisplayAvatarLookup{done: make(chan struct{})}
 	s.localAppAgentDisplayAvatarLookups[key] = lookup
@@ -227,7 +234,8 @@ func (s *Service) localAppAgentDisplayAvatarURL(ctx context.Context, accountID, 
 	s.mu.RLock()
 	currentSourceHashMatches := false
 	if currentAgentEntry := s.agents[key.localAgentRef]; currentAgentEntry != nil {
-		currentSourceHashMatches = localAppAgentCurrentSourceHash(currentAgentEntry.Agent) == key.sourceHash
+		currentSourceHashMatches = currentAgentEntry.Agent.GetOwnerUserId() == accountID &&
+			localAppAgentCurrentSourceHash(currentAgentEntry.Agent) == key.sourceHash
 	}
 	s.localAppAgentDisplayAvatarCacheMu.Lock()
 	delete(s.localAppAgentDisplayAvatarLookups, key)
@@ -246,7 +254,7 @@ func (s *Service) localAppAgentDisplayAvatarURL(ctx context.Context, accountID, 
 	if err != nil {
 		return nil, err
 	}
-	return s.resolvePreparedLocalAppAgentDisplayAvatar(ctx, accountID, localAgentRef, lookup.entry)
+	return s.resolvePreparedLocalAppAgentDisplayAvatar(ctx, accountID, localAgentRef, lookup.entry, personal)
 }
 
 func (s *Service) resolvePreparedLocalAppAgentDisplayAvatar(
@@ -254,6 +262,7 @@ func (s *Service) resolvePreparedLocalAppAgentDisplayAvatar(
 	accountID string,
 	localAgentRef string,
 	entry localAppAgentDisplayAvatarCacheEntry,
+	personal bool,
 ) (*string, error) {
 	if entry.hasURL {
 		avatarURL := entry.avatarURL
@@ -267,6 +276,7 @@ func (s *Service) resolvePreparedLocalAppAgentDisplayAvatar(
 		accountID,
 		localAgentRef,
 		entry.publicSourceRef,
+		personal,
 	)
 }
 
@@ -335,18 +345,31 @@ func (s *Service) resolveLocalAppRealmCharacterPublicAvatar(
 	accountID string,
 	localAgentRef string,
 	sourceRef accountservice.RealmSourceMaterializationSourceRefV3,
+	personal bool,
 ) (*string, error) {
 	key := localAppAgentAvatarCacheKey{
+		accountID:     accountID,
 		localAgentRef: localAgentRef,
 		sourceHash:    sourceRef.SourceHash,
 	}
 	s.localAppAgentAvatarCacheMu.Lock()
 	if cached, ok := s.localAppAgentAvatarCache[key]; ok {
-		s.localAppAgentAvatarCacheMu.Unlock()
-		avatarURL := cached
-		return &avatarURL, nil
+		if cached.avatarURL != "" {
+			s.localAppAgentAvatarCacheMu.Unlock()
+			return &cached.avatarURL, nil
+		}
+		if time.Now().Before(cached.missingUntil) {
+			s.localAppAgentAvatarCacheMu.Unlock()
+			return nil, nil
+		}
+		delete(s.localAppAgentAvatarCache, key)
 	}
 	if lookup, ok := s.localAppAgentAvatarLookups[key]; ok {
+		if personal {
+			lookup.notify = true
+			s.localAppAgentAvatarCacheMu.Unlock()
+			return nil, nil
+		}
 		s.localAppAgentAvatarCacheMu.Unlock()
 		select {
 		case <-lookup.done:
@@ -363,45 +386,71 @@ func (s *Service) resolveLocalAppRealmCharacterPublicAvatar(
 		}
 	}
 	if s.localAppAgentAvatarCache == nil {
-		s.localAppAgentAvatarCache = make(map[localAppAgentAvatarCacheKey]string)
+		s.localAppAgentAvatarCache = make(map[localAppAgentAvatarCacheKey]localAppAgentAvatarCacheEntry)
 	}
 	if s.localAppAgentAvatarLookups == nil {
 		s.localAppAgentAvatarLookups = make(map[localAppAgentAvatarCacheKey]*localAppAgentAvatarLookup)
 	}
-	lookup := &localAppAgentAvatarLookup{done: make(chan struct{})}
+	lookup := &localAppAgentAvatarLookup{done: make(chan struct{}), notify: personal}
 	s.localAppAgentAvatarLookups[key] = lookup
 	s.localAppAgentAvatarCacheMu.Unlock()
 
-	publicAvatarURL, err := s.realmCharacterPublicAvatar.ResolveRealmCharacterPublicAvatar(
-		ctx,
-		accountID,
-		sourceRef,
-	)
-	if err == nil && publicAvatarURL != nil {
-		err = validateSourceMaterializationStableExternalURI(
-			*publicAvatarURL,
-			"$.worldPublic.characterSource.media.avatar",
+	// Only the personal feed can notify the consumer when missing artwork arrives.
+	resolve := func(ctx context.Context) {
+		publicAvatarURL, err := s.realmCharacterPublicAvatar.ResolveRealmCharacterPublicAvatar(
+			ctx,
+			accountID,
+			sourceRef,
 		)
-		if err == nil {
-			lookup.avatarURL = *publicAvatarURL
-			lookup.hasURL = true
-		}
-	}
-	lookup.err = err
-
-	s.localAppAgentAvatarCacheMu.Lock()
-	delete(s.localAppAgentAvatarLookups, key)
-	if lookup.hasURL {
-		for cachedKey := range s.localAppAgentAvatarCache {
-			if cachedKey.localAgentRef == localAgentRef && cachedKey != key {
-				delete(s.localAppAgentAvatarCache, cachedKey)
+		if err == nil && publicAvatarURL != nil {
+			err = validateSourceMaterializationStableExternalURI(
+				*publicAvatarURL,
+				"$.worldPublic.characterSource.media.avatar",
+			)
+			if err == nil {
+				lookup.avatarURL = *publicAvatarURL
+				lookup.hasURL = true
 			}
 		}
-		s.localAppAgentAvatarCache[key] = lookup.avatarURL
-	}
-	close(lookup.done)
-	s.localAppAgentAvatarCacheMu.Unlock()
+		lookup.err = err
 
+		s.mu.RLock()
+		entry := s.agents[localAgentRef]
+		current := entry != nil && entry.Agent.GetOwnerUserId() == accountID &&
+			localAppAgentCurrentSourceHash(entry.Agent) == key.sourceHash && !s.accountTerminationFencedLocked(accountID)
+		s.localAppAgentAvatarCacheMu.Lock()
+		delete(s.localAppAgentAvatarLookups, key)
+		if err == nil && current {
+			for cachedKey := range s.localAppAgentAvatarCache {
+				if cachedKey.localAgentRef == localAgentRef && cachedKey != key {
+					delete(s.localAppAgentAvatarCache, cachedKey)
+				}
+			}
+			cached := localAppAgentAvatarCacheEntry{avatarURL: lookup.avatarURL}
+			if !lookup.hasURL {
+				// Publication can gain artwork without changing the pinned source.
+				cached.missingUntil = time.Now().Add(localAppAgentMissingAvatarTTL)
+			}
+			s.localAppAgentAvatarCache[key] = cached
+		}
+		notify := current && lookup.hasURL && lookup.notify
+		close(lookup.done)
+		s.localAppAgentAvatarCacheMu.Unlock()
+		s.mu.RUnlock()
+		if notify {
+			s.notifyPersonalInventoryChanged(accountID)
+		}
+	}
+	if personal {
+		if !s.startAgentSourceWork(resolve) {
+			s.localAppAgentAvatarCacheMu.Lock()
+			delete(s.localAppAgentAvatarLookups, key)
+			close(lookup.done)
+			s.localAppAgentAvatarCacheMu.Unlock()
+		}
+		return nil, nil
+	}
+	resolve(ctx)
 	if lookup.err != nil {
 		return nil, lookup.err
 	}

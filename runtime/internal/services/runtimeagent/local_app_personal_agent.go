@@ -33,7 +33,7 @@ func (s *Service) partnerLifecycleLocked(agent *runtimev1.LocalAgentRecord) runt
 }
 
 func (s *Service) populatePersonalAgentInventory(ctx context.Context, initial accountservice.LocalAppCallerDecision, inventory []accountservice.LocalAgentOwnerProjection, response *runtimev1.ListLocalAppAgentReferencesResponse) error {
-	// Avatar resolution may have crossed a session or lifecycle change.
+	// Revalidate personal scope before publishing an account's preference.
 	decision, err := s.revalidateLocalAppAgentScope(ctx, localappop.IngressAgentReferenceList, initial)
 	if err != nil {
 		return err
@@ -51,6 +51,11 @@ func (s *Service) populatePersonalAgentInventory(ctx context.Context, initial ac
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		// Only an absent row means the account has never chosen a pin.
+		p := &s.personalPreinstall
+		if len(inventory) == 0 && p.session.AccountID == decision.AccountID && p.session.Generation == decision.AccountGeneration &&
+			p.state != runtimev1.PersonalAgentPreparation_PERSONAL_AGENT_PREPARATION_UNSPECIFIED {
+			response.Preparation = p.state.Enum()
+		}
 	case err != nil:
 		return localAppConversationOwnerUnavailable()
 	default:
@@ -98,33 +103,47 @@ func (s *Service) SetPersonalAgentPin(ctx context.Context, req *runtimev1.SetPer
 		ref = resolved.identity.LocalAgentRef
 		binding = MintLocalAppAgentBinding(decision, ref)
 	}
+	changed, err := s.storePersonalAgentPin(ctx, decision, ref)
+	if err != nil {
+		return nil, err
+	}
+	if changed {
+		s.notifyPersonalInventoryChanged(decision.AccountID)
+	}
+	return &runtimev1.SetPersonalAgentPinResponse{PinnedAgentBinding: binding}, nil
+}
+
+func (s *Service) storePersonalAgentPin(ctx context.Context, decision accountservice.LocalAppCallerDecision, ref string) (bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.accountTerminationFencedLocked(decision.AccountID) {
-		return nil, localAppAgentAccessDenied()
+		return false, localAppAgentAccessDenied()
 	}
 	if ref != "" {
 		entry := s.agents[ref]
 		if entry == nil || entry.Agent.GetOwnerUserId() != decision.AccountID || s.partnerLifecycleLocked(entry.Agent) != runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_ACTIVE {
-			return nil, localAppAgentAccessDenied()
+			return false, localAppAgentAccessDenied()
 		}
 	}
+	var changed bool
 	err := s.commitLocalAppOwnerMutation(ctx, localappop.IngressPersonalAgentPin, decision, func(current context.Context) error {
 		scope, ok := authorizedLocalAppAgentDecision(current, decision.Operation)
 		if !ok || !hasPersonalAgentScope(scope) || scope.AccountGeneration != decision.AccountGeneration {
 			return localAppAgentAccessDenied()
 		}
 		return s.backend.WriteTx(current, func(tx *sql.Tx) error {
-			_, err := tx.ExecContext(current, `INSERT INTO runtime_local_agent_meta(key, value) VALUES (?, ?)
-				ON CONFLICT(key) DO UPDATE SET value=excluded.value`, personalAgentPinKey(decision.AccountID), ref)
+			result, err := tx.ExecContext(current, `INSERT INTO runtime_local_agent_meta(key, value) VALUES (?, ?)
+				ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE value<>excluded.value`, personalAgentPinKey(decision.AccountID), ref)
 			if err != nil {
 				return localAppConversationOwnerUnavailable()
 			}
+			count, err := result.RowsAffected()
+			if err != nil {
+				return localAppConversationOwnerUnavailable()
+			}
+			changed = count != 0
 			return nil
 		})
 	})
-	if err != nil {
-		return nil, err
-	}
-	return &runtimev1.SetPersonalAgentPinResponse{PinnedAgentBinding: binding}, nil
+	return changed, err
 }

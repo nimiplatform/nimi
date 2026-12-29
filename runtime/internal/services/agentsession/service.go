@@ -1568,28 +1568,42 @@ func (s *Service) dispatchOverviewChange(accountID string, upserted, removed []*
 			}
 			sub.attention = attention
 		}
-		s.mu.Lock()
-		sub.seq++
-		seq := sub.seq
-		s.mu.Unlock()
 		delta := &runtimev1.SessionOverviewDelta{
-			OverviewSeq:            seq,
-			FullBaseline:           false,
-			UpsertedSessions:       visibleSessions,
-			RemovedWorkSessionRefs: visibleRemoved,
-			AttentionItems:         sub.attention,
+			UpsertedSessions: visibleSessions, RemovedWorkSessionRefs: visibleRemoved,
 		}
 		if !sub.personalOnly {
 			delta.CarrierOnline = carrierOnline
 			delta.ActivePcCarrierAppId = activePCCarrierAppID
 		}
+		sub.enqueueOverview(delta)
+	}
+}
+
+// NotifyPersonalInventoryChanged reuses the personal feed, without scanning tasks
+// or disclosing the account's inventory to other session readers.
+func (s *Service) NotifyPersonalInventoryChanged(accountID string) {
+	s.overviewMu.Lock()
+	defer s.overviewMu.Unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for sub := range s.overviewSubscribers {
+		if sub.personalOnly && sub.accountID == accountID {
+			sub.enqueueOverview(&runtimev1.SessionOverviewDelta{InventoryChanged: proto.Bool(true)})
+		}
+	}
+}
+
+// Both publishers hold overviewMu, including while assigning the stream sequence.
+func (sub *overviewSubscriber) enqueueOverview(delta *runtimev1.SessionOverviewDelta) {
+	sub.seq++
+	delta.OverviewSeq = sub.seq
+	delta.AttentionItems = sub.attention
+	select {
+	case sub.ch <- delta:
+	default:
 		select {
-		case sub.ch <- delta:
+		case sub.overflow <- struct{}{}:
 		default:
-			select {
-			case sub.overflow <- struct{}{}:
-			default:
-			}
 		}
 	}
 }

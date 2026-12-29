@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PersonalClient } from './use-home-partners.js';
 
 export type PersonalSession = Awaited<ReturnType<PersonalClient['list']>>['items'][number];
@@ -9,6 +9,7 @@ type Overview<S, A> = {
   sessions: readonly S[];
   attentionItems: A[];
   carrierOnline: boolean;
+  inventoryRevision?: number;
   retry?: () => void;
 };
 export type HomeWorkOverview = Overview<PersonalSession, Delta['attentionItems'][number]>;
@@ -34,6 +35,7 @@ export function useHomeSessionFeed<S extends SessionRef, A extends SessionRef>(
 ) {
   const [current, setCurrent] = useState<{ watch: typeof watch; work: Overview<S, A> }>();
   const [revision, setRevision] = useState(0);
+  const inventoryRevision = useRef(0);
   useEffect(() => {
     setCurrent(undefined);
     if (!watch) return;
@@ -56,12 +58,14 @@ export function useHomeSessionFeed<S extends SessionRef, A extends SessionRef>(
           baselineAt ??= performance.now();
           sessions.clear();
         }
+        if (delta.fullBaseline || delta.inventoryChanged) inventoryRevision.current++;
         for (const id of delta.removedWorkSessionRefs) sessions.delete(id);
         for (const item of delta.upsertedSessions) {
           if (includes(item)) sessions.set(item.workSessionRef, item);
           else sessions.delete(item.workSessionRef);
         }
         setCurrent({ watch, work: {
+          inventoryRevision: inventoryRevision.current,
           sessions: [...sessions.values()], carrierOnline: delta.carrierOnline,
           attentionItems: delta.attentionItems.filter(item => sessions.has(item.workSessionRef)),
         } });

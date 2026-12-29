@@ -27,7 +27,7 @@ type RealmCharacterPublicIntroduction struct {
 // @nimi-authority: rule.nimi.runtime.agent-participation.agent-introduction
 func (s *Service) ResolveRealmCharacterPublicIntroduction(ctx context.Context, accountID string, sourceRef RealmSourceMaterializationSourceRefV3) (*RealmCharacterPublicIntroduction, error) {
 	source, err := s.resolveRealmCharacterPublicSource(ctx, accountID, sourceRef)
-	if err != nil {
+	if err != nil || source == nil {
 		return nil, err
 	}
 	result := &RealmCharacterPublicIntroduction{WorldName: source.WorldName, Role: source.Role, Topics: source.Topics}

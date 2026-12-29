@@ -77,7 +77,7 @@ Leave the repository variable `VITE_NIMI_RUNTIME_HOME_CLIENT_ID` unset until Rea
 
 Before enabling personal Home, deploy Realm support for first-party App authorization. Merge Registry validation and test changes first. In a separate Registry PR, a human maintainer reviews the product name and Web source, records the decision and includes the regenerated [Realm snapshot](https://github.com/nimiplatform/nimi-app-registry#remote-application-sources). Once published, check the [Home registration](https://realm.nimi.ai/api/auth/runtime-clients/nimiplatform.runtime-manager.home) and [manager registration](https://realm.nimi.ai/api/auth/runtime-clients/nimiplatform.runtime-manager.web) against those roles and callbacks. The owner still confirms personal access on the PC. A Pages preview cannot grant that access.
 
-For first use, set the public repository variable `NIMI_HOME_CHARACTER_SOURCE` to the complete JSON `sourceRef` returned by Realm for the reviewed, public and connectable nimi character. The Web, Windows and production macOS builds pass this value to `VITE_NIMI_HOME_CHARACTER_SOURCE`. Verify the original world, character and published revision before rebuilding both clients. A missing source leaves character selection available but blocks first use of nimi.
+The PC resolves the published Nimi character in OASIS on first use. Check that the primary PC can see and acquire that character. Updating the character does not require a portal rebuild.
 
 ## CI Release & Rollback Workflow
 

@@ -208,6 +208,16 @@ units:
     relations:
       - type: applies_to
         target: definition.nimi.runtime.agent-service.local-agent-materialization-plane
+  - id: rule.nimi.runtime.agent-service.initial-partner
+    kind: rule
+    title: One ordinary Nimi partner at first online use
+    modality: must
+    statement: On restoration, login or return to online access the PC may preinstall only the public WorldCharacter OASIS:nimi bound to WorldEntity OASIS:nimi in OASIS. It resolves the current revision and verifies a normal Realm Packet V3. Creation and the initial pin commit together only while the same account generation is active, the host has no non-terminated partner for that account and no pin record exists. An explicit clear counts as a choice. Automated setup never invokes a model, starts autonomous life, contacts anyone, downloads a model or submits work.
+    condition: When the PC account first has online access without a prior choice.
+    failure: Leave user choices and existing snapshots intact, discard any uncommitted installation and expose unavailability without blocking Home.
+    relations:
+      - type: applies_to
+        target: definition.nimi.runtime.agent-service.local-agent-materialization-plane
   - id: rule.nimi.runtime.agent-service.r054
     kind: rule
     title: LocalAgent termination removes the complete local projection

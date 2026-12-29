@@ -960,6 +960,12 @@ export interface SessionOverviewDelta {
      * @generated from protobuf field: string active_pc_carrier_app_id = 7
      */
     activePcCarrierAppId: string;
+    /**
+     * Re-read this account's personal inventory. No partner identifiers cross the stream.
+     *
+     * @generated from protobuf field: optional bool inventory_changed = 8
+     */
+    inventoryChanged?: boolean;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.SubscribeBrainSessionEventsRequest
@@ -4549,7 +4555,8 @@ class SessionOverviewDelta$Type extends MessageType<SessionOverviewDelta> {
             { no: 4, name: "removed_work_session_refs", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
             { no: 5, name: "attention_items", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => PendingAttentionRecord },
             { no: 6, name: "carrier_online", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 7, name: "active_pc_carrier_app_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 7, name: "active_pc_carrier_app_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 8, name: "inventory_changed", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<SessionOverviewDelta>): SessionOverviewDelta {
@@ -4591,6 +4598,9 @@ class SessionOverviewDelta$Type extends MessageType<SessionOverviewDelta> {
                 case /* string active_pc_carrier_app_id */ 7:
                     message.activePcCarrierAppId = reader.string();
                     break;
+                case /* optional bool inventory_changed */ 8:
+                    message.inventoryChanged = reader.bool();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -4624,6 +4634,9 @@ class SessionOverviewDelta$Type extends MessageType<SessionOverviewDelta> {
         /* string active_pc_carrier_app_id = 7; */
         if (message.activePcCarrierAppId !== "")
             writer.tag(7, WireType.LengthDelimited).string(message.activePcCarrierAppId);
+        /* optional bool inventory_changed = 8; */
+        if (message.inventoryChanged !== undefined)
+            writer.tag(8, WireType.Varint).bool(message.inventoryChanged);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

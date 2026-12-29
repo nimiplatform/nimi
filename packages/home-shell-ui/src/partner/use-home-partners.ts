@@ -13,7 +13,7 @@ export type HomePartner = Partner | {
   displayName: string;
   avatarUrl: string | null;
   lifecycleStatus: 'available';
-  sourceRef?: Source['sourceRef'];
+  sourceRef: Source['sourceRef'];
 };
 export type ActiveHomePartner = Partner & { agentHandle: NimiLocalAppAgentHandle };
 export type HomePartnerState = ReturnType<typeof useHomePartners>;
@@ -24,23 +24,15 @@ function choiceOf(partner: HomePartner | null) {
   return partner?.agentBinding != null ? partner.agentBinding : partner;
 }
 
-// Only Home preselects nimi. An official release supplies the complete Realm
-// source reference, including world and revision. Never match a display name.
-const nimi = { agentHandle: null, agentBinding: null, displayName: 'nimi', avatarUrl: null, lifecycleStatus: 'available' } satisfies HomePartner;
-function officialSource(): Source['sourceRef'] | undefined {
-  const ref = import.meta.env?.VITE_NIMI_HOME_CHARACTER_SOURCE;
-  if (!ref) return;
-  try { return JSON.parse(ref); } catch { return; }
-}
-
-export function useHomePartners({ client, scopeKey, draftActive, visible = true, initialDraftTarget }: {
+export function useHomePartners({ client, scopeKey, draftActive, visible = true, inventoryRevision, initialDraftTarget }: {
   client: HomePartnerClient | null;
   scopeKey: string;
   draftActive: boolean;
   initialDraftTarget?: ReturnType<typeof choiceOf>;
   visible?: boolean;
+  inventoryRevision?: number;
 }) {
-  const [inventory, setInventory] = useState<Inventory & { nimiBinding?: string; selected?: ReturnType<typeof choiceOf> }>();
+  const [inventory, setInventory] = useState<Inventory & { selected?: ReturnType<typeof choiceOf> }>();
   const [failed, setFailed] = useState(false);
   const [draftTarget, setDraftTarget] = useState<ReturnType<typeof choiceOf> | undefined>(initialDraftTarget);
   const active = useRef(client);
@@ -50,21 +42,16 @@ export function useHomePartners({ client, scopeKey, draftActive, visible = true,
     if (!personal || !client) return;
     // Focus and a pending chat lookup must observe the same inventory read.
     if (pending.current) return pending.current;
-    const read: InventoryRead = personal.inventory().then(async result => {
+    const read: InventoryRead = personal.inventory().then(result => {
       if (pending.current !== read) return;
-      // Another terminal may already have opened nimi's main conversation.
-      // Exact lookup is read-only. A catalog outage must not hide the inventory.
-      let nimiBinding: string | undefined;
-      const sourceRef = officialSource();
-      if (sourceRef && result.pinnedAgentBinding === undefined && result.partners.length) {
-        const exact = await client.agents.listCharacters({ sourceRef }).catch(() => null);
-        nimiBinding = exact?.items[0]?.existingPartner?.agentBinding;
-      }
-      if (pending.current !== read) return;
-      setInventory(previous => ({
-        ...result, nimiBinding,
-        selected: previous?.pinnedAgentBinding === result.pinnedAgentBinding ? previous?.selected : undefined,
-      }));
+      setInventory(previous => {
+        // A first-use pin must not displace a character chosen while the PC was preparing.
+        const initialPin = previous?.pinnedAgentBinding === undefined && !previous?.partners.length && result.pinnedAgentBinding;
+        return {
+          ...result,
+          selected: initialPin || previous?.pinnedAgentBinding === result.pinnedAgentBinding ? previous?.selected : undefined,
+        };
+      });
       setFailed(false);
       return result.partners;
     }).catch(() => {
@@ -97,7 +84,7 @@ export function useHomePartners({ client, scopeKey, draftActive, visible = true,
       pending.current = null;
       window.removeEventListener('focus', resume);
     };
-  }, [personal, refresh, scopeKey, visible]);
+  }, [personal, refresh, scopeKey, visible, inventoryRevision]);
 
   const partners = inventory?.partners ?? [];
   const pinnedAgentBinding = inventory?.pinnedAgentBinding;
@@ -106,15 +93,11 @@ export function useHomePartners({ client, scopeKey, draftActive, visible = true,
     if (typeof choice !== 'string') return choice;
     return partners.find(item => item.agentBinding === choice && item.agentHandle) ?? null;
   };
-  const binding = pinnedAgentBinding ?? inventory?.nimiBinding;
-  const preferred = binding ?? (inventory && !partners.length ? nimi : null);
-  // A local choice lasts only until the host confirms a new preference.
-  // An existing draft keeps the partner it was started with.
-  const chosen = inventory?.selected ?? preferred;
+  const chosen = inventory?.selected ?? pinnedAgentBinding ?? null;
   const target = current(draftActive && draftTarget !== undefined ? draftTarget : chosen);
   useEffect(() => {
     if (!draftActive) setDraftTarget(undefined);
-    else if (draftTarget === undefined && status === 'ready') setDraftTarget(choiceOf(target));
+    else if (draftTarget === undefined && status === 'ready' && target) setDraftTarget(choiceOf(target));
   }, [draftActive, draftTarget, status, target]);
 
   function select(partner: HomePartner) {
@@ -130,32 +113,38 @@ export function useHomePartners({ client, scopeKey, draftActive, visible = true,
       if (!partner?.agentHandle) throw new Error('The selected partner is unavailable.');
       return { ...partner, agentHandle: partner.agentHandle };
     }
-    const sourceRef = choice.sourceRef ?? officialSource();
-    if (!sourceRef) throw Object.assign(new Error('The official nimi character is unavailable.'), { reasonCode: 'HOME_CHARACTER_UNAVAILABLE' });
-    const { partner } = await client.agents.connectCharacter({ sourceRef, requestId: crypto.randomUUID() });
+    const { partner } = await client.agents.connectCharacter({ sourceRef: choice.sourceRef, requestId: crypto.randomUUID() });
     if (active.current !== client) throw new Error('Partner connection changed.');
-    pending.current = null;
     const established = { ...partner, lifecycleStatus: 'active' as const };
     setInventory(previous => previous && ({
       ...previous,
+      preparation: undefined,
+      selected: previous.selected === choice ? partner.agentBinding : previous.selected,
       partners: [...previous.partners.filter(p => p.agentBinding !== partner.agentBinding), established],
     }));
-    if (choice === target) select(established);
+    // A different draft may be open by the time the host finishes connecting.
+    setDraftTarget(previous => previous === choice ? partner.agentBinding : previous);
+    if (pending.current) {
+      pending.current = null;
+      void refresh();
+    }
     return established;
   }
 
   async function pin(partner: HomePartner | null) {
     if (!personal) throw new Error('Partner connection is unavailable.');
-    const pinned = await personal.pin(partner ? (await resolve(partner)).agentHandle : null);
+    await personal.pin(partner ? (await resolve(partner)).agentHandle : null);
     if (active.current !== client) return;
+    // Another terminal can change the pin before this operation's reply arrives.
     pending.current = null;
-    setInventory(previous => previous && ({ ...previous, pinnedAgentBinding: pinned, selected: undefined }));
+    setInventory(previous => previous && ({ ...previous, selected: undefined }));
+    await refresh();
   }
 
   async function characters(query: string, cursor?: string) {
     if (!client) throw new Error('Partner connection is unavailable.');
     return client.agents.listCharacters({ query, cursor, pageSize: 12 });
   }
-  return { status, partners, target, pinnedAgentBinding, select, resolve, refresh, pin, characters,
+  return { status, preparation: inventory?.preparation, partners, target, pinnedAgentBinding, select, resolve, refresh, pin, characters,
     draftTarget, restoreDraftTarget: setDraftTarget } as const;
 }

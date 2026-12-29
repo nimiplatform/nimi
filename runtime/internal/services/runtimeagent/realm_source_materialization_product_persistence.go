@@ -18,6 +18,7 @@ type preparedRealmSourceMaterializationProductV3 struct {
 	localAgentRef    string
 	previousEntry    *agentEntry
 	hadEntry         bool
+	initialPin       bool
 	previousEvents   []*agentEvent
 	previousSequence uint64
 	persisted        persistedRuntimeAgentState
@@ -48,11 +49,28 @@ func (p *preparedRealmSourceMaterializationProductV3) commitTx(tx *sql.Tx) error
 	// The prepare lock remains held through this atomic commit. Check after the
 	// replay ledger, but before any product or Memory binding is persisted.
 	sourceRef := sourceMaterializationProtoRefV3(p.snapshot.Semantic.SourceRef)
+	accountID := p.svc.agents[p.localAgentRef].Agent.GetOwnerUserId()
 	for ref, existing := range p.svc.agents {
-		if ref != p.localAgentRef && existing.Agent.GetOwnerUserId() == p.svc.agents[p.localAgentRef].Agent.GetOwnerUserId() &&
-			existing.Agent.GetLifecycleStatus() != runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_TERMINATED &&
-			sameMaterializedCharacter(existing.Agent.GetSourceContextStatus().GetSourceRef(), sourceRef) {
+		if ref == p.localAgentRef || existing.Agent.GetOwnerUserId() != accountID ||
+			existing.Agent.GetLifecycleStatus() == runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_TERMINATED {
+			continue
+		}
+		if p.initialPin {
+			return sourceMaterializationV3Error(sourceMaterializationFailureRequestConflictV3, "personal inventory is no longer empty")
+		}
+		if sameMaterializedCharacter(existing.Agent.GetSourceContextStatus().GetSourceRef(), sourceRef) {
 			return sourceMaterializationV3Error(sourceMaterializationFailureRequestConflictV3, "this Character already has a partner on this device")
+		}
+	}
+	if p.initialPin {
+		result, err := tx.Exec(`INSERT INTO runtime_local_agent_meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING`, personalAgentPinKey(accountID), p.localAgentRef)
+		if err != nil {
+			return fmt.Errorf("store initial personal Agent pin: %w", err)
+		}
+		if inserted, err := result.RowsAffected(); err != nil {
+			return fmt.Errorf("check initial personal Agent pin: %w", err)
+		} else if inserted == 0 {
+			return sourceMaterializationV3Error(sourceMaterializationFailureRequestConflictV3, "personal Agent preference already exists")
 		}
 	}
 	if err := p.svc.stateRepo.persistSnapshotTx(tx, p.persisted, nil); err != nil {

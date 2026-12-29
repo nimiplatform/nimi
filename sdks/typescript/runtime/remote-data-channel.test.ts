@@ -18,7 +18,7 @@ import { GetSessionRequest, GetSessionResponse, ListSessionsRequest, ListSession
 import { UploadWorkAttachmentRequest, UploadWorkAttachmentResponse, ReadWorkAttachmentRequest, ReadWorkAttachmentResponse,
   LookupSessionSubmissionRequest, LookupSessionSubmissionResponse, SplitOrRedirectInputRequest, SplitOrRedirectInputResponse,
 } from '../core-generated/runtime-protobuf/runtime/v1/agent_session.js';
-import { AgentLifecycleStatus, ListLocalAppAgentReferencesRequest, SetPersonalAgentPinRequest, SetPersonalAgentPinResponse } from '../core-generated/runtime-protobuf/runtime/v1/agent_service.js';
+import { AgentLifecycleStatus, PersonalAgentPreparation, ListLocalAppAgentReferencesRequest, SetPersonalAgentPinRequest, SetPersonalAgentPinResponse } from '../core-generated/runtime-protobuf/runtime/v1/agent_service.js';
 import { BrainSessionEventEnvelope, RouteAndSubmitInputRequest, RouteAndSubmitInputResponse, RouteAndSubmitOutcome, StopBrainSessionTurnRequest, StopBrainSessionTurnResponse, SubscribeBrainSessionEventsRequest } from '../core-generated/runtime-protobuf/runtime/v1/agent_session.js';
 import { AppFeatureAvailability } from '../core-generated/runtime-protobuf/runtime/v1/auth.js';
 import { GetLocalAppEmbodimentSnapshotResponse, LocalAppEmbodimentEvent, LocalAppEmbodimentEventKind, SubscribeLocalAppEmbodimentEventsRequest } from '../core-generated/runtime-protobuf/runtime/v1/agent_embodiment.js';
@@ -459,6 +459,14 @@ test('personal inventory, pin and question use current handles and a precise com
   const channel = new Channel();
   const transport = new RuntimeDataChannelTransport(channel, () => true);
   const client = createRemoteRuntimeAppClients(new RuntimeTypedClient(new CoreClient({ transport })), 'unit', { personalWorkspace: true }).personal!;
+  for (const [preparation, state] of [[PersonalAgentPreparation.PREPARING, 'preparing'], [PersonalAgentPreparation.UNAVAILABLE, 'unavailable']] as const) {
+    const pending = client.inventory();
+    const requestId = await sent(channel);
+    channel.sent.shift();
+    channel.receive({ kind: Kind.RESPONSE, requestId, chunkEnd: true,
+      payload: ListLocalAppAgentReferencesResponse.toBinary(ListLocalAppAgentReferencesResponse.create({ preparation })) });
+    assert.deepEqual(await pending, { partners: [], pinnedAgentBinding: undefined, preparation: state });
+  }
   const inventory = client.inventory();
   const readId = await sent(channel);
   assert.equal(ListLocalAppAgentReferencesRequest.fromBinary(channel.sent.shift()!.payload).personalOnly, true);
@@ -575,6 +583,10 @@ test('the negotiated personal workspace uses scoped reads and projects no Host f
       carrierOnline: true, attentionItems: [{ attentionId: 'a', workSessionRef: 'ws-trip', attentionKind: 'approval', summaryJson: 'private' }] })) });
   assert.deepEqual((await next).value, { fullBaseline: true, overviewSeq: '1', upsertedSessions: listing.items, removedWorkSessionRefs: [],
     carrierOnline: true, attentionItems: [{ attentionId: 'a', workSessionRef: 'ws-trip', attentionKind: 'approval', expiresAt: '', updatedAt: '' }] });
+  const changed = stream.next();
+  channel.receive({ kind: Kind.STREAM_DATA, requestId: watchId, chunkEnd: true,
+    payload: SessionOverviewDelta.toBinary(SessionOverviewDelta.create({ overviewSeq: '2', inventoryChanged: true })) });
+  assert.equal((await changed).value?.inventoryChanged, true);
   await stream.return();
   channel.sent.length = 0;
   const status = client.readiness();

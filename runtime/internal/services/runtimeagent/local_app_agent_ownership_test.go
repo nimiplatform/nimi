@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -26,6 +27,67 @@ func (resolve localAppAgentPublicAvatarResolverFunc) ResolveRealmCharacterPublic
 	sourceRef accountservice.RealmSourceMaterializationSourceRefV3,
 ) (*string, error) {
 	return resolve(ctx, accountID, sourceRef)
+}
+
+func TestPersonalInventoryDoesNotWaitForPublicAvatar(t *testing.T) {
+	snapshot := localAppAgentOwnershipMediaOnlySnapshot(t)
+	svc := localAppAgentOwnershipAvatarService(snapshot)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	svc.sourceCognitionLifecycleCtx = ctx
+	ready := make(chan string, 1)
+	svc.personalPreinstall.notify = func(account string) { ready <- account }
+	started, release := make(chan struct{}), make(chan struct{})
+	var calls atomic.Int32
+	svc.SetRealmCharacterPublicAvatarResolver(localAppAgentPublicAvatarResolverFunc(func(ctx context.Context, _ string, _ accountservice.RealmSourceMaterializationSourceRefV3) (*string, error) {
+		if calls.Add(1) == 1 {
+			close(started)
+		}
+		select {
+		case <-release:
+			url := "https://cdn.example.test/nimi-avatar.png"
+			return &url, nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}))
+	first := make(chan bool, 1)
+	go func() {
+		for range 2 {
+			items, err := svc.listOwnedLocalAgents(ctx, "acct-1", true)
+			if err != nil || len(items) != 1 || items[0].AvatarURL != nil {
+				first <- false
+				return
+			}
+		}
+		first <- true
+	}()
+	select {
+	case ok := <-first:
+		if !ok {
+			t.Fatal("missing avatar hid the local partner")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("inventory waited for remote media")
+	}
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected avatar fetch")
+	}
+	close(release)
+	select {
+	case owner := <-ready:
+		if owner != "acct-1" {
+			t.Fatal(owner)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("missing inventory signal")
+	}
+	items, err := svc.listOwnedLocalAgents(ctx, "acct-1", true)
+	if err != nil || len(items) != 1 || items[0].AvatarURL == nil || *items[0].AvatarURL != "https://cdn.example.test/nimi-avatar.png" || calls.Load() != 1 {
+		t.Fatalf("avatar lookup not reused: %v %v %d", items, err, calls.Load())
+	}
 }
 
 func TestLocalAppAgentOwnershipProjectsWorldPublicMediaOnlyAvatar(t *testing.T) {
@@ -187,7 +249,7 @@ func TestLocalAppAgentOwnershipReusesSuccessfulPublicAvatarLookup(t *testing.T) 
 	}
 }
 
-func TestLocalAppAgentOwnershipCachesSourceProjectionButRefreshesMissingPublicAvatar(t *testing.T) {
+func TestLocalAppAgentOwnershipTemporarilyCachesMissingPublicAvatar(t *testing.T) {
 	snapshot := localAppAgentOwnershipMediaOnlySnapshot(t)
 	var snapshotResolveCalls atomic.Int32
 	svc := localAppAgentOwnershipAvatarServiceWithSnapshotResolver(func(
@@ -210,20 +272,66 @@ func TestLocalAppAgentOwnershipCachesSourceProjectionButRefreshesMissingPublicAv
 		return &avatarURL, nil
 	}))
 
-	first, err := svc.ListOwnedActiveLocalAgents(context.Background(), "acct-1")
-	if err != nil || len(first) != 1 || first[0].AvatarURL != nil {
-		t.Fatalf("initial missing public avatar inventory = (%+v, %v)", first, err)
-	}
-	second, err := svc.ListOwnedActiveLocalAgents(context.Background(), "acct-1")
-	if err != nil || len(second) != 1 || second[0].AvatarURL == nil ||
-		*second[0].AvatarURL != "https://cdn.example.test/song-lian-late-avatar.png" {
-		t.Fatalf("refreshed public avatar inventory = (%+v, %v)", second, err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		svc.sourceCognitionLifecycleCtx = t.Context()
+		svc.personalPreinstall.notify = func(string) { t.Error("missing artwork triggered an inventory update") }
+		first, err := svc.listOwnedLocalAgents(t.Context(), "acct-1", true)
+		if err != nil || len(first) != 1 || first[0].AvatarURL != nil {
+			t.Fatalf("initial missing public avatar inventory = (%+v, %v)", first, err)
+		}
+		synctest.Wait()
+		time.Sleep(29 * time.Second)
+		cached, err := svc.ListOwnedActiveLocalAgents(t.Context(), "acct-1")
+		if err != nil || len(cached) != 1 || cached[0].AvatarURL != nil || resolverCalls.Load() != 1 {
+			t.Fatalf("missing public avatar was refetched early: %+v, %v, calls %d", cached, err, resolverCalls.Load())
+		}
+		time.Sleep(time.Second)
+		second, err := svc.ListOwnedActiveLocalAgents(t.Context(), "acct-1")
+		if err != nil || len(second) != 1 || second[0].AvatarURL == nil ||
+			*second[0].AvatarURL != "https://cdn.example.test/song-lian-late-avatar.png" {
+			t.Fatalf("refreshed public avatar inventory = (%+v, %v)", second, err)
+		}
+	})
 	if got := snapshotResolveCalls.Load(); got != 1 {
 		t.Fatalf("cached source snapshot resolver calls = %d, want 1", got)
 	}
 	if got := resolverCalls.Load(); got != 2 {
 		t.Fatalf("refreshed public avatar resolver calls = %d, want 2", got)
+	}
+}
+
+func TestLocalAppAgentOwnershipMissingAvatarBoundToOwnerAndSource(t *testing.T) {
+	for _, change := range []string{"owner", "source"} {
+		t.Run(change, func(t *testing.T) {
+			snapshot := localAppAgentOwnershipMediaOnlySnapshot(t)
+			svc := localAppAgentOwnershipAvatarServiceWithSnapshotResolver(func(context.Context, string) (localAgentSourceSnapshotV2, bool, error) {
+				return snapshot, true, nil
+			}, snapshot)
+			calls := 0
+			svc.SetRealmCharacterPublicAvatarResolver(localAppAgentPublicAvatarResolverFunc(func(context.Context, string, accountservice.RealmSourceMaterializationSourceRefV3) (*string, error) {
+				calls++
+				if calls == 1 {
+					return nil, nil
+				}
+				url := "https://cdn.example.test/new-avatar.png"
+				return &url, nil
+			}))
+			first, err := svc.ListOwnedActiveLocalAgents(t.Context(), "acct-1")
+			if err != nil || len(first) != 1 || first[0].AvatarURL != nil || calls != 1 {
+				t.Fatalf("initial inventory = %+v, %v, calls %d", first, err, calls)
+			}
+			agent := svc.agents[snapshot.LocalAgentRef].Agent
+			if change == "owner" {
+				agent.OwnerUserId = "acct-2"
+			} else {
+				snapshot.Semantic.SourceRef.SourceHash = strings.Repeat("b", 64)
+				agent.SourceContextStatus = localAgentSourceContextStatusV2(snapshot)
+			}
+			second, err := svc.ListOwnedActiveLocalAgents(t.Context(), agent.OwnerUserId)
+			if err != nil || len(second) != 1 || second[0].AvatarURL == nil || calls != 2 {
+				t.Fatalf("missing avatar crossed %s change: %+v, %v, calls %d", change, second, err, calls)
+			}
+		})
 	}
 }
 
@@ -236,24 +344,29 @@ func TestLocalAppAgentOwnershipDoesNotCachePublicAvatarFailure(t *testing.T) {
 		string,
 		accountservice.RealmSourceMaterializationSourceRefV3,
 	) (*string, error) {
-		if resolverCalls.Add(1) == 1 {
+		switch resolverCalls.Add(1) {
+		case 1:
 			return nil, errors.New("Realm avatar lookup unavailable")
+		case 2:
+			return nil, context.DeadlineExceeded
 		}
 		avatarURL := "https://cdn.example.test/song-lian-avatar.png"
 		return &avatarURL, nil
 	}))
 
-	first, err := svc.ListOwnedActiveLocalAgents(context.Background(), "acct-1")
-	if err != nil || len(first) != 1 || first[0].AvatarURL != nil {
-		t.Fatalf("inventory after first lookup failure = (%+v, %v)", first, err)
+	for attempt := range 2 {
+		items, err := svc.ListOwnedActiveLocalAgents(t.Context(), "acct-1")
+		if err != nil || len(items) != 1 || items[0].AvatarURL != nil {
+			t.Fatalf("inventory after lookup failure %d = (%+v, %v)", attempt+1, items, err)
+		}
 	}
 	second, err := svc.ListOwnedActiveLocalAgents(context.Background(), "acct-1")
 	if err != nil || len(second) != 1 || second[0].AvatarURL == nil ||
 		*second[0].AvatarURL != "https://cdn.example.test/song-lian-avatar.png" {
 		t.Fatalf("inventory after retry = (%+v, %v)", second, err)
 	}
-	if got := resolverCalls.Load(); got != 2 {
-		t.Fatalf("failed public avatar resolver calls = %d, want 2", got)
+	if got := resolverCalls.Load(); got != 3 {
+		t.Fatalf("failed public avatar resolver calls = %d, want 3", got)
 	}
 }
 
@@ -376,7 +489,8 @@ func TestLocalAppAgentOwnershipDoesNotPublishLateOldSourceProjection(t *testing.
 	if len(svc.localAppAgentDisplayAvatarCache) != 1 {
 		t.Fatalf("source projection cache after late old lookup = %+v", svc.localAppAgentDisplayAvatarCache)
 	}
-	currentKey := localAppAgentDisplayAvatarCacheKey{
+	currentKey := localAppAgentAvatarCacheKey{
+		accountID:     "acct-1",
 		localAgentRef: oldSnapshot.LocalAgentRef,
 		sourceHash:    newSourceHash,
 	}

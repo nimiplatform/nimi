@@ -104,7 +104,6 @@ jobs:
         id: compose
         env:
           PORTAL_TAG: ${{ needs.admit.outputs.portal_tag }}
-          VITE_NIMI_HOME_CHARACTER_SOURCE: ${{ vars.NIMI_HOME_CHARACTER_SOURCE }}
         run: |
           set -euo pipefail
           pnpm install --frozen-lockfile

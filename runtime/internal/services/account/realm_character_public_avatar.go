@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"net/url"
 	"strings"
 	"unicode/utf8"
@@ -96,68 +95,83 @@ func (s *Service) resolveRealmCharacterPublicSource(
 	if err != nil {
 		return nil, err
 	}
-	client := s.realmHTTP
-	if client == nil {
-		client = &http.Client{Timeout: realmUnaryDefaultTimeout}
-	}
-	clientCopy := *client
-	clientCopy.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	if clientCopy.Timeout <= 0 || clientCopy.Timeout > realmUnaryDefaultTimeout {
-		clientCopy.Timeout = realmUnaryDefaultTimeout
-	}
-	read := func(operationID string, request realmUnaryRequestJSON) (string, error) {
-		operation, admitted := realmBrokerOperations[operationID]
-		if !admitted {
-			return "", fmt.Errorf("fixed Realm public source operation unavailable")
-		}
-		if err := validateRealmUnaryRequestShape(operation, request); err != nil {
-			return "", err
-		}
-		if err := s.RevalidateRealmSourceMaterializationAccount(operationCtx, credential.lease); err != nil {
-			return "", err
-		}
-		targetURL, err := buildRealmUnaryURL(credential.baseURL, operation, request)
-		if err != nil {
-			return "", err
-		}
-		result := s.doRealmUnaryHTTP(operationCtx, &clientCopy, targetURL, operation, request, credential.bearer)
-		if result.err != nil {
-			return "", result.err
-		}
-		if result.failure != nil {
-			return "", fmt.Errorf("Realm public source request rejected")
-		}
-		if err := s.RevalidateRealmSourceMaterializationAccount(operationCtx, credential.lease); err != nil {
-			return "", err
-		}
-		projected := projectRealmUnaryHTTPResult(result)
-		if !projected.GetAccepted() {
-			return "", fmt.Errorf("Realm public source unavailable (HTTP %d)", projected.GetHttpStatus())
-		}
-		return projected.GetResponseJson(), nil
-	}
 	// A LocalAgent pins its materialized content, not the publication revision.
-	// Resolve current publication by the immutable identity on every read, then
-	// require the exact current public card. No stale-hash retry or source rewrite.
+	current, err := s.readCurrentRealmCharacter(operationCtx, credential, sourceRef)
+	if err != nil {
+		return nil, err
+	}
+	if current.Visibility != "public" {
+		if !localAppPersonaOutputVisibility(current.Visibility) || !isRealmSourceMaterializationLowerSHA256(current.SourceHash) {
+			return nil, fmt.Errorf("invalid current Realm character publication")
+		}
+		return nil, nil
+	}
+	sourceRef.SourceHash = current.SourceHash
+	return s.readExactRealmCharacterPublicCard(operationCtx, credential, sourceRef)
+}
+
+// ResolveCurrentRealmWorldCharacter starts with a stable WorldCharacter and
+// entity binding. Only an exact public and connectable revision can be issued.
+func (s *Service) ResolveCurrentRealmWorldCharacter(ctx context.Context, session RealmSourceSession, characterID string, binding RealmSourceMaterializationWorldEntityRefV3) (RealmSourceMaterializationSourceRefV3, error) {
+	ctx, cancel := context.WithTimeout(ctx, realmUnaryDefaultTimeout)
+	defer cancel()
+	credential, err := s.captureRealmSourceMaterializationCredential(ctx, session.AccountID)
+	if err != nil {
+		return RealmSourceMaterializationSourceRefV3{}, err
+	}
+	if credential.lease != session.RealmSourceMaterializationAccountLease || session.OnlineSince == 0 || session != s.CurrentRealmSourceSession() {
+		return RealmSourceMaterializationSourceRefV3{}, ErrRealmSourceMaterializationAccountLease
+	}
+	ref := RealmSourceMaterializationSourceRefV3{Kind: "worldCharacter", ID: characterID, WorldID: binding.WorldID, WorldEntityRef: &binding}
+	current, err := s.readCurrentRealmCharacter(ctx, credential, ref)
+	if err != nil {
+		return RealmSourceMaterializationSourceRefV3{}, err
+	}
+	if current.SchemaVersion != "realm.world-character-core/v1" || current.Visibility != "public" ||
+		current.Validity.Status != "valid" || current.MaterializationReadiness.Status != "ready" {
+		return RealmSourceMaterializationSourceRefV3{}, fmt.Errorf("current Realm WorldCharacter is not publicly available")
+	}
+	ref.SourceHash = current.SourceHash
+	card, err := s.readExactRealmCharacterPublicCard(ctx, credential, ref)
+	if err != nil {
+		return RealmSourceMaterializationSourceRefV3{}, err
+	}
+	if card.ID != ref.ID || card.Relation.State != "connectable" {
+		return RealmSourceMaterializationSourceRefV3{}, fmt.Errorf("current Realm WorldCharacter is not connectable")
+	}
+	return ref, nil
+}
+
+type realmCurrentCharacter struct {
+	ID             string `json:"id"`
+	WorldID        string `json:"worldId"`
+	OwnerAccountID string `json:"ownerAccountId"`
+	SourceHash     string `json:"sourceHash"`
+	SchemaVersion  string `json:"schemaVersion"`
+	Visibility     string `json:"visibility"`
+	Validity       struct {
+		Status string `json:"status"`
+	} `json:"validity"`
+	MaterializationReadiness struct {
+		Status string `json:"status"`
+	} `json:"materializationReadiness"`
+	WorldEntityRef *struct {
+		Kind     string `json:"kind"`
+		WorldID  string `json:"worldId"`
+		EntityID string `json:"entityId"`
+	} `json:"worldEntityRef"`
+}
+
+func (s *Service) readCurrentRealmCharacter(ctx context.Context, credential realmSourceMaterializationCredentialLease, sourceRef RealmSourceMaterializationSourceRefV3) (*realmCurrentCharacter, error) {
 	operationID, pathKey := "WorldCoreController_getWorldCharacter", "characterId"
 	if sourceRef.Kind == "personaCharacter" {
 		operationID, pathKey = "WorldCoreController_getPersonaCharacter", "personaCharacterId"
 	}
-	raw, err := read(operationID, realmUnaryRequestJSON{Path: map[string]any{pathKey: sourceRef.ID}})
+	raw, err := s.readRealmCharacterWithCredential(ctx, credential, operationID, realmUnaryRequestJSON{Path: map[string]any{pathKey: sourceRef.ID}})
 	if err != nil {
 		return nil, err
 	}
-	var current struct {
-		ID             string `json:"id"`
-		WorldID        string `json:"worldId"`
-		OwnerAccountID string `json:"ownerAccountId"`
-		SourceHash     string `json:"sourceHash"`
-		WorldEntityRef *struct {
-			Kind     string `json:"kind"`
-			WorldID  string `json:"worldId"`
-			EntityID string `json:"entityId"`
-		} `json:"worldEntityRef"`
-	}
+	var current realmCurrentCharacter
 	if err := json.Unmarshal([]byte(raw), &current); err != nil {
 		return nil, fmt.Errorf("decode current Realm source identity: %w", err)
 	}
@@ -171,8 +185,10 @@ func (s *Service) resolveRealmCharacterPublicSource(
 	} else if current.OwnerAccountID != sourceRef.OwnerAccountID {
 		return nil, fmt.Errorf("current Realm source owner mismatch")
 	}
-	publicationRef := sourceRef
-	publicationRef.SourceHash = current.SourceHash
+	return &current, nil
+}
+
+func (s *Service) readExactRealmCharacterPublicCard(ctx context.Context, credential realmSourceMaterializationCredentialLease, publicationRef RealmSourceMaterializationSourceRefV3) (*realmCharacterPublicSourceProjection, error) {
 	expectedSourceRef, err := realmSourceMaterializationSourceRefJSON(publicationRef)
 	if err != nil {
 		return nil, err
@@ -181,7 +197,7 @@ func (s *Service) resolveRealmCharacterPublicSource(
 	if err != nil {
 		return nil, err
 	}
-	raw, err = read(realmCharacterPublicAvatarOperationID, realmUnaryRequestJSON{Body: body})
+	raw, err := s.readRealmCharacterWithCredential(ctx, credential, realmCharacterPublicAvatarOperationID, realmUnaryRequestJSON{Body: body})
 	if err != nil {
 		return nil, err
 	}
@@ -211,7 +227,7 @@ func decodeRealmCharacterPublicSource(raw string, expectedSourceRef any) (*realm
 }
 
 func projectRealmCharacterPublicAvatar(projection *realmCharacterPublicSourceProjection) (*string, error) {
-	if projection.Media == nil {
+	if projection == nil || projection.Media == nil {
 		return nil, nil
 	}
 	var candidates []*string

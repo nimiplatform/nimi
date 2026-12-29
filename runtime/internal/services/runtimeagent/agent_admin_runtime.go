@@ -144,6 +144,8 @@ func (r agentAdminRuntime) terminateOwned(ctx context.Context, identity localAge
 	// the Agent map lock while joining captures/callbacks that read this owner.
 	accountID := current.Agent.GetOwnerUserId()
 	r.svc.mu.Unlock()
+	// The partner no longer has a usable handle, even if cleanup must resume later.
+	r.svc.notifyPersonalInventoryChanged(accountID)
 	deleteOutcome, deleteErr := r.svc.sourceCognitionBridge.DeleteAgentSource(ctx, accountID, scopeID, snapshot.SnapshotHash)
 	if deleteErr != nil {
 		return nil, grpcerr.WrapWithReasonCode(codes.Unavailable, runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED, deleteErr, grpcerr.ReasonOptions{Message: "source Cognition deletion failed"})
@@ -287,6 +289,7 @@ func (r agentAdminRuntime) terminateOwned(ctx context.Context, identity localAge
 	}
 	r.svc.eventStreamRuntime().broadcast(liveEvents, targetsByEvent)
 	r.svc.notifyAppActivity(identity.OwnerUserID)
+	r.svc.notifyPersonalInventoryChanged(identity.OwnerUserID)
 	r.svc.notifyAgentTerminated(ctx, identity.OwnerUserID, localAgentRef)
 	return &runtimev1.TerminateAgentResponse{Ack: okAck()}, nil
 }
