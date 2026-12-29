@@ -4,22 +4,7 @@ import type { RealmModel } from '@nimiplatform/kit/core/sdk-contract';
 type RealmGeneratedMessageViewDto = RealmModel<'MessageViewDto'>;
 type RealmGeneratedMessageReplyViewDto = RealmModel<'MessageReplyViewDto'>;
 export type RealmSendMessageInputDto = RealmModel<'SendMessageInputDto'>;
-export type RealmAttachmentTargetType = 'RESOURCE';
-export type RealmAttachmentDisplayKind = 'IMAGE' | 'VIDEO' | 'AUDIO' | 'TEXT' | 'CARD';
-export type RealmAttachmentEnvelope = {
-  targetType: RealmAttachmentTargetType;
-  targetId: string;
-  displayKind?: RealmAttachmentDisplayKind;
-  delivery?: RealmModel<'MediaDeliveryDto'> | null;
-  externalUrl?: string | null;
-  unavailable?: boolean;
-  title?: string;
-  subtitle?: string;
-  width?: number;
-  height?: number;
-  duration?: number;
-  preview?: RealmAttachmentEnvelope;
-};
+type RealmAttachmentEnvelope = RealmModel<'AttachmentEnvelopeDto'>;
 export type RealmMessagePayload =
   | { content: string }
   | { attachment: RealmAttachmentEnvelope }
@@ -61,76 +46,34 @@ function normalizeFiniteNumber(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
-function normalizeAttachmentTargetType(value: unknown): RealmAttachmentTargetType | null {
-  const normalized = normalizeString(value).toUpperCase();
-  if (normalized === 'RESOURCE') {
-    return normalized as RealmAttachmentTargetType;
-  }
-  return null;
-}
-
-function normalizeAttachmentDisplayKind(value: unknown): RealmAttachmentDisplayKind | undefined {
-  const normalized = normalizeString(value).toUpperCase();
-  if (
-    normalized === 'IMAGE'
-    || normalized === 'VIDEO'
-    || normalized === 'AUDIO'
-    || normalized === 'TEXT'
-    || normalized === 'CARD'
-  ) {
-    return normalized as RealmAttachmentDisplayKind;
-  }
-  return undefined;
-}
+const attachmentKeys = new Set([
+  'targetType', 'targetId', 'displayKind', 'delivery', 'externalUrl', 'unavailable', 'width', 'height', 'duration',
+]);
 
 function normalizeAttachmentEnvelope(input: unknown): RealmAttachmentEnvelope | null {
   const record = asRecord(input);
-  if (!record) {
+  if (!record || record.targetType !== 'RESOURCE' || Object.keys(record).some(key => !attachmentKeys.has(key))) {
     return null;
   }
-
-  const targetType = normalizeAttachmentTargetType(record.targetType);
   const targetId = normalizeString(record.targetId);
-  if (!targetType || !targetId) {
+  const { displayKind, unavailable = false } = record;
+  if (!targetId || typeof unavailable !== 'boolean'
+    || (displayKind !== undefined && displayKind !== 'IMAGE' && displayKind !== 'VIDEO'
+      && displayKind !== 'AUDIO' && displayKind !== 'TEXT')) {
     return null;
   }
-
-  const normalized: RealmAttachmentEnvelope = {
-    targetType,
-    targetId,
+  const delivery = readMediaDelivery(record.delivery);
+  const externalUrl = normalizeString(record.externalUrl) || null;
+  if ((record.delivery != null && (!delivery || delivery.resourceId !== targetId || externalUrl))
+    || (unavailable && (delivery || externalUrl))) {
+    return null;
+  }
+  return {
+    targetType: 'RESOURCE', targetId, displayKind, delivery, externalUrl, unavailable,
+    width: normalizeFiniteNumber(record.width),
+    height: normalizeFiniteNumber(record.height),
+    duration: normalizeFiniteNumber(record.duration),
   };
-  const displayKind = normalizeAttachmentDisplayKind(record.displayKind);
-  if (displayKind) {
-    normalized.displayKind = displayKind;
-  }
-  normalized.delivery = readMediaDelivery(record.delivery);
-  normalized.externalUrl = normalizeString(record.externalUrl) || null;
-  normalized.unavailable = record.unavailable === true;
-  const title = normalizeString(record.title);
-  if (title) {
-    normalized.title = title;
-  }
-  const subtitle = normalizeString(record.subtitle);
-  if (subtitle) {
-    normalized.subtitle = subtitle;
-  }
-  const width = normalizeFiniteNumber(record.width);
-  if (width !== undefined) {
-    normalized.width = width;
-  }
-  const height = normalizeFiniteNumber(record.height);
-  if (height !== undefined) {
-    normalized.height = height;
-  }
-  const duration = normalizeFiniteNumber(record.duration);
-  if (duration !== undefined) {
-    normalized.duration = duration;
-  }
-  const preview = normalizeAttachmentEnvelope(record.preview);
-  if (preview) {
-    normalized.preview = preview;
-  }
-  return normalized;
 }
 
 export function normalizeRealmMessagePayload(input: unknown): RealmMessageViewDto['payload'] {
@@ -147,9 +90,9 @@ export function normalizeRealmMessagePayload(input: unknown): RealmMessageViewDt
     return { content };
   }
 
-  const attachment = normalizeAttachmentEnvelope(record.attachment);
-  if (attachment) {
-    return { attachment };
+  if ('attachment' in record) {
+    const attachment = normalizeAttachmentEnvelope(record.attachment);
+    return attachment ? { attachment } : null;
   }
 
   const userId = normalizeString(record.userId);

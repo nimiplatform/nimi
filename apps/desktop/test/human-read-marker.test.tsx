@@ -5,7 +5,7 @@ import { JSDOM } from 'jsdom';
 import type { RealmMessageViewDto } from '@nimiplatform/kit/features/chat/realm';
 import type { RealmHumanChatData } from '../src/shell/renderer/features/chat/data/realm-human-chat-data.js';
 
-test('read receipts advance to the latest visible confirmed message even when its ID sorts earlier', async () => {
+test('the mounted human timeline follows visible receipts and recalled quotes', async (t) => {
   const dom = new JSDOM('<html><body><div id="root"></div></body></html>', { url: 'http://localhost', pretendToBeVisual: true });
   let focused = false;
   dom.window.document.hasFocus = () => focused;
@@ -26,6 +26,9 @@ test('read receipts advance to the latest visible confirmed message even when it
   const { AppStoreProvider } = await import('../src/shell/renderer/app-shell/providers/app-store.js');
   const { RealmHumanChatDataProvider } = await import('../src/shell/renderer/features/chat/data/realm-human-chat-data-context.js');
   const { useHumanTimelineModel } = await import('../src/shell/renderer/features/chat/chat-human-timeline-model.js');
+  const { initI18n, changeLocale } = await import('../src/shell/renderer/i18n/index.js');
+  await initI18n();
+  await changeLocale('en');
   const { ConversationReadMarker } = await import('@nimiplatform/kit/features/chat/ui');
   const { ChatUploadPlaceholderProvider } = await import('../src/shell/renderer/features/turns/chat-upload-placeholder-context.js');
   const { createChatUploadPlaceholderStore } = await import('../src/shell/renderer/features/turns/chat-upload-placeholder-store.js');
@@ -111,6 +114,51 @@ test('read receipts advance to the latest visible confirmed message even when it
     await store.navigation.push({ id: 'contacts', chat: { mode: 'human', threadId: 'another-chat' } });
     await act(async () => { dom.window.dispatchEvent(new dom.window.Event('focus')); });
     assert.equal(acknowledgements.length, 4, 'a focus for another target cannot mark the old thread read');
+    await t.test('an off-page recall replaces the mounted quote and keeps the answer', async () => {
+      const { useHumanCanonicalTranscriptProps } = await import('../src/shell/renderer/features/chat/chat-human-canonical-components.js');
+      const { applyChatRecall } = await import('../src/shell/renderer/features/chat/data/chat-recall.js');
+      const { OfflineCoordinator } = await import('@nimiplatform/kit/core/offline-coordinator');
+      const { createDesktopProductionOfflinePort } = await import('../src/shell/renderer/infra/offline/production-offline-port.js');
+      const owner = { realmEnvironmentId: 'realm', accountId: 'alice', generation: 1, isCurrent: () => true };
+      const offline = createDesktopProductionOfflinePort(new OfflineCoordinator(), { enableEphemeralStore: true, readScope: () => owner });
+      const answer = {
+        ...message('answer', newest.createdAt),
+        replyTo: { id: 'original', senderId: 'alice', type: 'TEXT', text: 'quoted', payload: null },
+      };
+      function Reply() {
+        const props = useHumanCanonicalTranscriptProps({ selectedChatId: 'chat', selectedChat: null });
+        const item = props.messages.find(row => row.id === answer.id)!;
+        return <article>{item.text}{props.renderMessageAccessory?.(item, {
+          groupIndex: 0, indexInGroup: 0, groupSize: 1, position: 'single',
+          isCurrentUser: false, isFocusedAssistantGroup: false, displayContext: 'transcript',
+        })}</article>;
+      }
+      await act(async () => {
+        queryClient.setQueryData(['messages', 'chat', 'realm', 'alice'], { pages: [{ items: [answer] }], pageParams: [null] });
+        root.render(<QueryClientProvider client={queryClient}><AppStoreProvider store={store}>
+          <ChatUploadPlaceholderProvider store={uploads}>
+            <RealmHumanChatDataProvider resource={chatData}><Reply /></RealmHumanChatDataProvider>
+          </ChatUploadPlaceholderProvider>
+        </AppStoreProvider></QueryClientProvider>);
+      });
+      assert.equal(dom.window.document.querySelector('blockquote')?.textContent, 'quoted');
+      const unavailable = { ...answer, replyTo: {
+        ...answer.replyTo, type: 'ATTACHMENT', text: '',
+        payload: { attachment: { targetType: 'RESOURCE', targetId: 'photo', displayKind: 'IMAGE', unavailable: true } },
+      } };
+      await act(async () => {
+        queryClient.setQueryData(['messages', 'chat', 'realm', 'alice'], { pages: [{ items: [unavailable] }], pageParams: [null] });
+        await new Promise(resolve => setTimeout(resolve, 0));
+      });
+      assert.equal(dom.window.document.querySelector('blockquote')?.textContent, 'Attachment unavailable');
+      await act(async () => {
+        await applyChatRecall(queryClient, offline, owner, { chatId: 'chat', messageId: 'original' });
+        await new Promise(resolve => setTimeout(resolve, 0));
+      });
+      assert.equal(dom.window.document.querySelector('blockquote')?.textContent, 'Message recalled');
+      assert.match(dom.window.document.querySelector('article')!.textContent!, /answer/);
+      offline.dispose();
+    });
     await act(async () => root.unmount());
     assert.equal(disconnected, true);
     dom.window.document.dispatchEvent(new dom.window.Event('visibilitychange'));

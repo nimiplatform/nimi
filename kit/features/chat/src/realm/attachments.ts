@@ -1,60 +1,48 @@
-import { readMediaDelivery, selectMediaImage } from '@nimiplatform/kit/features/media/headless';
+import { selectMediaImage } from '@nimiplatform/kit/features/media/headless';
 import { resolveNimiRealmMediaUrl } from '@nimiplatform/kit/core/sdk-contract';
-import type { RealmMessageInputPayload, RealmMessageViewDto } from './codec.js';
+import { normalizeRealmMessagePayload, type RealmMessageInputPayload, type RealmMessagePayload, type RealmMessageViewDto } from './codec.js';
 import type { RealmChatTimelineDisplayModel, RealmChatTimelineMessage } from './types.js';
 import { asRecord, normalizeString } from './shared.js';
 
 type RealmAttachmentInputPayload = Extract<RealmMessageInputPayload, { attachment: unknown }>;
 
-export function extractRealmChatAttachmentTargetId(session: { resourceId?: unknown } | null | undefined): string {
-  const targetId = normalizeString(session?.resourceId);
+function requireAttachmentTargetId(value: unknown): string {
+  const targetId = normalizeString(value);
   if (!targetId) {
     throw new Error('chat-attachment-target-id-required');
   }
   return targetId;
 }
 
+export function extractRealmChatAttachmentTargetId(session: { resourceId?: unknown } | null | undefined): string {
+  return requireAttachmentTargetId(session?.resourceId);
+}
+
 export function createRealmChatResourceAttachmentPayload(targetId: string): RealmAttachmentInputPayload {
-  const normalizedTargetId = normalizeString(targetId);
-  if (!normalizedTargetId) {
-    throw new Error('chat-attachment-target-id-required');
-  }
   return {
     attachment: {
       targetType: 'RESOURCE',
-      targetId: normalizedTargetId,
+      targetId: requireAttachmentTargetId(targetId),
     },
-  } as RealmAttachmentInputPayload;
+  };
 }
 
-export function resolveRealmMessageText(message: Pick<RealmMessageViewDto, 'text' | 'payload'>): string {
+export function resolveRealmMessageText(
+  message: Pick<RealmMessageViewDto, 'text' | 'payload'>,
+  attachmentUnavailableLabel = 'Attachment unavailable',
+): string {
   const text = normalizeString(message.text);
-  if (text) {
-    return text;
+  const { payload } = message;
+  if (payload && 'attachment' in payload && payload.attachment.unavailable) {
+    return text ? `${text}\n${attachmentUnavailableLabel}` : attachmentUnavailableLabel;
   }
-  const payload = asRecord(message.payload);
-  const payloadText = normalizeString(payload?.content || payload?.text || '');
-  if (payloadText) {
-    return payloadText;
-  }
-  return resolveRealmChatAttachmentPreviewText(payload);
+  return text || (payload && 'content' in payload ? normalizeString(payload.content) : resolveRealmChatAttachmentPreviewText(payload));
 }
 
 export function resolveRealmChatAttachmentPreviewText(payload: unknown): string {
-  const record = asRecord(payload);
-  const attachment = asRecord(record?.attachment);
-  const preview = asRecord(attachment?.preview);
-  if (resolveTimelineAttachmentRecord(payload)?.unavailable === true) return 'Attachment unavailable';
-  const attachmentTitle = normalizeString(attachment?.title || attachment?.subtitle);
-  if (attachmentTitle) {
-    return attachmentTitle;
-  }
-  const previewTitle = normalizeString(preview?.title || preview?.subtitle);
-  if (previewTitle) {
-    return previewTitle;
-  }
-  const displayKind = normalizeString(preview?.displayKind || attachment?.displayKind).toUpperCase();
-  switch (displayKind) {
+  const attachment = resolveTimelineAttachmentRecord(payload);
+  if (attachment?.unavailable === true) return 'Attachment unavailable';
+  switch (attachment?.displayKind) {
     case 'IMAGE':
       return 'Image';
     case 'VIDEO':
@@ -63,52 +51,36 @@ export function resolveRealmChatAttachmentPreviewText(payload: unknown): string 
       return 'Audio';
     case 'TEXT':
       return 'Text';
-    case 'CARD':
-      return 'Attachment';
     default:
       return '';
   }
 }
 
 export function resolveTimelineAttachmentRecord(payload: unknown): Record<string, unknown> | null {
-  const record = asRecord(payload);
-  const attachment = asRecord(record?.attachment);
-  if (!attachment) {
-    return null;
-  }
-  if (attachment.unavailable === true) return attachment;
-  const attachmentDisplayKind = normalizeString(attachment.displayKind).toUpperCase();
-  if (attachmentDisplayKind === 'IMAGE' || attachmentDisplayKind === 'VIDEO') {
-    return attachment;
-  }
-  const preview = asRecord(attachment.preview);
-  const previewDisplayKind = normalizeString(preview?.displayKind).toUpperCase();
-  if (preview && (previewDisplayKind === 'IMAGE' || previewDisplayKind === 'VIDEO')) {
-    return preview;
-  }
-  return attachment;
+  return asRecord(asRecord(payload)?.attachment);
 }
 
 // @nimi-authority: rule.nimi.platform.ui-design-system.media-delivery
 export function resolveRealmChatMediaUrl(payload: unknown, realmBaseUrl: string): string {
-  const attachment = resolveTimelineAttachmentRecord(payload);
-  if (attachment?.unavailable === true) return '';
-  const delivery = readMediaDelivery(attachment?.delivery);
-  if (delivery) return delivery.previewUrl ?? delivery.video?.hlsUrl ?? selectMediaImage(delivery, 'chat')?.src ?? '';
-  return resolveNimiRealmMediaUrl({ realmBaseUrl, mediaUrl: normalizeString(attachment?.externalUrl) }) || '';
+  return resolveRealmChatPayloadMediaUrl(normalizeRealmMessagePayload(payload), realmBaseUrl);
+}
 
+export function resolveRealmChatPayloadMediaUrl(payload: RealmMessagePayload | null, realmBaseUrl: string): string {
+  if (!payload || !('attachment' in payload) || payload.attachment.unavailable) return '';
+  const { delivery, externalUrl } = payload.attachment;
+  if (delivery) return delivery.previewUrl ?? delivery.video?.hlsUrl ?? selectMediaImage(delivery, 'chat')?.src ?? '';
+  return resolveNimiRealmMediaUrl({ realmBaseUrl, mediaUrl: externalUrl ?? '' }) || '';
 }
 
 export function getRealmChatTimelineDisplayModel(
   message: RealmChatTimelineMessage,
   currentUserId: string,
+  attachmentUnavailableLabel?: string,
 ): RealmChatTimelineDisplayModel {
-  const type = normalizeString(message.type).toUpperCase();
-  const attachment = resolveTimelineAttachmentRecord(message.payload);
-  const displayKind = normalizeString(attachment?.displayKind).toUpperCase();
-  const isAttachmentMessage = type === 'ATTACHMENT';
-  const isImageMessage = type === 'IMAGE' || (isAttachmentMessage && displayKind === 'IMAGE');
-  const isVideoMessage = type === 'VIDEO' || (isAttachmentMessage && displayKind === 'VIDEO');
+  const attachment = message.payload && 'attachment' in message.payload ? message.payload.attachment : null;
+  const isAvailable = message.type === 'ATTACHMENT' && !attachment?.unavailable;
+  const isImageMessage = isAvailable && attachment?.displayKind === 'IMAGE';
+  const isVideoMessage = isAvailable && attachment?.displayKind === 'VIDEO';
   const isMediaMessage = isImageMessage || isVideoMessage;
   return {
     isMe: message.deliveryState !== 'sent' || message.senderId === currentUserId,
@@ -116,7 +88,7 @@ export function getRealmChatTimelineDisplayModel(
     isImageMessage,
     isVideoMessage,
     isMediaMessage,
-    resolvedText: resolveRealmMessageText(message),
+    resolvedText: resolveRealmMessageText(message, attachmentUnavailableLabel),
     localPreviewUrl: message.localPreviewUrl || null,
     isUploadingMedia: message.localUploadState === 'uploading',
     showDeliveryState: message.deliveryState !== 'sent',

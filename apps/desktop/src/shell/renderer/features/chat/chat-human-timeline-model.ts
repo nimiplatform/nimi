@@ -9,8 +9,7 @@ import {
   getRealmChatTimelineDisplayModel,
   normalizeRealmMessagePayload,
   resolveRealmChatAttachmentPreviewText,
-  resolveRealmChatMediaUrl,
-  resolveTimelineAttachmentRecord,
+  resolveRealmChatPayloadMediaUrl,
   sameRealmChatTimelineIdentity,
   useRealmMessageTimeline,
   type RealmChatTimelineMessage,
@@ -25,19 +24,6 @@ import { useRealmHumanChatData } from './data/realm-human-chat-data-context.js';
 import type { PersistentOutboxEntry } from '../../infra/offline/types.js';
 
 export type HumanRealmChatTimelineDisplay = ReturnType<typeof getRealmChatTimelineDisplayModel>;
-
-function resolveAttachmentDisplayKind(payload: unknown): string {
-  const record = payload && typeof payload === 'object' && !Array.isArray(payload)
-    ? payload as Record<string, unknown>
-    : null;
-  const attachment = record?.attachment && typeof record.attachment === 'object' && !Array.isArray(record.attachment)
-    ? record.attachment as Record<string, unknown>
-    : null;
-  const preview = attachment?.preview && typeof attachment.preview === 'object' && !Array.isArray(attachment.preview)
-    ? attachment.preview as Record<string, unknown>
-    : null;
-  return String(preview?.displayKind || attachment?.displayKind || '').trim().toUpperCase();
-}
 
 function toDesktopPendingTimelineMessage(
   entry: PersistentOutboxEntry,
@@ -89,13 +75,13 @@ export function useHumanTimelineModel(selectedChatId: string | null, selectedCha
   const messagePages = useInfiniteQuery({
     queryKey: ['messages', selectedChatId, realmEnvironmentId, currentUserId],
     initialPageParam: null as string | null,
-    queryFn: async ({ pageParam }): Promise<RealmListMessagesResultDto & { offlineOutbox?: PersistentOutboxEntry[] }> => {
+    queryFn: async ({ pageParam, signal }): Promise<RealmListMessagesResultDto & { offlineOutbox?: PersistentOutboxEntry[] }> => {
       if (pageParam) {
         const page = await realmHumanChatData.loadMoreChatMessages(selectedChatId!, pageParam, 50);
         if (!page) throw new Error("Could not load more messages.");
         return page;
       }
-      return realmHumanChatData.loadChatMessages(selectedChatId!, 50);
+      return realmHumanChatData.loadChatMessages(selectedChatId!, 50, undefined, signal);
     },
     getNextPageParam: page => page.nextBefore || undefined,
     enabled: authStatus === 'authenticated' && Boolean(selectedChatId),
@@ -174,11 +160,11 @@ export function useHumanTimelineModel(selectedChatId: string | null, selectedCha
 
   const canonicalMessages: ConversationCanonicalMessage[] = useMemo(
     () => timelineMessages.map((message) => {
-      const attachment = resolveTimelineAttachmentRecord(message.payload);
-      const display = getRealmChatTimelineDisplayModel(message, currentUserId);
-      const attachmentDisplayKind = resolveAttachmentDisplayKind(message.payload);
+      const attachment = message.payload && 'attachment' in message.payload ? message.payload.attachment : null;
+      const display = getRealmChatTimelineDisplayModel(message, currentUserId, t('ChatTimeline.attachmentUnavailable'));
+      const isAudio = attachment?.displayKind === 'AUDIO' && !attachment.unavailable;
       const mediaUrl = display.isMediaMessage
-        ? resolveRealmChatMediaUrl(message.payload, realmBaseUrl) || display.localPreviewUrl || null
+        ? resolveRealmChatPayloadMediaUrl(message.payload, realmBaseUrl) || display.localPreviewUrl || null
         : null;
       const mediaLabel = display.isMediaMessage
         ? resolveRealmChatAttachmentPreviewText(message.payload)
@@ -200,7 +186,7 @@ export function useHumanTimelineModel(selectedChatId: string | null, selectedCha
         error: display.deliveryError
           ? toDesktopUserFacingError(display.deliveryError, t('TurnInput.sendFailed'), t, { allowLocalizedErrorMessage: true }).message
           : null,
-        kind: attachmentDisplayKind === 'AUDIO'
+        kind: isAudio
           ? 'voice' as const
           : display.isImageMessage
             ? (display.isUploadingMedia ? 'image-pending' as const : 'image' as const)
@@ -213,14 +199,14 @@ export function useHumanTimelineModel(selectedChatId: string | null, selectedCha
         senderKind: 'human' as const,
         metadata: {
           realmMessage: message,
-          mediaDelivery: attachment?.unavailable === true ? null : readMediaDelivery(attachment?.delivery),
+          mediaDelivery: attachment?.unavailable ? null : attachment?.delivery ?? null,
           refreshMedia: () => realmHumanChatData.refreshMessageMedia(String(selectedChatId), String(message.id)),
           openMediaOriginal: openExternalUrl,
           display,
           mediaUrl,
           mediaLabel,
-          voiceUrl: attachmentDisplayKind === 'AUDIO'
-            ? resolveRealmChatMediaUrl(message.payload, realmBaseUrl) || display.localPreviewUrl || null
+          voiceUrl: isAudio
+            ? resolveRealmChatPayloadMediaUrl(message.payload, realmBaseUrl) || display.localPreviewUrl || null
             : null,
           voiceTranscript: display.resolvedText || '',
           mediaWidth: (message as unknown as { width?: number }).width,

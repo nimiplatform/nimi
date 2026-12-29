@@ -34,7 +34,8 @@ enum RealmAttachmentDisplayKind {
   REALM_ATTACHMENT_DISPLAY_KIND_VIDEO = 2;
   REALM_ATTACHMENT_DISPLAY_KIND_AUDIO = 3;
   REALM_ATTACHMENT_DISPLAY_KIND_TEXT = 4;
-  REALM_ATTACHMENT_DISPLAY_KIND_CARD = 5;
+  reserved 5;
+  reserved "REALM_ATTACHMENT_DISPLAY_KIND_CARD";
 }
 
 message RealmChatTextPayload {
@@ -78,14 +79,11 @@ message RealmChatAttachmentPayload {
   RealmAttachmentTargetType target_type = 1;
   string target_id = 2;
   RealmAttachmentDisplayKind display_kind = 3;
-  string title = 4;
-  string subtitle = 5;
-  reserved 6, 7;
-  reserved "url", "thumbnail";
+  reserved 4, 5, 6, 7, 11;
+  reserved "title", "subtitle", "url", "thumbnail", "preview";
   int32 width = 8;
   int32 height = 9;
   double duration = 10;
-  RealmChatAttachmentPayload preview = 11;
   RealmMediaDelivery delivery = 12;
   string external_url = 13;
   bool unavailable = 14;

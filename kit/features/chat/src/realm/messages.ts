@@ -6,6 +6,9 @@ import type {
   RealmListMessagesResultDto,
 } from './types.js';
 import { asRecord, normalizeDateString, normalizeString, normalizeText } from './shared.js';
+import type { RealmModel } from '@nimiplatform/kit/core/sdk-contract';
+
+type MessageUpdate = RealmMessageViewDto | Pick<RealmModel<'ChatMessageRecalledRealtimePayloadDto'>, 'chatId' | 'messageId'>;
 
 function createCanonicalTextPayload(
   content: string,
@@ -69,6 +72,13 @@ function compareMessageDesc(left: RealmMessageViewDto, right: RealmMessageViewDt
 }
 
 function sameMessageIdentity(left: RealmMessageViewDto, right: RealmMessageViewDto): boolean {
+  return left.chatId === right.chatId && left.senderId === right.senderId && sameRealmChatTimelineIdentity(left, right);
+}
+
+export function sameRealmChatTimelineIdentity(
+  left: Pick<RealmMessageViewDto, 'id' | 'clientMessageId'>,
+  right: Pick<RealmMessageViewDto, 'id' | 'clientMessageId'>,
+): boolean {
   if (String(left.id || '') === String(right.id || '')) {
     return true;
   }
@@ -81,11 +91,22 @@ function sameMessageIdentity(left: RealmMessageViewDto, right: RealmMessageViewD
   );
 }
 
-function shouldUseIncomingMessage(
-  current: RealmMessageViewDto,
-  incoming: RealmMessageViewDto,
-): boolean {
-  return resolveMessageTimestamp(incoming) >= resolveMessageTimestamp(current);
+function applyMessageUpdate(current: RealmMessageViewDto, incoming: MessageUpdate): RealmMessageViewDto {
+  if (current.chatId !== incoming.chatId) return current;
+  if ('messageId' in incoming || incoming.type === 'RECALL') {
+    const id = 'messageId' in incoming ? incoming.messageId : incoming.id;
+    if (current.id === id) return current.type === 'RECALL' ? current : { ...current, type: 'RECALL', text: null, payload: null };
+    // A recalled reply can still contain a quote of a separately recalled message.
+    const reply = current.replyTo;
+    if (!reply || reply.id !== id || reply.type === 'RECALL') return current;
+    return { ...current, replyTo: { ...reply, type: 'RECALL', text: '', payload: null } };
+  }
+  if (current.type === 'RECALL' || !sameMessageIdentity(current, incoming)) return current;
+  const newest = Date.parse(incoming.editedAt || incoming.createdAt) >= Date.parse(current.editedAt || current.createdAt)
+    ? incoming : current;
+  // Edits only change the body. A late frame cannot restore a hidden quote.
+  const hidden = current.replyTo?.type === 'RECALL' ? current.replyTo : incoming.replyTo;
+  return hidden?.type === 'RECALL' && hidden !== newest.replyTo ? { ...newest, replyTo: hidden } : newest;
 }
 
 function moveChatToTop(
@@ -112,14 +133,19 @@ export function buildRealmTextMessageInput(
   if (!text) {
     throw new Error('Chat message text is required');
   }
-  const optionText = typeof options.text === 'string' ? options.text : undefined;
-  const resolvedText = optionText && normalizeText(optionText) ? optionText : text;
+  if (text.length > 10_000) throw new Error('Chat messages can contain up to 10,000 characters');
+  if ((options.text !== undefined && normalizeText(options.text) !== text)
+    || (options.payload !== undefined && (!('content' in options.payload)
+      || normalizeText(options.payload.content) !== text))) {
+    throw new Error('Chat message text must match its payload');
+  }
   return {
     ...options,
+    clientMessageId: options.clientMessageId ?? crypto.randomUUID(),
     type: 'TEXT',
-    text: resolvedText,
-    payload: options.payload ?? createCanonicalTextPayload(text),
-  } as RealmSendMessageInputDto;
+    text,
+    payload: createCanonicalTextPayload(text),
+  };
 }
 
 export function normalizeRealmMessageView(
@@ -138,7 +164,12 @@ export function normalizeRealmMessageView(
     return null;
   }
 
-  const textValue = record.text;
+  const body = normalizeRealmMessagePayload(record.payload);
+  let textValue = record.text;
+  if (type === 'TEXT') {
+    if (!body || !('content' in body)) return null;
+    textValue = body.content;
+  }
   const replyTo = normalizeReplyTo(record.replyTo);
   return {
     id,
@@ -146,13 +177,14 @@ export function normalizeRealmMessageView(
     senderId,
     type,
     clientMessageId: normalizeString(record.clientMessageId) || undefined,
-    payload: normalizeRealmMessagePayload(record.payload),
+    payload: body,
     text:
       typeof textValue === 'string' || textValue === null
         ? (textValue as string | null)
         : undefined,
     isRead: Boolean(record.isRead),
     createdAt: normalizeDateString(record.createdAt),
+    editedAt: record.editedAt ? normalizeDateString(record.editedAt) : null,
     ...(replyTo ? { replyTo } : {}),
   };
 }
@@ -162,8 +194,9 @@ function upsertMessageDescending(
   message: RealmMessageViewDto,
 ): RealmMessageViewDto[] {
   const existing = items.find((item) => sameMessageIdentity(item, message));
-  const deduped = items.filter((item) => !sameMessageIdentity(item, message));
-  deduped.push(existing && !shouldUseIncomingMessage(existing, message) ? existing : message);
+  const deduped = items.filter((item) => !sameMessageIdentity(item, message))
+    .map(item => message.type === 'RECALL' ? applyMessageUpdate(item, message) : item);
+  deduped.push(existing ? applyMessageUpdate(existing, message) : message);
   deduped.sort(compareMessageDesc);
   return deduped;
 }
@@ -180,16 +213,9 @@ export function mergeRealmMessageIntoMessagesResult(
   };
 }
 
-export function sameRealmChatTimelineIdentity(
-  left: Pick<RealmMessageViewDto, 'id' | 'clientMessageId'>,
-  right: Pick<RealmMessageViewDto, 'id' | 'clientMessageId'>,
-): boolean {
-  return sameMessageIdentity(left as RealmMessageViewDto, right as RealmMessageViewDto);
-}
-
 export function applyRealmMessageUpdateToMessagesResult(
   current: RealmListMessagesResultDto | undefined,
-  message: RealmMessageViewDto,
+  message: MessageUpdate,
 ): RealmListMessagesResultDto | undefined {
   if (!current || !Array.isArray(current.items) || current.items.length === 0) {
     return current;
@@ -197,17 +223,9 @@ export function applyRealmMessageUpdateToMessagesResult(
 
   let updated = false;
   const nextItems = current.items.map((item) => {
-    if (!sameMessageIdentity(item, message)) {
-      return item;
-    }
-    if (!shouldUseIncomingMessage(item, message)) {
-      return item;
-    }
-    updated = true;
-    return {
-      ...item,
-      ...message,
-    };
+    const next = applyMessageUpdate(item, message);
+    if (next !== item) updated = true;
+    return next;
   });
 
   if (!updated) {
@@ -239,6 +257,9 @@ export function applyRealmMessageToChatsResult(input: {
   }
 
   const previous = items[chatIndex]!;
+  if (previous.lastMessage && sameMessageIdentity(previous.lastMessage, input.message)) {
+    return { ...applyRealmMessageUpdateToChatsResult({ ...input, chatId: input.message.chatId }), shouldMarkRead: false };
+  }
   const isSelected = input.selectedChatId === input.message.chatId;
   const hasCurrentUser = Boolean(input.currentUserId);
   const isFromOther = hasCurrentUser && input.message.senderId !== input.currentUserId;
@@ -267,7 +288,7 @@ export function applyRealmMessageToChatsResult(input: {
 export function applyRealmMessageUpdateToChatsResult(input: {
   current: RealmListChatsResultDto | undefined;
   chatId: string;
-  message: RealmMessageViewDto;
+  message: MessageUpdate;
 }): { data: RealmListChatsResultDto | undefined; found: boolean } {
   const items = Array.isArray(input.current?.items) ? input.current.items : [];
   if (items.length === 0) {
@@ -281,22 +302,10 @@ export function applyRealmMessageUpdateToChatsResult(input: {
   }
 
   const chat = items[chatIndex]!;
-  if (String(chat.lastMessage?.id || '') !== String(input.message.id || '')) {
-    return { data: input.current, found: true };
-  }
-  if (chat.lastMessage && !shouldUseIncomingMessage(chat.lastMessage, input.message)) {
-    return { data: input.current, found: true };
-  }
-
-  const nextChat: RealmChatViewDto = {
-    ...chat,
-    lastMessage: {
-      ...chat.lastMessage,
-      ...input.message,
-    },
-  };
+  const lastMessage = chat.lastMessage && applyMessageUpdate(chat.lastMessage, input.message);
+  if (lastMessage === chat.lastMessage) return { data: input.current, found: true };
   const nextItems = items.slice();
-  nextItems[chatIndex] = nextChat;
+  nextItems[chatIndex] = { ...chat, lastMessage };
   return {
     data: input.current
       ? {

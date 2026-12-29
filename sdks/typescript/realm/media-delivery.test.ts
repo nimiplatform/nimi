@@ -18,8 +18,18 @@ test('an optional width-bounded family is validated and kept separate from compl
   assert.deepEqual(parseRealmMediaDelivery({ ...raw, images: old })?.images, old);
 });
 
-test('malformed media in a protected message preserves the typed projection failure', () => {
-  assert.throws(() => projectRealmChatAttachment({ targetType: 'resource', targetId: 'r1', displayKind: 'image', title: null, subtitle: null,
-    delivery: { resourceId: 'r1', contentVersion: 'unverified' }, externalUrl: null, unavailable: false, width: 20, height: 20, duration: 0, preview: null,
-  }), { reasonCode: 'SDK_LOCAL_APP_PROJECTION_INVALID' });
+test('protected attachments reject obsolete fields, malformed media and delivery for another resource', () => {
+  const base = { targetType: 'resource', targetId: 'r1', displayKind: 'image', delivery: null,
+    externalUrl: null, unavailable: false, width: 20, height: 20, duration: 0 };
+  const delivery = { resourceId: 'r1', contentVersion: 'a'.repeat(64), publicationGeneration: 1,
+    policyVersion: 'v2', expiresAt: null, previewUrl: 'https://media.example/audio', originalUrl: null, video: null, images: [] };
+  assert.deepEqual(projectRealmChatAttachment({ ...base, displayKind: 'audio', delivery }).delivery, delivery);
+  for (const patch of [
+    { displayKind: 'card' }, { preview: null }, { title: '' }, { subtitle: null }, { targetType: 'asset' },
+    { delivery: { resourceId: 'r1', contentVersion: 'unverified' } }, { delivery, targetId: 'r2' },
+    { delivery, unavailable: true }, { delivery, externalUrl: 'https://media.example/unrelated' },
+    { unavailable: true, externalUrl: 'https://media.example/stale' },
+  ]) {
+    assert.throws(() => projectRealmChatAttachment({ ...base, ...patch }), { reasonCode: 'SDK_LOCAL_APP_PROJECTION_INVALID' });
+  }
 });

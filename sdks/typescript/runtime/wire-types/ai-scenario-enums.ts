@@ -368,7 +368,6 @@ export enum RealmAttachmentDisplayKind {
   VIDEO = 2,
   AUDIO = 3,
   TEXT = 4,
-  CARD = 5,
 }
 
 export enum RealmAttachmentTargetType {

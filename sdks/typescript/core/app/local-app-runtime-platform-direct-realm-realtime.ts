@@ -270,17 +270,13 @@ function projectAttachment(value: RealmChatAttachmentPayload): Record<string, un
       [RealmAttachmentDisplayKind.VIDEO]: 'video',
       [RealmAttachmentDisplayKind.AUDIO]: 'audio',
       [RealmAttachmentDisplayKind.TEXT]: 'text',
-      [RealmAttachmentDisplayKind.CARD]: 'card',
     }, 'Realm attachment display kind'),
-    title: nullableText(value.title),
-    subtitle: nullableText(value.subtitle),
     delivery: value.delivery ? projectMediaDelivery(value.delivery) : null,
     externalUrl: nullableText(value.externalUrl),
     unavailable: value.unavailable,
     width: value.width,
     height: value.height,
     duration: value.duration,
-    preview: value.preview ? projectAttachment(value.preview) : null,
   };
 }
 

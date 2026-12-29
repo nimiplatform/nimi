@@ -263,6 +263,7 @@ export function useChatSidebarData(
     const collapsed = collapseRealmHumanChatsToTargets(sorted);
     const chatTargets = collapsed.map((chat) => toRealmHumanTargetSummary(chat, {
       recalledMessageLabel: t('ChatTimeline.recalled'),
+      attachmentUnavailableLabel: t('ChatTimeline.attachmentUnavailable'),
       noMessagesFallback: t('Chat.noMessages', { defaultValue: 'No messages yet' }),
       unknownTitle: t('Common.unknown', { defaultValue: 'Unknown' }),
     }));

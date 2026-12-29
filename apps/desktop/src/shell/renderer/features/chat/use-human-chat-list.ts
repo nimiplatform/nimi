@@ -20,8 +20,8 @@ export function useHumanChatList(authStatus: AuthStatus) {
   const query = useInfiniteQuery({
     queryKey: humanChatListQueryKey(realm, accountId),
     initialPageParam: null as string | null,
-    queryFn: async ({ pageParam }): Promise<HumanChatListPage> => {
-      const page = pageParam ? await data.loadMoreChatList(pageParam) : await data.loadChatList();
+    queryFn: async ({ pageParam, signal }): Promise<HumanChatListPage> => {
+      const page = pageParam ? await data.loadMoreChatList(pageParam) : await data.loadChatList(undefined, signal);
       if (!page) throw new Error("Could not load conversations.");
       return page;
     },

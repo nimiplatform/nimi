@@ -408,5 +408,46 @@
     ],
     "adjudication": "SDK 0.27.0 shipped all 43 declared changes since SDK 0.26.0. Migration notes cover managed inputs and results, targeted desktop display and agent life spaces. No undeclared changes remain."
   },
-  "declaredBreaking": []
+  "declaredBreaking": [
+    {
+      "rule": "ENUM_VALUE_NO_DELETE",
+      "path": "runtime/v1/realm_realtime.proto",
+      "message": "Previously present enum value \"5\" on enum \"RealmAttachmentDisplayKind\" was deleted.",
+      "reason": "Resource attachments have four media kinds. Image card renditions remain in media delivery.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "0.28.0 — Realm chat attachments"
+      }
+    },
+    {
+      "rule": "FIELD_NO_DELETE",
+      "path": "runtime/v1/realm_realtime.proto",
+      "message": "Previously present field \"11\" with name \"preview\" on message \"RealmChatAttachmentPayload\" was deleted.",
+      "reason": "Read delivery on the referenced resource directly, including its authorized audio preview URL.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "0.28.0 — Realm chat attachments"
+      }
+    },
+    {
+      "rule": "FIELD_NO_DELETE",
+      "path": "runtime/v1/realm_realtime.proto",
+      "message": "Previously present field \"4\" with name \"title\" on message \"RealmChatAttachmentPayload\" was deleted.",
+      "reason": "Realm does not issue attachment titles. Use the message text or display kind.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "0.28.0 — Realm chat attachments"
+      }
+    },
+    {
+      "rule": "FIELD_NO_DELETE",
+      "path": "runtime/v1/realm_realtime.proto",
+      "message": "Previously present field \"5\" with name \"subtitle\" on message \"RealmChatAttachmentPayload\" was deleted.",
+      "reason": "Realm does not issue attachment subtitles. Use the message text or display kind.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "0.28.0 — Realm chat attachments"
+      }
+    }
+  ]
 }

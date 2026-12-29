@@ -67,6 +67,7 @@ export function createDesktopProductionOfflinePort(
       getCachedChatList: <T extends object>() => run(scope(), s => s.cache.getCachedChatList<T>()),
       syncChatMessages: <T extends object>(chatId: string, messages: T[]) => run(scope(), s => s.cache.syncChatMessages(chatId, messages)),
       getCachedMessages: <T extends object>(chatId: string) => run(scope(), s => s.cache.getCachedMessages<T>(chatId)),
+      recallChatMessage: (chatId, messageId) => run(scope(), s => s.cache.recallChatMessage(chatId, messageId)),
       syncProfileMetadata: <T extends object>(key: string, payload: T) => run(scope(), s => s.cache.syncProfileMetadata(key, payload)),
       getCachedProfileMetadata: <T extends object>(key: string) => run(scope(), s => s.cache.getCachedProfileMetadata<T>(key)),
       removeProfileMetadata: key => run(scope(), s => s.cache.removeProfileMetadata(key)),

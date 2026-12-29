@@ -6,6 +6,7 @@
   "recallExpired": "这条消息已超过三分钟，无法撤回。",
   "changeFailed": "消息未能更新，请刷新会话后重试。",
   "recalled": "消息已撤回",
+  "attachmentUnavailable": "附件不可用",
   "emptyMessage": "(空消息)",
   "imageMessage": "图片",
   "videoMessage": "视频",

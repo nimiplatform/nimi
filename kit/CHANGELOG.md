@@ -4,6 +4,30 @@
 
 ## Unreleased — 0.28.0 candidate
 
+### Realm chat
+
+Text sends now carry a per-message ID. Pass your existing `clientMessageId`
+when resuming an intent. Timeline and thread previews retain captions when
+an attachment becomes unavailable. Set `attachmentUnavailableLabel` to localize
+the notice. Use `resolveRealmChatPayloadMediaUrl` for normalized message
+payloads and `resolveRealmChatMediaUrl` for unknown input.
+
+### World creator replacements
+
+Pass both `baseContentHash` and `baseContentRevision` from the same read
+when replacing a world or world character. Keep revision zero. The revision
+stays unchanged on an identical save and advances once per content change,
+including an edit that restores earlier content. On conflict, reload the
+record and review the changes before saving again.
+
+### Realm chat attachments
+
+Use the matching Runtime, SDK and native carrier. In
+`@nimiplatform/kit/features/chat/realm`, read the display kind and media
+delivery on the resource attachment itself. Remove `CARD`, nested `preview`,
+`title` and `subtitle` from attachment fixtures. Rebuild cached chat lists
+and message views from Realm while keeping the outbox and drafts.
+
 ### Protected hosts
 
 Use the matching 0.28.0 platform package with Kit and SDK 0.28.x. Rust hosts
@@ -23,6 +47,13 @@ provide `personaMediaStore`, `personaMediaInspect`, `personaMediaAccess` and
 `personaReadiness`. Forward them through the protected host under `realm.data`.
 For Persona replacements, send both `baseContentHash` and `baseContentRevision`
 from the same owner read. Omit both fields on creation.
+
+The protected Windows and macOS App carriers keep managed file transfers
+within 32 MiB. Pass through inspection and access receipts for existing
+Realm voice samples up to 128 MiB. The file size is metadata and does not
+raise the 1 MiB Realm response limit. Desktop Home's product channel and
+remote Web and Android App clients do not provide these Persona media
+operations. Keep authoring controls unavailable on those hosts.
 
 ## 0.27.1
 

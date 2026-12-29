@@ -73,6 +73,10 @@ export function connectProductionChatRealtimeSync(input: Parameters<DesktopRende
               }
               break;
             case 'chat':
+              if (value.kind === 'message-recalled') {
+                await input.onMessageRecalled?.(value.payload);
+                if (!isCurrent()) return;
+              }
               await invalidateChat(value.chatId);
               if (isCurrent()) await client.ack({ channelId, subscriptionId: event.subscriptionId, cursor: value.cursor });
               break;

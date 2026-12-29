@@ -140,7 +140,6 @@ const (
 	RealmAttachmentDisplayKind_REALM_ATTACHMENT_DISPLAY_KIND_VIDEO       RealmAttachmentDisplayKind = 2
 	RealmAttachmentDisplayKind_REALM_ATTACHMENT_DISPLAY_KIND_AUDIO       RealmAttachmentDisplayKind = 3
 	RealmAttachmentDisplayKind_REALM_ATTACHMENT_DISPLAY_KIND_TEXT        RealmAttachmentDisplayKind = 4
-	RealmAttachmentDisplayKind_REALM_ATTACHMENT_DISPLAY_KIND_CARD        RealmAttachmentDisplayKind = 5
 )
 
 // Enum value maps for RealmAttachmentDisplayKind.
@@ -151,7 +150,6 @@ var (
 		2: "REALM_ATTACHMENT_DISPLAY_KIND_VIDEO",
 		3: "REALM_ATTACHMENT_DISPLAY_KIND_AUDIO",
 		4: "REALM_ATTACHMENT_DISPLAY_KIND_TEXT",
-		5: "REALM_ATTACHMENT_DISPLAY_KIND_CARD",
 	}
 	RealmAttachmentDisplayKind_value = map[string]int32{
 		"REALM_ATTACHMENT_DISPLAY_KIND_UNSPECIFIED": 0,
@@ -159,7 +157,6 @@ var (
 		"REALM_ATTACHMENT_DISPLAY_KIND_VIDEO":       2,
 		"REALM_ATTACHMENT_DISPLAY_KIND_AUDIO":       3,
 		"REALM_ATTACHMENT_DISPLAY_KIND_TEXT":        4,
-		"REALM_ATTACHMENT_DISPLAY_KIND_CARD":        5,
 	}
 )
 
@@ -584,19 +581,16 @@ func (x *RealmMediaDelivery) GetVideo() *RealmMediaVideo {
 }
 
 type RealmChatAttachmentPayload struct {
-	state         protoimpl.MessageState      `protogen:"open.v1"`
-	TargetType    RealmAttachmentTargetType   `protobuf:"varint,1,opt,name=target_type,json=targetType,proto3,enum=nimi.runtime.v1.RealmAttachmentTargetType" json:"target_type,omitempty"`
-	TargetId      string                      `protobuf:"bytes,2,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"`
-	DisplayKind   RealmAttachmentDisplayKind  `protobuf:"varint,3,opt,name=display_kind,json=displayKind,proto3,enum=nimi.runtime.v1.RealmAttachmentDisplayKind" json:"display_kind,omitempty"`
-	Title         string                      `protobuf:"bytes,4,opt,name=title,proto3" json:"title,omitempty"`
-	Subtitle      string                      `protobuf:"bytes,5,opt,name=subtitle,proto3" json:"subtitle,omitempty"`
-	Width         int32                       `protobuf:"varint,8,opt,name=width,proto3" json:"width,omitempty"`
-	Height        int32                       `protobuf:"varint,9,opt,name=height,proto3" json:"height,omitempty"`
-	Duration      float64                     `protobuf:"fixed64,10,opt,name=duration,proto3" json:"duration,omitempty"`
-	Preview       *RealmChatAttachmentPayload `protobuf:"bytes,11,opt,name=preview,proto3" json:"preview,omitempty"`
-	Delivery      *RealmMediaDelivery         `protobuf:"bytes,12,opt,name=delivery,proto3" json:"delivery,omitempty"`
-	ExternalUrl   string                      `protobuf:"bytes,13,opt,name=external_url,json=externalUrl,proto3" json:"external_url,omitempty"`
-	Unavailable   bool                        `protobuf:"varint,14,opt,name=unavailable,proto3" json:"unavailable,omitempty"`
+	state         protoimpl.MessageState     `protogen:"open.v1"`
+	TargetType    RealmAttachmentTargetType  `protobuf:"varint,1,opt,name=target_type,json=targetType,proto3,enum=nimi.runtime.v1.RealmAttachmentTargetType" json:"target_type,omitempty"`
+	TargetId      string                     `protobuf:"bytes,2,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"`
+	DisplayKind   RealmAttachmentDisplayKind `protobuf:"varint,3,opt,name=display_kind,json=displayKind,proto3,enum=nimi.runtime.v1.RealmAttachmentDisplayKind" json:"display_kind,omitempty"`
+	Width         int32                      `protobuf:"varint,8,opt,name=width,proto3" json:"width,omitempty"`
+	Height        int32                      `protobuf:"varint,9,opt,name=height,proto3" json:"height,omitempty"`
+	Duration      float64                    `protobuf:"fixed64,10,opt,name=duration,proto3" json:"duration,omitempty"`
+	Delivery      *RealmMediaDelivery        `protobuf:"bytes,12,opt,name=delivery,proto3" json:"delivery,omitempty"`
+	ExternalUrl   string                     `protobuf:"bytes,13,opt,name=external_url,json=externalUrl,proto3" json:"external_url,omitempty"`
+	Unavailable   bool                       `protobuf:"varint,14,opt,name=unavailable,proto3" json:"unavailable,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -652,20 +646,6 @@ func (x *RealmChatAttachmentPayload) GetDisplayKind() RealmAttachmentDisplayKind
 	return RealmAttachmentDisplayKind_REALM_ATTACHMENT_DISPLAY_KIND_UNSPECIFIED
 }
 
-func (x *RealmChatAttachmentPayload) GetTitle() string {
-	if x != nil {
-		return x.Title
-	}
-	return ""
-}
-
-func (x *RealmChatAttachmentPayload) GetSubtitle() string {
-	if x != nil {
-		return x.Subtitle
-	}
-	return ""
-}
-
 func (x *RealmChatAttachmentPayload) GetWidth() int32 {
 	if x != nil {
 		return x.Width
@@ -685,13 +665,6 @@ func (x *RealmChatAttachmentPayload) GetDuration() float64 {
 		return x.Duration
 	}
 	return 0
-}
-
-func (x *RealmChatAttachmentPayload) GetPreview() *RealmChatAttachmentPayload {
-	if x != nil {
-		return x.Preview
-	}
-	return nil
 }
 
 func (x *RealmChatAttachmentPayload) GetDelivery() *RealmMediaDelivery {
@@ -3050,22 +3023,19 @@ const file_runtime_v1_realm_realtime_proto_rawDesc = "" +
 	"\vpreview_url\x18\a \x01(\tR\n" +
 	"previewUrl\x12!\n" +
 	"\foriginal_url\x18\b \x01(\tR\voriginalUrl\x126\n" +
-	"\x05video\x18\t \x01(\v2 .nimi.runtime.v1.RealmMediaVideoR\x05video\"\xbb\x04\n" +
+	"\x05video\x18\t \x01(\v2 .nimi.runtime.v1.RealmMediaVideoR\x05video\"\xee\x03\n" +
 	"\x1aRealmChatAttachmentPayload\x12K\n" +
 	"\vtarget_type\x18\x01 \x01(\x0e2*.nimi.runtime.v1.RealmAttachmentTargetTypeR\n" +
 	"targetType\x12\x1b\n" +
 	"\ttarget_id\x18\x02 \x01(\tR\btargetId\x12N\n" +
 	"\fdisplay_kind\x18\x03 \x01(\x0e2+.nimi.runtime.v1.RealmAttachmentDisplayKindR\vdisplayKind\x12\x14\n" +
-	"\x05title\x18\x04 \x01(\tR\x05title\x12\x1a\n" +
-	"\bsubtitle\x18\x05 \x01(\tR\bsubtitle\x12\x14\n" +
 	"\x05width\x18\b \x01(\x05R\x05width\x12\x16\n" +
 	"\x06height\x18\t \x01(\x05R\x06height\x12\x1a\n" +
 	"\bduration\x18\n" +
-	" \x01(\x01R\bduration\x12E\n" +
-	"\apreview\x18\v \x01(\v2+.nimi.runtime.v1.RealmChatAttachmentPayloadR\apreview\x12?\n" +
+	" \x01(\x01R\bduration\x12?\n" +
 	"\bdelivery\x18\f \x01(\v2#.nimi.runtime.v1.RealmMediaDeliveryR\bdelivery\x12!\n" +
 	"\fexternal_url\x18\r \x01(\tR\vexternalUrl\x12 \n" +
-	"\vunavailable\x18\x0e \x01(\bR\vunavailableJ\x04\b\x06\x10\aJ\x04\b\a\x10\bR\x03urlR\tthumbnail\"\x81\x01\n" +
+	"\vunavailable\x18\x0e \x01(\bR\vunavailableJ\x04\b\x04\x10\x05J\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\a\x10\bJ\x04\b\v\x10\fR\x05titleR\bsubtitleR\x03urlR\tthumbnailR\apreview\"\x81\x01\n" +
 	"\x15RealmChatUserSnapshot\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06handle\x18\x02 \x01(\tR\x06handle\x12!\n" +
@@ -3265,14 +3235,13 @@ const file_runtime_v1_realm_realtime_proto_rawDesc = "" +
 	"\x1eREALM_CHAT_MESSAGE_TYPE_RECALL\x10\b\"\x04\b\x03\x10\x03* REALM_CHAT_MESSAGE_TYPE_POST_REF*\xc9\x01\n" +
 	"\x19RealmAttachmentTargetType\x12,\n" +
 	"(REALM_ATTACHMENT_TARGET_TYPE_UNSPECIFIED\x10\x00\x12)\n" +
-	"%REALM_ATTACHMENT_TARGET_TYPE_RESOURCE\x10\x01\"\x04\b\x02\x10\x02\"\x04\b\x03\x10\x03*\"REALM_ATTACHMENT_TARGET_TYPE_ASSET*#REALM_ATTACHMENT_TARGET_TYPE_BUNDLE*\x96\x02\n" +
+	"%REALM_ATTACHMENT_TARGET_TYPE_RESOURCE\x10\x01\"\x04\b\x02\x10\x02\"\x04\b\x03\x10\x03*\"REALM_ATTACHMENT_TARGET_TYPE_ASSET*#REALM_ATTACHMENT_TARGET_TYPE_BUNDLE*\x98\x02\n" +
 	"\x1aRealmAttachmentDisplayKind\x12-\n" +
 	")REALM_ATTACHMENT_DISPLAY_KIND_UNSPECIFIED\x10\x00\x12'\n" +
 	"#REALM_ATTACHMENT_DISPLAY_KIND_IMAGE\x10\x01\x12'\n" +
 	"#REALM_ATTACHMENT_DISPLAY_KIND_VIDEO\x10\x02\x12'\n" +
 	"#REALM_ATTACHMENT_DISPLAY_KIND_AUDIO\x10\x03\x12&\n" +
-	"\"REALM_ATTACHMENT_DISPLAY_KIND_TEXT\x10\x04\x12&\n" +
-	"\"REALM_ATTACHMENT_DISPLAY_KIND_CARD\x10\x052\xa5\x06\n" +
+	"\"REALM_ATTACHMENT_DISPLAY_KIND_TEXT\x10\x04\"\x04\b\x05\x10\x05*\"REALM_ATTACHMENT_DISPLAY_KIND_CARD2\xa5\x06\n" +
 	"\x1bRuntimeRealmRealtimeService\x12a\n" +
 	"\x0eListRealmChats\x12&.nimi.runtime.v1.ListRealmChatsRequest\x1a'.nimi.runtime.v1.ListRealmChatsResponse\x12\x7f\n" +
 	"\x18OpenRealmRealtimeChannel\x120.nimi.runtime.v1.OpenRealmRealtimeChannelRequest\x1a1.nimi.runtime.v1.OpenRealmRealtimeChannelResponse\x12\x8d\x01\n" +
@@ -3349,73 +3318,72 @@ var file_runtime_v1_realm_realtime_proto_depIdxs = []int32{
 	7,  // 3: nimi.runtime.v1.RealmMediaDelivery.video:type_name -> nimi.runtime.v1.RealmMediaVideo
 	1,  // 4: nimi.runtime.v1.RealmChatAttachmentPayload.target_type:type_name -> nimi.runtime.v1.RealmAttachmentTargetType
 	2,  // 5: nimi.runtime.v1.RealmChatAttachmentPayload.display_kind:type_name -> nimi.runtime.v1.RealmAttachmentDisplayKind
-	9,  // 6: nimi.runtime.v1.RealmChatAttachmentPayload.preview:type_name -> nimi.runtime.v1.RealmChatAttachmentPayload
-	8,  // 7: nimi.runtime.v1.RealmChatAttachmentPayload.delivery:type_name -> nimi.runtime.v1.RealmMediaDelivery
-	10, // 8: nimi.runtime.v1.RealmChatUserRefPayload.snapshot:type_name -> nimi.runtime.v1.RealmChatUserSnapshot
-	3,  // 9: nimi.runtime.v1.RealmChatMessagePayload.text:type_name -> nimi.runtime.v1.RealmChatTextPayload
-	9,  // 10: nimi.runtime.v1.RealmChatMessagePayload.attachment:type_name -> nimi.runtime.v1.RealmChatAttachmentPayload
-	11, // 11: nimi.runtime.v1.RealmChatMessagePayload.user_ref:type_name -> nimi.runtime.v1.RealmChatUserRefPayload
-	12, // 12: nimi.runtime.v1.RealmChatMessagePayload.link_ref:type_name -> nimi.runtime.v1.RealmChatLinkRefPayload
-	13, // 13: nimi.runtime.v1.RealmChatMessagePayload.friend_request:type_name -> nimi.runtime.v1.RealmChatFriendRequestPayload
-	14, // 14: nimi.runtime.v1.RealmChatMessagePayload.system:type_name -> nimi.runtime.v1.RealmChatSystemPayload
-	0,  // 15: nimi.runtime.v1.RealmChatMessageReply.type:type_name -> nimi.runtime.v1.RealmChatMessageType
-	15, // 16: nimi.runtime.v1.RealmChatMessageReply.payload:type_name -> nimi.runtime.v1.RealmChatMessagePayload
-	0,  // 17: nimi.runtime.v1.RealmChatMessage.type:type_name -> nimi.runtime.v1.RealmChatMessageType
-	15, // 18: nimi.runtime.v1.RealmChatMessage.payload:type_name -> nimi.runtime.v1.RealmChatMessagePayload
-	16, // 19: nimi.runtime.v1.RealmChatMessage.reply_to:type_name -> nimi.runtime.v1.RealmChatMessageReply
-	42, // 20: nimi.runtime.v1.RealmChatMessage.created_at:type_name -> google.protobuf.Timestamp
-	42, // 21: nimi.runtime.v1.RealmChatMessage.edited_at:type_name -> google.protobuf.Timestamp
-	17, // 22: nimi.runtime.v1.RealmChatMessageMutation.message:type_name -> nimi.runtime.v1.RealmChatMessage
-	42, // 23: nimi.runtime.v1.RealmChatMessageRecalled.recalled_at:type_name -> google.protobuf.Timestamp
-	42, // 24: nimi.runtime.v1.RealmChatRead.read_at:type_name -> google.protobuf.Timestamp
-	42, // 25: nimi.runtime.v1.RealmChatDurableEvent.occurred_at:type_name -> google.protobuf.Timestamp
-	18, // 26: nimi.runtime.v1.RealmChatDurableEvent.message_created:type_name -> nimi.runtime.v1.RealmChatMessageMutation
-	18, // 27: nimi.runtime.v1.RealmChatDurableEvent.message_edited:type_name -> nimi.runtime.v1.RealmChatMessageMutation
-	19, // 28: nimi.runtime.v1.RealmChatDurableEvent.message_recalled:type_name -> nimi.runtime.v1.RealmChatMessageRecalled
-	20, // 29: nimi.runtime.v1.RealmChatDurableEvent.chat_read:type_name -> nimi.runtime.v1.RealmChatRead
-	42, // 30: nimi.runtime.v1.RealmPresenceEvent.occurred_at:type_name -> google.protobuf.Timestamp
-	42, // 31: nimi.runtime.v1.RealmChatUserSummary.created_at:type_name -> google.protobuf.Timestamp
-	8,  // 32: nimi.runtime.v1.RealmChatUserSummary.avatar_media:type_name -> nimi.runtime.v1.RealmMediaDelivery
-	23, // 33: nimi.runtime.v1.RealmChatSnapshot.other_user:type_name -> nimi.runtime.v1.RealmChatUserSummary
-	17, // 34: nimi.runtime.v1.RealmChatSnapshot.messages:type_name -> nimi.runtime.v1.RealmChatMessage
-	42, // 35: nimi.runtime.v1.RealmChatSnapshot.applied_at:type_name -> google.protobuf.Timestamp
-	23, // 36: nimi.runtime.v1.RealmChatListItem.other_user:type_name -> nimi.runtime.v1.RealmChatUserSummary
-	17, // 37: nimi.runtime.v1.RealmChatListItem.last_message:type_name -> nimi.runtime.v1.RealmChatMessage
-	42, // 38: nimi.runtime.v1.RealmChatListItem.created_at:type_name -> google.protobuf.Timestamp
-	42, // 39: nimi.runtime.v1.RealmChatListItem.updated_at:type_name -> google.protobuf.Timestamp
-	42, // 40: nimi.runtime.v1.RealmChatListItem.last_message_at:type_name -> google.protobuf.Timestamp
-	26, // 41: nimi.runtime.v1.ListRealmChatsResponse.items:type_name -> nimi.runtime.v1.RealmChatListItem
-	43, // 42: nimi.runtime.v1.OpenRealmRealtimeChannelResponse.status:type_name -> nimi.runtime.v1.RealtimeControlStatus
-	42, // 43: nimi.runtime.v1.RealmChatInboxEvent.occurred_at:type_name -> google.protobuf.Timestamp
-	30, // 44: nimi.runtime.v1.SubscribeRealmRealtimeEventsRequest.chat:type_name -> nimi.runtime.v1.RealmChatSubscriptionTarget
-	31, // 45: nimi.runtime.v1.SubscribeRealmRealtimeEventsRequest.presence:type_name -> nimi.runtime.v1.RealmPresenceSubscriptionTarget
-	32, // 46: nimi.runtime.v1.SubscribeRealmRealtimeEventsRequest.inbox:type_name -> nimi.runtime.v1.RealmChatInboxSubscriptionTarget
-	42, // 47: nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse.occurred_at:type_name -> google.protobuf.Timestamp
-	43, // 48: nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
-	21, // 49: nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse.chat:type_name -> nimi.runtime.v1.RealmChatDurableEvent
-	22, // 50: nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse.presence:type_name -> nimi.runtime.v1.RealmPresenceEvent
-	24, // 51: nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse.snapshot:type_name -> nimi.runtime.v1.RealmChatSnapshot
-	33, // 52: nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse.inbox:type_name -> nimi.runtime.v1.RealmChatInboxEvent
-	44, // 53: nimi.runtime.v1.AckRealmRealtimeEventsResponse.ack:type_name -> nimi.runtime.v1.Ack
-	44, // 54: nimi.runtime.v1.CloseRealmRealtimeSubscriptionResponse.ack:type_name -> nimi.runtime.v1.Ack
-	44, // 55: nimi.runtime.v1.CloseRealmRealtimeChannelResponse.ack:type_name -> nimi.runtime.v1.Ack
-	25, // 56: nimi.runtime.v1.RuntimeRealmRealtimeService.ListRealmChats:input_type -> nimi.runtime.v1.ListRealmChatsRequest
-	28, // 57: nimi.runtime.v1.RuntimeRealmRealtimeService.OpenRealmRealtimeChannel:input_type -> nimi.runtime.v1.OpenRealmRealtimeChannelRequest
-	34, // 58: nimi.runtime.v1.RuntimeRealmRealtimeService.SubscribeRealmRealtimeEvents:input_type -> nimi.runtime.v1.SubscribeRealmRealtimeEventsRequest
-	36, // 59: nimi.runtime.v1.RuntimeRealmRealtimeService.AckRealmRealtimeEvents:input_type -> nimi.runtime.v1.AckRealmRealtimeEventsRequest
-	37, // 60: nimi.runtime.v1.RuntimeRealmRealtimeService.CloseRealmRealtimeSubscription:input_type -> nimi.runtime.v1.CloseRealmRealtimeSubscriptionRequest
-	38, // 61: nimi.runtime.v1.RuntimeRealmRealtimeService.CloseRealmRealtimeChannel:input_type -> nimi.runtime.v1.CloseRealmRealtimeChannelRequest
-	27, // 62: nimi.runtime.v1.RuntimeRealmRealtimeService.ListRealmChats:output_type -> nimi.runtime.v1.ListRealmChatsResponse
-	29, // 63: nimi.runtime.v1.RuntimeRealmRealtimeService.OpenRealmRealtimeChannel:output_type -> nimi.runtime.v1.OpenRealmRealtimeChannelResponse
-	35, // 64: nimi.runtime.v1.RuntimeRealmRealtimeService.SubscribeRealmRealtimeEvents:output_type -> nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse
-	39, // 65: nimi.runtime.v1.RuntimeRealmRealtimeService.AckRealmRealtimeEvents:output_type -> nimi.runtime.v1.AckRealmRealtimeEventsResponse
-	40, // 66: nimi.runtime.v1.RuntimeRealmRealtimeService.CloseRealmRealtimeSubscription:output_type -> nimi.runtime.v1.CloseRealmRealtimeSubscriptionResponse
-	41, // 67: nimi.runtime.v1.RuntimeRealmRealtimeService.CloseRealmRealtimeChannel:output_type -> nimi.runtime.v1.CloseRealmRealtimeChannelResponse
-	62, // [62:68] is the sub-list for method output_type
-	56, // [56:62] is the sub-list for method input_type
-	56, // [56:56] is the sub-list for extension type_name
-	56, // [56:56] is the sub-list for extension extendee
-	0,  // [0:56] is the sub-list for field type_name
+	8,  // 6: nimi.runtime.v1.RealmChatAttachmentPayload.delivery:type_name -> nimi.runtime.v1.RealmMediaDelivery
+	10, // 7: nimi.runtime.v1.RealmChatUserRefPayload.snapshot:type_name -> nimi.runtime.v1.RealmChatUserSnapshot
+	3,  // 8: nimi.runtime.v1.RealmChatMessagePayload.text:type_name -> nimi.runtime.v1.RealmChatTextPayload
+	9,  // 9: nimi.runtime.v1.RealmChatMessagePayload.attachment:type_name -> nimi.runtime.v1.RealmChatAttachmentPayload
+	11, // 10: nimi.runtime.v1.RealmChatMessagePayload.user_ref:type_name -> nimi.runtime.v1.RealmChatUserRefPayload
+	12, // 11: nimi.runtime.v1.RealmChatMessagePayload.link_ref:type_name -> nimi.runtime.v1.RealmChatLinkRefPayload
+	13, // 12: nimi.runtime.v1.RealmChatMessagePayload.friend_request:type_name -> nimi.runtime.v1.RealmChatFriendRequestPayload
+	14, // 13: nimi.runtime.v1.RealmChatMessagePayload.system:type_name -> nimi.runtime.v1.RealmChatSystemPayload
+	0,  // 14: nimi.runtime.v1.RealmChatMessageReply.type:type_name -> nimi.runtime.v1.RealmChatMessageType
+	15, // 15: nimi.runtime.v1.RealmChatMessageReply.payload:type_name -> nimi.runtime.v1.RealmChatMessagePayload
+	0,  // 16: nimi.runtime.v1.RealmChatMessage.type:type_name -> nimi.runtime.v1.RealmChatMessageType
+	15, // 17: nimi.runtime.v1.RealmChatMessage.payload:type_name -> nimi.runtime.v1.RealmChatMessagePayload
+	16, // 18: nimi.runtime.v1.RealmChatMessage.reply_to:type_name -> nimi.runtime.v1.RealmChatMessageReply
+	42, // 19: nimi.runtime.v1.RealmChatMessage.created_at:type_name -> google.protobuf.Timestamp
+	42, // 20: nimi.runtime.v1.RealmChatMessage.edited_at:type_name -> google.protobuf.Timestamp
+	17, // 21: nimi.runtime.v1.RealmChatMessageMutation.message:type_name -> nimi.runtime.v1.RealmChatMessage
+	42, // 22: nimi.runtime.v1.RealmChatMessageRecalled.recalled_at:type_name -> google.protobuf.Timestamp
+	42, // 23: nimi.runtime.v1.RealmChatRead.read_at:type_name -> google.protobuf.Timestamp
+	42, // 24: nimi.runtime.v1.RealmChatDurableEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	18, // 25: nimi.runtime.v1.RealmChatDurableEvent.message_created:type_name -> nimi.runtime.v1.RealmChatMessageMutation
+	18, // 26: nimi.runtime.v1.RealmChatDurableEvent.message_edited:type_name -> nimi.runtime.v1.RealmChatMessageMutation
+	19, // 27: nimi.runtime.v1.RealmChatDurableEvent.message_recalled:type_name -> nimi.runtime.v1.RealmChatMessageRecalled
+	20, // 28: nimi.runtime.v1.RealmChatDurableEvent.chat_read:type_name -> nimi.runtime.v1.RealmChatRead
+	42, // 29: nimi.runtime.v1.RealmPresenceEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	42, // 30: nimi.runtime.v1.RealmChatUserSummary.created_at:type_name -> google.protobuf.Timestamp
+	8,  // 31: nimi.runtime.v1.RealmChatUserSummary.avatar_media:type_name -> nimi.runtime.v1.RealmMediaDelivery
+	23, // 32: nimi.runtime.v1.RealmChatSnapshot.other_user:type_name -> nimi.runtime.v1.RealmChatUserSummary
+	17, // 33: nimi.runtime.v1.RealmChatSnapshot.messages:type_name -> nimi.runtime.v1.RealmChatMessage
+	42, // 34: nimi.runtime.v1.RealmChatSnapshot.applied_at:type_name -> google.protobuf.Timestamp
+	23, // 35: nimi.runtime.v1.RealmChatListItem.other_user:type_name -> nimi.runtime.v1.RealmChatUserSummary
+	17, // 36: nimi.runtime.v1.RealmChatListItem.last_message:type_name -> nimi.runtime.v1.RealmChatMessage
+	42, // 37: nimi.runtime.v1.RealmChatListItem.created_at:type_name -> google.protobuf.Timestamp
+	42, // 38: nimi.runtime.v1.RealmChatListItem.updated_at:type_name -> google.protobuf.Timestamp
+	42, // 39: nimi.runtime.v1.RealmChatListItem.last_message_at:type_name -> google.protobuf.Timestamp
+	26, // 40: nimi.runtime.v1.ListRealmChatsResponse.items:type_name -> nimi.runtime.v1.RealmChatListItem
+	43, // 41: nimi.runtime.v1.OpenRealmRealtimeChannelResponse.status:type_name -> nimi.runtime.v1.RealtimeControlStatus
+	42, // 42: nimi.runtime.v1.RealmChatInboxEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	30, // 43: nimi.runtime.v1.SubscribeRealmRealtimeEventsRequest.chat:type_name -> nimi.runtime.v1.RealmChatSubscriptionTarget
+	31, // 44: nimi.runtime.v1.SubscribeRealmRealtimeEventsRequest.presence:type_name -> nimi.runtime.v1.RealmPresenceSubscriptionTarget
+	32, // 45: nimi.runtime.v1.SubscribeRealmRealtimeEventsRequest.inbox:type_name -> nimi.runtime.v1.RealmChatInboxSubscriptionTarget
+	42, // 46: nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse.occurred_at:type_name -> google.protobuf.Timestamp
+	43, // 47: nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
+	21, // 48: nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse.chat:type_name -> nimi.runtime.v1.RealmChatDurableEvent
+	22, // 49: nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse.presence:type_name -> nimi.runtime.v1.RealmPresenceEvent
+	24, // 50: nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse.snapshot:type_name -> nimi.runtime.v1.RealmChatSnapshot
+	33, // 51: nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse.inbox:type_name -> nimi.runtime.v1.RealmChatInboxEvent
+	44, // 52: nimi.runtime.v1.AckRealmRealtimeEventsResponse.ack:type_name -> nimi.runtime.v1.Ack
+	44, // 53: nimi.runtime.v1.CloseRealmRealtimeSubscriptionResponse.ack:type_name -> nimi.runtime.v1.Ack
+	44, // 54: nimi.runtime.v1.CloseRealmRealtimeChannelResponse.ack:type_name -> nimi.runtime.v1.Ack
+	25, // 55: nimi.runtime.v1.RuntimeRealmRealtimeService.ListRealmChats:input_type -> nimi.runtime.v1.ListRealmChatsRequest
+	28, // 56: nimi.runtime.v1.RuntimeRealmRealtimeService.OpenRealmRealtimeChannel:input_type -> nimi.runtime.v1.OpenRealmRealtimeChannelRequest
+	34, // 57: nimi.runtime.v1.RuntimeRealmRealtimeService.SubscribeRealmRealtimeEvents:input_type -> nimi.runtime.v1.SubscribeRealmRealtimeEventsRequest
+	36, // 58: nimi.runtime.v1.RuntimeRealmRealtimeService.AckRealmRealtimeEvents:input_type -> nimi.runtime.v1.AckRealmRealtimeEventsRequest
+	37, // 59: nimi.runtime.v1.RuntimeRealmRealtimeService.CloseRealmRealtimeSubscription:input_type -> nimi.runtime.v1.CloseRealmRealtimeSubscriptionRequest
+	38, // 60: nimi.runtime.v1.RuntimeRealmRealtimeService.CloseRealmRealtimeChannel:input_type -> nimi.runtime.v1.CloseRealmRealtimeChannelRequest
+	27, // 61: nimi.runtime.v1.RuntimeRealmRealtimeService.ListRealmChats:output_type -> nimi.runtime.v1.ListRealmChatsResponse
+	29, // 62: nimi.runtime.v1.RuntimeRealmRealtimeService.OpenRealmRealtimeChannel:output_type -> nimi.runtime.v1.OpenRealmRealtimeChannelResponse
+	35, // 63: nimi.runtime.v1.RuntimeRealmRealtimeService.SubscribeRealmRealtimeEvents:output_type -> nimi.runtime.v1.SubscribeRealmRealtimeEventsResponse
+	39, // 64: nimi.runtime.v1.RuntimeRealmRealtimeService.AckRealmRealtimeEvents:output_type -> nimi.runtime.v1.AckRealmRealtimeEventsResponse
+	40, // 65: nimi.runtime.v1.RuntimeRealmRealtimeService.CloseRealmRealtimeSubscription:output_type -> nimi.runtime.v1.CloseRealmRealtimeSubscriptionResponse
+	41, // 66: nimi.runtime.v1.RuntimeRealmRealtimeService.CloseRealmRealtimeChannel:output_type -> nimi.runtime.v1.CloseRealmRealtimeChannelResponse
+	61, // [61:67] is the sub-list for method output_type
+	55, // [55:61] is the sub-list for method input_type
+	55, // [55:55] is the sub-list for extension type_name
+	55, // [55:55] is the sub-list for extension extendee
+	0,  // [0:55] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_realm_realtime_proto_init() }

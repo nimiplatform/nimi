@@ -1,4 +1,5 @@
 import type { NimiRealmTransferredFile } from '@nimiplatform/sdk/realm';
+import { buildRealmTextMessageInput } from '@nimiplatform/kit/features/chat/realm';
 import type { JsonObject } from '@nimiplatform/sdk/types';
 import type { DesktopRendererOfflinePort } from '../../renderer/offline-port.js';
 import type { PersistentOutboxEntry } from '../../infra/offline/types.js';
@@ -96,15 +97,22 @@ export function createHumanChatSender<T>(ports: HumanSendPorts<T>) {
         const start = ports.now();
         const queue: PersistentOutboxEntry[] = [];
         for (const attachment of attachments) {
-          const id = attachment.submissionRequestId ?? ports.newId(); files.set(id, attachment);
+          const id = attachment.submissionRequestId ?? ports.newId();
           queue.push({ clientMessageId: id, chatId: ports.chatId, peerAccountId: ports.peerAccountId,
             body: { type: 'ATTACHMENT', uploadNeeded: true, attachmentName: attachment.name },
             enqueuedAt: start + queue.length, attempts: 0, status: 'pending' });
         }
-        if (text.trim()) queue.push({ clientMessageId: ports.newId(), chatId: ports.chatId, peerAccountId: ports.peerAccountId,
-          body: { type: 'TEXT', text: text.trim(), payload: { content: text.trim() } },
-          enqueuedAt: start + queue.length, attempts: 0, status: 'pending' });
-        for (const entry of queue) await persist(entry);
+        if (text.trim()) {
+          const input = buildRealmTextMessageInput(text, { clientMessageId: ports.newId() });
+          queue.push({ clientMessageId: input.clientMessageId, chatId: ports.chatId, peerAccountId: ports.peerAccountId,
+            body: { type: input.type, text: input.text, payload: { content: input.text } },
+            enqueuedAt: start + queue.length, attempts: 0, status: 'pending' });
+        }
+        for (const [index, entry] of queue.entries()) {
+          const attachment = attachments[index];
+          if (attachment) files.set(entry.clientMessageId, attachment);
+          await persist(entry);
+        }
         for (const entry of queue) await dispatch(entry);
       } finally { busy = false; if (ports.isCurrent()) ports.changed(); }
     },

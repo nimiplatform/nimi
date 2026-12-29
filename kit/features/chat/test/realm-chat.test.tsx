@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createRealm, createRealmFetchTransport } from '@nimiplatform/sdk/realm';
 import {
   ChatComposerResizeHandle,
   ChatComposerShell,
@@ -16,6 +17,7 @@ import {
   buildRealmStartChatInput,
   buildRealmTextMessageInput,
   createRealmChatResourceAttachmentPayload,
+  createRealmChatService,
   createRealmChatComposerAdapter,
   extractRealmChatAttachmentTargetId,
   filterRealmDirectHumanChats,
@@ -24,12 +26,15 @@ import {
   getRealmHumanTargetId,
   isRealmDirectHumanChat,
   listRealmChatMessages,
+  listRealmChats,
   mergeRealmMessageIntoMessagesResult,
   normalizeRealmChatLimit,
   normalizeRealmMessageView,
+  normalizeRealmMessagePayload,
   resolveCanonicalRealmHumanChatId,
   resolveRealmChatAttachmentPreviewText,
   resolveRealmChatMediaUrl,
+  resolveRealmChatPayloadMediaUrl,
   sendRealmChatMessage,
   startRealmChatWithTarget,
   syncRealmChatEvents,
@@ -117,13 +122,120 @@ function TimelineHarness(input: {
   return <div data-testid="timeline-count">{messages.length}</div>;
 }
 
+describe('Realm chat response identity', () => {
+  const createdAt = '2026-01-01T00:00:00.000Z';
+  const message = {
+    id: 'm', chatId: 'chat', clientMessageId: 'send-1', senderId: 'me', createdAt,
+    type: 'TEXT', text: 'hello', payload: { content: 'hello' }, isRead: false,
+  };
+  const chat = {
+    id: 'chat', createdAt, updatedAt: createdAt, lastMessageAt: createdAt, unreadCount: 0, lastMessage: message,
+    otherUser: { id: 'peer', handle: 'peer', displayName: 'Peer', createdAt },
+  };
+  function serviceFor(...responses: unknown[]) {
+    const transport = createRealmFetchTransport({
+      baseUrl: 'https://realm.test',
+      fetch: async (_, init) => Response.json(responses.shift(), { status: init?.method === 'POST' ? 201 : 200 }),
+    });
+    return createRealmChatService(createRealm({ transport }).humanChats);
+  }
+
+  it('rejects a foreign chat or last message and accepts a chat without a preview', async () => {
+    const mixed = { ...chat, lastMessage: { ...message, chatId: 'other' } };
+    await expect(serviceFor(chat).getChatById('other')).rejects.toThrow(/chat/i);
+    await expect(serviceFor(mixed).getChatById('chat')).rejects.toThrow(/chat/i);
+    await expect(serviceFor({ items: [mixed], nextCursor: null }).listChats()).rejects.toThrow(/chat/i);
+    const empty = { ...chat, lastMessage: null, lastMessageAt: null };
+    await expect(serviceFor(empty).getChatById(' chat ')).resolves.toEqual(empty);
+  });
+
+  it('rejects the whole page when one message belongs to a different chat', async () => {
+    const page = { items: [message, { ...message, id: 'other-id', chatId: 'other' }], nextBefore: 'older', nextAfter: null };
+    await expect(serviceFor(page).listMessages('chat')).rejects.toThrow(/chat/i);
+    const history = { ...page, items: [{ ...message, clientMessageId: undefined }] };
+    await expect(serviceFor(history).listMessages(' chat ')).resolves.toMatchObject(history);
+  });
+
+  it('only confirms a response for this chat and this send intent', async () => {
+    const onResponse = vi.fn();
+    const submit = (response: unknown) => createRealmChatComposerAdapter({
+      chatId: ' chat ', service: serviceFor(response), messageOptions: { clientMessageId: 'send-1' }, onResponse,
+    }).submit({ text: 'hello', attachments: [] });
+    await expect(submit({ ...message, chatId: 'other' })).rejects.toThrow(/chat/i);
+    await expect(submit({ ...message, clientMessageId: 'send-2' })).rejects.toThrow(/message/i);
+    await expect(submit({ ...message, clientMessageId: undefined })).rejects.toThrow(/message/i);
+    expect(onResponse).not.toHaveBeenCalled();
+    await submit(message);
+    expect(onResponse).toHaveBeenCalledOnce();
+  });
+
+  it('opens an existing conversation only with the requested peer, even without an initial message', async () => {
+    const existing = { chatId: chat.id, created: false, initialMessage: null };
+    const foreign = { ...chat, otherUser: { ...chat.otherUser, id: 'other' } };
+    await expect(startRealmChatWithTarget('peer', null, serviceFor(existing, foreign))).rejects.toThrow(/peer/i);
+    await expect(startRealmChatWithTarget(' peer ', null, serviceFor(existing, chat))).resolves.toMatchObject({ ...existing, chat });
+    await expect(startRealmChatWithTarget('peer', 'hello', serviceFor(existing, chat))).resolves.toMatchObject({ ...existing, chat });
+  });
+
+  it('binds the initial message to the opened chat and the supplied send ID', async () => {
+    const created = { chatId: chat.id, created: true, initialMessage: message };
+    const input = { targetAccountId: 'peer', ...buildRealmTextMessageInput('hello', { clientMessageId: 'send-1' }) };
+    const start = (initialMessage: unknown) => serviceFor({ ...created, initialMessage }).startChat(input);
+    await expect(start({ ...message, chatId: 'other' })).rejects.toThrow(/chat/i);
+    await expect(start({ ...message, clientMessageId: 'other' })).rejects.toThrow(/message/i);
+    await expect(start({ ...message, clientMessageId: undefined })).rejects.toThrow(/message/i);
+    await expect(start(message)).resolves.toEqual(created);
+    await expect(serviceFor(created).startChat({ ...input, clientMessageId: undefined })).resolves.toEqual(created);
+  });
+
+  it('checks both the event and payload identities of chat deltas', async () => {
+    const event = {
+      chatId: chat.id, streamId: 'stream', eventId: 'event', seq: 1, actorId: 'me', occurredAt: createdAt,
+      kind: 'message.created', payload: { message: { ...message, editedAt: null } },
+    };
+    const delta = { mode: 'delta', highWatermarkSeq: 1, events: [event] };
+    const sync = (change: unknown) => serviceFor({ ...delta, events: [change] }).syncChatEvents('chat', 0);
+    await expect(sync({ ...event, chatId: 'other' })).rejects.toThrow(/chat/i);
+    await expect(sync({ ...event, payload: { message: { ...event.payload.message, chatId: 'other' } } })).rejects.toThrow(/chat/i);
+    await expect(sync({ ...event, kind: 'message.recalled', payload: {
+      chatId: 'other', messageId: message.id, recalledAt: createdAt,
+    } })).rejects.toThrow(/chat/i);
+    await expect(sync({ ...event, kind: 'chat.read', payload: {
+      chatId: 'other', readerId: 'me', readThroughMessageId: message.id, readAt: createdAt,
+    } })).rejects.toThrow(/chat/i);
+    await expect(sync(event)).resolves.toEqual(delta);
+  });
+
+  it('rejects a foreign chat, preview or message in a full sync', async () => {
+    const snapshot = { chat, messages: [message] };
+    const full = { mode: 'full', highWatermarkSeq: 1, events: [], snapshot };
+    const other = { ...message, chatId: 'other' };
+    const sync = (value: unknown) => serviceFor({ ...full, snapshot: value }).syncChatEvents(' chat ', 0);
+    await expect(sync({ ...snapshot, chat: { ...chat, id: 'other', lastMessage: other } })).rejects.toThrow(/chat/i);
+    await expect(sync({ ...snapshot, chat: { ...chat, lastMessage: other } })).rejects.toThrow(/chat/i);
+    await expect(sync({ ...snapshot, messages: [message, other] })).rejects.toThrow(/chat/i);
+    await expect(sync(snapshot)).resolves.toEqual(full);
+  });
+});
+
 describe('chat realm helpers', () => {
   it('builds a default TEXT payload for realm chat messages', () => {
-    expect(buildRealmTextMessageInput('  hello realm  ')).toMatchObject({
+    const message = buildRealmTextMessageInput('  hello realm  ');
+    expect(message).toMatchObject({
+      clientMessageId: expect.stringMatching(/\S/),
       type: 'TEXT',
       text: 'hello realm',
       payload: { content: 'hello realm' },
     });
+    expect(buildRealmTextMessageInput('hello realm').clientMessageId).not.toBe(message.clientMessageId);
+  });
+
+  it('keeps a single bounded body across typed text and message options', () => {
+    expect(buildRealmTextMessageInput(' hello ', { clientMessageId: 'id', text: 'hello' }))
+      .toEqual({ clientMessageId: 'id', type: 'TEXT', text: 'hello', payload: { content: 'hello' } });
+    expect(() => buildRealmTextMessageInput('hello', { text: 'other' })).toThrow(/match/);
+    expect(() => buildRealmTextMessageInput('hello', { payload: { content: 'other' } })).toThrow(/match/);
+    expect(() => buildRealmTextMessageInput('x'.repeat(10_001))).toThrow(/10,000/);
   });
 
   it('owns direct human chat filtering and canonical target projection', () => {
@@ -278,6 +390,7 @@ describe('chat realm helpers', () => {
     });
 
     expect(sendMessage).toHaveBeenCalledWith('chat-1', expect.objectContaining({
+      clientMessageId: expect.stringMatching(/\S/),
       type: 'TEXT',
       text: 'hello realm',
       payload: { content: 'hello realm' },
@@ -336,8 +449,8 @@ describe('chat realm helpers', () => {
       text: 'hello helper',
       type: 'TEXT',
     }));
-    const startChat = vi.fn(async () => ({ chatId: 'chat-started' }));
-    const getChatById = vi.fn(async (chatId: string) => ({ id: chatId }));
+    const startChat = vi.fn(async () => ({ chatId: 'chat-started', created: false, initialMessage: null }));
+    const getChatById = vi.fn(async (chatId: string) => ({ id: chatId, otherUser: { id: 'user-2' } }));
     const listMessages = vi.fn(async () => ({ items: [] }));
     const syncChatEventsSpy = vi.fn(async () => ({
       items: [],
@@ -361,15 +474,18 @@ describe('chat realm helpers', () => {
     await syncRealmChatEvents('chat-1', -1, 999, service);
 
     expect(sendMessage).toHaveBeenCalledWith('chat-1', expect.objectContaining({
+      clientMessageId: expect.stringMatching(/\S/),
       text: 'hello helper',
     }));
     expect(buildRealmStartChatInput(' user-2 ', ' hello start ')).toEqual({
+      clientMessageId: expect.stringMatching(/\S/),
       targetAccountId: 'user-2',
       type: 'TEXT',
       text: 'hello start',
       payload: { content: 'hello start' },
     });
     expect(startChat).toHaveBeenCalledWith(expect.objectContaining({
+      clientMessageId: expect.stringMatching(/\S/),
       targetAccountId: 'user-2',
       type: 'TEXT',
       text: 'hello start',
@@ -402,7 +518,7 @@ describe('chat realm helpers', () => {
     });
   });
 
-  it('rejects unknown message types and accepts generated canonical message types', () => {
+  it('rejects unknown message types and missing text bodies', () => {
     expect(normalizeRealmMessageView({
       id: 'msg-unsupported',
       chatId: 'chat-1',
@@ -421,7 +537,37 @@ describe('chat realm helpers', () => {
       createdAt: '2026-03-21T00:00:00.000Z',
       isRead: false,
       payload: null,
-    })?.type).toBe('TEXT');
+    })).toBeNull();
+  });
+
+  it('keeps edited answers, older pages and list previews redacted after recall', () => {
+    const replyTo = { id: 'original', senderId: 'owner', type: 'TEXT', text: 'quoted', payload: null };
+    const answer = normalizeRealmMessageView({
+      id: 'answer', chatId: 'chat-1', senderId: 'peer', type: 'TEXT',
+      text: 'answer', payload: { content: 'answer' }, replyTo, createdAt: '2026-01-01T00:00:00Z',
+    })!;
+    const edited = normalizeRealmMessageView({
+      ...answer, payload: { content: 'edited answer' }, editedAt: '2026-01-01T00:00:01.000Z',
+    })!;
+    const sibling = { ...answer, id: 'sibling', replyTo: { ...replyTo, id: 'other' } };
+    const recall = { chatId: answer.chatId, messageId: replyTo.id };
+    const hidden = { ...replyTo, type: 'RECALL', text: '' };
+    const page = applyRealmMessageUpdateToMessagesResult({ items: [answer, sibling], nextBefore: 'older' }, recall)!;
+    expect(page.nextBefore).toBe('older');
+    expect(page.items).toEqual([{ ...answer, replyTo: hidden }, sibling]);
+    const afterEdit = applyRealmMessageUpdateToMessagesResult(page, edited)!;
+    expect(afterEdit.items[0]).toMatchObject({ text: 'edited answer', replyTo: hidden, editedAt: '2026-01-01T00:00:01.000Z' });
+    expect(mergeRealmMessageIntoMessagesResult(afterEdit, answer).items.find(item => item.id === answer.id)).toEqual(afterEdit.items[0]);
+    const original = { ...answer, id: 'original', replyTo: undefined };
+    const recalled = applyRealmMessageUpdateToMessagesResult({ items: [original] }, recall)!;
+    expect(mergeRealmMessageIntoMessagesResult(recalled, original).items[0]).toMatchObject({ type: 'RECALL', text: null, payload: null });
+    const recalledAnswer = applyRealmMessageUpdateToMessagesResult({ items: [answer] }, { chatId: answer.chatId, messageId: answer.id })!;
+    const bothRecalled = applyRealmMessageUpdateToMessagesResult(recalledAnswer, recall)!;
+    expect(bothRecalled.items[0]).toMatchObject({ type: 'RECALL', text: null, payload: null, replyTo: hidden });
+    expect(applyRealmMessageUpdateToMessagesResult({ items: [answer] }, { ...recall, chatId: 'other' })?.items[0]).toBe(answer);
+    const chat = { id: answer.chatId, lastMessage: edited, unreadCount: 1 } as RealmChatViewDto;
+    const list = applyRealmMessageUpdateToChatsResult({ current: { items: [chat] }, chatId: answer.chatId, message: recall });
+    expect(list.data?.items[0]).toEqual({ ...chat, lastMessage: { ...edited, replyTo: hidden } });
   });
 
   it('merges confirmed messages into chat list state', () => {
@@ -550,127 +696,101 @@ describe('chat realm helpers', () => {
     });
 
     expect(getRealmChatTimelineDisplayModel({
-      id: 'attachment-1',
-      chatId: 'chat-1',
-      senderId: 'user-2',
-      type: 'ATTACHMENT',
-      text: null,
-      payload: {
-        attachment: {
-          targetType: 'RESOURCE',
-          targetId: 'resource-1',
-          displayKind: 'CARD',
-          title: 'Original Song',
-          preview: {
-            targetType: 'RESOURCE',
-            targetId: 'resource-preview-1',
-            displayKind: 'IMAGE',
-            externalUrl: '/resources/resource-preview-1',
-          },
-        },
-      },
-      createdAt: '2026-03-24T09:02:00.000Z',
-      isRead: true,
-      deliveryState: 'sent',
-      deliveryError: null,
-      localPreviewUrl: null,
-      localUploadState: null,
+      id: 'attachment-1', chatId: 'chat-1', senderId: 'user-2', type: 'ATTACHMENT', text: null,
+      payload: { attachment: { targetType: 'RESOURCE', targetId: 'r', displayKind: 'IMAGE', unavailable: true } },
+      createdAt: '2026-03-24T09:02:00.000Z', isRead: true, deliveryState: 'sent',
+      deliveryError: null, localPreviewUrl: null, localUploadState: null,
     }, 'user-1')).toMatchObject({
-      isMe: false,
-      kind: 'image',
-      isImageMessage: true,
-      isMediaMessage: true,
-      resolvedText: 'Original Song',
+      isMe: false, kind: 'text', isImageMessage: false, isMediaMessage: false, resolvedText: 'Attachment unavailable',
     });
-
-    expect(
-      resolveRealmChatMediaUrl({
-        attachment: {
-          displayKind: 'CARD',
-          preview: {
-            displayKind: 'IMAGE',
-            externalUrl: '/resources/resource-preview-1',
-          },
-        },
-      }, 'https://realm.example'),
-    ).toBe('https://realm.example/resources/resource-preview-1');
-    expect(
-      resolveRealmChatMediaUrl({
-        attachment: {
-          displayKind: 'CARD',
-          preview: {
-            externalUrl: '/resources/resource-preview-without-kind',
-          },
-        },
-      }, 'https://realm.example'),
-    ).toBe('');
-
-    expect(
-      resolveRealmChatMediaUrl({
-        attachment: {
-          displayKind: 'IMAGE',
-          externalUrl: '/resources/resource-2',
-        },
-      }, ''),
-    ).toBe('');
-    expect(
-      resolveRealmChatMediaUrl({
-        attachment: {
-          displayKind: 'IMAGE',
-          externalUrl: 'https://cdn.example/resource-2',
-        },
-      }, ''),
-    ).toBe('https://cdn.example/resource-2');
   });
 
-  it('shares Realm chat attachment resource payload and preview helpers', () => {
+  it('keeps a caption and a localized notice in the timeline and conversation previews', async () => {
+    const message = {
+      id: 'caption', chatId: 'chat', senderId: 'other', type: 'ATTACHMENT', text: '原消息',
+      payload: { attachment: { targetType: 'RESOURCE', targetId: 'r', displayKind: 'IMAGE', unavailable: true } },
+      createdAt: '2026-03-24T09:02:00.000Z', isRead: true, deliveryState: 'sent',
+    } as const;
+    const notice = '附件不可用';
+    const caption = '原消息\n附件不可用';
+    const chat: RealmChatViewDto = {
+      id: 'chat', lastMessage: message, unreadCount: 0, lastMessageAt: message.createdAt,
+      createdAt: message.createdAt, updatedAt: message.createdAt,
+      otherUser: { id: 'other', handle: 'other', displayName: 'Other', createdAt: message.createdAt },
+    };
+    const options = { attachmentUnavailableLabel: notice };
+    expect(toRealmHumanConversationThreadSummary(chat, options).previewText).toBe(caption);
+    expect(toRealmHumanTargetSummary(chat, options).previewText).toBe(caption);
+    expect(getRealmChatTimelineDisplayModel(message, 'me', notice)).toMatchObject({
+      kind: 'text', isMediaMessage: false, resolvedText: caption,
+    });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(<RealmChatTimeline currentUserId="me" messages={[message]} attachmentUnavailableLabel={notice} />);
+    });
+    expect(container.textContent).toContain(caption);
+    expect(container.querySelector('img,video')).toBeNull();
+  });
+
+  it('keeps the opaque chat continuation and the 50-row owner limit', async () => {
+    const listChats = vi.fn(async () => ({ items: [], nextCursor: 'cursor:2' }));
+    const service = createRealmChatService({ listChats } as never);
+    expect(await listRealmChats(200, 'cursor:1', service)).toEqual({ items: [], nextCursor: 'cursor:2' });
+    expect(listChats).toHaveBeenCalledWith({ path: {}, query: { limit: 50, cursor: 'cursor:1' } });
+  });
+
+  it('sends only the resource identity and renders direct attachment labels including replies', () => {
     expect(extractRealmChatAttachmentTargetId({ resourceId: ' resource-1 ' })).toBe('resource-1');
     expect(() => extractRealmChatAttachmentTargetId({ storageRef: 'legacy-ref' } as never)).toThrow('chat-attachment-target-id-required');
-    expect(createRealmChatResourceAttachmentPayload(' resource-1 ')).toEqual({
-      attachment: {
-        targetType: 'RESOURCE',
-        targetId: 'resource-1',
-      },
-    });
-    expect(resolveRealmChatAttachmentPreviewText({
-      attachment: {
-        title: 'Original Song',
-        displayKind: 'CARD',
-      },
-    })).toBe('Original Song');
-    expect(resolveRealmChatAttachmentPreviewText({
-      attachment: {
-        displayKind: 'CARD',
-        preview: {
-          displayKind: 'IMAGE',
-        },
-      },
-    })).toBe('Image');
+    const reference = { targetType: 'RESOURCE', targetId: 'resource-1' };
+    expect(createRealmChatResourceAttachmentPayload(' resource-1 ')).toEqual({ attachment: reference });
+    for (const [displayKind, label] of Object.entries({ IMAGE: 'Image', VIDEO: 'Video', AUDIO: 'Audio', TEXT: 'Text' })) {
+      const payload = { attachment: { ...reference, displayKind } };
+      const message = normalizeRealmMessageView({
+        id: 'm', chatId: 'chat', senderId: 'user', type: 'ATTACHMENT', payload, createdAt: '2026-03-01T00:00:00Z',
+        replyTo: { id: 'prior', senderId: 'peer', type: 'ATTACHMENT', payload },
+      });
+      expect(resolveRealmChatAttachmentPreviewText(message?.payload)).toBe(label);
+      expect(message?.replyTo?.payload).toEqual(message?.payload);
+    }
     expect(resolveRealmChatAttachmentPreviewText({ imageId: 'legacy-image' })).toBe('');
+    expect(normalizeRealmMessagePayload({ url: 'https://example.com', title: 'Link' })).toEqual({
+      url: 'https://example.com', title: 'Link',
+    });
+    for (const field of [{ displayKind: 'CARD' }, { preview: {} }, { title: '' }, { subtitle: '' }, { targetType: 'ASSET' }]) {
+      expect(normalizeRealmMessagePayload({ attachment: { ...reference, ...field } })).toBeNull();
+    }
   });
 
-  it('resolves canonical attachment urls and nested previews without legacy ids', () => {
-    const unavailable = { attachment: { targetType: 'RESOURCE', targetId: 'resource-1', unavailable: true, displayKind: 'CARD',
-      externalUrl: 'https://media.example/stale', preview: { displayKind: 'IMAGE', externalUrl: 'https://media.example/stale-preview' } } };
-    expect(resolveRealmChatMediaUrl(unavailable, 'https://realm.example')).toBe('');
-    expect(resolveRealmChatAttachmentPreviewText(unavailable)).toBe('Attachment unavailable');
-    const availableImage = { attachment: { displayKind: 'IMAGE', externalUrl: 'https://media.example/available',
-      preview: { displayKind: 'IMAGE', unavailable: true } } };
-    expect(resolveRealmChatMediaUrl(availableImage, '')).toBe('https://media.example/available');
-    expect(resolveRealmChatAttachmentPreviewText(availableImage)).toBe('Image');
-    expect(resolveRealmChatMediaUrl({
-      attachment: { externalUrl: 'https://cdn.example.com/media.mp4' },
-      imageId: 'legacy-image',
-    }, '')).toBe('https://cdn.example.com/media.mp4');
-    expect(resolveRealmChatMediaUrl({
-      attachment: { externalUrl: '/resources/resource-1' },
-    }, 'https://realm.example.com/')).toBe('https://realm.example.com/resources/resource-1');
-    expect(resolveRealmChatMediaUrl({
-      attachment: {
-        displayKind: 'CARD',
-        preview: { displayKind: 'IMAGE', externalUrl: '/resources/resource-preview-1' },
-      },
-    }, 'https://realm.example.com/')).toBe('https://realm.example.com/resources/resource-preview-1');
+  it('selects chat images and audio previews from the authorized resource and never opens unavailable media', () => {
+    const reference = { targetType: 'RESOURCE', targetId: 'resource-1' };
+    const image = (purpose: string) => ({
+      purpose, families: [{ mimeType: 'image/webp', sources: [
+        { url: 'https://media.example/' + purpose, width: 320, height: 180, mimeType: 'image/webp' },
+      ] }],
+    });
+    const delivery = {
+      resourceId: 'resource-1', contentVersion: 'a'.repeat(64), publicationGeneration: 1, policyVersion: 'v1',
+      expiresAt: null, previewUrl: null, originalUrl: null, video: null, images: [image('card'), image('chat')],
+    };
+    const picture = normalizeRealmMessagePayload({ attachment: { ...reference, displayKind: 'IMAGE', delivery } });
+    expect(resolveRealmChatPayloadMediaUrl(picture, '')).toBe('https://media.example/chat');
+    expect(resolveRealmChatMediaUrl({ attachment: { ...reference, targetId: 'other', delivery } }, '')).toBe('');
+    const audio = normalizeRealmMessagePayload({ attachment: {
+      ...reference, displayKind: 'AUDIO', delivery: { ...delivery, images: [], previewUrl: 'https://media.example/audio' },
+    } });
+    expect(resolveRealmChatPayloadMediaUrl(audio, '')).toBe('https://media.example/audio');
+    const unavailable = { attachment: { ...reference, displayKind: 'IMAGE', unavailable: true } };
+    expect(resolveRealmChatAttachmentPreviewText(normalizeRealmMessagePayload(unavailable))).toBe('Attachment unavailable');
+    expect(resolveRealmChatMediaUrl({ attachment: { ...unavailable.attachment, delivery } }, '')).toBe('');
+    expect(normalizeRealmMessagePayload({ attachment: { ...reference, targetId: 'other', delivery } })).toBeNull();
+    expect(normalizeRealmMessagePayload({ attachment: { ...unavailable.attachment, delivery } })).toBeNull();
+    expect(resolveRealmChatMediaUrl({ attachment: { ...reference, externalUrl: 'https://cdn.example.com/media.mp4' } }, '')).toBe('https://cdn.example.com/media.mp4');
+    const relative = { attachment: { ...reference, externalUrl: '/resources/resource-1' } };
+    expect(resolveRealmChatMediaUrl(relative, '')).toBe('');
+    expect(resolveRealmChatMediaUrl(relative, 'https://realm.example.com/')).toBe('https://realm.example.com/resources/resource-1');
     expect(resolveRealmChatMediaUrl({ imageId: 'legacy-image' }, 'https://realm.example.com')).toBe('');
     expect(resolveRealmChatMediaUrl({ videoId: 'legacy-video' }, 'https://realm.example.com')).toBe('');
   });

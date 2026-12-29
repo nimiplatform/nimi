@@ -323,10 +323,9 @@ fn project_attachment(
 ) -> Result<JsonValue, LocalAppOperationError> {
     Ok(json!({
         "targetType":attachment_target(value.target_type)?,"targetId":value.target_id,
-        "displayKind":attachment_display(value.display_kind)?,"title":nullable_text(value.title),
-        "subtitle":nullable_text(value.subtitle),"delivery":value.delivery.map(project_media_delivery),"externalUrl":nullable_text(value.external_url),"unavailable":value.unavailable,
+        "displayKind":attachment_display(value.display_kind)?,
+        "delivery":value.delivery.map(project_media_delivery),"externalUrl":nullable_text(value.external_url),"unavailable":value.unavailable,
         "width":value.width,"height":value.height,"duration":value.duration,
-        "preview":value.preview.map(|preview|project_attachment(*preview)).transpose()?,
     }))
 }
 
@@ -397,7 +396,6 @@ fn attachment_display(value: i32) -> Result<JsonValue, LocalAppOperationError> {
         2 => json!("video"),
         3 => json!("audio"),
         4 => json!("text"),
-        5 => json!("card"),
         _ => return Err(untrusted()),
     })
 }
@@ -413,4 +411,60 @@ fn project_media_delivery(value: RealmMediaDelivery) -> JsonValue {
             })).collect::<Vec<_>>() })).collect::<Vec<_>>(),
         "video": value.video.map(|video| json!({ "hlsUrl":video.hls_url, "dashUrl":video.dash_url, "posterUrl":video.poster_url, "expiresAt":video.expires_at })),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use prost::Message;
+
+    #[test]
+    fn resource_attachment_wire_projects_directly_in_messages_and_replies() {
+        for (kind, display) in [(1, "image"), (2, "video"), (3, "audio"), (4, "text")] {
+            let payload = RealmChatMessagePayload {
+                payload: Some(MessagePayload::Attachment(RealmChatAttachmentPayload {
+                    target_type: 1,
+                    target_id: "resource".into(),
+                    display_kind: kind,
+                    delivery: (kind == 3).then(|| RealmMediaDelivery {
+                        resource_id: "resource".into(),
+                        preview_url: "https://media.example/audio".into(),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                })),
+            };
+            let input = RealmChatMessage {
+                r#type: 2,
+                payload: Some(payload.clone()),
+                reply_to: Some(RealmChatMessageReply {
+                    r#type: 2,
+                    payload: Some(payload),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            let decoded = RealmChatMessage::decode(input.encode_to_vec().as_slice()).unwrap();
+            let message = project_message(decoded).unwrap();
+            let view = &message["payload"]["attachment"];
+            assert_eq!(view, &message["replyTo"]["payload"]["attachment"]);
+            assert_eq!(view["targetType"], "resource");
+            assert_eq!(view["displayKind"], display);
+            assert_eq!(view.as_object().unwrap().len(), 9);
+            if kind == 3 {
+                assert_eq!(view["delivery"]["previewUrl"], "https://media.example/audio");
+            }
+        }
+        let unavailable = project_attachment(RealmChatAttachmentPayload {
+            target_type: 1,
+            target_id: "resource".into(),
+            unavailable: true,
+            ..Default::default()
+        })
+        .unwrap();
+        assert_eq!(unavailable["unavailable"], true);
+        assert!(unavailable["delivery"].is_null());
+        assert!(attachment_display(5).is_err());
+        assert!(attachment_target(2).is_err());
+    }
 }

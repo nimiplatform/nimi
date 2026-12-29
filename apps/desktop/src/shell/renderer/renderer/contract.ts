@@ -111,6 +111,7 @@ export type ChatInboxRefresh = { readonly kind: 'ready' } | { readonly kind: 'ch
 export interface DesktopRendererEventPort {
   connectChatRealtimeSync(input: {
     readonly queryClient: QueryClient;
+    readonly onMessageRecalled?: (recall: { chatId: string; messageId: string }) => Promise<void>;
     /** Ready precedes the authoritative list refetch, allowing recovery to survive a failed read. */
     readonly onInboxRefreshed?: (refresh: ChatInboxRefresh) => Promise<void>;
   }): { selectChat(chatId: string | null): void; dispose(): void };

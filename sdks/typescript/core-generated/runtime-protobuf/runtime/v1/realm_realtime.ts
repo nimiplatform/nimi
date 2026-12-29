@@ -151,14 +151,6 @@ export interface RealmChatAttachmentPayload {
      */
     displayKind: RealmAttachmentDisplayKind;
     /**
-     * @generated from protobuf field: string title = 4
-     */
-    title: string;
-    /**
-     * @generated from protobuf field: string subtitle = 5
-     */
-    subtitle: string;
-    /**
      * @generated from protobuf field: int32 width = 8
      */
     width: number;
@@ -170,10 +162,6 @@ export interface RealmChatAttachmentPayload {
      * @generated from protobuf field: double duration = 10
      */
     duration: number;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.RealmChatAttachmentPayload preview = 11
-     */
-    preview?: RealmChatAttachmentPayload;
     /**
      * @generated from protobuf field: nimi.runtime.v1.RealmMediaDelivery delivery = 12
      */
@@ -952,11 +940,7 @@ export enum RealmAttachmentDisplayKind {
     /**
      * @generated from protobuf enum value: REALM_ATTACHMENT_DISPLAY_KIND_TEXT = 4;
      */
-    TEXT = 4,
-    /**
-     * @generated from protobuf enum value: REALM_ATTACHMENT_DISPLAY_KIND_CARD = 5;
-     */
-    CARD = 5
+    TEXT = 4
 }
 // @generated message type with reflection information, may provide speed optimized methods
 class RealmChatTextPayload$Type extends MessageType<RealmChatTextPayload> {
@@ -1374,12 +1358,9 @@ class RealmChatAttachmentPayload$Type extends MessageType<RealmChatAttachmentPay
             { no: 1, name: "target_type", kind: "enum", T: () => ["nimi.runtime.v1.RealmAttachmentTargetType", RealmAttachmentTargetType, "REALM_ATTACHMENT_TARGET_TYPE_"] },
             { no: 2, name: "target_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "display_kind", kind: "enum", T: () => ["nimi.runtime.v1.RealmAttachmentDisplayKind", RealmAttachmentDisplayKind, "REALM_ATTACHMENT_DISPLAY_KIND_"] },
-            { no: 4, name: "title", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 5, name: "subtitle", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 8, name: "width", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
             { no: 9, name: "height", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
             { no: 10, name: "duration", kind: "scalar", T: 1 /*ScalarType.DOUBLE*/ },
-            { no: 11, name: "preview", kind: "message", T: () => RealmChatAttachmentPayload },
             { no: 12, name: "delivery", kind: "message", T: () => RealmMediaDelivery },
             { no: 13, name: "external_url", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 14, name: "unavailable", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
@@ -1390,8 +1371,6 @@ class RealmChatAttachmentPayload$Type extends MessageType<RealmChatAttachmentPay
         message.targetType = 0;
         message.targetId = "";
         message.displayKind = 0;
-        message.title = "";
-        message.subtitle = "";
         message.width = 0;
         message.height = 0;
         message.duration = 0;
@@ -1415,12 +1394,6 @@ class RealmChatAttachmentPayload$Type extends MessageType<RealmChatAttachmentPay
                 case /* nimi.runtime.v1.RealmAttachmentDisplayKind display_kind */ 3:
                     message.displayKind = reader.int32();
                     break;
-                case /* string title */ 4:
-                    message.title = reader.string();
-                    break;
-                case /* string subtitle */ 5:
-                    message.subtitle = reader.string();
-                    break;
                 case /* int32 width */ 8:
                     message.width = reader.int32();
                     break;
@@ -1429,9 +1402,6 @@ class RealmChatAttachmentPayload$Type extends MessageType<RealmChatAttachmentPay
                     break;
                 case /* double duration */ 10:
                     message.duration = reader.double();
-                    break;
-                case /* nimi.runtime.v1.RealmChatAttachmentPayload preview */ 11:
-                    message.preview = RealmChatAttachmentPayload.internalBinaryRead(reader, reader.uint32(), options, message.preview);
                     break;
                 case /* nimi.runtime.v1.RealmMediaDelivery delivery */ 12:
                     message.delivery = RealmMediaDelivery.internalBinaryRead(reader, reader.uint32(), options, message.delivery);
@@ -1463,12 +1433,6 @@ class RealmChatAttachmentPayload$Type extends MessageType<RealmChatAttachmentPay
         /* nimi.runtime.v1.RealmAttachmentDisplayKind display_kind = 3; */
         if (message.displayKind !== 0)
             writer.tag(3, WireType.Varint).int32(message.displayKind);
-        /* string title = 4; */
-        if (message.title !== "")
-            writer.tag(4, WireType.LengthDelimited).string(message.title);
-        /* string subtitle = 5; */
-        if (message.subtitle !== "")
-            writer.tag(5, WireType.LengthDelimited).string(message.subtitle);
         /* int32 width = 8; */
         if (message.width !== 0)
             writer.tag(8, WireType.Varint).int32(message.width);
@@ -1478,9 +1442,6 @@ class RealmChatAttachmentPayload$Type extends MessageType<RealmChatAttachmentPay
         /* double duration = 10; */
         if (message.duration !== 0)
             writer.tag(10, WireType.Bit64).double(message.duration);
-        /* nimi.runtime.v1.RealmChatAttachmentPayload preview = 11; */
-        if (message.preview)
-            RealmChatAttachmentPayload.internalBinaryWrite(message.preview, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
         /* nimi.runtime.v1.RealmMediaDelivery delivery = 12; */
         if (message.delivery)
             RealmMediaDelivery.internalBinaryWrite(message.delivery, writer.tag(12, WireType.LengthDelimited).fork(), options).join();

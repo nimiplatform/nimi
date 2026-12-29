@@ -27,8 +27,11 @@ import (
 
 const (
 	realmEventBufferCapacity = 128
-	realmHTTPResponseMax     = 8 << 20
-	realmOperationTimeout    = 10 * time.Second
+	// A chat open sends its full replay before the operation ACK permits local
+	// delivery. A snapshot recovery can also enqueue degraded, snapshot and ready.
+	realmChatBufferCapacity = 200 + 3
+	realmHTTPResponseMax    = 8 << 20
+	realmOperationTimeout   = 10 * time.Second
 )
 
 type AccountProvider interface {
@@ -92,9 +95,11 @@ type realmSubscription struct {
 	remoteSessionID string
 	resumeToken     string
 	lastCursor      uint64
+	highestSeen     uint64
 	lastAckCursor   uint64
 	sequence        uint64
-	recovering      bool
+	cancelRecovery  context.CancelFunc
+	snapshotPending bool
 	remoteOpening   bool
 	stream          *realtimecore.Stream[*runtimev1.SubscribeRealmRealtimeEventsResponse]
 }
@@ -263,10 +268,14 @@ func (s *Service) SubscribeRealmRealtimeEvents(req *runtimev1.SubscribeRealmReal
 		return err
 	}
 	subscriptionID := ulid.Make().String()
+	capacity := realmEventBufferCapacity
+	if req.GetChat() != nil {
+		capacity = realmChatBufferCapacity
+	}
 	coreStream, err := realtimecore.NewStream[*runtimev1.SubscribeRealmRealtimeEventsResponse](realtimecore.Config{
 		RealtimeSessionID: channel.realtimeSessionID, ChannelID: channel.channelID,
 		SubscriptionID: subscriptionID, AdapterKind: "realm", Generation: channel.generation,
-		Capacity: realmEventBufferCapacity, PressureAt: realmEventBufferCapacity * 3 / 4,
+		Capacity: capacity, PressureAt: capacity * 3 / 4,
 	})
 	if err != nil {
 		return grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_REALM_OPERATION_FAILED)
@@ -464,13 +473,15 @@ func (s *Service) openRemoteChatSubscription(ctx context.Context, channel *realm
 	if response.Status != "opened" {
 		return realmOperationError(response)
 	}
-	if strings.TrimSpace(response.SessionID) == "" {
+	if strings.TrimSpace(response.SessionID) == "" || strings.TrimSpace(response.SessionID) != response.SessionID {
 		return grpcerr.WithReasonCode(codes.DataLoss, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
 	subscription.mu.Lock()
-	if subscription.remoteSessionID == "" {
-		subscription.remoteSessionID = strings.TrimSpace(response.SessionID)
+	if subscription.remoteSessionID != "" && subscription.remoteSessionID != response.SessionID {
+		subscription.mu.Unlock()
+		return grpcerr.WithReasonCode(codes.DataLoss, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
+	subscription.remoteSessionID = response.SessionID
 	subscription.mu.Unlock()
 	if subscription.kind == realmSubscriptionInbox {
 		_ = subscription.stream.Transition(channel.generation, realtimecore.LifecycleReady)
@@ -596,7 +607,7 @@ func (s *Service) terminalizeSubscriptionWithReason(channel *realmChannel, subsc
 	event := subscriptionEvent(channel, subscription)
 	event.Event = &runtimev1.SubscribeRealmRealtimeEventsResponse_Control{Control: channelControl(
 		channel, subscription.id, lifecycle, realtimecore.BackpressureBlocked, 0,
-		realmEventBufferCapacity, terminal, "reopen-subscription",
+		subscription.stream.Snapshot().Config.Capacity, terminal, "reopen-subscription",
 	)}
 	_ = subscription.stream.PublishTerminal(channel.generation, event, reason)
 }
@@ -607,6 +618,7 @@ func (s *Service) closeRemoteChatSubscription(subscription *realmSubscription) {
 	}
 	subscription.mu.Lock()
 	chatID, remoteSessionID := subscription.chatID, subscription.remoteSessionID
+	subscription.endRecoveryLocked()
 	subscription.remoteSessionID = ""
 	subscription.mu.Unlock()
 	if remoteSessionID == "" || (subscription.kind == realmSubscriptionChat && chatID == "") {
@@ -666,9 +678,13 @@ func realmSubscriptionEventTerminal(event *runtimev1.SubscribeRealmRealtimeEvent
 
 func subscriptionEvent(channel *realmChannel, subscription *realmSubscription) *runtimev1.SubscribeRealmRealtimeEventsResponse {
 	subscription.mu.Lock()
+	defer subscription.mu.Unlock()
+	return subscriptionEventLocked(channel, subscription)
+}
+
+func subscriptionEventLocked(channel *realmChannel, subscription *realmSubscription) *runtimev1.SubscribeRealmRealtimeEventsResponse {
 	subscription.sequence++
 	sequence := subscription.sequence
-	subscription.mu.Unlock()
 	return &runtimev1.SubscribeRealmRealtimeEventsResponse{
 		RealtimeSessionId: channel.realtimeSessionID, ChannelId: channel.channelID,
 		SubscriptionId: subscription.id, Generation: channel.generation, Sequence: sequence,
@@ -749,7 +765,7 @@ func (s *Service) fetchChatSnapshot(ctx context.Context, lease accountservice.Re
 	if err := decodeStrictJSON(body, &result); err != nil {
 		return nil, fmt.Errorf("Realm Chat snapshot contract is invalid")
 	}
-	return convertWireSnapshot(result)
+	return convertWireSnapshot(result, chatID)
 }
 
 func parseOperationResult(raw json.RawMessage) (wireOperationResult, error) {

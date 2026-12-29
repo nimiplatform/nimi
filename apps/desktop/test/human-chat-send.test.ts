@@ -20,6 +20,12 @@ function fixture(send: (entry: PersistentOutboxEntry) => Promise<string>) {
   return { sender: createHumanChatSender(ports), ports, offline, confirmed, retire() { current = false; } };
 }
 
+test('rejects oversized messages before they enter the offline queue', async () => {
+  const f = fixture(async () => assert.fail('an invalid message cannot be sent'));
+  await assert.rejects(f.sender.submit('a'.repeat(10_001), []), /10,000/);
+  assert.deepEqual(await f.offline.getChatOutboxEntries(), []);
+});
+
 test('lost response restores the same send ID and only an explicit retry dispatches it', async () => {
   const committed = new Set<string>(); let lose = true; const attempts: string[] = [];
   const f = fixture(async entry => {
@@ -41,7 +47,7 @@ test('an uncertain finalize resumes the transferred resource after restart witho
   const fixtureState = fixture(async entry => entry.clientMessageId);
   let uploads = 0;
   const transfer = { resourceId: 'uploaded', requestId: 'intent-1', resourceType: 'IMAGE' as const,
-    hashSha256: 'a'.repeat(64), sizeBytes: 5, contentType: 'image/png' };
+    hashSha256: 'a'.repeat(64), sizeBytes: 5, contentType: 'image/png', deliveryAccess: 'SIGNED' as const };
   const ports = { ...fixtureState.ports,
     upload: async (_attachment: unknown, transferred: (file: NimiRealmTransferredFile) => Promise<void>) => {
       uploads++; await transferred(transfer); throw new Error('finalize response lost');

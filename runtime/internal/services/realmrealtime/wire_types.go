@@ -11,12 +11,12 @@ type wireOperationResult struct {
 }
 
 type wireChatReady struct {
-	ChatID               string `json:"chatId"`
-	SessionID            string `json:"sessionId"`
-	ResumeToken          string `json:"resumeToken"`
-	LastAckSeq           uint64 `json:"lastAckSeq"`
-	HighWatermarkSeq     uint64 `json:"highWatermarkSeq"`
-	ReplayWindowStartSeq uint64 `json:"replayWindowStartSeq"`
+	ChatID               string  `json:"chatId"`
+	SessionID            string  `json:"sessionId"`
+	ResumeToken          string  `json:"resumeToken"`
+	LastAckSeq           uint64  `json:"lastAckSeq"`
+	HighWatermarkSeq     *uint64 `json:"highWatermarkSeq"`
+	ReplayWindowStartSeq uint64  `json:"replayWindowStartSeq"`
 }
 
 type wireChatSyncRequired struct {
@@ -130,7 +130,7 @@ type wireChatRead struct {
 
 type wireChatSnapshotResult struct {
 	Mode             string          `json:"mode"`
-	HighWatermarkSeq uint64          `json:"highWatermarkSeq"`
+	HighWatermarkSeq *uint64         `json:"highWatermarkSeq"`
 	Events           []wireChatEvent `json:"events"`
 	Snapshot         *struct {
 		Chat struct {

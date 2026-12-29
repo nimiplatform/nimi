@@ -1,5 +1,11 @@
 import type { JsonObject } from '@nimiplatform/sdk/types';
 import {
+  applyRealmMessageUpdateToChatsResult,
+  applyRealmMessageUpdateToMessagesResult,
+  type RealmChatViewDto,
+  type RealmMessageViewDto,
+} from '@nimiplatform/kit/features/chat/realm';
+import {
   OFFLINE_CACHE_MAX_CHATS,
   OFFLINE_CACHE_MAX_MESSAGES_PER_CHAT,
   offlineScopeKey,
@@ -107,17 +113,18 @@ export class OfflineCacheManager {
     });
   }
 
-  private async getAll<T>(storeName: string): Promise<T[]> {
-    if (this.ephemeral) {
-      throw new Error(`getAll(${storeName}) not implemented for ephemeral store`);
-    }
-    const db = this.ensureDb();
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction(storeName, 'readonly');
-      const request = tx.objectStore(storeName).getAll();
-      request.onsuccess = () => resolve(request.result as T[]);
-      request.onerror = () => reject(request.error);
-    });
+  private async readChatView<T>(chatId?: string): Promise<T[]> {
+    const list = chatId === undefined;
+    const table = list ? OFFLINE_STORE_CHAT_LIST : OFFLINE_STORE_CHAT_MESSAGES;
+    const key = list ? 'cache-state:chat-list' : `cache-state:messages:${chatId}`;
+    const tx = this.ensureDb().transaction([table, OFFLINE_STORE_PROFILE_METADATA], 'readonly');
+    const ready = tx.objectStore(OFFLINE_STORE_PROFILE_METADATA).getKey(key);
+    const store = tx.objectStore(table);
+    const rows = list ? store.getAll()
+      : store.index('chatId_createdAt').getAll(IDBKeyRange.bound([chatId], [chatId, '\uffff']));
+    await this.complete(tx);
+    if (!ready.result) throw new Error(list ? 'OFFLINE_CHAT_CACHE_UNAVAILABLE' : 'OFFLINE_MESSAGE_CACHE_UNAVAILABLE');
+    return rows.result as T[];
   }
 
   private async getByKey<T>(storeName: string, key: IDBValidKey): Promise<T | undefined> {
@@ -160,8 +167,7 @@ export class OfflineCacheManager {
       if (!this.ephemeral.chatListReady) throw new Error('OFFLINE_CHAT_CACHE_UNAVAILABLE');
       return Array.from(this.ensureEphemeralStore().chatList.values()) as T[];
     }
-    if (!await this.getByKey(OFFLINE_STORE_PROFILE_METADATA, 'cache-state:chat-list')) throw new Error('OFFLINE_CHAT_CACHE_UNAVAILABLE');
-    return await this.getAll<T>(OFFLINE_STORE_CHAT_LIST);
+    return this.readChatView<T>();
   }
 
   async syncChatMessages<T extends object>(chatId: string, messages: T[]): Promise<void> {
@@ -211,17 +217,57 @@ export class OfflineCacheManager {
       if (!this.ephemeral.chatMessages.has(chatId)) throw new Error('OFFLINE_MESSAGE_CACHE_UNAVAILABLE');
       return Array.from((this.ensureEphemeralStore().chatMessages.get(chatId) || new Map()).values()) as T[];
     }
-    if (!await this.getByKey(OFFLINE_STORE_PROFILE_METADATA, `cache-state:messages:${chatId}`)) throw new Error('OFFLINE_MESSAGE_CACHE_UNAVAILABLE');
+    return this.readChatView<T>(chatId);
+  }
+
+  async recallChatMessage(chatId: string, messageId: string): Promise<void> {
+    const recall = { chatId, messageId };
+    const changedChat = (chat: RealmChatViewDto | undefined) => {
+      if (!chat) return;
+      const { data } = applyRealmMessageUpdateToChatsResult({ current: { items: [chat] }, chatId, message: recall });
+      const updated = data?.items[0];
+      return updated !== chat ? updated : undefined;
+    };
+    const changedMessages = (items: RealmMessageViewDto[]) =>
+      applyRealmMessageUpdateToMessagesResult({ items }, recall)!.items.filter((item, i) => item !== items[i]);
+
+    if (this.ephemeral) {
+      const chat = changedChat(this.ephemeral.chatList.get(chatId) as RealmChatViewDto | undefined);
+      if (chat) this.ephemeral.chatList.set(chatId, chat);
+      const messages = this.ephemeral.chatMessages.get(chatId);
+      if (messages) {
+        for (const item of changedMessages([...messages.values()] as RealmMessageViewDto[])) messages.set(item.id, item);
+      }
+      return;
+    }
+
+    // Queue both transactions together. Readability must be revoked before
+    // redaction so even a concurrent reader can't see a rolled-back quote.
     const db = this.ensureDb();
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction(OFFLINE_STORE_CHAT_MESSAGES, 'readonly');
-      const store = tx.objectStore(OFFLINE_STORE_CHAT_MESSAGES);
-      const index = store.index('chatId_createdAt');
-      const range = IDBKeyRange.bound([chatId], [chatId, '\uffff']);
-      const request = index.getAll(range);
-      request.onsuccess = () => resolve(request.result as T[]);
-      request.onerror = () => reject(request.error);
+    const hide = db.transaction(OFFLINE_STORE_PROFILE_METADATA, 'readwrite');
+    const metadata = hide.objectStore(OFFLINE_STORE_PROFILE_METADATA);
+    const markers = ['cache-state:chat-list', `cache-state:messages:${chatId}`].map(key => {
+      const previous = metadata.get(key);
+      metadata.delete(key);
+      return previous;
     });
+    const tx = db.transaction([OFFLINE_STORE_CHAT_LIST, OFFLINE_STORE_CHAT_MESSAGES, OFFLINE_STORE_PROFILE_METADATA], 'readwrite');
+    const chats = tx.objectStore(OFFLINE_STORE_CHAT_LIST);
+    const chat = chats.get(chatId);
+    chat.onsuccess = () => {
+      const updated = changedChat(chat.result);
+      if (updated) chats.put(updated);
+    };
+    const messages = tx.objectStore(OFFLINE_STORE_CHAT_MESSAGES);
+    const range = IDBKeyRange.bound([chatId], [chatId, '\uffff']);
+    const page = messages.index('chatId_createdAt').getAll(range);
+    page.onsuccess = () => {
+      for (const item of changedMessages(page.result)) messages.put(item);
+      // Restore only previously hydrated views, atomically with the new text.
+      const restore = tx.objectStore(OFFLINE_STORE_PROFILE_METADATA);
+      for (const marker of markers) if (marker.result) restore.put(marker.result);
+    };
+    await Promise.all([this.complete(hide), this.complete(tx)]);
   }
 
   async syncProfileMetadata<T extends object>(profileKey: string, payload: T): Promise<void> {

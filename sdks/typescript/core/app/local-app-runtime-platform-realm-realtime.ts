@@ -9,6 +9,8 @@ import {
   projectTimestamp,
 } from './local-app-runtime-platform-validation.js';
 
+const CHAT_TEXT_LIMIT = 10_000;
+
 export type NimiRealmRealtimeTarget =
   | { readonly type: 'chat'; readonly chatId: string }
   | { readonly type: 'presence' }
@@ -25,16 +27,13 @@ export type NimiRealmRealtimeMessagePayload =
 export type NimiRealmChatAttachment = {
   readonly targetType: 'resource';
   readonly targetId: string;
-  readonly displayKind: 'image' | 'video' | 'audio' | 'text' | 'card' | null;
-  readonly title: string | null;
-  readonly subtitle: string | null;
+  readonly displayKind: 'image' | 'video' | 'audio' | 'text' | null;
   readonly delivery: MediaDeliveryDto | null;
   readonly externalUrl: string | null;
   readonly unavailable: boolean;
   readonly width: number;
   readonly height: number;
   readonly duration: number;
-  readonly preview: NimiRealmChatAttachment | null;
 };
 
 export type NimiRealmChatUserSnapshot = {
@@ -143,10 +142,11 @@ export function createNimiRealmRealtimeClient(shell: NimiRealmRealtimeShell): Ni
     subscribe: async (input) => {
       assertExactKeys(input, ['channelId', 'target'], 'Realm Realtime subscribe');
       const target = projectTarget(input.target);
-      const subscription = await shell.subscribe({ channelId: selector(input.channelId), target });
+      const channelId = selector(input.channelId);
+      const subscription = await shell.subscribe({ channelId, target });
       return Object.freeze({
         async *[Symbol.asyncIterator]() {
-          for await (const event of subscription.events) yield projectEvent(event);
+          for await (const event of subscription.events) yield projectEvent(event, channelId, target);
         },
         cancel: () => subscription.cancel(),
       });
@@ -183,23 +183,37 @@ function projectAck(value: unknown): { readonly ok: boolean; readonly reasonCode
   return Object.freeze({ ok: ack.ok, reasonCode: text(ack.reasonCode, 'reasonCode', true, 128), actionHint: text(ack.actionHint, 'actionHint', true, 256) });
 }
 
-function projectEvent(value: unknown): NimiRealmRealtimeEvent {
+function projectEvent(value: unknown, channelId: string, target: NimiRealmRealtimeTarget): NimiRealmRealtimeEvent {
   const record = requiredRecord(value, 'Realm Realtime event');
   assertExactProjectionKeys(record, ['realtimeSessionId','channelId','subscriptionId','generation','sequence','correlationId','occurredAt','event'], 'Realm Realtime event');
+  if (record.channelId !== channelId) fail('Realm Realtime event channel');
   return Object.freeze({
-    realtimeSessionId: selector(record.realtimeSessionId), channelId: selector(record.channelId), subscriptionId: selector(record.subscriptionId),
+    realtimeSessionId: selector(record.realtimeSessionId), channelId, subscriptionId: selector(record.subscriptionId),
     generation: decimal(record.generation), sequence: decimal(record.sequence), correlationId: selector(record.correlationId),
-    occurredAt: requiredTimestamp(record.occurredAt), event: projectDataEvent(record.event),
+    occurredAt: requiredTimestamp(record.occurredAt), event: projectDataEvent(record.event, target),
   });
 }
 
-function projectDataEvent(value: unknown): NimiRealmRealtimeDataEvent {
+function projectDataEvent(value: unknown, target: NimiRealmRealtimeTarget): NimiRealmRealtimeDataEvent {
   const record = requiredRecord(value, 'Realm Realtime event'); const type = text(record.type, 'event type', false, 64);
   if (type === 'control') { assertExactProjectionKeys(record,['type','control'],type); return Object.freeze({type,control:projectControl(record.control)}); }
+  if (target.type === 'chat') {
+    if ((type !== 'chat' && type !== 'snapshot') || record.chatId !== target.chatId) fail('Realm Realtime chat target');
+  } else if (type !== target.type) fail('Realm Realtime account target');
   if (type === 'chat') return projectChatEvent(record);
   if (type === 'presence') { assertExactProjectionKeys(record,['type','userId','isOnline','presenceRevision','occurredAt'],type); if(typeof record.isOnline!=='boolean')fail(type); return Object.freeze({type,userId:selector(record.userId),isOnline:record.isOnline,presenceRevision:decimal(record.presenceRevision),occurredAt:requiredTimestamp(record.occurredAt)}); }
   if (type === 'inbox') { assertExactProjectionKeys(record,['type','chatId','highWatermarkSeq','occurredAt'],type); return Object.freeze({type,chatId:selector(record.chatId),highWatermarkSeq:decimal(record.highWatermarkSeq),occurredAt:requiredTimestamp(record.occurredAt)}); }
-  if (type === 'snapshot') { assertExactProjectionKeys(record,['type','chatId','otherUser','messages','throughCursor','unreadCount','appliedAt'],type); if(!Array.isArray(record.messages)||!Number.isSafeInteger(record.unreadCount)||(record.unreadCount as number)<0)fail(type); return Object.freeze({type,chatId:selector(record.chatId),otherUser:record.otherUser===null?null:projectRealmChatUserSummary(record.otherUser),messages:Object.freeze(record.messages.map(projectRealmChatMessage)),throughCursor:decimal(record.throughCursor),unreadCount:record.unreadCount as number,appliedAt:requiredTimestamp(record.appliedAt)}); }
+  if (type === 'snapshot') {
+    assertExactProjectionKeys(record,['type','chatId','otherUser','messages','throughCursor','unreadCount','appliedAt'],type);
+    if (!Array.isArray(record.messages) || !Number.isSafeInteger(record.unreadCount) || (record.unreadCount as number) < 0) fail(type);
+    const chatId = selector(record.chatId);
+    const messages = record.messages.map(value => projectRealmChatMessage(value, chatId));
+    return Object.freeze({
+      type, chatId, otherUser: record.otherUser === null ? null : projectRealmChatUserSummary(record.otherUser),
+      messages: Object.freeze(messages), throughCursor: decimal(record.throughCursor, true),
+      unreadCount: record.unreadCount as number, appliedAt: requiredTimestamp(record.appliedAt),
+    });
+  }
   return fail('Realm Realtime event');
 }
 
@@ -219,7 +233,7 @@ function projectChatEvent(record: Record<string, unknown>): NimiRealmRealtimeCha
   const kind = oneOf(record.kind,['message-created','message-edited','message-recalled','chat-read']);
   if (kind === 'message-created' || kind === 'message-edited') {
     assertExactProjectionKeys(payload, ['message'], `Realm Chat ${kind} payload`);
-    return Object.freeze({ ...base, kind, payload: Object.freeze({ message: projectRealmChatMessage(payload.message) }) });
+    return Object.freeze({ ...base, kind, payload: Object.freeze({ message: projectRealmChatMessage(payload.message, base.chatId) }) });
   }
   if (kind === 'message-recalled') {
     assertExactProjectionKeys(payload, ['chatId','messageId','recalledAt'], 'Realm Chat recall payload');
@@ -233,11 +247,11 @@ function projectChatEvent(record: Record<string, unknown>): NimiRealmRealtimeCha
   return Object.freeze({ ...base, kind, payload: Object.freeze({ chatId, readerId: selector(payload.readerId), readThroughMessageId: nullableText(payload.readThroughMessageId), readAt: requiredTimestamp(payload.readAt) }) });
 }
 
-export function projectRealmChatMessage(value: unknown): NimiRealmRealtimeMessage {
+export function projectRealmChatMessage(value: unknown, chatId: string): NimiRealmRealtimeMessage {
   const record=requiredRecord(value, 'Realm Realtime message'); assertExactProjectionKeys(record,['id','chatId','senderId','clientMessageId','messageType','text','payload','isRead','replyTo','createdAt','editedAt'],'Realm Realtime message');
-  if(typeof record.isRead!=='boolean')fail('Realm Realtime message');
+  if (record.chatId !== chatId || typeof record.isRead !== 'boolean') fail('Realm Realtime message');
   const messageType=oneOf(record.messageType,['text','attachment','user-ref','link-ref','friend-request','system','recall']);
-  return Object.freeze({id:selector(record.id),chatId:selector(record.chatId),senderId:selector(record.senderId),clientMessageId:nullableText(record.clientMessageId),messageType,text:nullableText(record.text),payload:projectMessagePayload(record.payload,messageType),isRead:record.isRead,replyTo:record.replyTo===null?null:projectMessageReply(record.replyTo),createdAt:requiredTimestamp(record.createdAt),editedAt:record.editedAt===null?null:requiredTimestamp(record.editedAt)});
+  return Object.freeze({id:selector(record.id),chatId,senderId:selector(record.senderId),clientMessageId:nullableText(record.clientMessageId),messageType,text:nullableText(record.text),payload:projectMessagePayload(record.payload,messageType),isRead:record.isRead,replyTo:record.replyTo===null?null:projectMessageReply(record.replyTo),createdAt:requiredTimestamp(record.createdAt),editedAt:record.editedAt===null?null:requiredTimestamp(record.editedAt)});
 }
 
 function projectMessagePayload(value: unknown, messageType: NimiRealmRealtimeMessage['messageType']): NimiRealmRealtimeMessagePayload | null {
@@ -251,8 +265,17 @@ function projectMessagePayload(value: unknown, messageType: NimiRealmRealtimeMes
   if(type!==messageType)fail('Realm Chat message payload');
   if(type==='text'){assertExactProjectionKeys(record,['type','content'],type);return Object.freeze({type,content:text(record.content,'content',false,64*1024)});}
   if(type==='attachment'){assertExactProjectionKeys(record,['type','attachment'],type);return Object.freeze({type,attachment:projectRealmChatAttachment(record.attachment)});}
-  if(type==='user-ref'){assertExactProjectionKeys(record,['type','userId','snapshot'],type);return Object.freeze({type,userId:selector(record.userId),snapshot:record.snapshot===null?null:projectRealmChatUserSnapshot(record.snapshot)});}
-  if(type==='link-ref'){assertExactProjectionKeys(record,['type','url','title'],type);return Object.freeze({type,url:text(record.url,'url',false,4096),title:nullableText(record.title)});}
+  if (type === 'user-ref') {
+    assertExactProjectionKeys(record, ['type', 'userId', 'snapshot'], type);
+    return Object.freeze({
+      type, userId: text(record.userId, 'userId', false, CHAT_TEXT_LIMIT),
+      snapshot: record.snapshot === null ? null : projectRealmChatUserSnapshot(record.snapshot),
+    });
+  }
+  if (type === 'link-ref') {
+    assertExactProjectionKeys(record, ['type', 'url', 'title'], type);
+    return Object.freeze({ type, url: text(record.url, 'url', false, CHAT_TEXT_LIMIT), title: nullableText(record.title) });
+  }
   if(type==='friend-request'){assertExactProjectionKeys(record,['type','requestId','status','requestMessage'],type);return Object.freeze({type,requestId:selector(record.requestId),status:text(record.status,'status',false,128),requestMessage:nullableText(record.requestMessage)});}
   assertExactProjectionKeys(record,['type','code','message'],type);return Object.freeze({type,code:nullableText(record.code),message:nullableText(record.message)});
 }
@@ -261,14 +284,30 @@ function projectMessageReply(value: unknown): NimiRealmRealtimeMessageReply {
   const record=requiredRecord(value,'Realm Chat reply');
   assertExactProjectionKeys(record,['id','senderId','messageType','text','payload'],'Realm Chat reply');
   const messageType=oneOf(record.messageType,['text','attachment','user-ref','link-ref','friend-request','system','recall']);
-  return Object.freeze({id:selector(record.id),senderId:selector(record.senderId),messageType,text:nullableText(record.text),payload:projectMessagePayload(record.payload,messageType)});
+  const summary = nullableText(record.text);
+  if ((messageType === 'text' && !summary) || (messageType === 'recall' && summary)) fail('Realm Chat reply');
+  const payload = record.payload === null && messageType !== 'attachment'
+    ? null
+    : projectMessagePayload(record.payload, messageType);
+  return Object.freeze({ id: selector(record.id), senderId: selector(record.senderId), messageType, text: summary, payload });
 }
 
 export function projectRealmChatAttachment(value: unknown): NimiRealmChatAttachment {
   const record=requiredRecord(value,'Realm Chat attachment');
-  assertExactProjectionKeys(record,['targetType','targetId','displayKind','title','subtitle','delivery','externalUrl','unavailable','width','height','duration','preview'],'Realm Chat attachment');
+  assertExactProjectionKeys(record,['targetType','targetId','displayKind','delivery','externalUrl','unavailable','width','height','duration'],'Realm Chat attachment');
   if(!Number.isSafeInteger(record.width)||!Number.isSafeInteger(record.height)||typeof record.duration!=='number'||!Number.isFinite(record.duration)||(record.width as number)<0||(record.height as number)<0||record.duration<0)fail('Realm Chat attachment');
-  return Object.freeze({targetType:oneOf(record.targetType,['resource']),targetId:selector(record.targetId),displayKind:record.displayKind===null?null:oneOf(record.displayKind,['image','video','audio','text','card']),title:nullableText(record.title),subtitle:nullableText(record.subtitle),delivery:projectRealmMediaDelivery(record.delivery),externalUrl:nullableText(record.externalUrl),unavailable:requiredBoolean(record.unavailable),width:record.width as number,height:record.height as number,duration:record.duration,preview:record.preview===null?null:projectRealmChatAttachment(record.preview)});
+  const targetId = selector(record.targetId);
+  const delivery = projectRealmMediaDelivery(record.delivery);
+  const externalUrl = nullableText(record.externalUrl);
+  const unavailable = requiredBoolean(record.unavailable);
+  if (unavailable && (delivery || externalUrl)) fail('Unavailable Realm Chat attachment');
+  if (delivery && (delivery.resourceId !== targetId || externalUrl)) fail('Realm Chat attachment delivery target');
+  return Object.freeze({
+    targetType: oneOf(record.targetType, ['resource']), targetId,
+    displayKind: record.displayKind === null ? null : oneOf(record.displayKind, ['image', 'video', 'audio', 'text']),
+    delivery, externalUrl, unavailable,
+    width: record.width as number, height: record.height as number, duration: record.duration,
+  });
 }
 
 export function projectRealmChatUserSnapshot(value: unknown): NimiRealmChatUserSnapshot {

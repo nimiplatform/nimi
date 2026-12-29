@@ -7,6 +7,7 @@ import {
   RenewLocalAppSessionRequest,
 } from '../../core-generated/runtime-protobuf/runtime/v1/auth.js';
 import { Timestamp } from '../../core-generated/runtime-protobuf/google/protobuf/timestamp.js';
+import { projectRealmChatMessage } from './local-app-runtime-platform-realm-realtime.js';
 import { MediaInputRole, MediaKind } from '../../core-generated/runtime-protobuf/runtime/v1/common.js';
 import { ArtifactRole, LocalAppScenarioJob } from '../../core-generated/runtime-protobuf/runtime/v1/ai.js';
 import {
@@ -1497,6 +1498,44 @@ test('all formal Apps receive the canonical typed Realm Realtime facade includin
   });
 });
 
+test('Realm Chat accepts summary-only quotes and keeps message bodies and targets mandatory', () => {
+  const replyTo = { id: 'original', senderId: 'owner', messageType: 'text', text: 'quoted', payload: null };
+  const message = {
+    id: 'answer', chatId: 'chat-1', senderId: 'peer', clientMessageId: null,
+    messageType: 'text', text: 'answer', payload: { type: 'text', content: 'answer' },
+    isRead: false, replyTo, createdAt: { seconds: '1750000000', nanos: 0 }, editedAt: null,
+  };
+  const project = (input: unknown) => projectRealmChatMessage(input, 'chat-1');
+  for (const messageType of ['text', 'link-ref', 'user-ref', 'friend-request', 'system']) {
+    const summary = { ...replyTo, messageType };
+    assert.deepEqual(project({ ...message, replyTo: summary }).replyTo, summary);
+  }
+  const recalled = { ...replyTo, messageType: 'recall', text: '' };
+  assert.deepEqual(project({ ...message, replyTo: recalled }).replyTo, { ...recalled, text: null });
+  assert.throws(() => project({ ...message, payload: null }));
+  assert.throws(() => project({ ...message, replyTo: { ...replyTo, messageType: 'attachment' } }));
+  assert.throws(() => project({ ...message, replyTo: { ...replyTo, text: '' } }));
+  assert.throws(() => project({ ...message, replyTo: { ...recalled, text: 'quoted' } }));
+});
+
+test('Realm Chat reference fields use the chat text limit without widening message selectors', () => {
+  const message = {
+    id: 'message', chatId: 'chat-1', senderId: 'peer', clientMessageId: null, text: null, isRead: false,
+    replyTo: null, createdAt: { seconds: '1750000000', nanos: 0 }, editedAt: null,
+  };
+  const link = (length: number) => ({ type: 'link-ref', url: 'https://example.org/'.padEnd(length, 'x'), title: null });
+  const user = (length: number) => ({ type: 'user-ref', userId: 'x'.repeat(length), snapshot: null });
+  const project = (payload: { type: string }, senderId = message.senderId) =>
+    projectRealmChatMessage({ ...message, senderId, messageType: payload.type, payload }, message.chatId);
+  for (const payload of [link(4096), link(4097), link(10_000), user(512), user(513), user(10_000)]) {
+    assert.deepEqual(project(payload).payload, payload);
+  }
+  for (const payload of [link(10_001), user(10_001), user(0)]) {
+    assert.throws(() => project(payload), { code: 'SDK_LOCAL_APP_PROJECTION_INVALID' });
+  }
+  assert.throws(() => project(user(513), 'x'.repeat(513)), { code: 'SDK_LOCAL_APP_PROJECTION_INVALID' });
+});
+
 test('Realm Realtime rejects malformed nested durable Chat payloads', async () => {
   const base = standardShell([]);
   const shell: NimiLocalAppStandardShell = {
@@ -2206,7 +2245,7 @@ test('WorldCore list accepts the exact owner DTO and rejects raw or credential-a
   const input = { core: world.core, origin: world.origin, lorebookDeclaration: world.lorebookDeclaration };
   assert.deepEqual(await worldCore.get('world-1'), world);
   assert.deepEqual(await worldCore.create(input as never), world);
-  assert.deepEqual(await worldCore.replace('world-1', { ...input, baseContentHash: world.contentHash } as never), world);
+  assert.deepEqual(await worldCore.replace('world-1', { ...input, baseContentHash: world.contentHash, baseContentRevision: world.contentRevision } as never), world);
   assert.deepEqual(listed[0], world);
 
   const nullable: NimiLocalAppStandardShell = {

@@ -9,6 +9,9 @@ import {
 } from '../../core-generated/runtime-protobuf/runtime/v1/ai_realtime.js';
 import { ReasonCode } from '../../core-generated/runtime-protobuf/runtime/v1/common.js';
 import {
+  RealmAttachmentDisplayKind, RealmAttachmentTargetType, RealmChatMessageType, SubscribeRealmRealtimeEventsResponse,
+} from '../../core-generated/runtime-protobuf/runtime/v1/realm_realtime.js';
+import {
   RealtimeAdapterKind,
   RealtimeBackpressureState,
   RealtimeLifecycle,
@@ -192,4 +195,59 @@ test('Desktop protected Runtime projects the authoritative Realm Chat list throu
   assert.equal(page.items[0]?.otherUser.handle, 'friend');
   assert.equal(page.items[0]?.lastMessage, null);
   assert.equal(page.nextCursor, null);
+});
+
+test('Realm replay keeps resource replies and unavailable messages on their own channel and chat', async () => {
+  const time = { seconds: '1', nanos: 0 };
+  const payload = (displayKind: RealmAttachmentDisplayKind, unavailable = false) => ({
+    payload: { oneofKind: 'attachment' as const, attachment: {
+      targetType: RealmAttachmentTargetType.RESOURCE, targetId: 'resource', displayKind, unavailable,
+    } },
+  });
+  const messages = [
+    RealmAttachmentDisplayKind.IMAGE, RealmAttachmentDisplayKind.VIDEO, RealmAttachmentDisplayKind.AUDIO,
+    RealmAttachmentDisplayKind.TEXT, RealmAttachmentDisplayKind.UNSPECIFIED,
+  ].map((displayKind, index) => ({
+    id: 'm' + index, senderId: 'sender', chatId: 'chat', createdAt: time, type: RealmChatMessageType.ATTACHMENT,
+    payload: payload(displayKind, displayKind === RealmAttachmentDisplayKind.UNSPECIFIED),
+    replyTo: { id: 'reply', senderId: 'peer', type: RealmChatMessageType.ATTACHMENT, payload: payload(RealmAttachmentDisplayKind.AUDIO) },
+  }));
+  const response = SubscribeRealmRealtimeEventsResponse.create({
+    realtimeSessionId: 'session', channelId: 'channel', subscriptionId: 'subscription', generation: '1',
+    sequence: '1', correlationId: 'correlation', occurredAt: time,
+    event: { oneofKind: 'snapshot', snapshot: { chatId: 'chat', messages, throughCursor: '0', appliedAt: time } },
+  });
+  const client = createNimiRealmRealtimeRuntimeClient({
+    async *subscribeRealmRealtimeEvents() {
+      yield SubscribeRealmRealtimeEventsResponse.fromBinary(SubscribeRealmRealtimeEventsResponse.toBinary(response));
+    },
+    async openRealmRealtimeChannel() { throw new Error('unexpected open'); },
+    async ackRealmRealtimeEvents() { return { ack }; },
+    async closeRealmRealtimeSubscription() { return { ack }; },
+    async closeRealmRealtimeChannel() { return { ack }; },
+  });
+  async function read(channelId: string, target: Parameters<typeof client.subscribe>[0]['target']) {
+    const subscription = await client.subscribe({ channelId, target });
+    for await (const item of subscription) return item.event;
+    throw new Error('Missing snapshot');
+  }
+  const target = { type: 'chat' as const, chatId: 'chat' };
+  const snapshot = await read('channel', target);
+  assert.equal(snapshot.type, 'snapshot');
+  assert.equal(snapshot.throughCursor, '0');
+  const attachments = snapshot.messages.map(message => {
+    assert.equal(message.payload?.type, 'attachment');
+    assert.equal(message.replyTo?.payload?.type, 'attachment');
+    assert.equal(message.replyTo.payload.attachment.displayKind, 'audio');
+    return message.payload.attachment;
+  });
+  assert.deepEqual(attachments.map(item => item.displayKind), ['image', 'video', 'audio', 'text', null]);
+  assert.equal(attachments.at(-1)?.unavailable, true);
+  const invalid = { reasonCode: 'SDK_LOCAL_APP_PROJECTION_INVALID' };
+  await assert.rejects(read('wrong-channel', target), invalid);
+  await assert.rejects(read('channel', { type: 'inbox' }), invalid);
+  await assert.rejects(read('channel', { type: 'chat', chatId: 'other' }), invalid);
+  await assert.rejects(read('channel', { type: 'notification' } as never), invalid);
+  if (response.event.oneofKind === 'snapshot') response.event.snapshot.messages[0]!.chatId = 'other';
+  await assert.rejects(read('channel', target), invalid);
 });

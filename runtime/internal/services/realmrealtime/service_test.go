@@ -3,17 +3,294 @@ package realmrealtime
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/realtimecore"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
+	"golang.org/x/net/websocket"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
+
+type chatReplayStream struct {
+	runtimev1.RuntimeRealmRealtimeService_SubscribeRealmRealtimeEventsServer
+	ctx    context.Context
+	events chan *runtimev1.SubscribeRealmRealtimeEventsResponse
+}
+
+func (s *chatReplayStream) Context() context.Context { return s.ctx }
+func (s *chatReplayStream) Send(event *runtimev1.SubscribeRealmRealtimeEventsResponse) error {
+	select {
+	case s.events <- event:
+		return nil
+	case <-s.ctx.Done():
+		return s.ctx.Err()
+	}
+}
+
+func sendChatReplay(conn *websocket.Conn, chatID, sessionID string, count int) error {
+	for i := 1; i <= count; i++ {
+		frame := fmt.Sprintf(`42["chat:event",{"subscriptionId":%q,"streamId":"stream","seq":%d,"eventId":"e%d","chatId":%q,"kind":"message.recalled","actorId":"user","occurredAt":"2026-01-01T00:00:00Z","payload":{"chatId":%q,"messageId":"m%d","recalledAt":"2026-01-01T00:00:00Z"}}]`, sessionID, i, i, chatID, chatID, i)
+		if err := websocket.Message.Send(conn, frame); err != nil {
+			return err
+		}
+	}
+	return websocket.Message.Send(conn, fmt.Sprintf(`42["chat:session.ready",{"chatId":%q,"sessionId":%q,"resumeToken":"token","lastAckSeq":0,"highWatermarkSeq":%d,"replayWindowStartSeq":1}]`, chatID, sessionID, count))
+}
+
+func TestChatReplayBeforeOpenAck(t *testing.T) {
+	for _, replay := range []struct {
+		count   int
+		session string
+	}{{127, "session-1"}, {128, "session-1"}, {129, "session-1"}, {200, "session-1"}, {1, "other-session"}} {
+		count := replay.count
+		t.Run(fmt.Sprintf("%d/%s", count, replay.session), func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(realmOpenContext(t.Context()), 4*time.Second)
+			defer cancel()
+			sent, acknowledge := make(chan struct{}), make(chan struct{})
+			server := newSocketIOServer(t, func(conn *websocket.Conn, _ string) {
+				var frame string
+				if websocket.Message.Receive(conn, &frame) != nil || !strings.Contains(frame, "chat:session.open") {
+					t.Error("expected chat open")
+					return
+				}
+				if err := sendChatReplay(conn, "chat-1", "session-1", count); err != nil {
+					t.Error(err)
+					return
+				}
+				close(sent)
+				select {
+				case <-ctx.Done():
+					return
+				case <-acknowledge:
+				}
+				_ = websocket.Message.Send(conn, fmt.Sprintf(`431[{"status":"opened","sessionId":%q}]`, replay.session))
+				if websocket.Message.Receive(conn, &frame) == nil {
+					_ = websocket.Message.Send(conn, `432[{"status":"ok"}]`)
+				}
+			})
+			service := New(nil, newInitialRealmAccount(server.URL))
+			defer service.Close()
+			channel, err := service.OpenRealmRealtimeChannel(ctx, &runtimev1.OpenRealmRealtimeChannelRequest{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			stream := &chatReplayStream{ctx: ctx, events: make(chan *runtimev1.SubscribeRealmRealtimeEventsResponse, count+1)}
+			done := make(chan error, 1)
+			go func() {
+				done <- service.SubscribeRealmRealtimeEvents(&runtimev1.SubscribeRealmRealtimeEventsRequest{
+					ChannelId: channel.ChannelId, Target: &runtimev1.SubscribeRealmRealtimeEventsRequest_Chat{Chat: &runtimev1.RealmChatSubscriptionTarget{ChatId: "chat-1"}},
+				}, stream)
+			}()
+			select {
+			case <-sent:
+			case <-ctx.Done():
+				t.Fatal("replay not received")
+			}
+			service.mu.Lock()
+			remote := service.remote
+			service.mu.Unlock()
+			for {
+				if remote == nil || ctx.Err() != nil {
+					t.Fatal("connection failed before open acknowledgement")
+				}
+				bindings := service.remoteSubscriptions(remote)
+				if len(bindings) != 1 {
+					t.Fatal("chat subscription lost during replay")
+				}
+				state := bindings[0].subscription.stream.Snapshot()
+				if state.TerminalReason != realtimecore.TerminalNone {
+					t.Fatalf("normal replay failed before open acknowledgement: %v", state.TerminalReason)
+				}
+				if state.BufferedItems == count+1 {
+					break
+				}
+				time.Sleep(time.Millisecond)
+			}
+			if len(stream.events) != 0 {
+				t.Fatal("delivered before open succeeded")
+			}
+			close(acknowledge)
+			if replay.session != "session-1" {
+				select {
+				case err := <-done:
+					if status.Code(err) != codes.DataLoss || len(stream.events) != 0 {
+						t.Fatalf("opened a different session: %v, delivered %d events", err, len(stream.events))
+					}
+				case <-ctx.Done():
+					t.Fatal("mismatched session was not rejected")
+				}
+				return
+			}
+			for i := 1; i <= count+1; i++ {
+				select {
+				case event := <-stream.events:
+					if i <= count && event.GetChat().GetCursor() != uint64(i) || i == count+1 && event.GetControl().GetLifecycle() != runtimev1.RealtimeLifecycle_REALTIME_LIFECYCLE_READY {
+						t.Fatalf("unexpected event %d: %v", i, event)
+					}
+				case err := <-done:
+					t.Fatalf("stream ended during replay: %v", err)
+				case <-ctx.Done():
+					t.Fatal("missing replay or ready")
+				}
+			}
+			cancel()
+			<-done
+		})
+	}
+}
+
+func TestChatBudgetRecoveryStartsBeforeOpenAck(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	snapshots := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"mode":"full","highWatermarkSeq":201,"events":[],"snapshot":{"chat":{"id":"chat-1","otherUser":{"id":"user-2","handle":"friend","displayName":"Friend","createdAt":"2026-01-01T00:00:00Z"}},"messages":[]}}`))
+	}))
+	defer snapshots.Close()
+	server := newSocketIOServer(t, func(conn *websocket.Conn, _ string) {
+		var frame string
+		if websocket.Message.Receive(conn, &frame) != nil || !strings.Contains(frame, "chat:session.sync_applied") ||
+			!strings.Contains(frame, `"sessionId":"session-1"`) || !strings.Contains(frame, `"throughSeq":201`) {
+			t.Errorf("invalid snapshot confirmation: %s", frame)
+		}
+		_ = websocket.Message.Send(conn, `431[{"status":"ok"}]`)
+		_ = websocket.Message.Send(conn, `42["chat:session.ready",{"chatId":"chat-1","sessionId":"session-1","resumeToken":"token","lastAckSeq":201,"highWatermarkSeq":201,"replayWindowStartSeq":1}]`)
+		<-ctx.Done()
+	})
+	driver, err := dialSocketIO(ctx, server.URL, "test-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer driver.Close()
+	service, channel, sub := newRealmSubscriptionFixture(t, 3)
+	sub.kind, sub.chatID, sub.remoteOpening = realmSubscriptionChat, "chat-1", true
+	remote := &realmConnection{ctx: ctx, driver: driver, lease: accountservice.RealmRealtimeAccountLease{AccountID: channel.accountID, Generation: channel.accountGeneration, RealmBaseURL: snapshots.URL}}
+	syncRequired := socketEvent{name: "chat:session.sync_required", payload: []byte(`{"chatId":"chat-1","sessionId":"session-1","resumeToken":"token","requestedAfterSeq":0,"replayWindowStartSeq":1,"reasonCode":"CHAT_REPLAY_BUDGET_EXCEEDED","actionHint":"full-sync"}`)}
+	if err := service.handleRemoteEvent(remote, syncRequired); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case ready := <-driver.Events():
+		if err := service.handleRemoteEvent(remote, ready); err != nil || sub.lastCursor != 201 || sub.stream.Snapshot().Lifecycle != realtimecore.LifecycleReady {
+			t.Fatalf("recovery failed: %v", err)
+		}
+	case <-ctx.Done():
+		t.Fatal("snapshot recovery stalled")
+	}
+}
+
+func TestChatReplayReadyCannotSkipMissingMessages(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	requested, release := make(chan struct{}), make(chan struct{})
+	snapshots := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(requested)
+		select {
+		case <-release:
+			_, _ = w.Write([]byte(`{"mode":"full","highWatermarkSeq":3,"snapshot":{"chat":{"id":"chat-1","otherUser":{"id":"user-2","handle":"friend","displayName":"Friend","createdAt":"2026-01-01T00:00:00Z"}},"messages":[]}}`))
+		case <-r.Context().Done():
+		case <-ctx.Done():
+		}
+	}))
+	defer snapshots.Close()
+	socket := newSocketIOServer(t, func(conn *websocket.Conn, _ string) {
+		var frame string
+		if websocket.Message.Receive(conn, &frame) != nil {
+			return
+		}
+		if !strings.Contains(frame, "chat:session.sync_applied") || !strings.Contains(frame, `"throughSeq":3`) {
+			t.Errorf("unexpected snapshot confirmation: %s", frame)
+		}
+		_ = websocket.Message.Send(conn, `42["chat:session.ready",{"chatId":"chat-1","sessionId":"session-1","lastAckSeq":3,"highWatermarkSeq":3}]`)
+		<-ctx.Done()
+	})
+	driver, err := dialSocketIO(ctx, socket.URL, "test-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer driver.Close()
+	service, channel, sub := newRealmSubscriptionFixture(t, 3)
+	sub.kind, sub.chatID, sub.remoteSessionID, sub.lastCursor = realmSubscriptionChat, "chat-1", "session-1", 1
+	remote := &realmConnection{ctx: ctx, driver: driver, lease: accountservice.RealmRealtimeAccountLease{
+		AccountID: channel.accountID, Generation: channel.accountGeneration, RealmBaseURL: snapshots.URL,
+	}}
+	gap := socketEvent{name: "chat:event", payload: []byte(`{"subscriptionId":"session-1","streamId":"stream","seq":3,"eventId":"e3","chatId":"chat-1","kind":"message.recalled","actorId":"user","occurredAt":"2026-01-01T00:00:00Z","payload":{"chatId":"chat-1","messageId":"m3","recalledAt":"2026-01-01T00:00:00Z"}}`)}
+	if err := service.handleRemoteEvent(remote, gap); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-requested:
+	case <-ctx.Done():
+		t.Fatal("missing snapshot request")
+	}
+	ready := socketEvent{name: "chat:session.ready", payload: []byte(`{"chatId":"chat-1","sessionId":"session-1","lastAckSeq":1,"highWatermarkSeq":3}`)}
+	if err := service.handleRemoteEvent(remote, ready); err != nil {
+		t.Fatal(err)
+	}
+	if sub.stream.Snapshot().Lifecycle != realtimecore.LifecycleDegraded {
+		t.Error("replay ready announced completion before the gap was filled")
+	}
+	close(release)
+	select {
+	case event := <-driver.Events():
+		if err := service.handleRemoteEvent(remote, event); err != nil || sub.lastCursor != 3 || sub.stream.Snapshot().Lifecycle != realtimecore.LifecycleReady {
+			t.Fatalf("recovery did not apply the snapshot: %v", err)
+		}
+	case <-ctx.Done():
+		t.Fatal("replay ready canceled snapshot recovery")
+	}
+}
+
+func TestReconnectReplaysTwoChatsWithoutExhaustingSharedDriver(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	server := newSocketIOServer(t, func(conn *websocket.Conn, _ string) {
+		for i := 1; i <= 2; i++ {
+			var frame string
+			if websocket.Message.Receive(conn, &frame) != nil || !strings.Contains(frame, `"resumeToken":"token"`) {
+				t.Error("expected resume")
+				return
+			}
+			chatID := "chat-1"
+			if strings.Contains(frame, "chat-2") {
+				chatID = "chat-2"
+			}
+			if sendChatReplay(conn, chatID, chatID, 200) != nil {
+				return
+			}
+			_ = websocket.Message.Send(conn, fmt.Sprintf(`43%d[{"status":"opened","sessionId":%q}]`, i, chatID))
+		}
+		<-ctx.Done()
+	})
+	driver, err := dialSocketIO(ctx, server.URL, "test-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer driver.Close()
+	service, channel, first := newRealmSubscriptionFixture(t, 201)
+	_, _, second := newRealmSubscriptionFixture(t, 201)
+	second.id = "subscription-2"
+	channel.subscriptions[second.id] = second
+	for i, sub := range []*realmSubscription{first, second} {
+		sub.kind, sub.chatID, sub.resumeToken = realmSubscriptionChat, fmt.Sprintf("chat-%d", i+1), "token"
+	}
+	remote := &realmConnection{ctx: ctx, driver: driver, lease: accountservice.RealmRealtimeAccountLease{AccountID: channel.accountID, Generation: channel.accountGeneration}}
+	if err := service.restoreRemoteSubscriptions(remote); err != nil {
+		t.Fatal(err)
+	}
+	for _, sub := range []*realmSubscription{first, second} {
+		if sub.stream.Snapshot().Lifecycle != realtimecore.LifecycleReady || sub.lastCursor != 200 {
+			t.Fatalf("incomplete replay for %s: %d", sub.chatID, sub.lastCursor)
+		}
+	}
+}
 
 func TestRealmHTTPAndSocketUseRuntimeProxy(t *testing.T) {
 	connects := make(chan string, 4)
@@ -41,6 +318,134 @@ func TestRealmHTTPAndSocketUseRuntimeProxy(t *testing.T) {
 	if len(connects) != 2 || <-connects != "realm.example.invalid:443" || <-connects != "realm.example.invalid:443" {
 		t.Fatal("HTTP and Socket.IO must both use the configured proxy")
 	}
+}
+
+func TestRealmChatSyncRequiresAnExplicitWatermarkIncludingZero(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		field  string
+		valid  bool
+		cursor uint64
+	}{
+		{name: "zero", field: `"highWatermarkSeq":0,`, valid: true},
+		{name: "positive", field: `"highWatermarkSeq":23,`, valid: true, cursor: 23},
+		{name: "missing"},
+		{name: "null", field: `"highWatermarkSeq":null,`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/api/human/chats/chat-1/sync" || r.URL.Query().Get("mode") != "full" {
+					t.Errorf("unexpected snapshot request: %s", r.URL)
+				}
+				_, _ = w.Write([]byte(`{` + test.field + `"mode":"full","events":[],"snapshot":{"chat":{"id":"chat-1","otherUser":{"id":"user-2","handle":"friend","displayName":"Friend","createdAt":"2026-01-01T00:00:00Z"}},"messages":[]}}`))
+			}))
+			defer server.Close()
+			service := New(nil, nil)
+			lease := accountservice.RealmRealtimeAccountLease{RealmBaseURL: server.URL}
+			snapshot, err := service.fetchChatSnapshot(t.Context(), lease, "chat-1")
+			if test.valid {
+				if err != nil || snapshot.GetChatId() != "chat-1" || snapshot.GetThroughCursor() != test.cursor {
+					t.Fatalf("snapshot = %v, error = %v", snapshot, err)
+				}
+			} else if err == nil || snapshot != nil {
+				t.Fatalf("invalid snapshot accepted: %v", snapshot)
+			}
+			ready := socketEvent{name: "chat:session.ready", payload: []byte(`{` + test.field + `"chatId":"chat-1","sessionId":"session-1","resumeToken":"token","lastAckSeq":0,"replayWindowStartSeq":0}`)}
+			err = service.handleRemoteEvent(&realmConnection{lease: lease}, ready)
+			if (err == nil) != test.valid {
+				t.Fatalf("ready error = %v", err)
+			}
+		})
+	}
+}
+
+func TestChatReadyPermitsAnotherRecoveryBeforeThePreviousAck(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	watermarks := make(chan string, 2)
+	watermarks <- "0"
+	watermarks <- "5"
+	snapshots := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case seq := <-watermarks:
+			_, _ = w.Write([]byte(`{"mode":"full","highWatermarkSeq":` + seq + `,"events":[],"snapshot":{"chat":{"id":"chat-1","otherUser":{"id":"user-2","handle":"friend","displayName":"Friend","createdAt":"2026-01-01T00:00:00Z"}},"messages":[]}}`))
+		case <-ctx.Done():
+			t.Error("unexpected snapshot request")
+		}
+	}))
+	defer snapshots.Close()
+	socket := newSocketIOServer(t, func(conn *websocket.Conn, _ string) {
+		for _, seq := range []string{"0", "5"} {
+			var frame string
+			if err := websocket.Message.Receive(conn, &frame); err != nil {
+				return
+			}
+			if !strings.Contains(frame, `["chat:session.sync_applied",`) || !strings.Contains(frame, `"throughSeq":`+seq) {
+				t.Errorf("unexpected snapshot confirmation: %s", frame)
+				return
+			}
+			// Delay ACK 1 until recovery 2 has sent its own confirmation. Both
+			// acknowledgements arrive before the second ready event is handled.
+			if seq == "5" {
+				_ = websocket.Message.Send(conn, `431[{"status":"ok"}]`)
+				_ = websocket.Message.Send(conn, `432[{"status":"ok"}]`)
+			}
+			_ = websocket.Message.Send(conn, `42["chat:session.ready",{"chatId":"chat-1","sessionId":"remote-1","resumeToken":"token","lastAckSeq":`+seq+`,"highWatermarkSeq":`+seq+`,"replayWindowStartSeq":0}]`)
+		}
+		<-ctx.Done()
+	})
+	driver, err := dialSocketIO(ctx, socket.URL, "test-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer driver.Close()
+	service, channel, subscription := newRealmSubscriptionFixture(t, 12)
+	subscription.kind, subscription.chatID, subscription.remoteSessionID = realmSubscriptionChat, "chat-1", "remote-1"
+	binding := subscriptionBinding{channel: channel, subscription: subscription}
+	remote := &realmConnection{ctx: ctx, driver: driver, lease: accountservice.RealmRealtimeAccountLease{
+		AccountID: channel.accountID, Generation: channel.accountGeneration, RealmBaseURL: snapshots.URL,
+	}}
+	reader, release, err := subscription.stream.ClaimReader()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	receiveReady := func() socketEvent {
+		t.Helper()
+		select {
+		case event := <-driver.Events():
+			return event
+		case <-ctx.Done():
+			t.Fatal("ready event not received")
+			return socketEvent{}
+		}
+	}
+	checkCycle := func(seq uint64) {
+		t.Helper()
+		if len(reader) != 3 {
+			t.Fatalf("expected exactly degraded, snapshot, ready for cursor %d, got %d events", seq, len(reader))
+		}
+		degraded, snapshot, ready := <-reader, <-reader, <-reader
+		if degraded.GetControl().GetLifecycle() != runtimev1.RealtimeLifecycle_REALTIME_LIFECYCLE_DEGRADED ||
+			snapshot.GetSnapshot() == nil || snapshot.GetSnapshot().GetThroughCursor() != seq ||
+			ready.GetControl().GetLifecycle() != runtimev1.RealtimeLifecycle_REALTIME_LIFECYCLE_READY {
+			t.Fatalf("unexpected recovery events: %v, %v, %v", degraded, snapshot, ready)
+		}
+	}
+	service.recoverChatSubscription(remote, binding, "first-gap")
+	if err := service.handleRemoteEvent(remote, receiveReady()); err != nil {
+		t.Fatal(err)
+	}
+	checkCycle(0)
+	service.recoverChatSubscription(remote, binding, "second-gap")
+	secondReady := receiveReady()
+	if len(reader) != 2 || subscription.stream.Snapshot().Lifecycle != realtimecore.LifecycleDegraded {
+		t.Fatalf("second recovery did not wait for server ready: %+v", subscription.stream.Snapshot())
+	}
+	if err := service.handleRemoteEvent(remote, secondReady); err != nil {
+		t.Fatal(err)
+	}
+	checkCycle(5)
 }
 
 func TestRealmChatsDoesNotFollowRedirect(t *testing.T) {

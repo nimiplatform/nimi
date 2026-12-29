@@ -56,6 +56,9 @@ func convertWireChatEvent(input wireChatEvent) (*runtimev1.RealmChatDurableEvent
 		if err != nil {
 			return nil, err
 		}
+		if message.GetChatId() != input.ChatID {
+			return nil, fmt.Errorf("Realm Chat event message belongs to another chat")
+		}
 		mutation := &runtimev1.RealmChatMessageMutation{Message: message}
 		if input.Kind == "message.created" {
 			result.Event = &runtimev1.RealmChatDurableEvent_MessageCreated{MessageCreated: mutation}
@@ -130,13 +133,22 @@ func convertWireMessage(input wireChatMessage) (*runtimev1.RealmChatMessage, err
 		if err != nil {
 			return nil, err
 		}
-		replyPayload, err := convertMessagePayload(replyType, input.ReplyTo.Payload)
-		if err != nil {
-			return nil, err
+		reply := input.ReplyTo
+		if strings.TrimSpace(reply.ID) == "" || strings.TrimSpace(reply.SenderID) == "" ||
+			(reply.Type == "RECALL" && reply.Text != "") || (reply.Type == "TEXT" && strings.TrimSpace(reply.Text) == "") {
+			return nil, fmt.Errorf("invalid Realm Chat reply")
+		}
+		// A quote carries its own summary text. Only attachment summaries require a target.
+		var replyPayload *runtimev1.RealmChatMessagePayload
+		if reply.Type == "ATTACHMENT" || !bytes.Equal(bytes.TrimSpace(reply.Payload), []byte("null")) {
+			replyPayload, err = convertMessagePayload(replyType, reply.Payload)
+			if err != nil {
+				return nil, err
+			}
 		}
 		result.ReplyTo = &runtimev1.RealmChatMessageReply{
-			Id: input.ReplyTo.ID, SenderId: input.ReplyTo.SenderID, Type: replyType,
-			Text: input.ReplyTo.Text, Payload: replyPayload,
+			Id: reply.ID, SenderId: reply.SenderID, Type: replyType,
+			Text: reply.Text, Payload: replyPayload,
 		}
 	}
 	return result, nil
@@ -243,15 +255,12 @@ type wireAttachment struct {
 	TargetType  string          `json:"targetType"`
 	TargetID    string          `json:"targetId"`
 	DisplayKind string          `json:"displayKind,omitempty"`
-	Title       string          `json:"title,omitempty"`
-	Subtitle    string          `json:"subtitle,omitempty"`
 	Delivery    json.RawMessage `json:"delivery,omitempty"`
 	ExternalURL string          `json:"externalUrl,omitempty"`
 	Unavailable bool            `json:"unavailable,omitempty"`
 	Width       int32           `json:"width,omitempty"`
 	Height      int32           `json:"height,omitempty"`
 	Duration    float64         `json:"duration,omitempty"`
-	Preview     *wireAttachment `json:"preview,omitempty"`
 }
 
 type wireUserRef struct {
@@ -283,36 +292,32 @@ func convertAttachment(input wireAttachment) (*runtimev1.RealmChatAttachmentPayl
 		displayKind = runtimev1.RealmAttachmentDisplayKind_REALM_ATTACHMENT_DISPLAY_KIND_AUDIO
 	case "TEXT":
 		displayKind = runtimev1.RealmAttachmentDisplayKind_REALM_ATTACHMENT_DISPLAY_KIND_TEXT
-	case "CARD":
-		displayKind = runtimev1.RealmAttachmentDisplayKind_REALM_ATTACHMENT_DISPLAY_KIND_CARD
 	default:
 		return nil, fmt.Errorf("unknown Realm attachment display kind")
 	}
 	if strings.TrimSpace(input.TargetID) == "" {
 		return nil, fmt.Errorf("Realm attachment target is missing")
 	}
-	result := &runtimev1.RealmChatAttachmentPayload{
-		TargetType: targetType, TargetId: input.TargetID, DisplayKind: displayKind,
-		Title: input.Title, Subtitle: input.Subtitle, ExternalUrl: input.ExternalURL, Unavailable: input.Unavailable,
-		Width: input.Width, Height: input.Height, Duration: input.Duration,
-	}
 	delivery, err := convertMediaDelivery(input.Delivery)
 	if err != nil {
 		return nil, err
 	}
-	result.Delivery = delivery
-	if input.Preview != nil {
-		preview, err := convertAttachment(*input.Preview)
-		if err != nil {
-			return nil, err
-		}
-		result.Preview = preview
+	if input.Unavailable && (delivery != nil || input.ExternalURL != "") {
+		return nil, fmt.Errorf("unavailable Realm attachment contains a media address")
 	}
-	return result, nil
+	if delivery != nil && (delivery.ResourceId != input.TargetID || input.ExternalURL != "") {
+		return nil, fmt.Errorf("invalid Realm attachment delivery target")
+	}
+	return &runtimev1.RealmChatAttachmentPayload{
+		TargetType: targetType, TargetId: input.TargetID, DisplayKind: displayKind,
+		ExternalUrl: input.ExternalURL, Unavailable: input.Unavailable, Delivery: delivery,
+		Width: input.Width, Height: input.Height, Duration: input.Duration,
+	}, nil
 }
 
-func convertWireSnapshot(input wireChatSnapshotResult) (*runtimev1.RealmChatSnapshot, error) {
-	if input.Mode != "full" || input.Snapshot == nil || strings.TrimSpace(input.Snapshot.Chat.ID) == "" || input.HighWatermarkSeq == 0 {
+func convertWireSnapshot(input wireChatSnapshotResult, chatID string) (*runtimev1.RealmChatSnapshot, error) {
+	if input.Mode != "full" || input.Snapshot == nil || input.Snapshot.Chat.ID != chatID ||
+		input.Snapshot.Messages == nil || input.HighWatermarkSeq == nil {
 		return nil, fmt.Errorf("Realm Chat authoritative snapshot is invalid")
 	}
 	messages := make([]*runtimev1.RealmChatMessage, 0, len(input.Snapshot.Messages))
@@ -320,6 +325,9 @@ func convertWireSnapshot(input wireChatSnapshotResult) (*runtimev1.RealmChatSnap
 		message, err := convertWireMessage(raw)
 		if err != nil {
 			return nil, err
+		}
+		if message.GetChatId() != chatID {
+			return nil, fmt.Errorf("Realm Chat snapshot message belongs to another chat")
 		}
 		messages = append(messages, message)
 	}
@@ -330,7 +338,7 @@ func convertWireSnapshot(input wireChatSnapshotResult) (*runtimev1.RealmChatSnap
 	return &runtimev1.RealmChatSnapshot{
 		ChatId:    input.Snapshot.Chat.ID,
 		OtherUser: otherUser,
-		Messages:  messages, ThroughCursor: input.HighWatermarkSeq,
+		Messages:  messages, ThroughCursor: *input.HighWatermarkSeq,
 		UnreadCount: input.Snapshot.Chat.UnreadCount, AppliedAt: timestamppb.Now(),
 	}, nil
 }

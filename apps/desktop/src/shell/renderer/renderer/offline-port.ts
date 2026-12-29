@@ -15,6 +15,7 @@ export interface DesktopRendererOfflinePort {
   getCachedChatList<T extends object = JsonObject>(): Promise<T[]>;
   syncChatMessages<T extends object>(chatId: string, messages: T[]): Promise<void>;
   getCachedMessages<T extends object = JsonObject>(chatId: string): Promise<T[]>;
+  recallChatMessage(chatId: string, messageId: string): Promise<void>;
   syncProfileMetadata<T extends object>(profileKey: string, payload: T): Promise<void>;
   getCachedProfileMetadata<T extends object = JsonObject>(profileKey: string): Promise<T | null>;
   removeProfileMetadata(profileKey: string): Promise<void>;

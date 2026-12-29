@@ -2,10 +2,7 @@ import type {
   ConversationTargetSummary,
   ConversationThreadSummary,
 } from '../types.js';
-import {
-  resolveRealmChatAttachmentPreviewText,
-  resolveRealmMessageText,
-} from './attachments.js';
+import { resolveRealmMessageText } from './attachments.js';
 import type { RealmChatViewDto } from './types.js';
 
 export type RealmHumanChatUpdatedAtFormatterInput = {
@@ -16,6 +13,7 @@ export type RealmHumanChatUpdatedAtFormatterInput = {
 export type RealmHumanChatProjectionOptions = {
   noMessagesFallback?: string;
   recalledMessageLabel?: string;
+  attachmentUnavailableLabel?: string;
   unknownTitle?: string;
   formatUpdatedAt?: (input: RealmHumanChatUpdatedAtFormatterInput) => string;
 };
@@ -60,20 +58,11 @@ export function getRealmHumanChatPreview(
   chat: RealmChatViewDto,
   noMessagesFallback = 'No messages yet',
   recalledMessageLabel = 'Message recalled',
+  attachmentUnavailableLabel?: string,
 ): string {
   const lastMessage = chat.lastMessage;
   if (lastMessage?.type === 'RECALL') return recalledMessageLabel;
-  if (lastMessage) {
-    const resolvedText = resolveRealmMessageText(lastMessage).trim();
-    if (resolvedText) {
-      return resolvedText;
-    }
-    const attachmentText = resolveRealmChatAttachmentPreviewText(lastMessage.payload);
-    if (attachmentText) {
-      return attachmentText;
-    }
-  }
-  return noMessagesFallback;
+  return (lastMessage && resolveRealmMessageText(lastMessage, attachmentUnavailableLabel)) || noMessagesFallback;
 }
 
 function resolveRealmHumanChatSortTime(chat: RealmChatViewDto): number {
@@ -156,7 +145,7 @@ export function toRealmHumanTargetSummary(
     avatarResourceId: chat.otherUser?.avatarResourceId ?? null,
     avatarMedia: chat.otherUser?.avatarMedia ?? null,
     avatarFallback: title.charAt(0).toUpperCase() || 'H',
-    previewText: getRealmHumanChatPreview(chat, options.noMessagesFallback, options.recalledMessageLabel),
+    previewText: getRealmHumanChatPreview(chat, options.noMessagesFallback, options.recalledMessageLabel, options.attachmentUnavailableLabel),
     updatedAt: resolveRealmHumanChatTimestamp(chat),
     unreadCount: Number(chat.unreadCount || 0),
     status: 'active',
@@ -176,7 +165,7 @@ export function toRealmHumanConversationThreadSummary(
     id: String(chat.id || ''),
     mode: 'human',
     title: getRealmHumanChatTitle(chat, options.unknownTitle),
-    previewText: getRealmHumanChatPreview(chat, options.noMessagesFallback, options.recalledMessageLabel),
+    previewText: getRealmHumanChatPreview(chat, options.noMessagesFallback, options.recalledMessageLabel, options.attachmentUnavailableLabel),
     createdAt: String(chat.createdAt || ''),
     updatedAt: options.formatUpdatedAt
       ? options.formatUpdatedAt({ chat, timestamp })

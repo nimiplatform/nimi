@@ -19,7 +19,16 @@ import type {
   UseRealmChatComposerOptions,
 } from './types.js';
 
-function projectRealmMessageView(input: unknown): RealmMessageViewDto {
+function assertChatId(actual: string, expected: string): void {
+  if (actual !== expected) throw new Error('Realm chat response does not match the requested chat');
+}
+
+function assertClientMessageId(message: RealmModel<'MessageViewDto'>, expected: string): void {
+  if (message.clientMessageId !== expected) throw new Error('Realm chat response does not match the sent message');
+}
+
+function projectRealmMessageView(input: RealmModel<'MessageViewDto'>, chatId: string): RealmMessageViewDto {
+  assertChatId(input.chatId, chatId);
   const projected = normalizeRealmMessageView(input);
   if (!projected) {
     throw new Error('Realm chat message projection failed');
@@ -30,21 +39,21 @@ function projectRealmMessageView(input: unknown): RealmMessageViewDto {
 export function projectRealmChatView(input: RealmModel<'ChatViewDto'>): RealmChatViewDto {
   return {
     ...input,
-    lastMessage: normalizeRealmMessageView(input.lastMessage),
+    lastMessage: input.lastMessage === null ? null : projectRealmMessageView(input.lastMessage, input.id),
   };
 }
 
 function projectRealmListChatsResult(input: RealmModel<'ListChatsResultDto'>): RealmListChatsResultDto {
   return {
-    ...input,
     items: input.items.map((item) => projectRealmChatView(item)),
+    nextCursor: input.nextCursor,
   };
 }
 
-function projectRealmListMessagesResult(input: RealmModel<'ListMessagesResultDto'>): RealmListMessagesResultDto {
+function projectRealmListMessagesResult(input: RealmModel<'ListMessagesResultDto'>, chatId: string): RealmListMessagesResultDto {
   return {
     ...input,
-    items: input.items.map((item) => projectRealmMessageView(item)),
+    items: input.items.map((item) => projectRealmMessageView(item, chatId)),
   };
 }
 
@@ -69,36 +78,44 @@ export function createRealmChatService(humanChats: RealmHumanChatModule): RealmC
       return projectRealmListChatsResult(await humanChats.listChats({
         path: {},
         query: {
-          limit: normalizeRealmChatLimit(limit, 20, 100),
+          limit: normalizeRealmChatLimit(limit, 20, 50),
           cursor,
         },
       }));
     },
     async getChatById(chatId) {
-      return projectRealmChatView(await humanChats.getChatById({
-        path: { chatId: normalizeChatId(chatId) },
-      }));
+      const path = { chatId: normalizeChatId(chatId) };
+      const chat = await humanChats.getChatById({ path });
+      assertChatId(chat.id, path.chatId);
+      return projectRealmChatView(chat);
     },
     async startChat(input) {
-      return humanChats.startChat({
+      const result = await humanChats.startChat({
         path: {},
         body: input,
       });
+      if (result.initialMessage) {
+        assertChatId(result.initialMessage.chatId, result.chatId);
+        if (input.clientMessageId !== undefined) assertClientMessageId(result.initialMessage, input.clientMessageId);
+      }
+      return result;
     },
     async listMessages(chatId, limit = 50, cursor) {
-      return projectRealmListMessagesResult(await humanChats.listMessages({
-        path: { chatId: normalizeChatId(chatId) },
+      const path = { chatId: normalizeChatId(chatId) };
+      const page = await humanChats.listMessages({
+        path,
         query: {
           limit: normalizeRealmChatLimit(limit, 50, 100),
           before: cursor,
         },
-      }));
+      });
+      return projectRealmListMessagesResult(page, path.chatId);
     },
     async sendMessage(chatId, input) {
-      return projectRealmMessageView(await humanChats.sendMessage({
-        path: { chatId: normalizeChatId(chatId) },
-        body: input,
-      }));
+      const path = { chatId: normalizeChatId(chatId) };
+      const message = await humanChats.sendMessage({ path, body: input });
+      assertClientMessageId(message, input.clientMessageId);
+      return projectRealmMessageView(message, path.chatId);
     },
     async markChatRead(chatId, readThroughMessageId) {
       await humanChats.markChatRead({
@@ -107,13 +124,26 @@ export function createRealmChatService(humanChats: RealmHumanChatModule): RealmC
       });
     },
     async syncChatEvents(chatId, afterSeq, limit = 200) {
-      return humanChats.syncChatEvents({
-        path: { chatId: normalizeChatId(chatId) },
+      const path = { chatId: normalizeChatId(chatId) };
+      const result = await humanChats.syncChatEvents({
+        path,
         query: {
           limit: normalizeRealmChatLimit(limit, 200, 500),
           afterSeq: Number.isFinite(afterSeq) ? Math.max(0, Math.floor(afterSeq)) : 0,
         },
       });
+      for (const event of result.events) {
+        assertChatId(event.chatId, path.chatId);
+        const { payload } = event;
+        assertChatId('message' in payload ? payload.message.chatId : payload.chatId, path.chatId);
+      }
+      if (result.snapshot) {
+        const { chat, messages } = result.snapshot;
+        assertChatId(chat.id, path.chatId);
+        if (chat.lastMessage) assertChatId(chat.lastMessage.chatId, path.chatId);
+        for (const message of messages) assertChatId(message.chatId, path.chatId);
+      }
+      return result;
     },
   };
 }
@@ -140,7 +170,7 @@ export async function listRealmChats(
   cursor?: string,
   service: Pick<RealmChatService, 'listChats'> = realmChatService,
 ): Promise<RealmListChatsResultDto> {
-  return service.listChats(normalizeRealmChatLimit(limit, 20, 100), cursor);
+  return service.listChats(normalizeRealmChatLimit(limit, 20, 50), cursor);
 }
 
 export async function getRealmChat(chatId: string, service: RealmChatService = realmChatService): Promise<RealmChatViewDto> {
@@ -170,12 +200,9 @@ export function buildRealmStartChatInput(
       targetAccountId: normalizedTargetAccountId,
     };
   }
-  const textInput = buildRealmTextMessageInput(normalizedMessage);
   return {
     targetAccountId: normalizedTargetAccountId,
-    text: textInput.text,
-    type: textInput.type,
-    payload: textInput.payload as RealmStartChatInputDto['payload'],
+    ...buildRealmTextMessageInput(normalizedMessage),
   };
 }
 
@@ -184,12 +211,14 @@ export async function startRealmChatWithTarget(
   initialMessage?: string | null,
   service: Pick<RealmChatService, 'startChat' | 'getChatById'> = realmChatService,
 ): Promise<RealmStartChatResultDto & { chat: RealmChatViewDto }> {
-  const result = await service.startChat(buildRealmStartChatInput(targetAccountId, initialMessage));
+  const input = buildRealmStartChatInput(targetAccountId, initialMessage);
+  const result = await service.startChat(input);
   const chatId = normalizeChatId(result.chatId);
   if (!chatId) {
     throw new Error('Chat id is required');
   }
   const chat = await service.getChatById(chatId);
+  if (chat.otherUser.id !== input.targetAccountId) throw new Error('Realm chat does not match the requested peer');
   return { ...result, chat };
 }
 

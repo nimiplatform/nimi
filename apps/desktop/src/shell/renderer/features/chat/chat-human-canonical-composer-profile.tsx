@@ -9,6 +9,7 @@ import { Tooltip } from '@nimiplatform/kit/ui';
 import { CHAT_CONTENT_WIDTH_CLASS, CHAT_CONTENT_POSITION_CLASS } from './chat-shared-content-layout';
 import {
   createRealmChatResourceAttachmentPayload,
+  normalizeRealmMessagePayload,
 } from '@nimiplatform/kit/features/chat/realm';
 import { useTranslation } from 'react-i18next';
 import { useRealmHumanChatData } from './data/realm-human-chat-data-context.js';
@@ -160,15 +161,14 @@ function HumanComposerForAccount(props: HumanCanonicalComposerProps & {
     isCurrent, newId: () => crypto.randomUUID(), now: Date.now,
     upload: async (attachment, onTransferred) => {
       const scope = account.current;
-      if (!scope?.isCurrent()) throw new Error(t('TurnInput.uploadFailed'));
+      if (!scope?.isCurrent() || !props.selectedChatId || !attachment.submissionRequestId) throw new Error(t('TurnInput.uploadFailed'));
       const uploaded = await uploadNimiRealmResourceFile(sdk.realm(), {
         kind: attachment.file.type.startsWith('image/') ? 'image' : 'video', file: attachment.file,
+        destination: { kind: 'chat', objectId: props.selectedChatId, purpose: 'attachment', operationId: attachment.submissionRequestId },
         failureMessage: t('TurnInput.uploadFailed'), requestId: attachment.submissionRequestId,
         options: { signal: scope.signal }, cancelOnAbort: false, onTransferred,
       });
-      const resourceId = uploaded.resourceId;
-      if (!resourceId) throw new Error(t('TurnInput.uploadFailed'));
-      const payload = createRealmChatResourceAttachmentPayload(resourceId);
+      const payload = createRealmChatResourceAttachmentPayload(uploaded.resourceId);
       return { attachment: { ...payload.attachment } };
     },
     finalize: async transfer => {
@@ -177,11 +177,19 @@ function HumanComposerForAccount(props: HumanCanonicalComposerProps & {
       const resource = await finalizeNimiRealmTransferredFile(sdk.realm(), transfer, { options: { signal: scope.signal } });
       return { attachment: { ...createRealmChatResourceAttachmentPayload(resource.id).attachment } };
     },
-    send: entry => realmHumanChatData.sendChatMessage(entry.chatId, String(entry.body.text ?? ''), {
-      clientMessageId: entry.clientMessageId,
-      type: entry.body.type === 'ATTACHMENT' ? 'ATTACHMENT' : 'TEXT',
-      payload: entry.body.payload as import('@nimiplatform/sdk/types').JsonObject,
-    }),
+    send: entry => {
+      const { chatId, clientMessageId, body } = entry;
+      const payload = normalizeRealmMessagePayload(body.payload);
+      if (body.type === 'ATTACHMENT' && payload && 'attachment' in payload) {
+        const { targetType, targetId } = payload.attachment;
+        return realmHumanChatData.sendChatMessage(chatId, '', { clientMessageId, type: 'ATTACHMENT',
+          payload: { attachment: { targetType, targetId } } });
+      }
+      if (body.type === 'TEXT' && typeof body.text === 'string' && payload && 'content' in payload) {
+        return realmHumanChatData.sendChatMessage(chatId, body.text, { clientMessageId, type: 'TEXT', payload });
+      }
+      throw new Error(t('TurnInput.sendFailed', 'Could not send this message.'));
+    },
     confirmed: async (entry, message, attachment) => {
       if (!isCurrent()) return;
       if (entry.body.type === 'TEXT' && draft.current.text.trim() === entry.body.text) changeText('', false);

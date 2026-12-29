@@ -17,7 +17,7 @@ import {
   CanonicalTranscriptView,
   type CanonicalTranscriptViewProps,
 } from '@nimiplatform/kit/features/chat/components/canonical-transcript-view';
-import type { RealmChatTimelineMessage, RealmChatViewDto } from '@nimiplatform/kit/features/chat/realm';
+import { resolveRealmMessageText, type RealmChatTimelineMessage, type RealmChatViewDto } from '@nimiplatform/kit/features/chat/realm';
 import {
   type CanonicalMessageAccessorySlot,
   type CanonicalMessageAvatarSlot,
@@ -71,6 +71,13 @@ function useHumanMessageRenderers(input: {
     const realmMessage = message.metadata?.realmMessage as RealmChatTimelineMessage | undefined;
     if (!message.error && message.status !== 'pending') {
       return <>
+        {realmMessage?.replyTo && realmMessage.type !== 'RECALL' ? (
+          <blockquote className="my-1 line-clamp-2 max-w-prose break-words border-l-2 border-current pl-2 text-xs text-[var(--nimi-text-muted)]">
+            {realmMessage.replyTo.type === 'RECALL'
+              ? t('ChatTimeline.recalled')
+              : resolveRealmMessageText(realmMessage.replyTo, t('ChatTimeline.attachmentUnavailable')) || t('ChatTimeline.emptyMessage')}
+          </blockquote>
+        ) : null}
         {realmMessage?.editedAt && realmMessage.type !== 'RECALL' ? <span className="text-xs text-[var(--nimi-text-muted)]">{t('ChatTimeline.edited')}</span> : null}
         {message.id === input.model.newestMessageId ? <ConversationReadMarker value={message.id} onVisible={input.model.acknowledgeRead} /> : null}
         {realmMessage?.deliveryState === 'sent' && realmMessage.type !== 'RECALL' && realmMessage.senderId === input.model.currentUserId

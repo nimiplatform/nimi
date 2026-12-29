@@ -106,10 +106,11 @@ function projectChatListItem(value: unknown): NimiRealmChatListItem {
   const record = requiredRecord(value, 'Realm Chat list item');
   assertExactProjectionKeys(record, ['chatId','otherUser','lastMessage','unreadCount','createdAt','updatedAt','lastMessageAt'], 'Realm Chat list item');
   if (!Number.isSafeInteger(record.unreadCount) || (record.unreadCount as number) < 0) fail('Realm Chat list item');
+  const chatId = selector(record.chatId);
   return Object.freeze({
-    chatId: selector(record.chatId),
+    chatId,
     otherUser: projectRealmChatUserSummary(record.otherUser),
-    lastMessage: record.lastMessage === null ? null : projectRealmChatMessage(record.lastMessage),
+    lastMessage: record.lastMessage === null ? null : projectRealmChatMessage(record.lastMessage, chatId),
     unreadCount: record.unreadCount as number,
     createdAt: requiredTimestamp(record.createdAt),
     updatedAt: requiredTimestamp(record.updatedAt),

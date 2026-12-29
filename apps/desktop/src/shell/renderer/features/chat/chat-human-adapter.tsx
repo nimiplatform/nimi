@@ -101,6 +101,7 @@ export function useHumanConversationModeHost(
   const projectionOptions = useMemo(() => ({
     noMessagesFallback,
     recalledMessageLabel: t('ChatTimeline.recalled'),
+    attachmentUnavailableLabel: t('ChatTimeline.attachmentUnavailable'),
     unknownTitle,
     formatUpdatedAt: ({ timestamp }: { timestamp: string }) => formatHumanChatTime(timestamp, i18n),
   }), [i18n, noMessagesFallback, unknownTitle, t]);

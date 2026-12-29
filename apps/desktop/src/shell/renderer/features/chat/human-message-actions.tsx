@@ -7,6 +7,7 @@ import { useAppStoreApi } from '../../app-shell/providers/app-store.js';
 import { captureAccountActionScope } from '../../app-shell/providers/account-action-scope.js';
 import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
 import { RelationshipActionsMenu } from '../relationship/relationship-actions-menu.js';
+import { applyChatRecall } from './data/chat-recall.js';
 
 const RECALL_WINDOW_MS = 3 * 60 * 1000;
 
@@ -57,6 +58,8 @@ export function OwnMessageActions({ message }: { message: RealmChatTimelineMessa
       else await chats.recallMessage({ path }, { signal: scope.signal });
       if (!scope.isCurrent()) return;
       setAction(null);
+      if (action === 'recall') await applyChatRecall(queries, sdk.offline, scope, path);
+      if (!scope.isCurrent()) return;
       await Promise.all([
         queries.invalidateQueries({ queryKey: ['messages', message.chatId] }),
         queries.invalidateQueries({ queryKey: ['chats'] }),

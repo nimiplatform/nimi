@@ -1,11 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
+import { IDBFactory, IDBKeyRange, IDBObjectStore } from 'fake-indexeddb';
+import { QueryClient } from '@tanstack/react-query';
 import { OfflineCoordinator } from '@nimiplatform/kit/core/offline-coordinator';
 import { AccountReasonCode } from '@nimiplatform/kit/core/sdk-contract';
 import { createDesktopProductionOfflinePort } from '../src/shell/renderer/infra/offline/production-offline-port.js';
 import { deletedOfflineAccount } from '../src/shell/renderer/infra/offline/account-cleanup.js';
+import { offlineDatabaseName } from '../src/shell/renderer/infra/offline/database.js';
 import { loadChatList } from '../src/shell/renderer/features/chat/data/realm-human-chat-data.js';
+import { applyChatRecall } from '../src/shell/renderer/features/chat/data/chat-recall.js';
 import { loadUserProfileById } from '../src/shell/renderer/features/social/data/profile-data.js';
 import type { RealmSocialOfflinePort } from '../src/shell/renderer/features/social/data/social-offline-port.js';
 import type { OfflineAccessScope } from '../src/shell/renderer/infra/offline/types.js';
@@ -15,6 +18,111 @@ Object.assign(globalThis, { indexedDB: new IDBFactory(), IDBKeyRange });
 const alice = { realmEnvironmentId: 'realm-a', accountId: 'alice', generation: 0 };
 const bob = { ...alice, accountId: 'bob', generation: 1 };
 const create = (readScope: () => OfflineAccessScope | null) => createDesktopProductionOfflinePort(new OfflineCoordinator(), { readScope });
+
+test('the attachment upgrade invalidates only old chat views, preserving pending sends and drafts across restart', async () => {
+  const owner = { ...alice, accountId: 'upgrading' };
+  const pending = { clientMessageId: 'send-1', chatId: 'room', body: { type: 'TEXT', text: 'Still here' },
+    enqueuedAt: 1, attempts: 0, status: 'pending' };
+  const upload = { ...pending, clientMessageId: 'send-2', enqueuedAt: 2, body: { type: 'ATTACHMENT', uploadNeeded: true },
+    transferredFile: { requestId: 'send-2', resourceId: 'r', resourceType: 'IMAGE',
+      hashSha256: 'a'.repeat(64), sizeBytes: 5, contentType: 'image/png' } };
+  const draft = { peerAccountId: 'peer', text: 'Draft', attachmentNames: ['voice.wav'] };
+  await new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open(offlineDatabaseName(owner), 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      const message = { id: 'old', chatId: 'room', createdAt: '2026-01-01',
+        payload: { attachment: { targetType: 'RESOURCE', targetId: 'r', displayKind: 'CARD' } } };
+      const list = db.createObjectStore('chat-list', { keyPath: 'id' });
+      list.createIndex('lastMessageAt', 'lastMessageAt');
+      list.put({ id: 'room', lastMessage: message });
+      const messages = db.createObjectStore('chat-messages', { keyPath: 'id' });
+      messages.createIndex('chatId_createdAt', ['chatId', 'createdAt']);
+      messages.put(message);
+      const metadata = db.createObjectStore('profile-metadata', { keyPath: 'cacheKey' });
+      metadata.put({ cacheKey: 'cache-state:chat-list', payload: { available: true } });
+      metadata.put({ cacheKey: 'cache-state:messages:room', payload: { available: true } });
+      metadata.put({ cacheKey: 'user:peer', payload: { id: 'peer' } });
+      const outbox = db.createObjectStore('chat-outbox', { keyPath: 'clientMessageId' });
+      outbox.createIndex('chatId_enqueuedAt', ['chatId', 'enqueuedAt']);
+      outbox.put(pending);
+      outbox.put(upload);
+      db.createObjectStore('human-drafts', { keyPath: 'peerAccountId' }).put(draft);
+    };
+    request.onsuccess = () => { request.result.close(); resolve(); };
+    request.onerror = () => reject(request.error);
+  });
+  const upgraded = create(() => owner);
+  await assert.rejects(() => upgraded.getCachedChatList(), /OFFLINE_CHAT_CACHE_UNAVAILABLE/);
+  await assert.rejects(() => upgraded.getCachedMessages('room'), /OFFLINE_MESSAGE_CACHE_UNAVAILABLE/);
+  assert.deepEqual(await upgraded.getCachedProfileMetadata('user:peer'), { id: 'peer' });
+  await upgraded.syncChatList([{ id: 'room' }]);
+  await upgraded.syncChatMessages('room', [{ id: 'new', createdAt: '2026-01-02' }]);
+  upgraded.dispose();
+  const reopened = create(() => owner);
+  assert.deepEqual(await reopened.getChatOutboxEntries('room'), [
+    pending, { ...upload, transferredFile: { ...upload.transferredFile, deliveryAccess: 'SIGNED' } },
+  ]);
+  assert.deepEqual(await reopened.loadHumanDraft('peer'), draft);
+  assert.deepEqual(await reopened.getCachedChatList(), [{ id: 'room' }]);
+  assert.deepEqual((await reopened.getCachedMessages('room')).map(message => message.id), ['new']);
+  reopened.dispose();
+});
+
+test('overlapping local and realtime recalls both survive reopening the account cache', async () => {
+  const owner = { ...alice, accountId: 'recalling', isCurrent: () => true };
+  const offline = create(() => owner);
+  const queries = new QueryClient();
+  const chatId = 'room';
+  const messages = ['first', 'second'].map(id => ({
+    chatId, id, senderId: owner.accountId, type: 'TEXT', text: id, payload: { content: id },
+    createdAt: '2026-01-01T00:00:00Z', isRead: true,
+  }));
+  const replyTo = { id: 'first', senderId: owner.accountId, type: 'TEXT', text: 'first', payload: { content: 'first' } };
+  const answer = { ...messages[1], id: 'answer', replyTo };
+  const otherChat = { id: 'other', lastMessage: { ...answer, chatId: 'other' } };
+  await offline.syncChatList([{ id: chatId, lastMessage: answer }, otherChat]);
+  await offline.syncChatMessages(chatId, messages);
+  await Promise.all(messages.map(({ id }) => applyChatRecall(queries, offline, owner, { chatId, messageId: id })));
+  offline.dispose();
+  const reopened = create(() => owner);
+  const saved = await reopened.getCachedMessages(chatId);
+  assert.deepEqual(saved, messages.map(message => ({ ...message, type: 'RECALL', text: null, payload: null })));
+  assert.deepEqual(await reopened.getCachedChatList(), [otherChat, { id: chatId, lastMessage: {
+    ...answer, replyTo: { ...replyTo, type: 'RECALL', text: '', payload: null },
+  } }]);
+  reopened.dispose();
+});
+
+test('a rolled-back recall keeps the old text out of offline reads until refreshed', async t => {
+  const owner = { ...alice, accountId: 'failed-recall' };
+  const offline = create(() => owner);
+  const message = { id: 'original', chatId: 'room', type: 'TEXT', text: 'private',
+    payload: { content: 'private' }, createdAt: '2026-01-01T00:00:00Z' };
+  await offline.syncChatList([{ id: 'room', lastMessage: message }]);
+  await offline.syncChatMessages('room', [message]);
+  const concurrent = create(() => owner);
+  await concurrent.getCachedMessages('room');
+  let concurrentReads: Promise<PromiseSettledResult<object[]>[]> | undefined;
+  const put = IDBObjectStore.prototype.put;
+  t.mock.method(IDBObjectStore.prototype, 'put', function (this: IDBObjectStore, value: unknown) {
+    const request = put.call(this, value);
+    this.transaction.abort();
+    concurrentReads = Promise.allSettled([concurrent.getCachedChatList(), concurrent.getCachedMessages('room')]);
+    return request;
+  }, { times: 1 });
+  await assert.rejects(offline.recallChatMessage('room', 'original'));
+  assert.deepEqual((await concurrentReads)?.map(result => result.status), ['rejected', 'rejected']);
+  concurrent.dispose();
+  offline.dispose();
+  const reopened = create(() => owner);
+  await assert.rejects(reopened.getCachedChatList(), /OFFLINE_CHAT_CACHE_UNAVAILABLE/);
+  await assert.rejects(reopened.getCachedMessages('room'), /OFFLINE_MESSAGE_CACHE_UNAVAILABLE/);
+  await reopened.syncChatMessages('room', []);
+  assert.deepEqual(await reopened.getCachedMessages('room'), []);
+  await assert.rejects(reopened.getCachedChatList(), /OFFLINE_CHAT_CACHE_UNAVAILABLE/);
+  reopened.dispose();
+});
 
 test('persistent caches, viewer profiles, outbox and drafts reopen only for their account and Realm', async () => {
   let current: OfflineAccessScope | null = alice;

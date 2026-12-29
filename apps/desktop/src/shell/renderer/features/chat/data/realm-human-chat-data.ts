@@ -1,4 +1,3 @@
-import { readMediaDelivery } from '@nimiplatform/kit/features/media/headless';
 import { createNimiClientId } from '@nimiplatform/sdk';
 import {
   buildRealmTextMessageInput,
@@ -8,7 +7,6 @@ import {
   markRealmChatRead,
   normalizeRealmChatLimit,
   normalizeRealmMessagePayload,
-  resolveTimelineAttachmentRecord,
   startRealmChatWithTarget,
   type RealmMessageViewDto,
   type RealmChatViewDto,
@@ -129,18 +127,15 @@ function projectCanonicalRealmMessagePayload(payload: NimiRealmRealtimeMessagePa
 
 function projectCanonicalRealmAttachment(attachment: NimiRealmChatAttachment): DesktopRealmAttachmentEnvelope {
   return {
-    targetType: attachment.targetType.toUpperCase() as DesktopRealmAttachmentEnvelope['targetType'],
+    targetType: 'RESOURCE',
     targetId: attachment.targetId,
     ...(attachment.displayKind ? { displayKind: attachment.displayKind.toUpperCase() as NonNullable<DesktopRealmAttachmentEnvelope['displayKind']> } : {}),
     delivery: attachment.delivery,
     externalUrl: attachment.externalUrl,
     unavailable: attachment.unavailable,
-    ...(attachment.title ? { title: attachment.title } : {}),
-    ...(attachment.subtitle ? { subtitle: attachment.subtitle } : {}),
     ...(attachment.width > 0 ? { width: attachment.width } : {}),
     ...(attachment.height > 0 ? { height: attachment.height } : {}),
     ...(attachment.duration > 0 ? { duration: attachment.duration } : {}),
-    ...(attachment.preview ? { preview: projectCanonicalRealmAttachment(attachment.preview) } : {}),
   };
 }
 
@@ -182,10 +177,12 @@ export async function loadChatList(
   emitChatError: DesktopChatErrorEmitter = emitNoop,
   limit = 20,
   offline?: DesktopRendererOfflinePort,
+  signal?: AbortSignal,
 ) {
   const cache = requireOffline(offline).capture();
   try {
     const result = await service.listChats(limit);
+    signal?.throwIfAborted();
     const items = filterRealmDirectHumanChats(result?.items);
     await cache.syncChatList(items);
     return {
@@ -193,6 +190,7 @@ export async function loadChatList(
       items,
     };
   } catch (error) {
+    if (signal?.aborted && error === signal.reason) throw error;
     if (isRealmOfflineError(error)) {
       const cached = await cache.getCachedChatList();
       cache.markCacheFallbackUsed();
@@ -249,10 +247,12 @@ export async function loadChatMessages(
   service: Pick<DesktopRealmHumanChatService, 'listMessages'> = unavailableRealmChatService,
   emitChatError: DesktopChatErrorEmitter = emitNoop,
   offline?: DesktopRendererOfflinePort,
+  signal?: AbortSignal,
 ) {
   const offlinePort = requireOffline(offline).capture();
   try {
     const result = await service.listMessages(chatId, limit);
+    signal?.throwIfAborted();
     const items = Array.isArray(result?.items) ? result.items : [];
     await offlinePort.syncChatMessages(chatId, items);
     if (markChatRead) {
@@ -263,6 +263,7 @@ export async function loadChatMessages(
       offlineOutbox: await offlinePort.getChatOutboxEntries(chatId),
     };
   } catch (error) {
+    if (signal?.aborted && error === signal.reason) throw error;
     if (isRealmOfflineError(error)) {
       const items = await offlinePort.getCachedMessages<RealmMessageViewDto>(chatId);
       const offlineOutbox = await offlinePort.getChatOutboxEntries(chatId);
@@ -355,19 +356,19 @@ export function createRealmHumanChatData(sdk: DesktopRendererSdkPort) {
   const emit = sdk.socialData.emitDataError;
   return Object.freeze({
     loadChatById: (chatId: string) => service.getChatById(chatId),
-    loadChatList: (limit = 20) => loadChatList(service, emit, limit, sdk.offline),
+    loadChatList: (limit = 20, signal?: AbortSignal) => loadChatList(service, emit, limit, sdk.offline, signal),
     loadMoreChatList: (cursor?: string) => loadMoreChatList(service, emit, cursor),
     startChatWithTarget: (targetAccountId: string, initialMessage: string | null = null) =>
       startChatWithTarget(targetAccountId, initialMessage, service, emit),
-    loadChatMessages: (chatId: string, limit: number, markRead?: (chatId: string) => Promise<void>) =>
-      loadChatMessages(chatId, limit, markRead, service, emit, sdk.offline),
+    loadChatMessages: (chatId: string, limit: number, markRead?: (chatId: string) => Promise<void>, signal?: AbortSignal) =>
+      loadChatMessages(chatId, limit, markRead, service, emit, sdk.offline, signal),
     refreshMessageMedia: async (chatId: string, messageId: string) => {
       // Re-read the containing message even when it is older than the newest page.
       // `around` is the existing Realm-owned message-id read, not a synthesized paging cursor.
       const result = await sdk.realm().humanChats.listMessages({ path: { chatId }, query: { around: messageId, limit: 1 } });
       const message = result.items.find((item) => item.id === messageId && item.chatId === chatId);
-      const attachment = resolveTimelineAttachmentRecord(normalizeRealmMessagePayload(message?.payload));
-      return attachment?.unavailable === true ? null : readMediaDelivery(attachment?.delivery);
+      const payload = normalizeRealmMessagePayload(message?.payload);
+      return payload && 'attachment' in payload && !payload.attachment.unavailable ? payload.attachment.delivery ?? null : null;
     },
     loadMoreChatMessages: (chatId: string, cursor?: string, pageSize = 20) =>
       loadMoreChatMessages(chatId, cursor, pageSize, service, emit),

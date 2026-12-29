@@ -1,10 +1,9 @@
-import { MediaImage, MediaVideo, readMediaDelivery } from '@nimiplatform/kit/features/media';
+import { MediaImage, MediaVideo } from '@nimiplatform/kit/features/media';
 import { useEffect, useState, type ReactNode } from 'react';
 import { cn, EmptyState } from '@nimiplatform/kit/ui';
 import {
   getRealmChatTimelineDisplayModel,
-  resolveRealmChatMediaUrl,
-  resolveTimelineAttachmentRecord,
+  resolveRealmChatPayloadMediaUrl,
   type RealmChatTimelineDisplayModel,
   type RealmChatTimelineMessage,
 } from '../realm.js';
@@ -50,6 +49,7 @@ export type RealmChatTimelineProps = {
   emptyMessageLabel?: string;
   imageMessageLabel?: string;
   videoMessageLabel?: string;
+  attachmentUnavailableLabel?: string;
   queuedLocallyLabel?: string;
   sendFailedLabel?: string;
   uploadingMediaLabel?: string;
@@ -212,7 +212,8 @@ function ResolvedImage({
 
   return (
     <MediaImage
-      delivery={readMediaDelivery(resolveTimelineAttachmentRecord(message.payload)?.delivery)} externalUrl={resolvedSrc} purpose="chat" sizes="auto, 260px"
+      delivery={message.payload && 'attachment' in message.payload ? message.payload.attachment.delivery : null}
+      externalUrl={resolvedSrc} purpose="chat" sizes="auto, 260px"
       alt={alt}
       className="max-h-[320px] max-w-[260px] rounded-xl object-contain"
     />
@@ -243,7 +244,8 @@ function ResolvedVideo({
 
   return (
     <MediaVideo
-      delivery={readMediaDelivery(resolveTimelineAttachmentRecord(message.payload)?.delivery)} externalUrl={resolvedSrc}
+      delivery={message.payload && 'attachment' in message.payload ? message.payload.attachment.delivery : null}
+      externalUrl={resolvedSrc}
       controls={!uploading}
       muted={uploading}
       playsInline
@@ -263,6 +265,7 @@ export function RealmChatTimeline({
   emptyMessageLabel = 'Empty message',
   imageMessageLabel = 'Image',
   videoMessageLabel = 'Video',
+  attachmentUnavailableLabel,
   queuedLocallyLabel = 'Queued locally',
   sendFailedLabel = 'Failed to send',
   uploadingMediaLabel = 'Uploading...',
@@ -286,12 +289,12 @@ export function RealmChatTimeline({
       <div className={cn('', listClassName)}>
         {messages.map((message, index) => {
           const previousMessage = index > 0 ? (messages[index - 1] ?? null) : null;
-          const display = getRealmChatTimelineDisplayModel(message, currentUserId);
+          const display = getRealmChatTimelineDisplayModel(message, currentUserId, attachmentUnavailableLabel);
           const isMe = display.isMe;
           const showTimestamp = shouldShowTimestamp(message, previousMessage);
           const timestampLabel = showTimestamp ? formatTimestamp(message.createdAt, yesterdayLabel) : '';
           const mediaUrl = display.localPreviewUrl
-            || (display.isMediaMessage ? resolveRealmChatMediaUrl(message.payload, realmBaseUrl) : '');
+            || (display.isMediaMessage ? resolveRealmChatPayloadMediaUrl(message.payload, realmBaseUrl) : '');
 
           return (
             <div key={message.id || message.clientMessageId || index}>

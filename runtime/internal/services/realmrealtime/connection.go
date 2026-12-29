@@ -8,6 +8,7 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/realtimecore"
+	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 )
 
 func (s *Service) runConnection(remote *realmConnection) {
@@ -83,6 +84,7 @@ func (s *Service) restoreRemoteSubscriptions(remote *realmConnection) error {
 		}
 		remote.openMu.Lock()
 		binding.subscription.mu.Lock()
+		binding.subscription.endRecoveryLocked()
 		binding.subscription.remoteOpening = true
 		event := "chat:session.open"
 		payload := map[string]any{"chatId": binding.subscription.chatID}
@@ -120,7 +122,18 @@ func (s *Service) restoreRemoteSubscriptions(remote *realmConnection) error {
 			_ = binding.subscription.stream.Transition(binding.channel.generation, realtimecore.LifecycleReady)
 			if err := s.publishControl(binding.channel, binding.subscription, runtimev1.RealtimeLifecycle_REALTIME_LIFECYCLE_READY, "refresh-chat-list"); err != nil {
 				s.terminalizeSubscription(binding.channel, binding.subscription, terminalReasonForPublishError(err))
-				continue
+			}
+			continue
+		}
+		// This goroutine normally reads the shared socket. Consume the frames
+		// preceding each open ACK before another chat can replay into it.
+		for range len(remote.driver.Events()) {
+			event, ok := <-remote.driver.Events()
+			if !ok {
+				return remote.driver.failure()
+			}
+			if err := s.handleRemoteEvent(remote, event); err != nil {
+				return err
 			}
 		}
 	}
@@ -164,6 +177,11 @@ func (s *Service) remoteSubscriptions(remote *realmConnection) []subscriptionBin
 
 func (s *Service) transitionRemoteSubscriptions(remote *realmConnection, coreLifecycle realtimecore.Lifecycle, lifecycle runtimev1.RealtimeLifecycle, actionHint string) {
 	for _, binding := range s.remoteSubscriptions(remote) {
+		if coreLifecycle == realtimecore.LifecycleReconnecting {
+			binding.subscription.mu.Lock()
+			binding.subscription.endRecoveryLocked()
+			binding.subscription.mu.Unlock()
+		}
 		_ = binding.subscription.stream.Transition(binding.channel.generation, coreLifecycle)
 		if err := s.publishControl(binding.channel, binding.subscription, lifecycle, actionHint); err != nil {
 			reason := realtimecore.TerminalOwnerFailed
@@ -215,7 +233,8 @@ func (s *Service) handleRemoteEvent(remote *realmConnection, event socketEvent) 
 	switch event.name {
 	case "chat:session.ready":
 		var ready wireChatReady
-		if err := decodeStrictJSON(event.payload, &ready); err != nil {
+		if err := decodeStrictJSON(event.payload, &ready); err != nil || ready.HighWatermarkSeq == nil ||
+			strings.TrimSpace(ready.SessionID) == "" || ready.LastAckSeq > *ready.HighWatermarkSeq {
 			return errSocketProtocol
 		}
 		binding := s.findChatSubscription(remote, ready.SessionID, ready.ChatID)
@@ -226,18 +245,31 @@ func (s *Service) handleRemoteEvent(remote *realmConnection, event socketEvent) 
 		binding.subscription.remoteSessionID = ready.SessionID
 		binding.subscription.remoteOpening = false
 		binding.subscription.resumeToken = ready.ResumeToken
+		binding.subscription.highestSeen = max(binding.subscription.highestSeen, *ready.HighWatermarkSeq)
+		// An open replay can finish while its gap is still being filled. Only
+		// a ready after snapshot delivery may complete this recovery.
+		if binding.subscription.snapshotPending {
+			binding.subscription.mu.Unlock()
+			return nil
+		}
+		binding.subscription.endRecoveryLocked()
+		if binding.subscription.highestSeen > binding.subscription.lastCursor {
+			binding.subscription.mu.Unlock()
+			s.recoverChatSubscription(remote, *binding, "runtime-gap-detected")
+			return nil
+		}
 		if ready.LastAckSeq > binding.subscription.lastAckCursor {
 			binding.subscription.lastAckCursor = ready.LastAckSeq
 		}
-		if ready.LastAckSeq > binding.subscription.lastCursor {
-			binding.subscription.lastCursor = ready.LastAckSeq
-		}
 		binding.subscription.mu.Unlock()
 		_ = binding.subscription.stream.Transition(binding.channel.generation, realtimecore.LifecycleReady)
-		return s.publishControl(binding.channel, binding.subscription, runtimev1.RealtimeLifecycle_REALTIME_LIFECYCLE_READY, "")
+		if err := s.publishControl(binding.channel, binding.subscription, runtimev1.RealtimeLifecycle_REALTIME_LIFECYCLE_READY, ""); err != nil {
+			s.terminalizeSubscription(binding.channel, binding.subscription, terminalReasonForPublishError(err))
+		}
+		return nil
 	case "chat:event":
 		var raw wireChatEvent
-		if err := decodeStrictJSON(event.payload, &raw); err != nil {
+		if err := decodeStrictJSON(event.payload, &raw); err != nil || strings.TrimSpace(raw.SubscriptionID) == "" {
 			return errSocketProtocol
 		}
 		binding := s.findChatSubscription(remote, raw.SubscriptionID, raw.ChatID)
@@ -249,36 +281,45 @@ func (s *Service) handleRemoteEvent(remote *realmConnection, event socketEvent) 
 			return err
 		}
 		binding.subscription.mu.Lock()
-		lastCursor := binding.subscription.lastCursor
-		binding.subscription.mu.Unlock()
-		if converted.GetCursor() <= lastCursor {
+		if binding.subscription.remoteSessionID == "" && binding.subscription.remoteOpening {
+			binding.subscription.remoteSessionID = raw.SubscriptionID
+		}
+		// An event received during a snapshot read may be newer than its barrier.
+		binding.subscription.highestSeen = max(binding.subscription.highestSeen, converted.GetCursor())
+		if binding.subscription.snapshotPending || converted.GetCursor() <= binding.subscription.lastCursor {
+			binding.subscription.mu.Unlock()
 			return nil
 		}
-		if converted.GetCursor() != lastCursor+1 {
-			go s.recoverChatSubscription(remote, *binding, "runtime-gap-detected")
+		if converted.GetCursor() != binding.subscription.lastCursor+1 {
+			binding.subscription.mu.Unlock()
+			s.recoverChatSubscription(remote, *binding, "runtime-gap-detected")
 			return nil
 		}
-		projected := subscriptionEvent(binding.channel, binding.subscription)
+		projected := subscriptionEventLocked(binding.channel, binding.subscription)
 		projected.Event = &runtimev1.SubscribeRealmRealtimeEventsResponse_Chat{Chat: converted}
 		if _, err := binding.subscription.stream.Publish(binding.channel.generation, projected); err != nil {
+			binding.subscription.mu.Unlock()
 			if errors.Is(err, realtimecore.ErrSlowConsumer) {
 				s.terminalizeSubscription(binding.channel, binding.subscription, realtimecore.TerminalSlowConsumer)
 				return nil
 			}
 			return err
 		}
-		binding.subscription.mu.Lock()
 		binding.subscription.lastCursor = converted.GetCursor()
 		binding.subscription.mu.Unlock()
 		return nil
 	case "chat:session.sync_required":
 		var syncRequired wireChatSyncRequired
-		if err := decodeStrictJSON(event.payload, &syncRequired); err != nil {
+		if err := decodeStrictJSON(event.payload, &syncRequired); err != nil || strings.TrimSpace(syncRequired.SessionID) == "" {
 			return errSocketProtocol
 		}
 		binding := s.findChatSubscription(remote, syncRequired.SessionID, syncRequired.ChatID)
 		if binding != nil {
-			go s.recoverChatSubscription(remote, *binding, syncRequired.ReasonCode)
+			// A replay over budget can request a snapshot before the open ACK.
+			binding.subscription.mu.Lock()
+			binding.subscription.remoteSessionID = syncRequired.SessionID
+			binding.subscription.mu.Unlock()
+			s.recoverChatSubscription(remote, *binding, syncRequired.ReasonCode)
 		}
 		return nil
 	case "status:update":
@@ -379,22 +420,29 @@ func (s *Service) findChatSubscription(remote *realmConnection, remoteSessionID 
 	return fallback
 }
 
+// The server's ready event can precede its sync_applied acknowledgement.
+// Release this recovery immediately so a subsequent gap can start a new one.
+func (subscription *realmSubscription) endRecoveryLocked() {
+	if subscription.cancelRecovery != nil {
+		subscription.cancelRecovery()
+		subscription.cancelRecovery = nil
+		subscription.snapshotPending = false
+	}
+}
+
 func (s *Service) recoverChatSubscription(remote *realmConnection, binding subscriptionBinding, reason string) {
 	if binding.subscription.kind != realmSubscriptionChat {
 		return
 	}
 	binding.subscription.mu.Lock()
-	if binding.subscription.recovering {
+	if binding.subscription.cancelRecovery != nil || binding.subscription.remoteSessionID == "" {
 		binding.subscription.mu.Unlock()
 		return
 	}
-	binding.subscription.recovering = true
+	operationCtx, cancel := context.WithTimeout(remote.ctx, 20*time.Second)
+	binding.subscription.cancelRecovery = cancel
+	binding.subscription.snapshotPending = true
 	binding.subscription.mu.Unlock()
-	defer func() {
-		binding.subscription.mu.Lock()
-		binding.subscription.recovering = false
-		binding.subscription.mu.Unlock()
-	}()
 	_ = binding.subscription.stream.Transition(binding.channel.generation, realtimecore.LifecycleDegraded)
 	if err := s.publishControl(binding.channel, binding.subscription, runtimev1.RealtimeLifecycle_REALTIME_LIFECYCLE_DEGRADED, "authoritative-snapshot"); err != nil {
 		reason := realtimecore.TerminalOwnerFailed
@@ -404,17 +452,29 @@ func (s *Service) recoverChatSubscription(remote *realmConnection, binding subsc
 		s.terminalizeSubscription(binding.channel, binding.subscription, reason)
 		return
 	}
-	operationCtx, cancel := context.WithTimeout(remote.ctx, 20*time.Second)
+	// Register the gap on the socket reader before accepting the next frame.
+	// The worker keeps the same driver and account lease across a reconnect.
+	go s.applyChatSnapshot(operationCtx, cancel, remote.driver, remote.lease, binding, reason)
+}
+
+func (s *Service) applyChatSnapshot(operationCtx context.Context, cancel context.CancelFunc, driver *socketIOClient, lease accountservice.RealmRealtimeAccountLease, binding subscriptionBinding, reason string) {
 	defer cancel()
-	snapshot, err := s.fetchChatSnapshot(operationCtx, remote.lease, binding.subscription.chatID)
-	if err != nil {
+	snapshot, err := s.fetchChatSnapshot(operationCtx, lease, binding.subscription.chatID)
+	binding.subscription.mu.Lock()
+	if operationCtx.Err() == context.Canceled {
+		binding.subscription.mu.Unlock()
+		return
+	}
+	if err != nil || snapshot.GetThroughCursor() < binding.subscription.lastCursor {
+		binding.subscription.mu.Unlock()
 		s.logger.Warn("Realm Chat snapshot recovery failed", "reason", reason, "error", err)
 		s.terminalizeSubscription(binding.channel, binding.subscription, realtimecore.TerminalOwnerFailed)
 		return
 	}
-	projected := subscriptionEvent(binding.channel, binding.subscription)
+	projected := subscriptionEventLocked(binding.channel, binding.subscription)
 	projected.Event = &runtimev1.SubscribeRealmRealtimeEventsResponse_Snapshot{Snapshot: snapshot}
 	if _, err := binding.subscription.stream.Publish(binding.channel.generation, projected); err != nil {
+		binding.subscription.mu.Unlock()
 		if errors.Is(err, realtimecore.ErrSlowConsumer) {
 			s.terminalizeSubscription(binding.channel, binding.subscription, realtimecore.TerminalSlowConsumer)
 		} else {
@@ -422,14 +482,17 @@ func (s *Service) recoverChatSubscription(remote *realmConnection, binding subsc
 		}
 		return
 	}
-	binding.subscription.mu.Lock()
 	binding.subscription.lastCursor = snapshot.GetThroughCursor()
 	binding.subscription.lastAckCursor = snapshot.GetThroughCursor()
+	binding.subscription.snapshotPending = false
 	remoteSessionID := binding.subscription.remoteSessionID
 	binding.subscription.mu.Unlock()
-	raw, err := remote.driver.EmitAck(operationCtx, "chat:session.sync_applied", map[string]any{
+	raw, err := driver.EmitAck(operationCtx, "chat:session.sync_applied", map[string]any{
 		"chatId": binding.subscription.chatID, "sessionId": remoteSessionID, "throughSeq": snapshot.GetThroughCursor(),
 	})
+	if operationCtx.Err() == context.Canceled {
+		return
+	}
 	if err != nil {
 		s.terminalizeSubscription(binding.channel, binding.subscription, realtimecore.TerminalOwnerFailed)
 		return
@@ -437,14 +500,5 @@ func (s *Service) recoverChatSubscription(remote *realmConnection, binding subsc
 	result, err := parseOperationResult(raw)
 	if err != nil || result.Status != "ok" {
 		s.terminalizeSubscription(binding.channel, binding.subscription, realtimecore.TerminalOwnerFailed)
-		return
-	}
-	_ = binding.subscription.stream.Transition(binding.channel.generation, realtimecore.LifecycleReady)
-	if err := s.publishControl(binding.channel, binding.subscription, runtimev1.RealtimeLifecycle_REALTIME_LIFECYCLE_READY, ""); err != nil {
-		reason := realtimecore.TerminalOwnerFailed
-		if errors.Is(err, realtimecore.ErrSlowConsumer) {
-			reason = realtimecore.TerminalSlowConsumer
-		}
-		s.terminalizeSubscription(binding.channel, binding.subscription, reason)
 	}
 }

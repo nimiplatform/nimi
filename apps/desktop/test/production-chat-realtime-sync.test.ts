@@ -3,6 +3,8 @@ import test, { type TestContext } from 'node:test';
 import { QueryClient } from '@tanstack/react-query';
 import type { NimiRealmRealtimeClient, NimiRealmRealtimeEvent, NimiRealmRealtimeSubscription } from '@nimiplatform/sdk/app';
 import { connectProductionChatRealtimeSync } from '../src/shell/renderer/infra/realtime/production-chat-realtime-sync.js';
+import { applyChatRecall } from '../src/shell/renderer/features/chat/data/chat-recall.js';
+import { createDesktopProductionOfflinePort } from '../src/shell/renderer/infra/offline/production-offline-port.js';
 import { getOfflineCoordinator } from '../src/shell/renderer/infra/offline/coordinator.js';
 import {
   clearDesktopNimiClientSession,
@@ -144,6 +146,66 @@ test('late subscriptions after stop are cancelled before any next and cleanup us
   assert.equal(presence.nextCalls(), 0); assert.equal(inbox.nextCalls(), 0);
   assert.equal(presence.cancellations(), 1); assert.equal(inbox.cancellations(), 1);
   assert.deepEqual(fixture.closedChannels, ['channel-1']);
+});
+
+test('recall reaches the current account before rereading chat pages and acknowledging', async t => {
+  const chat = controlledSubscription();
+  const fixture = realtimeFixture({ subscribe: async ({ target }) =>
+    target.type === 'chat' ? chat.subscription : controlledSubscription().subscription });
+  const { queryClient, onCleanup } = await installClient(t, fixture.client);
+  const pending = deferred<void>();
+  const recalls: string[] = [];
+  const sync = connectProductionChatRealtimeSync({ queryClient, onMessageRecalled: async ({ chatId, messageId }) => {
+    recalls.push(chatId, messageId);
+    await pending.promise;
+  } });
+  sync.selectChat('chat-1');
+  onCleanup(sync.dispose);
+  chat.emit({ ...chatEvent, event: {
+    type: 'chat', kind: 'message-recalled', streamId: 'chat-stream', cursor: '4', eventId: 'event-4',
+    chatId: 'chat-1', actorId: 'owner', occurredAt: chatEvent.occurredAt,
+    payload: { chatId: 'chat-1', messageId: 'original', recalledAt: chatEvent.occurredAt },
+  } });
+  await flush();
+  assert.deepEqual(recalls, ['chat-1', 'original']);
+  assert.equal(fixture.acknowledgements.length, 0);
+  pending.resolve();
+  await flush();
+  assert.equal(fixture.acknowledgements[0]?.cursor, '4');
+});
+
+test('a failed offline recall write keeps the redaction and does not end chat delivery', async t => {
+  const chat = controlledSubscription();
+  const fixture = realtimeFixture({ subscribe: async ({ target }) =>
+    target.type === 'chat' ? chat.subscription : controlledSubscription().subscription });
+  const { queryClient, onCleanup } = await installClient(t, fixture.client);
+  const owner = { realmEnvironmentId: 'test', accountId: 'owner', generation: 1, isCurrent: () => true };
+  const offline = createDesktopProductionOfflinePort(getOfflineCoordinator(), { readScope: () => owner });
+  onCleanup(offline.dispose);
+  const failedCache = { ...offline, recallChatMessage: async () => { throw new Error('write failed'); } };
+  const key = ['messages', 'chat-1', 'test', 'owner'];
+  const original = { chatId: 'chat-1', id: 'original', type: 'TEXT', text: 'private', payload: { content: 'private' } };
+  queryClient.setQueryData(key, { pages: [{ items: [original] }], pageParams: [null] });
+  const sync = connectProductionChatRealtimeSync({
+    queryClient,
+    onMessageRecalled: recall => applyChatRecall(queryClient, { ...offline, capture: () => failedCache }, owner, recall),
+  });
+  onCleanup(sync.dispose);
+  sync.selectChat('chat-1');
+  chat.emit({ ...chatEvent, event: {
+    type: 'chat', kind: 'message-recalled', streamId: 'chat-stream', cursor: '1', eventId: 'event-1',
+    chatId: 'chat-1', actorId: 'owner', occurredAt: chatEvent.occurredAt,
+    payload: { chatId: 'chat-1', messageId: 'original', recalledAt: chatEvent.occurredAt },
+  } });
+  assert.ok(chatEvent.event.type === 'chat');
+  chat.emit({ ...chatEvent, event: { ...chatEvent.event, cursor: '2', eventId: 'event-2' } });
+  await flush();
+  assert.deepEqual(queryClient.getQueryData(key), {
+    pages: [{ items: [{ ...original, type: 'RECALL', text: null, payload: null }] }], pageParams: [null],
+  });
+  assert.equal(queryClient.getQueryState(key)?.isInvalidated, true);
+  assert.deepEqual(fixture.acknowledgements.map(ack => ack.cursor), ['1', '2']);
+  assert.equal(chat.cancellations(), 0);
 });
 
 test('stop during chat invalidation prevents a late acknowledgement or future pull', async (t) => {
