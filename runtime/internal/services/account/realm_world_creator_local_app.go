@@ -5,6 +5,8 @@ import (
 	"errors"
 	"math"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 )
@@ -101,8 +103,13 @@ func validateLocalAppWorldCreatorRequest(operation LocalAppOperation, request re
 				if (family != "world" && family != "character") || !localAppPersonaOutputVisibility(value) {
 					return invalid
 				}
+			case "q":
+				query, ok := value.(string)
+				if family != "world" || !ok || utf8.RuneCountInString(query) > 100 {
+					return invalid
+				}
 			case "afterId":
-				if family == "world" || !worldCreatorIdentifier(value) {
+				if !worldCreatorIdentifier(value) || (family == "world" && !worldCoreCursor(value.(string))) {
 					return invalid
 				}
 			case "kind":
@@ -202,6 +209,12 @@ func worldCreatorListTake(value any) bool {
 func worldCreatorIdentifier(value any) bool {
 	text, ok := value.(string)
 	return ok && strings.TrimSpace(text) == text && localAppPersonaText(value, true, 512)
+}
+
+func worldCoreCursor(id string) bool {
+	return id != "." && id != ".." && !strings.ContainsFunc(id, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r) || r == '\uFEFF'
+	})
 }
 
 func worldCreatorEntityRef(validation *worldCoreDTOValidation, value any, depth int) (map[string]any, bool) {

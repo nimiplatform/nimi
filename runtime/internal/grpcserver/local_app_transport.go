@@ -23,7 +23,6 @@ import (
 const (
 	protectedPersonaMediaStoreMethod                = "/nimi.runtime.v1.RuntimeAppService/StoreLocalAppPersonaMedia"
 	protectedPersonaMediaInspectMethod              = "/nimi.runtime.v1.RuntimeAppService/InspectLocalAppPersonaMedia"
-	protectedPersonaMediaAccessMethod               = "/nimi.runtime.v1.RuntimeAppService/SetLocalAppPersonaMediaAccess"
 	protectedPersonaReadinessMethod                 = "/nimi.runtime.v1.RuntimeAppService/GetLocalAppPersonaReadiness"
 	protectedAgentWorkReferenceListMethod           = "/nimi.runtime.v1.RuntimeAgentService/ListLocalAppAgentWorkReferences"
 	protectedAgentWorkStartMethod                   = "/nimi.runtime.v1.RuntimeAgentService/StartLocalAppAgentWork"
@@ -240,7 +239,6 @@ var protectedLocalAppUnaryMethodPolicies = map[string]protectedLocalAppMethodPol
 	protectedRevealLocalAppAssetMethod:            localAppSessionMethodPolicy(),
 	protectedPersonaMediaStoreMethod:              localAppSessionMethodPolicy(),
 	protectedPersonaMediaInspectMethod:            localAppSessionMethodPolicy(),
-	protectedPersonaMediaAccessMethod:             localAppSessionMethodPolicy(),
 	protectedPersonaReadinessMethod:               localAppSessionMethodPolicy(),
 	protectedAdoptLocalAppArtifactMethod:          localAppSessionMethodPolicy(),
 	protectedAgentIntroductionGetMethod:           localAppSessionMethodPolicy(),
@@ -773,8 +771,6 @@ func protectedLocalAppUnaryIngress(method string, request any) localappop.Ingres
 		return localappop.IngressPersonaMediaStore
 	case protectedPersonaMediaInspectMethod:
 		return localappop.IngressPersonaMediaInspect
-	case protectedPersonaMediaAccessMethod:
-		return localappop.IngressPersonaMediaAccess
 	case protectedPersonaReadinessMethod:
 		return localappop.IngressPersonaReadiness
 	case protectedAdoptLocalAppArtifactMethod:
@@ -984,7 +980,6 @@ func protectedLocalAppOwnerEnabled(method string, request any, ingress localappo
 		protectedStatLocalAppAssetMethod, protectedListLocalAppAssetsMethod, protectedRemoveLocalAppAssetMethod, protectedMoveLocalAppAssetMethod, protectedRevealLocalAppAssetMethod,
 		protectedPersonaMediaStoreMethod,
 		protectedPersonaMediaInspectMethod,
-		protectedPersonaMediaAccessMethod,
 		protectedPersonaReadinessMethod,
 		protectedAdoptLocalAppArtifactMethod,
 		protectedGetAppAIConfigMethod, protectedOverwriteAppAIConfigMethod,

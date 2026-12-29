@@ -4,6 +4,13 @@
 
 ## Unreleased — 0.28.0 candidate
 
+### World selection
+
+Use `realm.worldCore.list({ q, afterId, take })` to search eligible worlds in ascending ID order.
+Continue with the last ID until a short page. Keep the selected world independently of the page.
+Use the returned `canEdit` flag for editing controls. World list, detail, create and replace
+responses must include it, even for read-only worlds.
+
 ### World creator replacements
 
 Pass both `baseContentHash` and `baseContentRevision` from the same read
@@ -65,13 +72,13 @@ both fields on create.
 
 Check for `realm.personaMedia` and `realm.personaCharacter.getReadiness`
 before offering these desktop actions. New uploads start with signed access.
-For either access change, confirm the current permission and the positive
-`publicationGeneration` from a ready receipt. Inspect pending delivery
-before offering another change.
+Save the Persona with the desired visibility. Realm applies that choice
+to its media. Use `inspectMedia` to check delivery after saving. The SDK
+no longer exposes a per-file access change.
 
 Keep the same request ID, file, role and Persona version when recovering a
 lost preparation reply. Only the original App and account can resume it.
-Managed files are limited to 32 MiB. `inspectMedia` and `setAccess` can
+Managed files are limited to 32 MiB. `inspectMedia` can
 describe a bound Realm voice sample up to 128 MiB without transferring its
 contents. The media receipt contains no playback or upload address.
 

@@ -773,31 +773,30 @@ var RuntimeAppPackageService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	RuntimeAppService_SendAppMessage_FullMethodName                = "/nimi.runtime.v1.RuntimeAppService/SendAppMessage"
-	RuntimeAppService_SubscribeAppMessages_FullMethodName          = "/nimi.runtime.v1.RuntimeAppService/SubscribeAppMessages"
-	RuntimeAppService_GetAppStorage_FullMethodName                 = "/nimi.runtime.v1.RuntimeAppService/GetAppStorage"
-	RuntimeAppService_ReadLocalAppStorageJson_FullMethodName       = "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppStorageJson"
-	RuntimeAppService_WriteLocalAppStorageJson_FullMethodName      = "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppStorageJson"
-	RuntimeAppService_RemoveLocalAppStorageJson_FullMethodName     = "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppStorageJson"
-	RuntimeAppService_StatLocalAppAsset_FullMethodName             = "/nimi.runtime.v1.RuntimeAppService/StatLocalAppAsset"
-	RuntimeAppService_ListLocalAppAssets_FullMethodName            = "/nimi.runtime.v1.RuntimeAppService/ListLocalAppAssets"
-	RuntimeAppService_WriteLocalAppAsset_FullMethodName            = "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset"
-	RuntimeAppService_ReadLocalAppAsset_FullMethodName             = "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppAsset"
-	RuntimeAppService_RemoveLocalAppAsset_FullMethodName           = "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppAsset"
-	RuntimeAppService_MoveLocalAppAsset_FullMethodName             = "/nimi.runtime.v1.RuntimeAppService/MoveLocalAppAsset"
-	RuntimeAppService_RevealLocalAppAsset_FullMethodName           = "/nimi.runtime.v1.RuntimeAppService/RevealLocalAppAsset"
-	RuntimeAppService_StoreLocalAppPersonaMedia_FullMethodName     = "/nimi.runtime.v1.RuntimeAppService/StoreLocalAppPersonaMedia"
-	RuntimeAppService_InspectLocalAppPersonaMedia_FullMethodName   = "/nimi.runtime.v1.RuntimeAppService/InspectLocalAppPersonaMedia"
-	RuntimeAppService_SetLocalAppPersonaMediaAccess_FullMethodName = "/nimi.runtime.v1.RuntimeAppService/SetLocalAppPersonaMediaAccess"
-	RuntimeAppService_GetLocalAppPersonaReadiness_FullMethodName   = "/nimi.runtime.v1.RuntimeAppService/GetLocalAppPersonaReadiness"
-	RuntimeAppService_AdoptLocalAppArtifact_FullMethodName         = "/nimi.runtime.v1.RuntimeAppService/AdoptLocalAppArtifact"
-	RuntimeAppService_PrepareLocalAppLaunch_FullMethodName         = "/nimi.runtime.v1.RuntimeAppService/PrepareLocalAppLaunch"
-	RuntimeAppService_PrepareInstalledAppLaunch_FullMethodName     = "/nimi.runtime.v1.RuntimeAppService/PrepareInstalledAppLaunch"
-	RuntimeAppService_BindLocalAppProcess_FullMethodName           = "/nimi.runtime.v1.RuntimeAppService/BindLocalAppProcess"
-	RuntimeAppService_EndInstalledAppRun_FullMethodName            = "/nimi.runtime.v1.RuntimeAppService/EndInstalledAppRun"
-	RuntimeAppService_GetInstalledAppRunAccess_FullMethodName      = "/nimi.runtime.v1.RuntimeAppService/GetInstalledAppRunAccess"
-	RuntimeAppService_CompleteAppPackageUninstall_FullMethodName   = "/nimi.runtime.v1.RuntimeAppService/CompleteAppPackageUninstall"
-	RuntimeAppService_RebindLocalAppProcess_FullMethodName         = "/nimi.runtime.v1.RuntimeAppService/RebindLocalAppProcess"
+	RuntimeAppService_SendAppMessage_FullMethodName              = "/nimi.runtime.v1.RuntimeAppService/SendAppMessage"
+	RuntimeAppService_SubscribeAppMessages_FullMethodName        = "/nimi.runtime.v1.RuntimeAppService/SubscribeAppMessages"
+	RuntimeAppService_GetAppStorage_FullMethodName               = "/nimi.runtime.v1.RuntimeAppService/GetAppStorage"
+	RuntimeAppService_ReadLocalAppStorageJson_FullMethodName     = "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppStorageJson"
+	RuntimeAppService_WriteLocalAppStorageJson_FullMethodName    = "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppStorageJson"
+	RuntimeAppService_RemoveLocalAppStorageJson_FullMethodName   = "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppStorageJson"
+	RuntimeAppService_StatLocalAppAsset_FullMethodName           = "/nimi.runtime.v1.RuntimeAppService/StatLocalAppAsset"
+	RuntimeAppService_ListLocalAppAssets_FullMethodName          = "/nimi.runtime.v1.RuntimeAppService/ListLocalAppAssets"
+	RuntimeAppService_WriteLocalAppAsset_FullMethodName          = "/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset"
+	RuntimeAppService_ReadLocalAppAsset_FullMethodName           = "/nimi.runtime.v1.RuntimeAppService/ReadLocalAppAsset"
+	RuntimeAppService_RemoveLocalAppAsset_FullMethodName         = "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppAsset"
+	RuntimeAppService_MoveLocalAppAsset_FullMethodName           = "/nimi.runtime.v1.RuntimeAppService/MoveLocalAppAsset"
+	RuntimeAppService_RevealLocalAppAsset_FullMethodName         = "/nimi.runtime.v1.RuntimeAppService/RevealLocalAppAsset"
+	RuntimeAppService_StoreLocalAppPersonaMedia_FullMethodName   = "/nimi.runtime.v1.RuntimeAppService/StoreLocalAppPersonaMedia"
+	RuntimeAppService_InspectLocalAppPersonaMedia_FullMethodName = "/nimi.runtime.v1.RuntimeAppService/InspectLocalAppPersonaMedia"
+	RuntimeAppService_GetLocalAppPersonaReadiness_FullMethodName = "/nimi.runtime.v1.RuntimeAppService/GetLocalAppPersonaReadiness"
+	RuntimeAppService_AdoptLocalAppArtifact_FullMethodName       = "/nimi.runtime.v1.RuntimeAppService/AdoptLocalAppArtifact"
+	RuntimeAppService_PrepareLocalAppLaunch_FullMethodName       = "/nimi.runtime.v1.RuntimeAppService/PrepareLocalAppLaunch"
+	RuntimeAppService_PrepareInstalledAppLaunch_FullMethodName   = "/nimi.runtime.v1.RuntimeAppService/PrepareInstalledAppLaunch"
+	RuntimeAppService_BindLocalAppProcess_FullMethodName         = "/nimi.runtime.v1.RuntimeAppService/BindLocalAppProcess"
+	RuntimeAppService_EndInstalledAppRun_FullMethodName          = "/nimi.runtime.v1.RuntimeAppService/EndInstalledAppRun"
+	RuntimeAppService_GetInstalledAppRunAccess_FullMethodName    = "/nimi.runtime.v1.RuntimeAppService/GetInstalledAppRunAccess"
+	RuntimeAppService_CompleteAppPackageUninstall_FullMethodName = "/nimi.runtime.v1.RuntimeAppService/CompleteAppPackageUninstall"
+	RuntimeAppService_RebindLocalAppProcess_FullMethodName       = "/nimi.runtime.v1.RuntimeAppService/RebindLocalAppProcess"
 )
 
 // RuntimeAppServiceClient is the client API for RuntimeAppService service.
@@ -819,7 +818,6 @@ type RuntimeAppServiceClient interface {
 	RevealLocalAppAsset(ctx context.Context, in *RevealLocalAppAssetRequest, opts ...grpc.CallOption) (*RevealLocalAppAssetResponse, error)
 	StoreLocalAppPersonaMedia(ctx context.Context, in *StoreLocalAppPersonaMediaRequest, opts ...grpc.CallOption) (*StoreLocalAppPersonaMediaResponse, error)
 	InspectLocalAppPersonaMedia(ctx context.Context, in *InspectLocalAppPersonaMediaRequest, opts ...grpc.CallOption) (*InspectLocalAppPersonaMediaResponse, error)
-	SetLocalAppPersonaMediaAccess(ctx context.Context, in *SetLocalAppPersonaMediaAccessRequest, opts ...grpc.CallOption) (*SetLocalAppPersonaMediaAccessResponse, error)
 	GetLocalAppPersonaReadiness(ctx context.Context, in *GetLocalAppPersonaReadinessRequest, opts ...grpc.CallOption) (*GetLocalAppPersonaReadinessResponse, error)
 	AdoptLocalAppArtifact(ctx context.Context, in *AdoptLocalAppArtifactRequest, opts ...grpc.CallOption) (*AdoptLocalAppArtifactResponse, error)
 	PrepareLocalAppLaunch(ctx context.Context, in *PrepareLocalAppLaunchRequest, opts ...grpc.CallOption) (*PrepareLocalAppLaunchResponse, error)
@@ -1010,16 +1008,6 @@ func (c *runtimeAppServiceClient) InspectLocalAppPersonaMedia(ctx context.Contex
 	return out, nil
 }
 
-func (c *runtimeAppServiceClient) SetLocalAppPersonaMediaAccess(ctx context.Context, in *SetLocalAppPersonaMediaAccessRequest, opts ...grpc.CallOption) (*SetLocalAppPersonaMediaAccessResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(SetLocalAppPersonaMediaAccessResponse)
-	err := c.cc.Invoke(ctx, RuntimeAppService_SetLocalAppPersonaMediaAccess_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func (c *runtimeAppServiceClient) GetLocalAppPersonaReadiness(ctx context.Context, in *GetLocalAppPersonaReadinessRequest, opts ...grpc.CallOption) (*GetLocalAppPersonaReadinessResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetLocalAppPersonaReadinessResponse)
@@ -1129,7 +1117,6 @@ type RuntimeAppServiceServer interface {
 	RevealLocalAppAsset(context.Context, *RevealLocalAppAssetRequest) (*RevealLocalAppAssetResponse, error)
 	StoreLocalAppPersonaMedia(context.Context, *StoreLocalAppPersonaMediaRequest) (*StoreLocalAppPersonaMediaResponse, error)
 	InspectLocalAppPersonaMedia(context.Context, *InspectLocalAppPersonaMediaRequest) (*InspectLocalAppPersonaMediaResponse, error)
-	SetLocalAppPersonaMediaAccess(context.Context, *SetLocalAppPersonaMediaAccessRequest) (*SetLocalAppPersonaMediaAccessResponse, error)
 	GetLocalAppPersonaReadiness(context.Context, *GetLocalAppPersonaReadinessRequest) (*GetLocalAppPersonaReadinessResponse, error)
 	AdoptLocalAppArtifact(context.Context, *AdoptLocalAppArtifactRequest) (*AdoptLocalAppArtifactResponse, error)
 	PrepareLocalAppLaunch(context.Context, *PrepareLocalAppLaunchRequest) (*PrepareLocalAppLaunchResponse, error)
@@ -1192,9 +1179,6 @@ func (UnimplementedRuntimeAppServiceServer) StoreLocalAppPersonaMedia(context.Co
 }
 func (UnimplementedRuntimeAppServiceServer) InspectLocalAppPersonaMedia(context.Context, *InspectLocalAppPersonaMediaRequest) (*InspectLocalAppPersonaMediaResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method InspectLocalAppPersonaMedia not implemented")
-}
-func (UnimplementedRuntimeAppServiceServer) SetLocalAppPersonaMediaAccess(context.Context, *SetLocalAppPersonaMediaAccessRequest) (*SetLocalAppPersonaMediaAccessResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method SetLocalAppPersonaMediaAccess not implemented")
 }
 func (UnimplementedRuntimeAppServiceServer) GetLocalAppPersonaReadiness(context.Context, *GetLocalAppPersonaReadinessRequest) (*GetLocalAppPersonaReadinessResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetLocalAppPersonaReadiness not implemented")
@@ -1488,24 +1472,6 @@ func _RuntimeAppService_InspectLocalAppPersonaMedia_Handler(srv interface{}, ctx
 	return interceptor(ctx, in, info, handler)
 }
 
-func _RuntimeAppService_SetLocalAppPersonaMediaAccess_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(SetLocalAppPersonaMediaAccessRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RuntimeAppServiceServer).SetLocalAppPersonaMediaAccess(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RuntimeAppService_SetLocalAppPersonaMediaAccess_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeAppServiceServer).SetLocalAppPersonaMediaAccess(ctx, req.(*SetLocalAppPersonaMediaAccessRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _RuntimeAppService_GetLocalAppPersonaReadiness_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetLocalAppPersonaReadinessRequest)
 	if err := dec(in); err != nil {
@@ -1722,10 +1688,6 @@ var RuntimeAppService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "InspectLocalAppPersonaMedia",
 			Handler:    _RuntimeAppService_InspectLocalAppPersonaMedia_Handler,
-		},
-		{
-			MethodName: "SetLocalAppPersonaMediaAccess",
-			Handler:    _RuntimeAppService_SetLocalAppPersonaMediaAccess_Handler,
 		},
 		{
 			MethodName: "GetLocalAppPersonaReadiness",

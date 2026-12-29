@@ -1176,9 +1176,9 @@ test('local-app client hard-cuts the access workflow namespace', () => {
   assert.deepEqual(Object.keys(client.realm.chat), ['list']);
   assert.equal(client.realm.personaMedia, undefined);
   const host = standardShell([]);
-  const realm = { ...host.realm, personaMedia: { storeMedia: async () => ({}), inspectMedia: async () => ({}), setAccess: async () => ({}) } };
+  const realm = { ...host.realm, personaMedia: { storeMedia: async () => ({}), inspectMedia: async () => ({}) } };
   const withMedia = createNimiLocalAppClient({ standardShell: { ...host, realm } });
-  assert.deepEqual(Object.keys(withMedia.realm.personaMedia!).sort(), ['inspectMedia', 'setAccess', 'storeMedia']);
+  assert.deepEqual(Object.keys(withMedia.realm.personaMedia!).sort(), ['inspectMedia', 'storeMedia']);
   const extra = { ...realm, personaMedia: { ...realm.personaMedia, replace: async () => ({}) } };
   assert.throws(() => createNimiLocalAppClient({ standardShell: { ...host, realm: extra } }));
   assert.deepEqual(Object.keys(client.realm.realtime).sort(), ['ack', 'closeChannel', 'closeSubscription', 'open', 'subscribe']);
@@ -2215,7 +2215,7 @@ test('App AIConfig exposes self-owner CAS and bounded Local/Cloud/preset options
 
 test('WorldCore list accepts the exact owner DTO and rejects raw or credential-adjacent projections', async () => {
   const world = {
-    id: 'world-1', schemaVersion: '1', contentRevision: 1, contentHash: 'a'.repeat(64),
+    id: 'world-1', canEdit: true, schemaVersion: '1', contentRevision: 1, contentHash: 'a'.repeat(64),
     origin: { kind: 'manual' }, visibility: 'private',
     lorebookDeclaration: { identityBaseSetting: 'A test world.', rolePlacements: [], worldRules: [] },
     core: {
@@ -2250,12 +2250,16 @@ test('WorldCore list accepts the exact owner DTO and rejects raw or credential-a
 
   const nullable: NimiLocalAppStandardShell = {
     ...base,
-    realm: { ...base.realm, worldCore: { ...base.realm.worldCore, list: async () => [{ ...world, lorebookDeclaration: null }] } },
+    realm: { ...base.realm, worldCore: { ...base.realm.worldCore, list: async () => [{ ...world, canEdit: false, lorebookDeclaration: null }] } },
   };
   const existing = await createNimiLocalAppClient({ standardShell: nullable }).realm.worldCore.list();
   assert.equal(existing[0]?.lorebookDeclaration, null);
+  assert.equal(existing[0]?.canEdit, false);
 
+  const { canEdit: _canEdit, ...missingEditAccess } = world;
   for (const malformed of [
+    missingEditAccess,
+    { ...world, canEdit: 'true' },
     { ...world, lorebookDeclaration: undefined },
     { ...world, lorebookDeclaration: {} },
     { ...world, rawBody: '{}' },

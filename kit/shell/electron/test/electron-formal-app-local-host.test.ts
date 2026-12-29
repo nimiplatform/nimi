@@ -499,7 +499,7 @@ describe('Electron formal App local host', () => {
       appId: 'nimi.desktop', control: { accountProductUnary: unary } as unknown as NimiElectronDesktopControlHost,
     });
     try {
-      for (const action of ['personaMediaStore', 'personaMediaInspect', 'personaMediaAccess', 'personaReadiness'] as const) {
+      for (const action of ['personaMediaStore', 'personaMediaInspect', 'personaReadiness'] as const) {
         await expect(owner.host[action]({})).rejects.toMatchObject({ reasonCode: 'local-app-operation-unsupported' });
       }
       expect(unary).not.toHaveBeenCalled();

@@ -837,7 +837,6 @@ service RuntimeAppService {
   rpc RevealLocalAppAsset(RevealLocalAppAssetRequest) returns (RevealLocalAppAssetResponse);
   rpc StoreLocalAppPersonaMedia(StoreLocalAppPersonaMediaRequest) returns (StoreLocalAppPersonaMediaResponse);
   rpc InspectLocalAppPersonaMedia(InspectLocalAppPersonaMediaRequest) returns (InspectLocalAppPersonaMediaResponse);
-  rpc SetLocalAppPersonaMediaAccess(SetLocalAppPersonaMediaAccessRequest) returns (SetLocalAppPersonaMediaAccessResponse);
   rpc GetLocalAppPersonaReadiness(GetLocalAppPersonaReadinessRequest) returns (GetLocalAppPersonaReadinessResponse);
   rpc AdoptLocalAppArtifact(AdoptLocalAppArtifactRequest) returns (AdoptLocalAppArtifactResponse);
   rpc PrepareLocalAppLaunch(PrepareLocalAppLaunchRequest) returns (PrepareLocalAppLaunchResponse);
@@ -871,26 +870,10 @@ message InspectLocalAppPersonaMediaRequest {
   string role = 4;
   string resource_id = 5;
 }
-message SetLocalAppPersonaMediaAccessRequest {
-  string persona_character_id = 1;
-  string base_content_hash = 2;
-  uint32 base_content_revision = 3;
-  string role = 4;
-  string resource_id = 5;
-  string sha256 = 6;
-  string expected_access = 7;
-  string delivery_access = 8;
-  bool confirmed = 9;
-  // Required for both directions. This is the generation the author reviewed.
-  int32 expected_publication_generation = 10;
-}
 message StoreLocalAppPersonaMediaResponse {
   LocalAppPersonaMediaReceipt receipt = 1;
 }
 message InspectLocalAppPersonaMediaResponse {
-  LocalAppPersonaMediaReceipt receipt = 1;
-}
-message SetLocalAppPersonaMediaAccessResponse {
   LocalAppPersonaMediaReceipt receipt = 1;
 }
 message LocalAppPersonaMediaReceipt {
@@ -907,7 +890,7 @@ message LocalAppPersonaMediaReceipt {
   string media_type = 11;
   uint32 size_bytes = 12;
   bool put_confirmed = 13;
-  // Only a verified READY delivery can confer a generation for a later review.
+  // Only a verified READY delivery carries a publication generation.
   optional int32 publication_generation = 14;
 }
 message GetLocalAppPersonaReadinessRequest {

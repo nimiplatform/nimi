@@ -1792,7 +1792,7 @@ describe('renderer local-app standard-shell surface', () => {
 
   it('keeps Persona media limited to the Realm receipt operation', () => {
     const surface = createNimiLocalAppStandardShellSurface();
-    expect(Object.keys(surface.realm.personaMedia).sort()).toEqual(['inspectMedia','setAccess','storeMedia']);
+    expect(Object.keys(surface.realm.personaMedia).sort()).toEqual(['inspectMedia','storeMedia']);
     expect(typeof surface.realm.personaCharacter.getReadiness).toBe('function');
     expect(Object.keys(surface.agents).sort()).toEqual(['connectCharacter', 'getIntroduction', 'listCharacters', 'listReferences']);
   });
@@ -1941,20 +1941,20 @@ describe('renderer local-app standard-shell surface', () => {
       invoke: async (command: string, payload: unknown) => {
         invocations.push({ command, payload });
         return command.endsWith('realmWorldCoreList')
-          ? [{ id: 'world-1', visibility: 'private' }]
-          : { id: 'world-2', visibility: 'private' };
+          ? [{ id: 'world-1', visibility: 'private', canEdit: true }]
+          : { id: 'world-2', visibility: 'private', canEdit: true };
       },
       listen: () => () => {},
     };
     const worldCore = createNimiLocalAppStandardShellSurface().realm.worldCore;
     await expect(worldCore.list({ take: 20, visibility: 'private' }))
-      .resolves.toEqual([{ id: 'world-1', visibility: 'private' }]);
+      .resolves.toEqual([{ id: 'world-1', visibility: 'private', canEdit: true }]);
     await expect(worldCore.create({
       core: {},
       lorebookDeclaration: { identityBaseSetting: 'A test world.', rolePlacements: [], worldRules: [] },
       origin: { kind: 'manual' },
       visibility: 'private',
-    })).resolves.toEqual({ id: 'world-2', visibility: 'private' });
+    })).resolves.toEqual({ id: 'world-2', visibility: 'private', canEdit: true });
     expect(invocations).toEqual([
       {
         command: 'nimi.shell.localApp.realmWorldCoreList',
@@ -2732,7 +2732,7 @@ it('enforces rerank result count for multimodal imageArtifactIds at the renderer
   });
 });
 
-it('carries an exact Persona check, private upload, permission and viewer detail across the protected Electron bridge', async () => {
+it('carries an exact Persona check, private upload and viewer detail across the protected Electron bridge', async () => {
   const version = { personaCharacterId: 'persona-1', baseContentHash: 'a'.repeat(64), baseContentRevision: 3 };
   const target = { ...version, resourceId: 'voice-1', role: 'voiceSample' as const };
   const sha256 = 'sha256:' + 'f'.repeat(64);
@@ -2761,7 +2761,6 @@ it('carries an exact Persona check, private upload, permission and viewer detail
           case 'localAppPersonaReadiness': return { status: 'ok', value: readiness };
           case 'localAppPersonaMediaStore': return { status: 'ok', value: { ...receipt, resourceId: 'local-voice', sizeBytes: 32 * 1024 * 1024, publicationGeneration: null, ready: false, deliveryState: 'PROCESSING', uploadState: 'PREPARED' } };
           case 'localAppPersonaMediaInspect': return { status: 'ok', value: receipt };
-          case 'localAppPersonaMediaAccess': return { status: 'ok', value: { ...receipt, publicationGeneration: 6, deliveryAccess: 'PUBLIC' } };
           case 'localAppCharacterSourceList': return { status: 'ok', value: { nextCursor: '', items: [{
             sourceRef: source, publicMedia, displayName: 'Persona', summary: 'A sample.', worldName: 'World', avatarUrl: null,
             disposition: '', traits: [], topics: [], connectable: true, existingPartner: null,
@@ -2786,19 +2785,13 @@ it('carries an exact Persona check, private upload, permission and viewer detail
   const media = client.realm.personaMedia!;
   const transfer = { ...version, role: target.role, relativePath: 'art/voice.wav', mediaType: 'audio/wav', sizeBytes: 32 * 1024 * 1024,
     action: 'prepare' as const, requestId: 'request-1', sha256 };
-  const permission = { ...target, expectedPublicationGeneration: receipt.publicationGeneration, expectedAccess: 'SIGNED' as const, deliveryAccess: 'PUBLIC' as const, confirmed: true as const, sha256 };
   expect(await client.realm.personaCharacter.getReadiness!(source.id)).toEqual(readiness);
   expect((await media.storeMedia(transfer)).uploadState).toBe('PREPARED');
   await expect(media.storeMedia({ ...transfer, sizeBytes: transfer.sizeBytes + 1 })).rejects.toBeDefined();
   expect(await media.inspectMedia(target)).toEqual(receipt);
-  await expect(media.setAccess({ ...permission, confirmed: false } as never)).rejects.toBeDefined();
-  const { expectedPublicationGeneration: _missing, ...withoutGeneration } = permission;
-  await expect(media.setAccess(withoutGeneration as never)).rejects.toBeDefined();
-  await expect(media.setAccess({ ...permission, expectedPublicationGeneration: 0 })).rejects.toBeDefined();
-  expect(await media.setAccess(permission)).toMatchObject({ deliveryAccess: 'PUBLIC', sizeBytes: receipt.sizeBytes });
   const viewer = await client.agents.listCharacters({ sourceRef: source });
   expect(viewer.items[0]?.publicMedia).toEqual(publicMedia);
   expect(calls).toEqual([['localAppPersonaReadiness', { personaCharacterId: source.id }],
     ['localAppPersonaMediaStore', transfer], ['localAppPersonaMediaInspect', target],
-    ['localAppPersonaMediaAccess', permission], ['localAppCharacterSourceList', { sourceRef: source }]]);
+    ['localAppCharacterSourceList', { sourceRef: source }]]);
 });

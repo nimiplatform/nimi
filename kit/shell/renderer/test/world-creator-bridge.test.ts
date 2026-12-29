@@ -1,14 +1,54 @@
 import { afterEach, expect, it } from 'vitest';
+import { AccountReasonCode, ReasonCode } from '@nimiplatform/sdk/runtime/generated';
+import { InvokeRealmUnaryRequest, InvokeRealmUnaryResponse } from '../../../../sdks/typescript/core-generated/runtime-protobuf/runtime/v1/account.js';
 import { createNimiLocalAppStandardShellSurface } from '../src/bridge/local-app.js';
+import type { NimiElectronDesktopControlHost } from '../../electron/src/main/desktop-control-host.js';
+import { createNimiElectronFormalAppLocalHostOwner } from '../../electron/src/main/formal-app-local-host.js';
 import { dispatchElectronLocalAppCommand } from '../../electron/src/main/local-app-commands.js';
 
 afterEach(() => { delete (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__; });
 
+it('forwards search and the exact world cursor from the renderer through Electron to Runtime', async () => {
+  const page = { take: 20, visibility: 'unlisted', q: '海 & 风', afterId: '界+A/%' } as const;
+  const requests: InvokeRealmUnaryRequest[] = [];
+  const accountProductUnary: NimiElectronDesktopControlHost['accountProductUnary'] = async ({ methodId, requestBytes }) => {
+    expect(methodId).toBe('/nimi.runtime.v1.RuntimeAccountService/InvokeRealmUnary');
+    requests.push(InvokeRealmUnaryRequest.fromBinary(requestBytes));
+    return InvokeRealmUnaryResponse.toBinary(InvokeRealmUnaryResponse.create({
+      accepted: true, reasonCode: ReasonCode.ACTION_EXECUTED, accountReasonCode: AccountReasonCode.ACTION_EXECUTED,
+      httpStatus: 200, responseJson: '[]',
+    }));
+  };
+  const owner = createNimiElectronFormalAppLocalHostOwner({
+    appId: 'nimi.desktop', control: { accountProductUnary } as NimiElectronDesktopControlHost,
+  });
+  const host = owner.host;
+  (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
+    invoke: (command: string, { payload }: { payload: Record<string, unknown> }) => dispatchElectronLocalAppCommand({ host, command, payload }),
+    listen: () => () => {},
+  };
+  try {
+    const api = createNimiLocalAppStandardShellSurface().realm.worldCore;
+    await expect(api.list(page)).resolves.toEqual([]);
+    for (const payload of [{ q: '界'.repeat(101) }, { afterId: '界'.repeat(171) }]) {
+      expect(() => api.list(payload)).toThrow();
+      await expect(dispatchElectronLocalAppCommand({
+        host, command: 'nimi.shell.localApp.realmWorldCoreList', payload,
+      })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
+    }
+    expect(requests).toHaveLength(1);
+    expect(requests[0].methodId).toBe('WorldCoreController_listWorldCores');
+    expect(JSON.parse(requests[0].requestJson)).toEqual({ path: {}, query: page });
+  } finally {
+    await owner.dispose();
+  }
+});
+
 it('preserves dynamic world content through all four methods and rejects authority in the frame', async () => {
-  const world = { id: 'world-1', core: { systems: [{ systemId: 'economy', name: 'Economy', summary: 'Trade.', parameters: { token: 'coin', generation: 3 } }] } };
+  const world = { id: 'world-1', canEdit: true, core: { systems: [{ systemId: 'economy', name: 'Economy', summary: 'Trade.', parameters: { token: 'coin', generation: 3 } }] } };
   let value: Record<string, unknown> = world;
   (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
-    invoke: async (command: string) => command.endsWith('realmWorldCoreList') ? [value] : value,
+    invoke: async (command: string) => command.endsWith('List') ? [value] : value,
     listen: () => () => {},
   };
   const api = createNimiLocalAppStandardShellSurface().realm.worldCore;
@@ -19,8 +59,15 @@ it('preserves dynamic world content through all four methods and rejects authori
     const result = await call();
     expect(Array.isArray(result) ? result[0] : result).toEqual(world);
   }
-  value = { ...world, accessToken: 'unexpected' };
-  for (const call of calls) await expect(call()).rejects.toBeDefined();
+  value = { ...world, canEdit: false };
+  await expect(api.list()).resolves.toEqual([value]);
+  await expect(api.get('world-1')).resolves.toEqual(value);
+  await expect(api.getCharacter('a')).rejects.toBeDefined();
+  await expect(api.listEntities('world-1')).rejects.toBeDefined();
+  await expect(api.getRelationship('b')).rejects.toBeDefined();
+  for (value of [{ ...world, accessToken: 'unexpected' }, { ...world, canEdit: 'true' }, { id: world.id }]) {
+    for (const call of calls) await expect(call()).rejects.toBeDefined();
+  }
 });
 
 it('routes every world creator renderer method through its exact Electron command and host envelope', async () => {
@@ -32,6 +79,7 @@ it('routes every world creator renderer method through its exact Electron comman
     calls.push({ name, payload });
     if (name === 'realmWorldCreationEligibilityGet') return { canCreateWorld: false };
     const record = { id: 'record-1', core: { classification: { token: 'fictional token' } } };
+    if (name === 'realmWorldCoreGet' || name === 'realmWorldCoreReplace') return { ...record, canEdit: true };
     return name.endsWith('List') ? [record] : record;
   }])) as never;
   (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {

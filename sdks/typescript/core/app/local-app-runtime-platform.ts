@@ -444,6 +444,10 @@ export type NimiAppAuthProjection = NimiAppLocalSessionProjection | NimiAppAuthU
 export type NimiLocalAppWorldCoreListInput = {
   readonly take?: number;
   readonly visibility?: 'private' | 'unlisted' | 'public' | 'system';
+  /** Case-insensitive search across world IDs, names, summaries, genre, era and themes. */
+  readonly q?: string;
+  /** Pass the last ID from the previous page unchanged, keeping the same search and filters. */
+  readonly afterId?: string;
 };
 
 export type NimiCurrentUserDisplay = {
@@ -625,7 +629,7 @@ export function createNimiLocalAppClient(
       'use_host_injected_standard_shell',
     );
   }
-  if (Object.hasOwn(realm, 'personaMedia')) assertExactMethodNamespace(realm.personaMedia, ['storeMedia', 'inspectMedia', 'setAccess'], 'realm.personaMedia');
+  if (Object.hasOwn(realm, 'personaMedia')) assertExactMethodNamespace(realm.personaMedia, ['storeMedia', 'inspectMedia'], 'realm.personaMedia');
   assertExactMethodNamespace(realm.worldCore, ['list', 'create', 'getCreationEligibility', 'get', 'replace', 'listCharacters', 'getCharacter', 'createCharacter', 'replaceCharacter', 'listEntities', 'getEntity', 'createEntity', 'listRelationships', 'getRelationship'], 'realm.worldCore');
   assertExactMethodNamespace(realm.chat, ['list'], 'realm.chat');
   assertExactMethodNamespace(realm.personaCharacter, ['listOwned', 'getOwned', 'create', 'replace', 'delete', ...(Object.hasOwn(standardShell.realm.personaCharacter ?? {}, 'getReadiness') ? ['getReadiness'] : [])], 'realm.personaCharacter');
@@ -713,10 +717,21 @@ function createAIClient(
 
 function worldCoreListReader(shell: Pick<NimiLocalAppStandardShell['realm']['worldCore'], 'list'>) {
   return async (input: NimiLocalAppWorldCoreListInput = {}): Promise<readonly RealmModel<'WorldCoreDto'>[]> => {
-    assertExactKeys(input, ['take', 'visibility'], 'WorldCore list input');
+    assertExactKeys(input, ['take', 'visibility', 'q', 'afterId'], 'WorldCore list input');
+    if (input.q !== undefined && (typeof input.q !== 'string' || [...input.q].length > 100)) {
+      localAppError('WorldCore q must be a string of at most 100 characters.', 'SDK_LOCAL_APP_INPUT_INVALID', 'provide_world_core_query');
+    }
+    if (input.afterId !== undefined && (typeof input.afterId !== 'string'
+      || !/^(?!\.{1,2}$)[^\s\p{Cc}]+$/u.test(input.afterId)
+      || new TextEncoder().encode(input.afterId).byteLength > 512)) {
+      localAppError('WorldCore afterId must be an exact world ID of at most 512 UTF-8 bytes.', 'SDK_LOCAL_APP_INPUT_INVALID', 'provide_world_core_after_id');
+    }
+    const q = input.q?.trim();
     const normalized: NimiLocalAppWorldCoreListInput = {
       ...(input.take === undefined ? {} : { take: requireWorldCoreTake(input.take) }),
       ...(input.visibility === undefined ? {} : { visibility: requireWorldVisibility(input.visibility) }),
+      ...(q ? { q } : {}),
+      ...(input.afterId === undefined ? {} : { afterId: input.afterId }),
     };
     const value = await shell.list(normalized);
     if (!Array.isArray(value)) localAppProjectionError('WorldCore list');
@@ -781,8 +796,8 @@ function projectWorldCore(value: unknown): RealmModel<'WorldCoreDto'> {
   if (!record) localAppProjectionError('WorldCore');
   assertAllowedWorldCoreKeys(
     record,
-    ['id', 'schemaVersion', 'contentRevision', 'contentHash', 'origin', 'visibility', 'lorebookDeclaration', 'core', 'createdAt', 'updatedAt', 'creatorId'],
-    ['id', 'schemaVersion', 'contentRevision', 'contentHash', 'origin', 'visibility', 'lorebookDeclaration', 'core', 'createdAt', 'updatedAt'],
+    ['id', 'schemaVersion', 'contentRevision', 'contentHash', 'origin', 'visibility', 'lorebookDeclaration', 'core', 'createdAt', 'updatedAt', 'canEdit', 'creatorId'],
+    ['id', 'schemaVersion', 'contentRevision', 'contentHash', 'origin', 'visibility', 'lorebookDeclaration', 'core', 'createdAt', 'updatedAt', 'canEdit'],
     'WorldCore',
   );
   for (const field of ['id', 'schemaVersion', 'contentHash', 'createdAt', 'updatedAt']) {
@@ -791,6 +806,7 @@ function projectWorldCore(value: unknown): RealmModel<'WorldCoreDto'> {
   if (typeof record.contentRevision !== 'number' || !Number.isFinite(record.contentRevision)) {
     localAppProjectionError('WorldCore contentRevision');
   }
+  if (typeof record.canEdit !== 'boolean') localAppProjectionError('WorldCore canEdit');
   if (!['private', 'unlisted', 'public', 'system'].includes(String(record.visibility))) {
     localAppProjectionError('WorldCore visibility');
   }

@@ -52,6 +52,25 @@ test('settings reject invalid partial updates before transport and preserve read
   assert.deepEqual(writes, [clear]);
 });
 
+test('world lists preserve explicit read-only access and reject an omitted edit decision', async () => {
+  const world = {
+    id: 'world-1', schemaVersion: '1', contentRevision: 1, contentHash: 'a'.repeat(64),
+    origin: { kind: 'manual' }, visibility: 'public', lorebookDeclaration: null,
+    createdAt: '2026-08-06T00:00:00Z', updatedAt: '2026-08-06T00:00:00Z',
+    core: {
+      identity: { name: 'Harbor', summary: 'A coastal world.' }, presentation: {},
+      ontology: { entityKinds: [], relationshipTypes: [] }, timeModel: { mode: 'static', label: null },
+      timeline: { events: [] }, entities: [], relationships: [], systems: [], scenes: [],
+      assets: { resourceRefs: [], intents: [] }, authoring: { source: 'manual' },
+    },
+  };
+  const list = (item: unknown) => new Realm({ transport: createRealmFetchTransport({
+    baseUrl: 'https://realm.test', fetch: async () => Response.json([item]),
+  }) }).generated.worldCoreControllerListWorldCores({ path: {} });
+  assert.equal((await list({ ...world, canEdit: false }))[0]?.canEdit, false);
+  await assert.rejects(list(world), { reasonCode: 'SDK_REALM_RESPONSE_DECODE_FAILED' });
+});
+
 test('direct uploads refuse retired metadata before sending a request', async () => {
   let sent = 0;
   const realm = new Realm({transport:createRealmFetchTransport({baseUrl:'https://realm.test',
@@ -326,7 +345,7 @@ test('media operations expose only the scoped upload surface in both clients', (
   const realm = new Realm({transport:createRealmFetchTransport({baseUrl:'https://realm.test'})});
   for (const client of [realm.resources, realm.generated]) {
     for (const name of ['listResources','getResource','createTextResource','updateResource','deleteResource',
-      'inspectPersonaMedia','changePersonaMediaAccess','worldCoreControllerCreateSourceMaterializationPacket']) {
+      'inspectPersonaMedia','worldCoreControllerCreateSourceMaterializationPacket']) {
       assert.equal(name in client, false);
     }
     assert.equal(typeof client.getResourceUpload,'function');

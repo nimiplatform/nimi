@@ -608,8 +608,9 @@ func expandRealmUnaryPath(template string, values map[string]any) (string, error
 			return "", fmt.Errorf("realm operation path template is invalid")
 		}
 		key := result[start+1 : start+end]
-		value := strings.TrimSpace(fmt.Sprint(values[key]))
-		if value == "" || value == "<nil>" {
+		raw := values[key]
+		value := strings.TrimSpace(fmt.Sprint(raw))
+		if raw == nil || value == "" {
 			return "", fmt.Errorf("realm operation path parameter is missing: %s", key)
 		}
 		result = result[:start] + url.PathEscape(value) + result[start+end+1:]

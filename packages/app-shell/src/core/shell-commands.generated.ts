@@ -22,7 +22,6 @@ export const localAppShellCommands = {
   "local-app.characterSourceConnect": "nimi.shell.localApp.characterSourceConnect",
   "local-app.personaMediaStore": "nimi.shell.localApp.personaMediaStore",
   "local-app.personaMediaInspect": "nimi.shell.localApp.personaMediaInspect",
-  "local-app.personaMediaAccess": "nimi.shell.localApp.personaMediaAccess",
   "local-app.personaReadiness": "nimi.shell.localApp.personaReadiness",
   "local-app.agentReferenceList": "nimi.shell.localApp.agentReferenceList",
   "local-app.agentWorkReferenceList": "nimi.shell.localApp.agentWorkReferenceList",

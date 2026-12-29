@@ -19,7 +19,7 @@ use crate::generated::{
     CapabilityFieldMode, CapabilityImplementationIdentity, CapabilityProfile, CloudModelTarget,
     CloudModelTargetSource, DeleteAppAiConfigSlotRequest, DeleteAppAiConfigSlotResponse,
     EmbedCapabilityProfile, ExternalExecutorAdapterKind, ExternalExecutorLocality,
-    GetAppAiConfigRequest, ImageCapabilityProfile, ImageControlType,
+    GetAppAiConfigRequest, GetAppAiConfigResponse, ImageCapabilityProfile, ImageControlType,
     ListAppAiConfigOptionsRequest, MediaCarrierMode, MediaInputRole, MediaKind,
     MediaRoleCapability, MusicCapabilityProfile, MusicScoreConditioning, MusicScoreFormat,
     MusicTranscriptionFormat, MusicTranscriptionPart, OverwriteAppAiConfigRequest,
@@ -149,6 +149,12 @@ pub async fn get(
         .await
         .map_err(local_app_error_from_status)?
         .into_inner();
+    project_get_response(response)
+}
+
+fn project_get_response(
+    response: GetAppAiConfigResponse,
+) -> Result<JsonValue, LocalAppOperationError> {
     if response.revision.trim().is_empty() {
         return Err(untrusted());
     }
@@ -158,8 +164,20 @@ pub async fn get(
         .into_iter()
         .map(project_effective_selection)
         .collect::<Result<Vec<_>, _>>()?;
-    let mut snapshot =
-        json!({"config": config, "revision": response.revision, "effectiveSelections": effective});
+    let allowed_routes: &[&str] = match response
+        .route_policy
+        .and_then(|v| RoutePolicyConstraint::try_from(v).ok())
+    {
+        Some(RoutePolicyConstraint::Unspecified) => &["local", "cloud", "external"],
+        Some(RoutePolicyConstraint::LocalOnly) => &["local"],
+        None => &[],
+    };
+    let mut snapshot = json!({
+        "config": config,
+        "revision": response.revision,
+        "allowedRoutes": allowed_routes,
+        "effectiveSelections": effective,
+    });
     if let Some(record) = response.record {
         snapshot["record"] = record_projection(record)?;
     }
@@ -2305,6 +2323,30 @@ mod tests {
             },
         ] {
             assert!(project_overwrite_response(response).is_err());
+        }
+    }
+
+    #[test]
+    fn get_projects_only_routes_allowed_by_the_verified_slot_policy() {
+        for (route_policy, expected) in [
+            (None, json!([])),
+            (Some(99), json!([])),
+            (
+                Some(RoutePolicyConstraint::Unspecified as i32),
+                json!(["local", "cloud", "external"]),
+            ),
+            (
+                Some(RoutePolicyConstraint::LocalOnly as i32),
+                json!(["local"]),
+            ),
+        ] {
+            let snapshot = project_get_response(GetAppAiConfigResponse {
+                revision: "0".into(),
+                route_policy,
+                ..Default::default()
+            })
+            .unwrap();
+            assert_eq!(snapshot["allowedRoutes"], expected);
         }
     }
 

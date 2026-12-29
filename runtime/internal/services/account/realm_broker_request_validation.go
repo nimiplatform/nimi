@@ -19,7 +19,7 @@ func validateRealmUnaryRequestShapeForOpaqueProductContent(operation realmUnaryO
 func validateRealmUnaryRequestShapeWithBodyPolicy(operation realmUnaryOperation, request realmUnaryRequestJSON, scanBody bool) error {
 	for required := range operation.requiredPathParameters {
 		value, exists := request.Path[required]
-		if !exists || strings.TrimSpace(fmt.Sprint(value)) == "" || fmt.Sprint(value) == "<nil>" {
+		if !exists || value == nil || strings.TrimSpace(fmt.Sprint(value)) == "" {
 			return fmt.Errorf("realm operation path parameter is missing: %s", required)
 		}
 	}

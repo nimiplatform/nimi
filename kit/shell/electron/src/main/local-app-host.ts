@@ -110,7 +110,6 @@ const LOCAL_APP_BINDING_METHODS = [
   'localAppCharacterSourceConnect',
   'localAppPersonaMediaStore',
   'localAppPersonaMediaInspect',
-  'localAppPersonaMediaAccess',
   'localAppPersonaReadiness',
   'localAppAgentReferenceList',
   'localAppStorageReadJson',
@@ -540,7 +539,6 @@ export type NimiElectronProtectedLocalBinding = {
   readonly localAppCharacterSourceConnect: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppPersonaMediaStore: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppPersonaMediaInspect: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
-  readonly localAppPersonaMediaAccess: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppPersonaReadiness: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppAgentIntroductionGet: (input: NimiElectronLocalAppRecord) => Promise<NativeLocalAppOutcome>;
   readonly localAppAgentReferenceList: () => Promise<NativeLocalAppOutcome>;
@@ -724,7 +722,6 @@ export type NimiElectronLocalAppHost = {
   readonly characterSourceConnect: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly personaMediaStore: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly personaMediaInspect: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
-  readonly personaMediaAccess: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly personaReadiness: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly agentIntroductionGet: (input: NimiElectronLocalAppRecord) => Promise<NimiElectronLocalAppRecord>;
   readonly agentReferenceList: () => Promise<readonly NimiElectronLocalAppRecord[]>;
@@ -1426,11 +1423,11 @@ class ElectronLocalAppHost implements NimiElectronLocalAppHost {
   }
 
   realmWorldCoreGet(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return invokeWorldCreatorRecord(() => this.binding.localAppRealmWorldCoreGet(input));
+    return invokeWorldCore(() => this.binding.localAppRealmWorldCoreGet(input));
   }
 
   realmWorldCoreReplace(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return invokeWorldCreatorRecord(() => this.binding.localAppRealmWorldCoreReplace(input));
+    return invokeWorldCore(() => this.binding.localAppRealmWorldCoreReplace(input));
   }
 
   realmWorldCharacterList(input: NimiElectronLocalAppRecord): Promise<readonly NimiElectronLocalAppRecord[]> {
@@ -1507,7 +1504,6 @@ class ElectronLocalAppHost implements NimiElectronLocalAppHost {
   characterSourceConnect(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return invokeRecord(() => this.binding.localAppCharacterSourceConnect(input)); }
   personaMediaStore(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return invokeRecord(() => this.binding.localAppPersonaMediaStore(input)); }
   personaMediaInspect(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return invokeRecord(() => this.binding.localAppPersonaMediaInspect(input)); }
-  personaMediaAccess(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return invokeRecord(() => this.binding.localAppPersonaMediaAccess(input)); }
   personaReadiness(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return invokeRecord(() => this.binding.localAppPersonaReadiness(input)); }
 
   agentIntroductionGet(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
@@ -2564,7 +2560,7 @@ async function invokeWorldCoreList(
 ): Promise<readonly NimiElectronLocalAppRecord[]> {
   const value = await invoke(call);
   if (!Array.isArray(value)) throw untrustedRuntimeError();
-  return Object.freeze(value.map(worldCreatorRecord));
+  return Object.freeze(value.map((entry) => worldCreatorRecord(entry, 'world')));
 }
 
 async function invokeAgentReferenceList(
@@ -2601,7 +2597,7 @@ async function invokeAgentReferenceList(
 async function invokeWorldCore(
   call: () => Promise<NativeLocalAppOutcome>,
 ): Promise<NimiElectronLocalAppRecord> {
-  return worldCreatorRecord(await invoke(call));
+  return worldCreatorRecord(await invoke(call), 'world');
 }
 
 async function invokePersonaCharacterList(
@@ -3039,20 +3035,24 @@ function untrustedRuntimeError(): NimiElectronLocalAppHostError {
 }
 
 async function invokeWorldCreatorRecord(call: () => Promise<NativeLocalAppOutcome>): Promise<NimiElectronLocalAppRecord> {
-  return worldCreatorRecord(await invoke(call));
+  return worldCreatorRecord(await invoke(call), 'related');
 }
 async function invokeWorldCreatorList(call: () => Promise<NativeLocalAppOutcome>): Promise<readonly NimiElectronLocalAppRecord[]> {
   const value = await invoke(call);
   if (!Array.isArray(value) || value.length > 500) throw untrustedRuntimeError();
-  return Object.freeze(value.map(worldCreatorRecord));
+  return Object.freeze(value.map((entry) => worldCreatorRecord(entry, 'related')));
 }
-function worldCreatorRecord(value: unknown): NimiElectronLocalAppRecord {
+function worldCreatorRecord(value: unknown, family: 'world' | 'related'): NimiElectronLocalAppRecord {
   if (!isPlainRecord(value) || typeof value.id !== 'string' || !value.id) throw untrustedRuntimeError();
   validateJsonValue(value);
   const { core, profile, ...frame } = value;
   const frameKeys = ['id', 'schemaVersion', 'contentRevision', 'contentHash', 'origin', 'createdAt', 'updatedAt',
     'creatorId', 'worldId', 'visibility', 'lorebookDeclaration', 'worldEntityRef', 'validity', 'materializationReadiness', 'sourceHash',
     'kind', 'sourceEntityId', 'targetEntityId', 'type'];
+  if (family === 'world') {
+    if (typeof frame.canEdit !== 'boolean') throw untrustedRuntimeError();
+    frameKeys.push('canEdit');
+  }
   if (Object.keys(frame).some(key => !frameKeys.includes(key))) throw untrustedRuntimeError();
   validateProjectionValue(frame);
   const source = profile ?? core;

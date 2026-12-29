@@ -12,7 +12,6 @@ surfaces:
   - createAudioDirectUpload
   - finalizeResource
   - getResourceUpload
-  - changePersonaMediaAccess
   - inspectPersonaMedia
   - WorldCoreController_getPersonaCharacterReadiness
   - cancelResourceUpload
@@ -727,17 +726,6 @@ operations:
     path_template: /api/resources/personas/{personaCharacterId}/media/{resourceId}
     request_schema_ref: realm-openapi://operation/inspectPersonaMedia/request
     response_schema_ref: realm-openapi://operation/inspectPersonaMedia/response
-
-  - <<: *desktop_product
-    operation_id: changePersonaMediaAccess
-    authorization_profile: runtime_persona_owner_only
-    allowed_runtime_caller_modes: []
-    protected_transport_ref: /nimi.runtime.v1.RuntimeAppService/SetLocalAppPersonaMediaAccess
-    authority_ref: .nimi/spec/runtime/protected-session.authority.yaml#rule.nimi.runtime.protected-session.persona-media
-    http_method: PATCH
-    path_template: /api/resources/personas/{personaCharacterId}/media/{resourceId}
-    request_schema_ref: realm-openapi://operation/changePersonaMediaAccess/request
-    response_schema_ref: realm-openapi://operation/changePersonaMediaAccess/response
 
   - <<: *desktop_product
     operation_id: getResourceUpload

@@ -10,7 +10,6 @@ import {
   validatePersonaMedia,
   validatePersonaMediaTarget,
   validatePersonaReadiness,
-  validatePersonaAccess,
   validateNimiAppCharacterConnect,
   validateNimiAppCharacterQuery,
   validateNimiLocalAppAIConfigCapabilities,
@@ -151,7 +150,6 @@ const COMMAND_METHODS = new Map<string, RendererLocalAppHostMethod>([
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.characterSourceConnect'], 'characterSourceConnect'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.personaMediaStore'], 'personaMediaStore'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.personaMediaInspect'], 'personaMediaInspect'],
-  [NIMI_STANDARD_SHELL_COMMANDS['local-app.personaMediaAccess'], 'personaMediaAccess'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.personaReadiness'], 'personaReadiness'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.agentReferenceList'], 'agentReferenceList'],
   [NIMI_STANDARD_SHELL_COMMANDS['local-app.agentWorkReferenceList'], 'agentWorkReferenceList'],
@@ -752,10 +750,15 @@ function validatePayload(
       return result;
     }
     case 'realmWorldCoreList': {
-      assertAllowedKeys(payload, ['take', 'visibility'], [], command);
+      assertAllowedKeys(payload, ['take', 'visibility', 'q', 'afterId'], [], command);
       const result: Record<string, NimiElectronLocalAppRecord[string]> = {};
       if (payload.take !== undefined) result.take = nonNegativeInteger(payload.take, command, 'take');
       if (payload.visibility !== undefined) result.visibility = worldVisibility(payload.visibility, command);
+      if (payload.q !== undefined) {
+        if (typeof payload.q !== 'string' || [...payload.q].length > 100) throw invalidPayload(command, 'q is invalid');
+        result.q = payload.q.trim();
+      }
+      if (payload.afterId !== undefined) result.afterId = requiredUtf8Text(payload.afterId, 'afterId', command, MAX_IDENTIFIER_LENGTH);
       return result;
     }
     case 'realmWorldCoreCreate':
@@ -1178,8 +1181,6 @@ function validatePayload(
     }
     case 'personaMediaInspect':
       validatePersonaMediaTarget(payload); return payload as NimiElectronLocalAppRecord;
-    case 'personaMediaAccess':
-      validatePersonaAccess(payload); return payload as NimiElectronLocalAppRecord;
     case 'personaReadiness':
       validatePersonaReadiness(payload); return payload as NimiElectronLocalAppRecord;
     case 'personaMediaStore':

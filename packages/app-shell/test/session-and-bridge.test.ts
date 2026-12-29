@@ -72,10 +72,20 @@ describe('zero-Kit desktop session, Electron renderer bridge, core app-session, 
     const surface=createNimiLocalAppStandardShellSurface();
     await expect(surface.realm.worldCore.list()).rejects.toThrow(/array/);
     expect(() => surface.realm.worldCore.list({take:-1})).toThrow(/take/);
-    invoke.mockResolvedValue([{ id:'world-a', accessToken:'private-field' }]);
+    const owned = { id: 'world-a', canEdit: true, core: { title: 'Test' } };
+    invoke.mockResolvedValue([{ ...owned, accessToken: 'private-field' }]);
     await expect(surface.realm.worldCore.list()).rejects.toThrow(/frame/);
-    invoke.mockResolvedValue([{ id:'world-a', core:{ title:'Test' } }]);
-    await expect(surface.realm.worldCore.list()).resolves.toEqual([{ id:'world-a',core:{title:'Test'} }]);
+    for (const invalid of [{ id: owned.id, core: owned.core }, { ...owned, canEdit: 'true' }]) {
+      invoke.mockResolvedValue([invalid]);
+      await expect(surface.realm.worldCore.list()).rejects.toThrow(/edit access/);
+    }
+    invoke.mockResolvedValue([owned]);
+    const page = { q: '海 & 风', afterId: '界+A/%', take: 20, visibility: 'private' } as const;
+    await expect(surface.realm.worldCore.list(page)).resolves.toEqual([owned]);
+    expect(invoke).toHaveBeenLastCalledWith('nimi.shell.localApp.realmWorldCoreList', { payload: page });
+    const oasis = { id: 'OASIS', visibility: 'public', canEdit: false };
+    invoke.mockResolvedValue([oasis]);
+    await expect(surface.realm.worldCore.list()).resolves.toEqual([oasis]);
     invoke.mockResolvedValue([null]);
     await expect(surface.realm.worldCore.list()).rejects.toThrow(/record/);
   });
@@ -93,8 +103,8 @@ describe('zero-Kit desktop session, Electron renderer bridge, core app-session, 
       .rejects.toThrow(/forbidden/);
     invoke.mockResolvedValue({ canCreateWorld: 'true' });
     await expect(surface.realm.worldCore.getCreationEligibility()).rejects.toThrow();
-    invoke.mockResolvedValue({ id: 'world', unexpected: true });
-    await expect(surface.realm.worldCore.get('world')).rejects.toThrow();
+    invoke.mockResolvedValue({ id: 'world', canEdit: false, unexpected: true });
+    await expect(surface.realm.worldCore.get('world')).rejects.toThrow(/frame/);
     invoke.mockResolvedValue({ personaCharacterId: 'other', deleted: true });
     await expect(surface.realm.personaCharacter.delete('mine')).rejects.toThrow();
   });

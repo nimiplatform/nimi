@@ -4,6 +4,11 @@
 
 ## Unreleased — 0.28.0 candidate
 
+### World selection
+
+The protected WorldCore list forwards search and after-ID pagination through the existing request.
+Results use ascending ID order. A selection can remain active outside the current page.
+
 ### Realm chat
 
 Text sends now carry a per-message ID. Pass your existing `clientMessageId`
@@ -32,7 +37,7 @@ and message views from Realm while keeping the outbox and drafts.
 
 Use the matching 0.28.0 platform package with Kit and SDK 0.28.x. Rust hosts
 implementing `NimiLocalAppSession` in 0.16.0 must provide `persona_media_store`,
-`persona_media_inspect`, `persona_media_access` and `persona_readiness`.
+`persona_media_inspect` and `persona_readiness`.
 
 Closing or rebinding an App session releases pending reads. Discard old
 stream IDs and subscribe again after the new session is ready. A canceled
@@ -43,13 +48,14 @@ Check the operation's outcome before submitting another request.
 
 Rebuild Electron hosts, preloads and renderers with the matching SDK and
 native binding. Custom implementations of `NimiElectronLocalAppHost` must
-provide `personaMediaStore`, `personaMediaInspect`, `personaMediaAccess` and
-`personaReadiness`. Forward them through the protected host under `realm.data`.
+forward `personaMediaStore`, `personaMediaInspect` and `personaReadiness`
+through the protected host under `realm.data`. Remove the per-file access
+command. Realm determines media visibility when the owner saves the Persona.
 For Persona replacements, send both `baseContentHash` and `baseContentRevision`
 from the same owner read. Omit both fields on creation.
 
 The protected Windows and macOS App carriers keep managed file transfers
-within 32 MiB. Pass through inspection and access receipts for existing
+within 32 MiB. Pass through inspection receipts for existing
 Realm voice samples up to 128 MiB. The file size is metadata and does not
 raise the 1 MiB Realm response limit. Desktop Home's product channel and
 remote Web and Android App clients do not provide these Persona media

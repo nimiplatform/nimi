@@ -124,8 +124,6 @@ methods:
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAppService/InspectLocalAppPersonaMedia
     posture: protected_origin_required
-  - method_id: /nimi.runtime.v1.RuntimeAppService/SetLocalAppPersonaMediaAccess
-    posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAppService/GetLocalAppPersonaReadiness
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAppService/AdoptLocalAppArtifact

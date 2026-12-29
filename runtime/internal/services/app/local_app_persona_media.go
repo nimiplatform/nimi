@@ -152,7 +152,6 @@ func (s *Service) personaAdmission(ctx context.Context, ingress localappop.Ingre
 
 type personaPublicationOwner interface {
 	InspectOwnedPersonaMedia(context.Context, accountservice.LocalAppCallerDecision, *runtimev1.InspectLocalAppPersonaMediaRequest, func() error) (*runtimev1.LocalAppPersonaMediaReceipt, error)
-	ChangeOwnedPersonaMediaAccess(context.Context, accountservice.LocalAppCallerDecision, *runtimev1.SetLocalAppPersonaMediaAccessRequest, func() error) (*runtimev1.LocalAppPersonaMediaReceipt, error)
 	ReadOwnedPersonaReadiness(context.Context, accountservice.LocalAppCallerDecision, string, func() error) (*runtimev1.GetLocalAppPersonaReadinessResponse, error)
 }
 
@@ -187,31 +186,6 @@ func (s *Service) InspectLocalAppPersonaMedia(ctx context.Context, r *runtimev1.
 		return nil, personaUnavailable()
 	}
 	return &runtimev1.InspectLocalAppPersonaMediaResponse{Receipt: receipt}, nil
-}
-
-func (s *Service) SetLocalAppPersonaMediaAccess(ctx context.Context, r *runtimev1.SetLocalAppPersonaMediaAccessRequest) (*runtimev1.SetLocalAppPersonaMediaAccessResponse, error) {
-	d, current, err := s.personaAdmission(ctx, localappop.IngressPersonaMediaAccess, localappop.OperationPersonaMediaAccess, localappop.AppOperationIDPersonaMediaAccess)
-	if err != nil {
-		return nil, err
-	}
-	if r == nil || len(r.ProtoReflect().GetUnknown()) != 0 || !r.Confirmed || !validMediaTarget(r.PersonaCharacterId, r.BaseContentHash, r.ResourceId, r.Role, r.BaseContentRevision) ||
-		!strings.HasPrefix(r.Sha256, "sha256:") || !personaMediaHash.MatchString(strings.TrimPrefix(r.Sha256, "sha256:")) ||
-		r.ExpectedPublicationGeneration < 1 || (r.ExpectedAccess != "SIGNED" && r.ExpectedAccess != "PUBLIC") ||
-		(r.DeliveryAccess != "SIGNED" && r.DeliveryAccess != "PUBLIC") {
-		return nil, status.Error(codes.InvalidArgument, "Confirm one precise change to Persona resource access.")
-	}
-	owner, ok := s.accountProjection.(personaPublicationOwner)
-	if !ok {
-		return nil, personaUnavailable()
-	}
-	receipt, err := owner.ChangeOwnedPersonaMediaAccess(ctx, d, r, current)
-	if err != nil {
-		return nil, err
-	}
-	if receipt == nil {
-		return nil, personaUnavailable()
-	}
-	return &runtimev1.SetLocalAppPersonaMediaAccessResponse{Receipt: receipt}, nil
 }
 
 func (s *Service) GetLocalAppPersonaReadiness(ctx context.Context, r *runtimev1.GetLocalAppPersonaReadinessRequest) (*runtimev1.GetLocalAppPersonaReadinessResponse, error) {

@@ -205,7 +205,6 @@ const RUNTIME_RPC_AUTH_POSTURES: Readonly<Record<string, RuntimeRpcAuthPosture>>
   "/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppStorageJson": "protected_origin_required",
   "/nimi.runtime.v1.RuntimeAppService/RevealLocalAppAsset": "protected_origin_required",
   "/nimi.runtime.v1.RuntimeAppService/SendAppMessage": "authenticated_required",
-  "/nimi.runtime.v1.RuntimeAppService/SetLocalAppPersonaMediaAccess": "protected_origin_required",
   "/nimi.runtime.v1.RuntimeAppService/StatLocalAppAsset": "protected_origin_required",
   "/nimi.runtime.v1.RuntimeAppService/StoreLocalAppPersonaMedia": "protected_origin_required",
   "/nimi.runtime.v1.RuntimeAppService/SubscribeAppMessages": "authenticated_required",

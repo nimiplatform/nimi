@@ -223,7 +223,6 @@ describe('standard shell capabilities', () => {
       'local-app.characterSourceConnect',
       'local-app.personaMediaStore',
       'local-app.personaMediaInspect',
-      'local-app.personaMediaAccess',
       'local-app.personaReadiness',
       'local-app.agentReferenceList',
       'local-app.agentWorkReferenceList',
@@ -447,7 +446,6 @@ describe('standard shell capabilities', () => {
   });
 
   it.each([
-    ['personaMediaAccess', true],
     ['agentUpdateAutonomy', true],
     ['agentUpdateConversationContext', true],
     ['agentCommitPresentation', true],

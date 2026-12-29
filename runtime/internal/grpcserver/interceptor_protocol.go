@@ -250,7 +250,6 @@ func isWriteMethod(fullMethod string) bool {
 		"/nimi.runtime.v1.RuntimeAppService/AdoptLocalAppArtifact",
 		"/nimi.runtime.v1.RuntimeAppService/StoreLocalAppPersonaMedia",
 		"/nimi.runtime.v1.RuntimeAppService/InspectLocalAppPersonaMedia",
-		"/nimi.runtime.v1.RuntimeAppService/SetLocalAppPersonaMediaAccess",
 		"/nimi.runtime.v1.RuntimeAppService/GetLocalAppPersonaReadiness",
 		"/nimi.runtime.v1.RuntimeAppService/PrepareLocalAppLaunch",
 		"/nimi.runtime.v1.RuntimeAppService/PrepareInstalledAppLaunch",

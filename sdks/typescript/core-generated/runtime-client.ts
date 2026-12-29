@@ -1623,14 +1623,6 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "SendAppMessageResponse"
   },
   {
-    "methodId": "/nimi.runtime.v1.RuntimeAppService/SetLocalAppPersonaMediaAccess",
-    "service": "RuntimeAppService",
-    "method": "SetLocalAppPersonaMediaAccess",
-    "kind": "unary",
-    "requestType": "SetLocalAppPersonaMediaAccessRequest",
-    "responseType": "SetLocalAppPersonaMediaAccessResponse"
-  },
-  {
     "methodId": "/nimi.runtime.v1.RuntimeAppService/StatLocalAppAsset",
     "service": "RuntimeAppService",
     "method": "StatLocalAppAsset",

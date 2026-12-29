@@ -12,7 +12,7 @@ const (
 	GetSourceMaterializationJwksOperationID                         = "getSourceMaterializationJwks"
 	GetSourceMaterializationJwksMethod                              = "GET"
 	GetSourceMaterializationJwksPath                                = "/api/auth/jwks/source-materialization"
-	MaterializationSchemaClosureSHA256                              = "c3f2e419c8447deb9b8f3746d8e057f30d01d48ef3b8dadc9ccdcfc252af6358"
+	MaterializationSchemaClosureSHA256                              = "4c7716c4f792d790206af9460b76b84a5e48aa7744717ec09fc457c1044a8b80"
 )
 
 var WorldCoreControllerCreateSourceMaterializationPacketOperation = OperationDescriptor{
@@ -336,7 +336,7 @@ var materializationClosedSchemaFields = map[string]ClosedSchemaFields{
 		Required: []string{"id", "kind", "sourceHash", "worldEntityRef", "worldId"},
 		Optional: []string{},
 	},
-	"WorldCoreDto": {
+	"WorldCoreContentDto": {
 		Required: []string{"contentHash", "contentRevision", "core", "createdAt", "id", "lorebookDeclaration", "origin", "schemaVersion", "updatedAt", "visibility"},
 		Optional: []string{"creatorId"},
 	},

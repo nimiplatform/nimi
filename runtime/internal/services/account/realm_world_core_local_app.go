@@ -105,8 +105,8 @@ func requireWorldCoreJSONEOF(decoder *json.Decoder) error {
 
 func (validation *worldCoreDTOValidation) worldCore(value any, depth int) bool {
 	object, ok := validation.object(value, depth,
-		[]string{"id", "schemaVersion", "contentRevision", "contentHash", "origin", "visibility", "lorebookDeclaration", "core", "createdAt", "updatedAt", "creatorId"},
-		[]string{"id", "schemaVersion", "contentRevision", "contentHash", "origin", "visibility", "lorebookDeclaration", "core", "createdAt", "updatedAt"})
+		[]string{"id", "schemaVersion", "contentRevision", "contentHash", "origin", "visibility", "lorebookDeclaration", "core", "createdAt", "updatedAt", "canEdit", "creatorId"},
+		[]string{"id", "schemaVersion", "contentRevision", "contentHash", "origin", "visibility", "lorebookDeclaration", "core", "createdAt", "updatedAt", "canEdit"})
 	if !ok || !text(object["id"], true, 512) || !text(object["schemaVersion"], true, 128) ||
 		!nonnegativeInteger(object["contentRevision"]) || !localAppPersonaHash(object["contentHash"]) ||
 		!oneOfText(object["visibility"], "private", "unlisted", "public", "system") ||
@@ -114,6 +114,9 @@ func (validation *worldCoreDTOValidation) worldCore(value any, depth int) bool {
 		return false
 	}
 	if creator, exists := object["creatorId"]; exists && creator != nil && !text(creator, false, 512) {
+		return false
+	}
+	if _, ok := object["canEdit"].(bool); !ok {
 		return false
 	}
 	return validation.origin(object["origin"], depth+1) &&

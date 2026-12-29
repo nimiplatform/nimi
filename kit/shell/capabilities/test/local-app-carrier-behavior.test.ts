@@ -28,7 +28,6 @@ const FINAL_LOCAL_APP_OPERATIONS = [
       'local-app.characterSourceConnect',
       'local-app.personaMediaStore',
       'local-app.personaMediaInspect',
-      'local-app.personaMediaAccess',
       'local-app.personaReadiness',
   'local-app.agentReferenceList',
   'local-app.agentWorkReferenceList',

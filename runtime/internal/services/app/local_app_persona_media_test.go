@@ -16,8 +16,6 @@ import (
 
 type personaTestOwner struct {
 	runtimeAccountProjectionProvider
-	personaPublicationOwner
-	reviewed  []int32
 	submitted [][]byte
 }
 
@@ -131,59 +129,12 @@ func TestPersonaMediaAdmissionRequiresRealmData(t *testing.T) {
 	}
 }
 
-func (o *personaTestOwner) ChangeOwnedPersonaMediaAccess(_ context.Context, _ accountservice.LocalAppCallerDecision,
-	req *runtimev1.SetLocalAppPersonaMediaAccessRequest, current func() error) (*runtimev1.LocalAppPersonaMediaReceipt, error) {
-	if err := current(); err != nil {
-		return nil, err
-	}
-	o.reviewed = append(o.reviewed, req.ExpectedPublicationGeneration)
-	return &runtimev1.LocalAppPersonaMediaReceipt{ResourceId: req.ResourceId, Role: req.Role, DeliveryState: "PUBLISHING", DeliveryAccess: req.DeliveryAccess, Sha256: req.Sha256}, nil
-}
-
-func TestPersonaMediaAccessForwardsOnlyTheConfirmedPositiveGeneration(t *testing.T) {
+func TestPersonaMediaInspectionRejectsOutOfRangeRevision(t *testing.T) {
 	f, admit := newLocalAppAssetFixture(t, "realm.data")
-	owner := &personaTestOwner{runtimeAccountProjectionProvider: f.service.accountProjection}
-	f.service.accountProjection = owner
-	r := &runtimev1.SetLocalAppPersonaMediaAccessRequest{
-		PersonaCharacterId: "persona", BaseContentHash: strings.Repeat("a", 64), BaseContentRevision: 0, Role: "avatar", ResourceId: "resource-1",
-		Sha256: "sha256:" + strings.Repeat("b", 64), ExpectedAccess: "SIGNED", DeliveryAccess: "PUBLIC", Confirmed: true,
-	}
-	ctx := admit(localappop.IngressPersonaMediaAccess)
-	for _, v := range []int32{-1, 0} {
-		r.ExpectedPublicationGeneration = v
-		if _, err := f.service.SetLocalAppPersonaMediaAccess(ctx, r); status.Code(err) != codes.InvalidArgument {
-			t.Fatalf("bad condition %d: %v", v, err)
-		}
-	}
-	r.ExpectedPublicationGeneration = 19
-	r.BaseContentRevision = 1 << 31
-	if _, err := f.service.SetLocalAppPersonaMediaAccess(ctx, r); status.Code(err) != codes.InvalidArgument || len(owner.reviewed) != 0 {
-		t.Fatal("out-of-range revision reached the account owner")
-	}
 	if _, err := f.service.InspectLocalAppPersonaMedia(admit(localappop.IngressPersonaMediaInspect), &runtimev1.InspectLocalAppPersonaMediaRequest{
-		PersonaCharacterId: r.PersonaCharacterId, BaseContentHash: r.BaseContentHash, BaseContentRevision: r.BaseContentRevision,
-		Role: r.Role, ResourceId: r.ResourceId,
+		PersonaCharacterId: "persona", BaseContentHash: strings.Repeat("a", 64), BaseContentRevision: 1 << 31,
+		Role: "avatar", ResourceId: "resource-1",
 	}); status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("out-of-range inspection revision: %v", err)
-	}
-	r.BaseContentRevision = 0
-	r.Confirmed = false
-	if _, err := f.service.SetLocalAppPersonaMediaAccess(ctx, r); status.Code(err) != codes.InvalidArgument || len(owner.reviewed) != 0 {
-		t.Fatal("unconfirmed condition reached the account owner")
-	}
-	r.Confirmed = true
-	if _, err := f.service.SetLocalAppPersonaMediaAccess(admit(localappop.IngressPersonaMediaInspect), r); status.Code(err) != codes.PermissionDenied {
-		t.Fatal("inspection granted write authority")
-	}
-	for _, generation := range []int32{19, 2147483647} {
-		r.ExpectedPublicationGeneration = generation
-		response, err := f.service.SetLocalAppPersonaMediaAccess(ctx, r)
-		if err != nil || response.GetReceipt().GetReady() || response.GetReceipt().PublicationGeneration != nil || response.GetReceipt().GetDeliveryState() != "PUBLISHING" {
-			t.Fatalf("incorrect pending receipt %v %v", response, err)
-		}
-		r.DeliveryAccess, r.ExpectedAccess = r.ExpectedAccess, r.DeliveryAccess
-	}
-	if len(owner.reviewed) != 2 || owner.reviewed[0] != 19 || owner.reviewed[1] != 2147483647 {
-		t.Fatalf("wrong generations %v", owner.reviewed)
 	}
 }

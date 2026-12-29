@@ -25,7 +25,6 @@ surfaces:
   - finalizeAiInputStaging
   - releaseAiInputStaging
   - inspectPersonaMedia
-  - changePersonaMediaAccess
 owner: .nimi/spec/sdks
 source_rule: S-REALMAPI-002
 status: active
@@ -147,12 +146,6 @@ operations:
   - operation_id: inspectPersonaMedia
     family: persona_media
     method: GET
-    path: /api/resources/personas/{personaCharacterId}/media/{resourceId}
-    runtime_projection: protected_broker
-    public_sdk_disposition: forbidden
-  - operation_id: changePersonaMediaAccess
-    family: persona_media
-    method: PATCH
     path: /api/resources/personas/{personaCharacterId}/media/{resourceId}
     runtime_projection: protected_broker
     public_sdk_disposition: forbidden

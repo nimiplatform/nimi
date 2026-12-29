@@ -312,6 +312,8 @@ pub struct NativeScenarioStreamInput {
 pub struct NativeWorldCoreListInput {
     pub take: Option<u32>,
     pub visibility: Option<String>,
+    pub q: Option<String>,
+    pub after_id: Option<String>,
 }
 
 #[napi(object)]
