@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { HomeRecessedWell, HomeSettingsSection } from '@nimiplatform/home-shell-ui';
 import { Button, NimiText } from '@nimiplatform/kit/ui';
 import { useTranslation } from 'react-i18next';
-import { createWebAccountRealm } from './browser-realm.js';
-import { loadWebCurrentAccount } from './web-account-adapter.js';
+import { captureWebAccount, createWebAccountRealm } from './browser-realm.js';
+import { recheckWebAccount } from './account-terminal-state.js';
 import { AccountFeedback } from './account-center-layout.js';
 import {
   accountExportMarkdown,
@@ -64,19 +64,19 @@ export function AccountExport({ expectedAccountId }: { expectedAccountId: string
   async function download(format: 'json' | 'md') {
     if (working || !expectedAccountId) return;
     const attempt = ++request.current;
+    const login = captureWebAccount(expectedAccountId);
     setWorking(true);
     setError(null);
     setResult(null);
     try {
-      if (attempt !== request.current) return;
       const data = await createWebAccountRealm(expectedAccountId).generated.exportMyAccount({
         path: {},
         body: { expectedAccountId },
       });
-      if (attempt !== request.current) return;
+      if (attempt !== request.current || !login.isCurrent()) return;
       // A different tab can switch the shared browser cookie while the export runs.
-      const current = await loadWebCurrentAccount();
-      if (attempt !== request.current) return;
+      const current = await recheckWebAccount(expectedAccountId);
+      if (attempt !== request.current || !login.isCurrent()) return;
       if (current?.id !== expectedAccountId || data.profile.accountId !== expectedAccountId)
         throw new Error(labels.changed);
       const body =

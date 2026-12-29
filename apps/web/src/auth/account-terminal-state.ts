@@ -1,4 +1,19 @@
 import { asNimiError, extractNimiErrorFields } from '@nimiplatform/sdk/types';
+import { captureWebAccount } from './browser-realm.js';
+import { loadWebCurrentAccount } from './web-account-adapter.js';
+
+/** Notify only the login that requested this owner check. */
+export async function recheckWebAccount(owner: string) {
+  const { report } = captureWebAccount(owner);
+  const current = await loadWebCurrentAccount().catch((reason) => {
+    report(reason);
+    throw reason;
+  });
+  if (current?.id !== owner) {
+    report({ reasonCode: current ? 'AUTH_ACCOUNT_CONTEXT_CHANGED' : 'AUTH_SESSION_REVOKED' });
+  }
+  return current;
+}
 
 export type AccountTerminationIntent = { expectedAccountId: string; operation_id: string };
 export type AccountTerminationReceipt = { operation_id: string; deleted_at: string };
@@ -29,7 +44,9 @@ export function clearAccountTerminationIntent(storage: IntentStorage, scope: str
 
 /** Only the authenticated owner's typed, exact committed operation confirms a
  * response lost before a reload. An ordinary 401 or local stored intent never does. */
-export function recoverAccountTerminationReceipt(storage: IntentStorage, scope: string, error: unknown): AccountTerminationReceipt | null {
+export function recoverAccountTerminationReceipt(
+  storage: IntentStorage, scope: string, error: unknown, owner?: string,
+): AccountTerminationReceipt | null {
   const fields = extractNimiErrorFields(error);
   if (fields.reasonCode !== 'ACCOUNT_DELETED') return null;
   const details = asNimiError(error).details as Record<string, unknown> | undefined;
@@ -39,7 +56,7 @@ export function recoverAccountTerminationReceipt(storage: IntentStorage, scope: 
     const key = storage.key(i);
     if (!key?.startsWith(prefix(scope))) continue;
     const intent = readIntent(storage.getItem(key));
-    if (intent?.operation_id === payload.operation_id) {
+    if (intent?.operation_id === payload.operation_id && (owner === undefined || owner === intent.expectedAccountId)) {
       storage.removeItem(key);
       return { operation_id: payload.operation_id, deleted_at: payload.deleted_at };
     }

@@ -4,7 +4,7 @@ import { Button, ConfirmDialog, InlineAlert, NimiText } from '@nimiplatform/kit/
 import { useTranslation } from 'react-i18next';
 import type { RealmModel } from '@nimiplatform/sdk/realm';
 import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
-import { createWebAccountRealm, webRealmOrigin } from './browser-realm.js';
+import { createWebAccountRealm, runWebBrowserSessionChange, webBrowserSessionRevision, webRealmOrigin } from './browser-realm.js';
 import { AccountFeedback } from './account-center-layout.js';
 import { accountReadProblem, useAccountCopy } from './account-center-copy.js';
 import {
@@ -41,6 +41,8 @@ export function AccountSecurityControls({
   const [acknowledged, setAcknowledged] = useState(false);
   const [uncertain, setUncertain] = useState(false);
   const alive = useRef(true);
+  const [loginRevision] = useState(webBrowserSessionRevision);
+  const current = () => alive.current && loginRevision === webBrowserSessionRevision();
   const loadSequence = useRef(0);
   useEffect(() => {
     alive.current = true;
@@ -54,18 +56,18 @@ export function AccountSecurityControls({
     setLoading(true);
     setError(null);
     try {
-      if (!alive.current || sequence !== loadSequence.current) return;
+      if (!current() || sequence !== loadSequence.current) return;
       const next = await createWebAccountRealm(accountId).generated.listMyAccountSessions({
         path: {},
         query: { expectedAccountId: accountId, limit: 20, ...(cursor ? { cursor } : {}) },
       });
-      if (alive.current && sequence === loadSequence.current)
+      if (current() && sequence === loadSequence.current)
         setPage((old) => ({
           ...next,
           items: cursor && old ? [...old.items, ...next.items] : next.items,
         }));
     } catch (reason) {
-      if (alive.current && sequence === loadSequence.current)
+      if (current() && sequence === loadSequence.current)
         setError(accountReadProblem(reason, c));
     } finally {
       if (alive.current && sequence === loadSequence.current) setLoading(false);
@@ -76,33 +78,29 @@ export function AccountSecurityControls({
   }, [accountId]);
 
   const revokeSelected = async () => {
-    if (!revoke || busy) return;
+    if (!revoke || busy || !current()) return;
     setBusy(true);
     setError(null);
     setFeedback(null);
     try {
-      if (!alive.current) return;
       const realm = createWebAccountRealm(accountId);
-      const result =
-        revoke === 'others'
-          ? await realm.generated.revokeMyOtherAccountSessions({
-              path: {},
-              body: { expectedAccountId: accountId },
-            })
-          : await realm.generated.revokeMyAccountSession({
-              path: { sessionId: revoke.id },
-              body: { expectedAccountId: accountId },
-            });
-      if (!alive.current) return;
+      const body = { expectedAccountId: accountId };
+      await runWebBrowserSessionChange(
+        accountId,
+        () => revoke === 'others'
+          ? realm.generated.revokeMyOtherAccountSessions({ path: {}, body })
+          : realm.generated.revokeMyAccountSession({ path: { sessionId: revoke.id }, body }),
+        ({ currentRevoked }) => {
+          if (currentRevoked) onSignedOut();
+          return currentRevoked;
+        },
+      );
+      if (!current()) return;
       setRevoke(null);
-      if (result.currentRevoked) {
-        onSignedOut();
-        return;
-      }
       setFeedback(t('AccountSecurity.revoked'));
       await load();
     } catch (reason) {
-      if (alive.current) {
+      if (current()) {
         setRevoke(null);
         setError(reason instanceof Error ? reason.message : String(reason));
       }
@@ -111,7 +109,7 @@ export function AccountSecurityControls({
     }
   };
   const deleteAccount = async () => {
-    if (!acknowledged || busy) return;
+    if (!acknowledged || busy || !current()) return;
     setBusy(true);
     setError(null);
     try {
@@ -127,21 +125,25 @@ export function AccountSecurityControls({
         throw new Error(t('AccountSecurity.storageUnavailable'));
       }
       try {
-        const result = await createWebAccountRealm(accountId).generated.terminateCurrentAccount({
-          path: {},
-          body: intent,
-        });
-        if (!alive.current) return;
-        if (result.operation_id !== intent.operation_id)
-          throw new Error(t('AccountSecurity.invalidReceipt'));
-        try {
-          clearAccountTerminationIntent(window.sessionStorage, webRealmOrigin(), intent);
-        } catch {
-          /* The confirmed server result is still authoritative. */
-        }
-        onDeleted(result);
+        await runWebBrowserSessionChange(
+          accountId,
+          () => createWebAccountRealm(accountId).generated.terminateCurrentAccount({ path: {}, body: intent }),
+          (result) => {
+            // The account page owns the receipt even after leaving this route.
+            // runWebBrowserSessionChange already checked the initiating login.
+            if (result.operation_id !== intent.operation_id)
+              throw new Error(t('AccountSecurity.invalidReceipt'));
+            try {
+              clearAccountTerminationIntent(window.sessionStorage, webRealmOrigin(), intent);
+            } catch {
+              /* The confirmed server result is still authoritative. */
+            }
+            onDeleted(result);
+            return true;
+          },
+        );
       } catch (reason) {
-        if (!alive.current) return;
+        if (!current()) return;
         const code = extractNimiErrorFields(reason).reasonCode;
         if (code === 'AUTH_RECENT_LOGIN_REQUIRED') {
           setPage((old) => (old ? { ...old, recentAuthentication: false } : old));

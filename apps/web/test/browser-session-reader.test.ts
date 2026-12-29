@@ -130,6 +130,40 @@ test('definitive rejection closes the attempt, preserves its reason and stops fu
   assert.equal(calls, 1);
 });
 
+test('a transient HTTP response cannot trigger renewal or close a recoverable renewal attempt', async () => {
+  for (const status of [429, 503]) {
+    const failure = (reasonCode: string) => createNimiError({
+      reasonCode, source: 'realm', message: 'Unavailable', details: { status },
+    });
+    const unavailable = failure('AUTH_TOKEN_EXPIRED');
+    const failedRead = createBrowserSessionReader({
+      read: async () => ({ error: unavailable }),
+      renew: async () => assert.fail('No rotation on outage'),
+      exclusive: async () => assert.fail('No second read on outage'),
+    });
+    await assert.rejects(loadWebCurrentAccount(failedRead), reason => reason === unavailable);
+
+    for (const code of ['AUTH_SESSION_REVOKED', 'AUTH_INVALID_REFRESH_TOKEN']) {
+      const storage = renewalStorage();
+      const outage = failure(code);
+      const attempts: string[] = [];
+      const renewal = createBrowserSessionRenewal({
+        storage, key: 'origin', renew: async id => {
+          attempts.push(id);
+          if (attempts.length === 1) throw outage;
+        },
+      });
+      const read = createBrowserSessionReader({
+        read: async () => attempts.length === 2 ? { account: 'alice' } : { error: error('AUTH_REQUIRED') },
+        renew: renewal.renew, exclusive: direct,
+      });
+      await assert.rejects(read(), reason => reason === outage);
+      assert.equal(await read(), 'alice');
+      assert.equal(attempts[0], attempts[1]);
+    }
+  }
+});
+
 test('an in-flight retry uses only the remaining recovery time and releases single-flight on expiry', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-01-01T00:00:00Z') });
   const deadline = new AbortController();

@@ -9,6 +9,8 @@ import { createNimiError } from '@nimiplatform/sdk/types';
 import { NimiThemeProvider, TooltipProvider } from '@nimiplatform/kit/ui';
 import { AccountRoutes } from '../src/account-router.js';
 import { AccountManagementPage } from '../src/auth/account-management-page.js';
+import { getAccountTerminationIntent } from '../src/auth/account-terminal-state.js';
+import { readWebBrowserAccount, runWebBrowserSessionLogin, webRealmOrigin } from '../src/auth/browser-realm.js';
 import { initializeWebAccountI18n } from '../src/auth/i18n.js';
 import '../src/auth/account-partner.js';
 
@@ -70,7 +72,10 @@ async function click(label: string, scope: ParentNode = host) {
 }
 async function mount() {
   router = createMemoryRouter([{
-    element: <AccountRoutes />, children: [{ path: '/account/*', element: <AccountManagementPage /> }],
+    element: <AccountRoutes />, children: [
+      { path: '/account/*', element: <AccountManagementPage /> },
+      { path: '/login', element: <></> },
+    ],
   }], { initialEntries: ['/account'] });
   root = createRoot(host);
   await act(async () => root.render(
@@ -251,7 +256,7 @@ it.each([
   }
 });
 
-it('does not carry a blocked departure or a late write rejection into the next account', async () => {
+it.each(['bob', 'alice'])('does not carry a blocked departure or late rejection into a new login as %s', async next => {
   let rejectSave!: () => void;
   api.currentAccount.mockImplementation(async () => ({ id: api.accountId, handle: api.accountId, displayName: api.accountId }));
   api.accountFetch.mockImplementation(async (_url: string, init: RequestInit) => {
@@ -271,9 +276,323 @@ it('does not carry a blocked departure or a late write rejection into the next a
   await click('Save and leave', document);
   api.accountId = 'bob';
   await refreshPrimary();
+  expect(input().value).toBe('bob');
+  if (next === 'alice') {
+    api.accountId = 'alice';
+    await refreshPrimary();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), 'New draft');
+      input().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
   await act(async () => rejectSave());
   expect(router.state.location.pathname).toBe('/account/profile');
-  expect(input().value).toBe('bob');
+  expect(input().value).toBe(next === 'alice' ? 'New draft' : 'bob');
+});
+
+function browserSessionChange() {
+  const listeners = new Set<() => void>();
+  vi.stubGlobal('BroadcastChannel', class {
+    listener?: () => void;
+    postMessage() {}
+    set onmessage(listener: () => void) { this.listener = listener; listeners.add(listener); }
+    close() { if (this.listener) listeners.delete(this.listener); }
+  });
+  return () => act(async () => { for (const refresh of listeners) refresh(); });
+}
+
+async function signOut() {
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="home-shell-account-trigger"]')!.click());
+  await click('Sign out');
+}
+
+it('dismisses the old sign-out confirmation when a different account takes over the profile', async () => {
+  const changed = browserSessionChange();
+  api.currentAccount.mockImplementation(async () => ({ id: api.accountId, displayName: api.accountId }));
+  api.accountFetch.mockImplementation(async (_url: string, init: RequestInit) => init.method === 'PATCH'
+    ? Response.json({ message: 'PROFILE_MEDIA_NOT_FOUND' }, { status: 404 })
+    : Response.json({}));
+  await mount();
+  await act(async () => router.navigate('/account/profile'));
+  const name = () => host.querySelector<HTMLInputElement>('[data-testid="profile-edit-name"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name(), 'Private edit');
+    name().dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await click('Save changes');
+  expect(host.querySelector('[role="alert"]')).not.toBeNull();
+  expect(name().value).toBe('Private edit');
+  await signOut();
+  expect(document.body.textContent).toContain('Discard and sign out');
+  api.accountId = 'bob';
+  await changed();
+  expect(name().value).toBe('bob');
+  expect(document.body.textContent).not.toContain('Discard and sign out');
+  expect(api.accountFetch.mock.calls.some(([url]) => new URL(url).pathname === '/api/auth/logout')).toBe(false);
+});
+
+it.each([429, 503])('keeps the active draft and shows a failed logout on HTTP %i', async status => {
+  api.accountFetch.mockResolvedValueOnce(Response.json({
+    reasonCode: 'AUTH_SESSION_REVOKED', message: 'Please retry later',
+  }, { status }));
+  await mount();
+  await typeQuestion('keep this draft');
+  await signOut();
+  expect(host.textContent).toContain('Please retry later');
+  expect(question().value).toBe('keep this draft');
+});
+
+it.each([204, 409])('keeps a new draft after A → B → A when A’s old logout returns %i', async status => {
+  vi.stubGlobal('BroadcastChannel', undefined);
+  let finish!: () => void;
+  api.accountFetch.mockImplementationOnce(() => new Promise<Response>(resolve => {
+    finish = () => resolve(status === 204 ? new Response(null, { status })
+      : Response.json({ reasonCode: 'AUTH_ACCOUNT_CONTEXT_CHANGED' }, { status }));
+  }));
+  await mount();
+  await signOut();
+  expect(new URL(api.accountFetch.mock.calls[0]![0]).pathname).toBe('/api/auth/logout');
+  api.accountId = 'bob';
+  await refreshPrimary();
+  api.accountId = 'alice';
+  await refreshPrimary();
+  await typeQuestion('new draft');
+  await act(async () => finish());
+  expect(question().value).toBe('new draft');
+  expect(host.textContent).not.toContain('The signed-in account has changed');
+  api.accountFetch.mockResolvedValueOnce(Response.json({ message: 'Please retry later' }, { status: 503 }));
+  await signOut();
+  expect(host.textContent).toContain('Please retry later');
+});
+
+it.each(['same-account login', 'route change'])('applies a current-session revocation only to its login after a %s', async change => {
+  const changed = browserSessionChange();
+  const broadcast = vi.spyOn(BroadcastChannel.prototype, 'postMessage');
+  let finish!: () => void;
+  let newLogin = false;
+  api.accountFetch.mockImplementation(async (url: string) => {
+    if (new URL(url).pathname.endsWith('/revoke')) return new Promise<Response>(resolve => {
+      finish = () => resolve(Response.json({ currentRevoked: true, revokedCount: 1 }));
+    });
+    return Response.json({ nextCursor: null, recentAuthentication: true, items: newLogin ? [] : [
+      { id: 'old', current: true, createdAt: '2026-01-01T00:00:00Z', authenticatedAt: null },
+    ] });
+  });
+  await mount();
+  await act(async () => router.navigate('/account/sessions'));
+  await click('Sign out of this browser');
+  await click('Confirm sign out', document);
+  if (change === 'same-account login') {
+    newLogin = true;
+    await changed();
+    expect(document.body.textContent).not.toContain('Confirm sign out');
+    expect(host.textContent).not.toContain('This browser session');
+  } else {
+    await act(async () => router.navigate('/account/data'));
+  }
+  await act(async () => finish());
+  if (change === 'same-account login') {
+    expect(host.textContent).toContain('Active sessions');
+    expect(broadcast).not.toHaveBeenCalled();
+  } else {
+    expect(router.state.location.pathname).toBe('/login');
+    expect(broadcast).toHaveBeenCalledWith('changed');
+  }
+});
+
+it.each(['delete', 'data'])('serializes account deletion and shows its receipt on /account/%s before the next login', async route => {
+  const changed = browserSessionChange();
+  const events: string[] = [];
+  let tail = Promise.resolve();
+  vi.stubGlobal('navigator', { locks: {
+    request(key: string, work: () => Promise<void>) {
+      expect(key).toBe('nimi:browser-session:' + webRealmOrigin());
+      const next = tail.then(() => work());
+      tail = next;
+      return next;
+    },
+  } });
+  let finish!: () => void;
+  api.accountFetch.mockImplementation(async (url: string, init: RequestInit) => {
+    const path = new URL(url).pathname;
+    if (path === '/api/auth/account-terminal') {
+      const { operation_id } = JSON.parse(String(init.body));
+      events.push('deleting');
+      return new Promise<Response>(resolve => {
+        finish = () => {
+          events.push('deleted');
+          resolve(Response.json({ terminal: true, reason_code: 'ACCOUNT_DELETED', operation_id, deleted_at: '2026-10-30T00:00:00Z' }));
+        };
+      });
+    }
+    if (path === '/api/human/me') return Response.json({
+      id: api.accountId, handle: 'bob', displayName: 'Bob', createdAt: '2026-01-01T00:00:00Z', role: 'USER',
+    });
+    return Response.json({ items: [], recentAuthentication: true, nextCursor: null });
+  });
+  await mount();
+  await act(async () => router.navigate('/account/delete'));
+  await click('Review account deletion');
+  await act(async () => host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  await click('Permanently delete this account');
+  if (route === 'data') await act(async () => router.navigate('/account/data'));
+  const login = runWebBrowserSessionLogin(async () => {
+    events.push('login');
+    api.accountId = 'bob';
+  });
+  await Promise.resolve();
+  expect(events).toEqual(['deleting']);
+  await act(async () => { finish(); await login; });
+  expect(events).toEqual(['deleting', 'deleted', 'login']);
+  expect(host.textContent).toContain('Your account has been deleted');
+  await changed();
+  expect(host.textContent).not.toContain('Your account has been deleted');
+  if (route === 'delete') expect(host.textContent).toContain('Review account deletion');
+  expect(api.getMyPrimaryRuntime).toHaveBeenLastCalledWith('bob');
+});
+
+it.each([
+  ['security', 'AUTH_ACCOUNT_RESTRICTED', 'This account is restricted'],
+  ['security', 'anonymous', 'Your sign-in has expired'],
+  ['data', 'ACCOUNT_DELETED', 'This account is no longer available'],
+  ['data', 'different', 'The signed-in account has changed'],
+  ['data', 'anonymous', 'Your sign-in has expired'],
+  ['data', 'stale', 'Too many requests'],
+] as const)('withholds private %s data when its owner check is %s', async (page, reasonCode, message) => {
+  const download = vi.fn();
+  vi.stubGlobal('URL', class extends URL { static override createObjectURL = download; });
+  api.accountFetch.mockImplementation(async (url: string) => {
+    switch (new URL(url).pathname) {
+      case '/api/human/me/export': return Response.json({
+        format: 'nimi-account-text-export/v1', status: 'complete',
+        startedAt: '2026-10-31T00:00:00Z', completedAt: '2026-10-31T00:01:00Z',
+        profile: { accountId: 'alice', handle: 'alice', displayName: 'Alice', languages: [], tags: [], createdAt: '2026-01-01T00:00:00Z' },
+        settings: null, relationships: [], conversations: [], exclusions: [], sections: [],
+      });
+      case '/api/auth/me/2fa/prepare': return Response.json({ challengeId: 'setup', secret: 'sample', otpauthUri: 'sample' });
+      default: return Response.json({ items: [] });
+    }
+  });
+  await mount();
+  await act(async () => router.navigate('/account/' + page));
+  let finish!: () => void;
+  if (reasonCode === 'stale') api.currentAccount.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ id: 'alice' });
+  }));
+  else if (reasonCode === 'anonymous') api.currentAccount.mockResolvedValueOnce(null);
+  else if (reasonCode === 'different') api.currentAccount.mockResolvedValueOnce({ id: 'bob' });
+  else api.currentAccount.mockRejectedValueOnce(createNimiError({ source: 'realm', reasonCode, message: 'Unavailable' }));
+  await click(page === 'security' ? 'Set up two-factor authentication' : 'Download JSON');
+  if (reasonCode === 'stale') {
+    api.currentAccount.mockRejectedValueOnce(createNimiError({
+      source: 'realm', reasonCode: 'AUTH_RATE_LIMITED', message: 'Please retry', details: { status: 429 },
+    }));
+    await act(async () => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await act(async () => finish());
+  }
+  expect(host.textContent).toContain(message);
+  if (reasonCode !== 'stale') expect(host.querySelector('[data-testid="home-shell-account-trigger"]')).toBeNull();
+  expect(host.querySelector('.ac-secret')).toBeNull();
+  expect(download).not.toHaveBeenCalled();
+});
+
+it('ignores a previous login’s pending rejection when another tab signs into the same account', async () => {
+  const changed = browserSessionChange();
+  await mount();
+  let reject!: () => void;
+  api.getMyPrimaryRuntime.mockImplementationOnce(() => new Promise(resolve => {
+    reject = () => resolve(Response.json({ reasonCode: 'AUTH_SESSION_REVOKED' }, { status: 401 }));
+  }));
+  await refreshPrimary();
+  await changed();
+  await typeQuestion('new draft');
+  await act(async () => reject());
+  expect(question().value).toBe('new draft');
+});
+
+it('starts a fresh account read on a login change even while the previous read is pending', async () => {
+  const changed = browserSessionChange();
+  await mount();
+  await typeQuestion('private draft');
+  api.currentAccount.mockImplementation(readWebBrowserAccount);
+  let reject!: () => void;
+  api.accountFetch.mockImplementationOnce(() => new Promise(resolve => {
+    reject = () => resolve(Response.json({ reasonCode: 'AUTH_ACCOUNT_RESTRICTED' }, { status: 403 }));
+  })).mockResolvedValueOnce(Response.json({ reasonCode: 'AUTH_RATE_LIMITED' }, { status: 429 }));
+  await refreshPrimary();
+  await changed();
+  expect(api.accountFetch).toHaveBeenCalledTimes(2);
+  await act(async () => reject());
+  expect(question().value).toBe('private draft');
+});
+
+async function openManager() {
+  await mount();
+  await typeQuestion('private draft');
+  await act(async () => router.navigate('/account/runtime'));
+  await act(async () => vi.dynamicImportSettled());
+}
+
+it('leaves the account page on a restriction returned by the primary PC owner recheck', async () => {
+  await openManager();
+  api.currentAccount.mockRejectedValueOnce(createNimiError({
+    source: 'realm', reasonCode: 'AUTH_ACCOUNT_RESTRICTED', message: 'Restricted',
+  }));
+  await click('Connect to primary PC');
+  expect(host.querySelector('[data-manager-mode]')).toBeNull();
+  expect(host.textContent).toContain('This account is restricted');
+  expect(api.accountFetch).not.toHaveBeenCalled();
+});
+
+it.each([
+  [403, 'AUTH_ACCOUNT_RESTRICTED', 'This account is restricted'],
+  [401, 'AUTH_SESSION_REVOKED', 'Your sign-in has expired'],
+  [409, 'AUTH_ACCOUNT_CONTEXT_CHANGED', 'The signed-in account has changed'],
+  [401, 'ACCOUNT_DELETED', 'This account is no longer available'],
+  [429, 'AUTH_RATE_LIMITED', 'Too many requests'],
+  [503, 'RUNTIME_CLIENT_REGISTRY_UNAVAILABLE', 'temporarily unavailable'],
+  [503, 'AUTH_ACCOUNT_RESTRICTED', 'temporarily unavailable'],
+  [0, '', 'offline'],
+] as const)('routes the primary PC owner approval failure %s %s to the active login', async (status, reasonCode, hint) => {
+  await openManager();
+  api.accountFetch.mockImplementation(async (url: string) => {
+    if (new URL(url).pathname.endsWith('/authorize/owner')) {
+      if (!status) throw new TypeError('offline');
+      return Response.json({ reasonCode }, { status });
+    }
+    return Response.json({
+      clientId: 'manager', role: 'official_manager', kind: 'web', appId: 'nimi.manager',
+      appAccess: [], capabilityContractRefs: [], displayName: 'Manager', sourceRevision: 1,
+      origin: location.origin, redirectUri: new URL('/account/runtime', location.origin).href,
+    });
+  });
+  await click('Connect to primary PC');
+  expect(host.textContent).toContain(hint);
+  expect(api.connect).not.toHaveBeenCalled();
+  if (status === 503 || status === 429 || !status) {
+    await act(async () => router.navigate('/account'));
+    expect(question().value).toBe('private draft');
+  } else {
+    expect(host.querySelector('[data-manager-mode]')).toBeNull();
+    expect(host.textContent).toContain('Try again');
+  }
+});
+
+it.each(['match', 'other operation', 'other owner', 'other owner on focus'])('confirms deletion only for the recorded owner and operation (%s)', async scenario => {
+  await mount();
+  const owner = scenario.startsWith('other owner') ? 'bob' : 'alice';
+  const intent = getAccountTerminationIntent(sessionStorage, webRealmOrigin(), owner, () => 'deletion_operation_001');
+  const payload = {
+    reasonCode: 'ACCOUNT_DELETED', operation_id: scenario === 'other operation' ? 'deletion_operation_002' : intent.operation_id,
+    deleted_at: '2026-10-30T00:00:00Z',
+  };
+  if (scenario === 'other owner on focus') api.currentAccount.mockRejectedValueOnce(createNimiError({
+    source: 'realm', reasonCode: payload.reasonCode, message: 'Account deleted', details: { status: 401, payload },
+  }));
+  else api.getMyPrimaryRuntime.mockResolvedValueOnce(Response.json(payload, { status: 401 }));
+  await refreshPrimary();
+  expect(question()).toBeNull();
+  expect(host.textContent).toContain(scenario === 'match' ? 'Your account has been deleted' : 'This account is no longer available');
 });
 
 it('refreshes the current login before first authorization and ignores late reads after disconnect', async () => {
@@ -648,18 +967,13 @@ it('keeps the question and navigation usable when the source is unavailable', as
 });
 
 it('drops the connected account and its draft when a different login is confirmed in another tab', async () => {
-  const listeners = new Set<() => void>();
-  vi.stubGlobal('BroadcastChannel', class {
-    listener?: () => void;
-    set onmessage(listener: () => void) { this.listener = listener; listeners.add(listener); }
-    close() { if (this.listener) listeners.delete(this.listener); }
-  });
+  const changed = browserSessionChange();
   await mount();
   await typeQuestion('alice only');
   await click('Send');
   expect(host.textContent).toContain('Partners connected');
   api.accountId = 'bob';
-  await act(async () => { for (const refresh of listeners) refresh(); });
+  await changed();
   expect(api.close).toHaveBeenCalledOnce();
   expect(api.end).toHaveBeenCalledOnce();
   expect(question().value).toBe('');

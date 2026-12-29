@@ -3,7 +3,6 @@ import {
   loginNimiRealmAuthPassword,
   loginNimiRealmOAuth,
   requestNimiRealmEmailOtp,
-  isNimiRealmExpectedAnonymousSessionError,
   toNimiRealmAuthUserRecord,
   updateNimiRealmPassword,
   verifyNimiRealmEmailOtp,
@@ -13,7 +12,7 @@ import { ReasonCode, createNimiError } from '@nimiplatform/sdk/types';
 import type { WebAccountAuthAdapter } from '@nimiplatform/kit/auth';
 import { continueOauthNext } from './oauth-continuation.js';
 import { beginTikTokAccountLogin, getWebGoogleClientId } from './web-provider-link.js';
-import { BROWSER_SESSION_RESPONSE, runWebBrowserSessionLogin, createWebBrowserRealm, createWebAccountRealm, logoutWebBrowserSession, readWebBrowserAccount } from './browser-realm.js';
+import { BROWSER_SESSION_RESPONSE, runWebBrowserSessionLogin, createWebBrowserRealm, createWebAccountRealm, isWebSessionAnonymous, logoutWebBrowserSession, readWebBrowserAccount } from './browser-realm.js';
 
 function rejectBearerResponse(result: NimiRealmOAuthLoginResult): NimiRealmOAuthLoginResult {
   if (result.tokens != null) {
@@ -42,7 +41,7 @@ export async function loadWebCurrentAccount(
     }
     return user;
   } catch (error) {
-    if (isNimiRealmExpectedAnonymousSessionError(error)) {
+    if (isWebSessionAnonymous(error)) {
       return null;
     }
     throw error;

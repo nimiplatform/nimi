@@ -18,8 +18,8 @@ import {
 import type { RemoteRuntimeConnection, RemoteRuntimeConnectOptions } from '@nimiplatform/sdk/runtime/remote';
 import { RemoteSourceAccessState, RuntimeServiceMode, type GetRemoteAccessStateResponse } from '@nimiplatform/sdk/runtime/wire-types';
 import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
-import { createWebAccountRealm, createWebBrowserRealm, webRealmOrigin } from './browser-realm.js';
-import { loadWebCurrentAccount } from './web-account-adapter.js';
+import { captureWebAccount, createWebAccountRealm, webRealmOrigin } from './browser-realm.js';
+import { recheckWebAccount } from './account-terminal-state.js';
 import { accountCopyForLocale } from './account-center-copy.js';
 import { onAccountForeground } from './account-foreground.js';
 
@@ -32,7 +32,7 @@ export type ManagerState =
   | 'self-paused'
   | '';
 export type PrimarySnapshot = Awaited<
-  ReturnType<ReturnType<typeof createWebBrowserRealm>['generated']['getMyPrimaryRuntime']>
+  ReturnType<ReturnType<typeof createWebAccountRealm>['generated']['getMyPrimaryRuntime']>
 >;
 export type PrimaryPresence = 'unknown' | 'offline' | 'recently_online';
 
@@ -69,6 +69,7 @@ export async function authorizeRuntimeClientOwnerInline(
 ): Promise<OwnerAuthorizationResult> {
   const endpoint = `${runtimeClientConfirmationUrl(input.realmBaseUrl)}/owner`;
   const fetchFn = input.fetchImpl ?? fetch;
+  const { report } = captureWebAccount(input.expectedAccountId);
   const response = await fetchFn(endpoint, {
     method: 'POST',
     credentials: 'include',
@@ -95,17 +96,18 @@ export async function authorizeRuntimeClientOwnerInline(
   if (!response.ok) {
     const copy = accountCopyForLocale(input.zh ? 'zh' : 'en');
     const reason = extractNimiErrorFields(payload).reasonCode;
+    report({ reasonCode: reason, details: { status: response.status, payload } });
     if (response.status === 409) throw new Error(copy('changed'));
     if (response.status === 429) throw new Error(copy('tooManyRequests'));
     if (response.status === 401) throw new Error(copy('sessionExpired'));
+    if (response.status >= 500) {
+      throw new Error(input.zh ? '暂时无法确认连接，请稍后重试。' : 'Connection approval is temporarily unavailable. Try again later.');
+    }
     if (reason === 'AUTH_ACCOUNT_RESTRICTED') {
       throw new Error(input.zh ? '当前账号受限，无法管理主电脑。' : 'This account is restricted and can’t manage the primary PC.');
     }
     if (response.status === 403) {
       throw new Error(input.zh ? '请从 Nimi 网页端登录后确认。' : 'Sign in on Nimi Web to confirm this connection.');
-    }
-    if (response.status >= 500) {
-      throw new Error(input.zh ? '暂时无法确认连接，请稍后重试。' : 'Connection approval is temporarily unavailable. Try again later.');
     }
     throw new Error(input.zh ? '无法确认本次连接，请重新打开主电脑页面。' : 'Reopen the primary PC page to confirm this connection.');
   }
@@ -241,7 +243,6 @@ function useManagerController(accountId: string) {
         // A failed lookup does not replace a confirmed binding. The requesting
         // action still fails, while the independent partner session stays live.
         if (mounted.current && sequence === reading.current) {
-          if (extractNimiErrorFields(cause).reasonCode === 'AUTH_SESSION_REVOKED') forgetPrimary();
           if (primaryId.current === undefined) {
             setPrimaryStatus('error');
             setPrimaryError(cause instanceof Error ? cause.message : String(cause));
@@ -254,7 +255,7 @@ function useManagerController(accountId: string) {
   );
 
   async function verifyOwner() {
-    const current = await loadWebCurrentAccount();
+    const current = await recheckWebAccount(accountId);
     if (!mounted.current || current?.id !== accountId) {
       disconnect();
       const message = current === null
@@ -359,7 +360,7 @@ function useManagerController(accountId: string) {
     const redirectUri = new URL('/account/runtime', window.location.origin).href;
     const currentUserContext = () => (isCurrent() ? owner.current : null);
     if (!session.current?.active) {
-      const source = await createWebBrowserRealm().generated.getRuntimeClientSource({
+      const source = await createWebAccountRealm(accountId).generated.getRuntimeClientSource({
         path: { clientId: configuredClientId },
       });
       if (!isCurrent()) return;

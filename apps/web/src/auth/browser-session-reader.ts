@@ -1,4 +1,4 @@
-import { asNimiError, createNimiError, extractNimiErrorFields } from '@nimiplatform/sdk/types';
+import { asNimiError, createNimiError } from '@nimiplatform/sdk/types';
 
 const rejectedRefreshReasons = new Set(['AUTH_INVALID_REFRESH_TOKEN', 'AUTH_REFRESH_TOKEN_REVOKED',
   'AUTH_REFRESH_TOKEN_REPLAY_DETECTED', 'AUTH_TOKEN_EXPIRED', 'AUTH_SESSION_REVOKED',
@@ -6,6 +6,15 @@ const rejectedRefreshReasons = new Set(['AUTH_INVALID_REFRESH_TOKEN', 'AUTH_REFR
 
 const RECOVERY_WINDOW_MS = 60_000;
 const NETWORK_MARGIN_MS = 10_000;
+
+export function isTransientSessionStatus(status: unknown) {
+  return status === 429 || (typeof status === 'number' && status >= 500);
+}
+
+function sessionReason(error: unknown) {
+  const { reasonCode, details } = asNimiError(error);
+  return isTransientSessionStatus(details?.status) ? undefined : reasonCode;
+}
 
 function signInRequired() {
   return createNimiError({ reasonCode: 'AUTH_REQUIRED', source: 'sdk', message: 'Sign in again to continue.' });
@@ -58,11 +67,11 @@ export function createBrowserSessionRenewal(input: {
           closeAttempt();
           throw signInRequired();
         }
-        const { reasonCode } = asNimiError(error);
+        const reasonCode = sessionReason(error);
         if (reasonCode === 'AUTH_ACCOUNT_CONTEXT_CHANGED') {
           // No rotation took place. Don't discard another tab's uncertain attempt.
           if (startedHere) clearAttempt();
-        } else if (rejectedRefreshReasons.has(reasonCode) || reasonCode === 'ACCOUNT_DELETED') {
+        } else if (reasonCode && (rejectedRefreshReasons.has(reasonCode) || reasonCode === 'ACCOUNT_DELETED')) {
           closeAttempt();
         }
         throw error;
@@ -78,7 +87,7 @@ export function createBrowserSessionRenewal(input: {
 }
 
 function missingAccess(error: unknown): boolean {
-  const code = extractNimiErrorFields(error).reasonCode;
+  const code = sessionReason(error);
   return code === 'AUTH_REQUIRED' || code === 'AUTH_TOKEN_EXPIRED';
 }
 
@@ -109,7 +118,7 @@ export function createBrowserSessionReader<T>(input: {
         try {
           await input.renew();
         } catch (error) {
-          const code = extractNimiErrorFields(error).reasonCode;
+          const code = sessionReason(error);
           if (
             [
               'AUTH_INVALID_REFRESH_TOKEN',
