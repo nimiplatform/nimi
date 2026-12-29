@@ -149,8 +149,8 @@ func validateLocalAppWorldCreatorRequest(operation LocalAppOperation, request re
 		return invalid
 	}
 	if action == "replace" {
-		required = append(required, "baseContentHash")
-		allowed = append(allowed, "baseContentHash")
+		required = append(required, "baseContentHash", "baseContentRevision")
+		allowed = append(allowed, "baseContentHash", "baseContentRevision")
 	}
 	body, ok := validation.object(decoded, 0, allowed, required)
 	if !ok || !validation.origin(body["origin"], 1) {
@@ -162,7 +162,7 @@ func validateLocalAppWorldCreatorRequest(operation LocalAppOperation, request re
 	if visibility, exists := body["visibility"]; exists && !localAppPersonaWritableVisibility(visibility) {
 		return invalid
 	}
-	if action == "replace" && !localAppPersonaHash(body["baseContentHash"]) {
+	if action == "replace" && (!localAppPersonaHash(body["baseContentHash"]) || !nonnegativeInteger(body["baseContentRevision"])) {
 		return invalid
 	}
 	switch family {

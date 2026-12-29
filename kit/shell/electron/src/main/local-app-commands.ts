@@ -2679,7 +2679,16 @@ function invalidPayload(command: string, reason: string): NimiElectronShellHostE
 
 function validateWorldCreatorBodyInput(body: Readonly<Record<string, unknown>>, family: string, replace: boolean, command: string): void {
   const required = family === 'world-core' ? ['core', 'origin', 'lorebookDeclaration'] : family === 'world-character' ? ['profile', 'origin', 'lorebookDeclaration', 'worldEntityRef'] : ['core', 'origin', 'kind'];
-  assertAllowedKeys(body, [...required, 'id', ...(family === 'world-entity' ? [] : ['visibility']), ...(replace ? ['baseContentHash'] : [])], [...required, ...(replace ? ['baseContentHash'] : [])], command);
-  if (replace) requiredText(body.baseContentHash, 'baseContentHash', command, MAX_IDENTIFIER_LENGTH);
+  if (replace) required.push('baseContentHash', 'baseContentRevision');
+  const allowed = [...required, 'id', ...(family === 'world-entity' ? [] : ['visibility'])];
+  assertAllowedKeys(body, allowed, required, command);
+  if (replace) {
+    if (typeof body.baseContentHash !== 'string' || !/^[a-f0-9]{64}$/u.test(body.baseContentHash)) {
+      throw invalidPayload(command, 'baseContentHash is invalid');
+    }
+    if (!Number.isSafeInteger(body.baseContentRevision) || Number(body.baseContentRevision) < 0) {
+      throw invalidPayload(command, 'baseContentRevision is invalid');
+    }
+  }
   if (Buffer.byteLength(JSON.stringify(body), 'utf8') > 2 * 1024 * 1024) throw invalidPayload(command, 'world creator request is too large');
 }

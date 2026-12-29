@@ -343,9 +343,17 @@ function parseWorldCreatorProjection(value: unknown, command: string): JsonObjec
 
 function validateWorldCreatorBody(body: JsonObject, family: string, replace: boolean, command: string): void {
   const required = family === 'world-core' ? ['core', 'origin', 'lorebookDeclaration'] : family === 'world-character' ? ['profile', 'origin', 'lorebookDeclaration', 'worldEntityRef'] : ['core', 'origin', 'kind'];
-  const allowed = [...required, 'id', ...(family === 'world-entity' ? [] : ['visibility']), ...(replace ? ['baseContentHash'] : [])];
-  assertAllowedInputKeys(body, allowed, [...required, ...(replace ? ['baseContentHash'] : [])], command);
-  if (replace) requiredText(body.baseContentHash, 'baseContentHash', command, MAX_IDENTIFIER_LENGTH);
+  if (replace) required.push('baseContentHash', 'baseContentRevision');
+  const allowed = [...required, 'id', ...(family === 'world-entity' ? [] : ['visibility'])];
+  assertAllowedInputKeys(body, allowed, required, command);
+  if (replace) {
+    if (typeof body.baseContentHash !== 'string' || !/^[a-f0-9]{64}$/u.test(body.baseContentHash)) {
+      throw invalidInput(command, 'baseContentHash is invalid');
+    }
+    if (!Number.isSafeInteger(body.baseContentRevision) || Number(body.baseContentRevision) < 0) {
+      throw invalidInput(command, 'baseContentRevision is invalid');
+    }
+  }
   validateStorageJsonValue(body, command);
   if (new TextEncoder().encode(JSON.stringify(body)).byteLength > MAX_WORLD_CORE_REQUEST_BYTES) throw invalidInput(command, 'request is too large');
 }

@@ -5,7 +5,7 @@ import { createNimiLocalAppWorldCreatorClient, type NimiLocalAppWorldCreatorShel
 const hash = 'a'.repeat(64);
 function world() {
   return {
-    id: 'world-1', creatorId: 'creator-1', schemaVersion: '1', contentRevision: 1,
+    id: 'world-1', creatorId: 'creator-1', schemaVersion: '1', contentRevision: 0,
     contentHash: hash, origin: { kind: 'manual' }, visibility: 'private',
     lorebookDeclaration: { identityBaseSetting: 'Bearer abcdefgh.abcdefgh.abcdefgh is a fictional password.', rolePlacements: [], worldRules: [] },
     core: { identity: { name: 'Harbor' }, presentation: {}, ontology: {}, timeModel: {}, timeline: {}, entities: [], relationships: [], systems: [], scenes: [], assets: {}, authoring: {} },
@@ -40,12 +40,13 @@ test('creation eligibility accepts only the Realm boolean and never derives perm
 
 test('world replacement forwards the CAS request intact and preserves source prose', async () => {
   const record = world();
-  const input = { core: record.core, lorebookDeclaration: record.lorebookDeclaration, origin: { kind: 'manual' }, baseContentHash: hash };
+  const input = { core: record.core, lorebookDeclaration: record.lorebookDeclaration, origin: { kind: 'manual' }, baseContentHash: record.contentHash, baseContentRevision: record.contentRevision };
   const calls: unknown[] = [];
   const client = createNimiLocalAppWorldCreatorClient(shell({ replace: async (...args) => { calls.push(args); return record; } }));
   assert.deepEqual(await client.replace('world-1', input as never), record);
   assert.deepEqual(calls, [['world-1', input]]);
-  for (const body of [{ ...input, id: 'another-world' }, { ...input, baseContentHash: '' }, { ...input, accountId: 'creator-1' }]) {
+  for (const body of [{ ...input, id: 'another-world' }, { ...input, baseContentHash: '' },
+    ...[undefined, -1, 0.5, '0'].map(baseContentRevision => ({ ...input, baseContentRevision })), { ...input, accountId: 'creator-1' }]) {
     await assert.rejects(() => client.replace('world-1', body as never));
   }
   assert.equal(calls.length, 1);
@@ -77,8 +78,11 @@ test('list queries are bounded and a foreign-world row rejects the entire respon
   await assert.rejects(() => client.listCharacters('world-1'));
 });
 
-test('identity mismatches and credential-bearing frames are rejected', async () => {
-  for (const value of [{ ...world(), id: 'world-2' }, { ...world(), accessToken: 'secret' }]) {
+test('identity mismatches, unusable versions and credential-bearing frames are rejected', async () => {
+  for (const value of [
+    { ...world(), id: 'world-2' }, { ...world(), accessToken: 'secret' },
+    { ...world(), contentHash: 'invalid' }, { ...world(), contentRevision: -1 },
+  ]) {
     await assert.rejects(() => createNimiLocalAppWorldCreatorClient(shell({ get: async () => value })).get('world-1'));
   }
 });

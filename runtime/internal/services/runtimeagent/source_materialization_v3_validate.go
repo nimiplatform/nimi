@@ -212,7 +212,24 @@ func validateSourceMaterializationWorldRecordV3(value sourceMaterializationWorld
 	}
 	// The generated packet closure checks object keys. Check the values of
 	// these optional sections before the snapshot decoder maps null to nil.
-	if visual := value.Core.member("presentation").member("visualIdentity"); visual.Present {
+	presentation := value.Core.member("presentation")
+	for _, field := range []string{"iconResourceRef", "bannerResourceRef", "heroResourceRef"} {
+		ref := presentation.member(field)
+		if !ref.Present {
+			continue
+		}
+		declared := false
+		for _, item := range value.Core.member("assets").member("resourceRefs").Array {
+			if item.member("refId").String == ref.String {
+				declared = true
+				break
+			}
+		}
+		if ref.Kind != sourceMaterializationJSONString || strings.TrimSpace(ref.String) == "" || !declared {
+			return sourceMaterializationV3Error(sourceMaterializationFailurePacketContractV3, "world presentation.%s must select a declared resource", field)
+		}
+	}
+	if visual := presentation.member("visualIdentity"); visual.Present {
 		for _, field := range []string{"artMedium", "materialArchitecture", "lightingAtmosphere", "sonicMood"} {
 			text := visual.member(field)
 			if field == "sonicMood" && !text.Present {

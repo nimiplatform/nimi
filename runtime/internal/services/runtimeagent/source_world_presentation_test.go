@@ -88,11 +88,49 @@ func TestWorldSceneSpatialAndVisualIdentitySurvivePacketAndPartition(t *testing.
 	}
 }
 
+func TestWorldHeroSelectionMatchesForgeComponent(t *testing.T) {
+	vector := loadSourceMaterializationReferenceVectorV3(t, "world-character")
+	value, err := decodeSourceMaterializationJSON(vector.Packet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := value.(map[string]any)["semanticPayload"].(map[string]any)
+	ctx := payload["materializationContext"].(map[string]any)
+	world := ctx["owningWorld"].(map[string]any)
+	core := world["core"].(map[string]any)
+	presentation := core["presentation"].(map[string]any)
+	presentation["heroResourceRef"] = "hero-record"
+	core["assets"] = map[string]any{
+		"resourceRefs": []any{map[string]any{"kind": "hero", "refId": "hero-record"}},
+		"intents":      []any{},
+	}
+	hash, err := sourceMaterializationComponentContentHashV3("worldCore", world)
+	if err != nil || hash != "3cfca970c1605dbfb485ec007cdcdc2a14daebca8f296bf26345a9ff6445c0ff" {
+		t.Fatalf("world hero component hash %s, error %v", hash, err)
+	}
+	for _, ref := range []string{"hero-record", "missing"} {
+		presentation["heroResourceRef"] = ref
+		wire, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		packet, err := decodeSourceMaterializationPacketStreamV3(bytes.NewReader(wire), int64(len(wire)), vector.Expectation.PublishedLimits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = validateSourceMaterializationWorldRecordV3(packet.SemanticPayload.MaterializationContext.OwningWorld)
+		if (err == nil) != (ref == "hero-record") {
+			t.Fatalf("unexpected result for world hero %q: %v", ref, err)
+		}
+	}
+}
+
 func TestWorldHeroResourceSurvivesTypedSnapshotAndPartition(t *testing.T) {
 	snapshot := agentTurnContextTestSnapshot(t, "worldCharacter")
 	core := snapshot.Semantic.OwningWorld.Core.interfaceValue().(map[string]any)
 	const hero = "resource-world-hero"
 	core["presentation"] = map[string]any{"heroResourceRef": hero}
+	core["assets"] = map[string]any{"resourceRefs": []any{map[string]any{"kind": "hero", "refId": hero}}, "intents": []any{}}
 	raw, err := canonicalizeSourceMaterializationRealmV3(core)
 	if err != nil {
 		t.Fatal(err)

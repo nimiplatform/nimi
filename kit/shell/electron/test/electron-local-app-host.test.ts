@@ -863,7 +863,7 @@ describe('Electron protected local-app host', () => {
     });
     const body = { core: world.core, lorebookDeclaration: {}, origin: { kind: 'manual' } };
     const calls = [() => host.realmWorldCoreList(), () => host.realmWorldCoreGet({ worldId: 'world-1' }),
-      () => host.realmWorldCoreCreate(body), () => host.realmWorldCoreReplace({ worldId: 'world-1', body: { ...body, baseContentHash: 'a'.repeat(64) } })];
+      () => host.realmWorldCoreCreate(body), () => host.realmWorldCoreReplace({ worldId: 'world-1', body: { ...body, baseContentHash: 'a'.repeat(64), baseContentRevision: 0 } })];
     for (const call of calls) {
       const result = await call();
       expect(Array.isArray(result) ? result[0] : result).toEqual(world);

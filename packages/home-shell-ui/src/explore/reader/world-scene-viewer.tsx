@@ -9,6 +9,7 @@ import { ExploreLink, type ExploreTarget } from '../presentation.js';
 
 type SceneImage = {
   id: string;
+  kind?: string;
   delivery?: MediaDeliveryDto | null;
   externalUrl?: string | null;
   mimeType?: string | null;
@@ -59,12 +60,13 @@ function isEditableEventTarget(target: EventTarget | null): boolean {
   return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT';
 }
 
-function sceneMediaAssetKeys(asset: SceneImage): string[] {
-  return [
-    asset.delivery?.resourceId?.trim() ?? '',
-    asset.id.trim(),
-    asset.externalUrl?.trim() ?? '',
-  ].filter(Boolean);
+function sceneImageKeys(asset: SceneImage): string[] {
+  return [asset.id, asset.delivery?.resourceId, asset.externalUrl]
+    .map(key => key?.trim() ?? '').filter(Boolean);
+}
+
+function isSceneImage(asset: SceneImage): boolean {
+  return (!asset.mimeType || asset.mimeType.startsWith('image/')) && Boolean(asset.delivery || asset.externalUrl);
 }
 
 export function selectDistinctSceneImageMedia(
@@ -72,28 +74,19 @@ export function selectDistinctSceneImageMedia(
   scenes: readonly WorldScene[],
   sharedMediaKeys?: ReadonlySet<string>,
 ): SceneImage[] {
-  const keySceneCounts = new Map<string, number>();
-  for (const item of scenes) {
-    const keysInScene = new Set<string>();
-    for (const asset of item.media) {
-      if (asset.mimeType && !asset.mimeType.startsWith('image/')) continue;
-      if (!asset.delivery && !asset.externalUrl) continue;
-      for (const key of sceneMediaAssetKeys(asset)) keysInScene.add(key);
-    }
-    for (const key of keysInScene) {
-      keySceneCounts.set(key, (keySceneCounts.get(key) ?? 0) + 1);
+  const otherKeys = new Set<string>();
+  for (const other of scenes) {
+    if (other.id === scene.id) continue;
+    for (const asset of other.media) {
+      if (isSceneImage(asset)) for (const key of sceneImageKeys(asset)) otherKeys.add(key);
     }
   }
-
   return scene.media.filter((asset) => {
-    if (asset.mimeType && !asset.mimeType.startsWith('image/')) return false;
-    if (!asset.delivery && !asset.externalUrl) return false;
-    const keys = sceneMediaAssetKeys(asset);
-    if (keys.length === 0) return false;
-    // Skip world-level banner/highlight imagery or fallback artwork repeated across scenes.
-    if (sharedMediaKeys && keys.some((key) => sharedMediaKeys.has(key))) return false;
-    if (scenes.length > 1 && keys.some((key) => (keySceneCounts.get(key) ?? 0) > 1)) return false;
-    return true;
+    if (!isSceneImage(asset)) return false;
+    // An explicitly placed scene image can also appear in another scene or the world gallery.
+    if (asset.kind === 'scene') return true;
+    const keys = sceneImageKeys(asset);
+    return keys.length > 0 && !keys.some(key => sharedMediaKeys?.has(key) || otherKeys.has(key));
   });
 }
 

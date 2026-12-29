@@ -369,7 +369,7 @@ test('single-scene worlds open the reader card without redundant prev/next contr
   }
 });
 
-test('selectDistinctSceneImageMedia hides world-shared and cross-scene duplicate artwork while keeping scene-specific images', async () => {
+test('scene gallery preserves explicit shared art and suppresses repeated fallback highlights', async () => {
   const { selectDistinctSceneImageMedia } = await import('@nimiplatform/home-shell-ui/world-reader');
   const worldHeroAsset = {
     id: 'asset-hero',
@@ -390,19 +390,24 @@ test('selectDistinctSceneImageMedia hides world-shared and cross-scene duplicate
     externalUrl: 'https://example.test/forensic-room.png',
   } as WorldSceneItem['media'][number];
 
+  const shared = { ...worldHeroAsset, id: 'explicit', kind: 'scene' as const };
   const scenes: WorldSceneItem[] = [
-    { ...sampleScenes[0]!, media: [worldHeroAsset, repeatedFallbackAsset, sceneSpecificAsset] },
-    { ...sampleScenes[1]!, media: [worldHeroAsset, repeatedFallbackAsset] },
+    { ...sampleScenes[0]!, media: [worldHeroAsset, shared, repeatedFallbackAsset, sceneSpecificAsset] },
+    { ...sampleScenes[1]!, media: [
+      { ...worldHeroAsset, id: 'local-hero' },
+      { ...repeatedFallbackAsset, id: 'another-fallback' },
+      shared,
+    ] },
   ];
-  const sharedWorldKeys = new Set(['asset-hero', 'https://example.test/world-hero.png']);
+  const sharedWorldKeys = new Set(['explicit', 'asset-hero', 'https://example.test/world-hero.png']);
 
   assert.deepEqual(
     selectDistinctSceneImageMedia(scenes[0]!, scenes, sharedWorldKeys).map((item) => item.id),
-    ['asset-scene-only'],
+    ['explicit', 'asset-scene-only'],
   );
   assert.deepEqual(
     selectDistinctSceneImageMedia(scenes[1]!, scenes, sharedWorldKeys).map((item) => item.id),
-    [],
+    ['explicit'],
   );
 });
 

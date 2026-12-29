@@ -108,7 +108,7 @@ func (validation *worldCoreDTOValidation) worldCore(value any, depth int) bool {
 		[]string{"id", "schemaVersion", "contentRevision", "contentHash", "origin", "visibility", "lorebookDeclaration", "core", "createdAt", "updatedAt", "creatorId"},
 		[]string{"id", "schemaVersion", "contentRevision", "contentHash", "origin", "visibility", "lorebookDeclaration", "core", "createdAt", "updatedAt"})
 	if !ok || !text(object["id"], true, 512) || !text(object["schemaVersion"], true, 128) ||
-		!number(object["contentRevision"]) || !text(object["contentHash"], true, 512) ||
+		!nonnegativeInteger(object["contentRevision"]) || !localAppPersonaHash(object["contentHash"]) ||
 		!oneOfText(object["visibility"], "private", "unlisted", "public", "system") ||
 		!timestamp(object["createdAt"]) || !timestamp(object["updatedAt"]) {
 		return false

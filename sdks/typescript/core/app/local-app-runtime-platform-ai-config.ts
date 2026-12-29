@@ -296,8 +296,17 @@ export function validateOptionsQuery(query: NimiAIConfigOptionsQuery): void {
 
 export function projectAppAIConfigSnapshot(value: unknown): NimiAIConfigSnapshot {
   const snapshot = asRecord(value);
-  assertExactProjectionKeys(snapshot, ['config', 'revision', 'effectiveSelections', ...(['record','records'].filter(k=>snapshot && Object.hasOwn(snapshot,k)))], 'App AIConfig snapshot');
+  const optional = ['record', 'records', 'allowedRoutes'].filter(key => snapshot && Object.hasOwn(snapshot, key));
+  assertExactProjectionKeys(snapshot, ['config', 'revision', 'effectiveSelections', ...optional], 'App AIConfig snapshot');
   assertSafeProjection(snapshot);
+  let allowedRoutes: NimiAIConfigSnapshot['allowedRoutes'];
+  if (Object.hasOwn(snapshot, 'allowedRoutes')) {
+    const routes = snapshot.allowedRoutes;
+    if (!Array.isArray(routes) || !routes.every(route => route === 'local' || route === 'cloud' || route === 'external')) {
+      localAppProjectionError('App AIConfig allowed routes');
+    }
+    allowedRoutes = Object.freeze([...routes]);
+  }
   const config = snapshot.config === null ? null : projectAppAIConfig(snapshot.config);
   const revision = requireProjectionRevision(snapshot.revision);
   if (!Array.isArray(snapshot.effectiveSelections) || snapshot.effectiveSelections.length > 128) localAppProjectionError('App AIConfig effective selections');
@@ -306,6 +315,7 @@ export function projectAppAIConfigSnapshot(value: unknown): NimiAIConfigSnapshot
     config,
     revision,
     effectiveSelections: Object.freeze(effectiveSelections),
+    ...(allowedRoutes === undefined ? {} : { allowedRoutes }),
     ...(snapshot.record===undefined?{}:{record:validateAIConfigRecord(snapshot.record)}),
     ...(snapshot.records===undefined?{}:{records:Array.isArray(snapshot.records)?snapshot.records.map(validateAIConfigRecord):localAppProjectionError('invalid AIConfig records')}),
   }) as NimiAIConfigSnapshot;

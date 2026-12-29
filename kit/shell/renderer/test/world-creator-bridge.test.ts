@@ -14,7 +14,7 @@ it('preserves dynamic world content through all four methods and rejects authori
   const api = createNimiLocalAppStandardShellSurface().realm.worldCore;
   const body = { core: world.core, lorebookDeclaration: {}, origin: { kind: 'manual' } };
   const calls = [() => api.list(), () => api.get('world-1'), () => api.create(body),
-    () => api.replace('world-1', { ...body, baseContentHash: 'a'.repeat(64) })];
+    () => api.replace('world-1', { ...body, baseContentHash: 'a'.repeat(64), baseContentRevision: 0 })];
   for (const call of calls) {
     const result = await call();
     expect(Array.isArray(result) ? result[0] : result).toEqual(world);
@@ -40,7 +40,7 @@ it('routes every world creator renderer method through its exact Electron comman
   };
   const api = createNimiLocalAppStandardShellSurface().realm.worldCore;
   const origin = { kind: 'manual' };
-  const worldBody = { core: {}, lorebookDeclaration: {}, origin, baseContentHash: 'a'.repeat(64) };
+  const worldBody = { core: {}, lorebookDeclaration: {}, origin, baseContentHash: 'a'.repeat(64), baseContentRevision: 0 };
   const characterBody = { profile: {}, lorebookDeclaration: {}, origin, worldEntityRef: { kind: 'worldEntity', worldId: 'world-1', entityId: 'entity-1' } };
   const entityBody = { core: {}, kind: 'person', origin };
   expect(await api.getCreationEligibility()).toEqual({ canCreateWorld: false });
@@ -49,7 +49,7 @@ it('routes every world creator renderer method through its exact Electron comman
   await api.listCharacters('world-1', { take: 20, afterId: 'previous', visibility: 'private' });
   await api.getCharacter('character-1');
   await api.createCharacter('world-1', characterBody);
-  await api.replaceCharacter('character-1', { ...characterBody, baseContentHash: 'b'.repeat(64) });
+  await api.replaceCharacter('character-1', { ...characterBody, baseContentHash: 'b'.repeat(64), baseContentRevision: 0 });
   await api.listEntities('world-1', { kind: 'person' });
   await api.getEntity('entity-1');
   await api.createEntity('world-1', entityBody);
@@ -62,7 +62,7 @@ it('routes every world creator renderer method through its exact Electron comman
     { name: methods[3], payload: { worldId: 'world-1', take: 20, afterId: 'previous', visibility: 'private' } },
     { name: methods[4], payload: { characterId: 'character-1' } },
     { name: methods[5], payload: { worldId: 'world-1', body: characterBody } },
-    { name: methods[6], payload: { characterId: 'character-1', body: { ...characterBody, baseContentHash: 'b'.repeat(64) } } },
+    { name: methods[6], payload: { characterId: 'character-1', body: { ...characterBody, baseContentHash: 'b'.repeat(64), baseContentRevision: 0 } } },
     { name: methods[7], payload: { worldId: 'world-1', kind: 'person' } },
     { name: methods[8], payload: { entityId: 'entity-1' } },
     { name: methods[9], payload: { worldId: 'world-1', body: entityBody } },
@@ -73,6 +73,13 @@ it('routes every world creator renderer method through its exact Electron comman
     await expect(dispatchElectronLocalAppCommand({ host, command: 'nimi.shell.localApp.realmWorldCreationEligibilityGet', payload })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
   }
   expect(() => api.listCharacters('world-1', { take: 501 })).toThrow();
+  for (const baseContentRevision of [undefined, '0', -1, 1.5]) {
+    const body = { ...worldBody, baseContentRevision };
+    expect(() => api.replace('world-1', body)).toThrow();
+    await expect(dispatchElectronLocalAppCommand({
+      host, command: 'nimi.shell.localApp.realmWorldCoreReplace', payload: { worldId: 'world-1', body },
+    })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
+  }
   expect(calls).toHaveLength(12);
 });
 

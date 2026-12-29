@@ -69,11 +69,11 @@ const calls = [
 
   ['localAppRealmWorldCreationEligibilityGet'],
   ['localAppRealmWorldCoreGet', { worldId: 'world-1' }],
-  ['localAppRealmWorldCoreReplace', { worldId: 'world-1', body: { baseContentHash: 'a'.repeat(64), core: {}, lorebookDeclaration: {}, origin: { kind: 'manual' } } }],
+  ['localAppRealmWorldCoreReplace', { worldId: 'world-1', body: { baseContentHash: 'a'.repeat(64), baseContentRevision: 0, core: {}, lorebookDeclaration: {}, origin: { kind: 'manual' } } }],
   ['localAppRealmWorldCharacterList', { worldId: 'world-1', take: 10 }],
   ['localAppRealmWorldCharacterGet', { characterId: 'character-1' }],
   ['localAppRealmWorldCharacterCreate', { worldId: 'world-1', body: { profile: {}, lorebookDeclaration: {}, origin: { kind: 'manual' }, worldEntityRef: { kind: 'worldEntity', worldId: 'world-1', entityId: 'entity-1' } } }],
-  ['localAppRealmWorldCharacterReplace', { characterId: 'character-1', body: { baseContentHash: 'a'.repeat(64), profile: {}, lorebookDeclaration: {}, origin: { kind: 'manual' }, worldEntityRef: { kind: 'worldEntity', worldId: 'world-1', entityId: 'entity-1' } } }],
+  ['localAppRealmWorldCharacterReplace', { characterId: 'character-1', body: { baseContentHash: 'a'.repeat(64), baseContentRevision: 0, profile: {}, lorebookDeclaration: {}, origin: { kind: 'manual' }, worldEntityRef: { kind: 'worldEntity', worldId: 'world-1', entityId: 'entity-1' } } }],
   ['localAppRealmWorldEntityList', { worldId: 'world-1', kind: 'person' }],
   ['localAppRealmWorldEntityGet', { entityId: 'entity-1' }],
   ['localAppRealmWorldEntityCreate', { worldId: 'world-1', body: { core: {}, kind: 'person', origin: { kind: 'manual' } } }],

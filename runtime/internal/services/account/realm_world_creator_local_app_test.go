@@ -47,10 +47,11 @@ func TestWorldCreatorBrokerRoutesAndCanonicalProjection(t *testing.T) {
 	delete(characterInput, "worldId")
 	characterInput["origin"] = map[string]any{"kind": "manual"}
 	characterInput["worldEntityRef"] = character["worldEntityRef"]
-	worldInput := map[string]any{"core": world["core"], "origin": world["origin"], "lorebookDeclaration": world["lorebookDeclaration"], "baseContentHash": strings.Repeat("a", 64)}
+	worldInput := map[string]any{"core": world["core"], "origin": world["origin"], "lorebookDeclaration": world["lorebookDeclaration"], "baseContentHash": world["contentHash"], "baseContentRevision": world["contentRevision"]}
 	worldCreate := map[string]any{"id": "world-1", "core": world["core"], "origin": world["origin"], "lorebookDeclaration": world["lorebookDeclaration"]}
 	characterReplace := worldCreatorTestRecord(t, worldCreatorTestJSON(t, characterInput))
-	characterReplace["baseContentHash"] = strings.Repeat("a", 64)
+	characterReplace["baseContentHash"] = character["contentHash"]
+	characterReplace["baseContentRevision"] = character["contentRevision"]
 	for _, tc := range []struct {
 		name   string
 		op     LocalAppOperation

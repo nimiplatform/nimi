@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { projectAppAIConfigSnapshot } from '../app/local-app-runtime-platform-ai-config.js';
 
 import {
   createNimiAppAIConfigClient,
@@ -325,9 +326,17 @@ test('App config projects the requested slot policy before its first write', asy
     async overwriteAppAIConfig() { throw new Error('unused'); },
     async listAppAIConfigOptions() { throw new Error('unused'); },
   } });
-  assert.deepEqual((await client.get({ slotId: 'main' })).allowedRoutes, ['local', 'cloud', 'external']);
-  assert.deepEqual((await client.get({ slotId: 'private' })).allowedRoutes, ['local']);
-  assert.deepEqual((await client.get({ slotId: 'unknown' })).allowedRoutes, []);
+  for (const [slotId, routes] of Object.entries({
+    main: ['local', 'cloud', 'external'], private: ['local'], unknown: [],
+  })) {
+    const snapshot = await client.get({ slotId });
+    assert.deepEqual(snapshot.allowedRoutes, routes);
+    assert.deepEqual(projectAppAIConfigSnapshot(snapshot), snapshot);
+  }
+  const snapshot = await client.get({ slotId: 'private' });
+  for (const invalid of [{ allowedRoutes: 'local' }, { allowedRoutes: ['invalid'] }, { unexpected: true }]) {
+    assert.throws(() => projectAppAIConfigSnapshot({ ...snapshot, ...invalid }), { reasonCode: 'SDK_LOCAL_APP_PROJECTION_INVALID' });
+  }
 });
 
 test('text replay format crosses real protobuf serialization and remains fail-closed', async () => {

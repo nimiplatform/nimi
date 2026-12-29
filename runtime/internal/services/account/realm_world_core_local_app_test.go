@@ -216,7 +216,7 @@ func TestLocalAppWorldCoreFailureProjectionDropsRawOwnerDetail(t *testing.T) {
 
 func validLocalAppWorldCoreJSON(id string) string {
 	return `{
-		"id":"` + id + `","schemaVersion":"1","contentRevision":1,"contentHash":"hash",
+		"id":"` + id + `","schemaVersion":"1","contentRevision":0,"contentHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 		"origin":{"kind":"manual"},"visibility":"private","creatorId":"account-1",
 		"lorebookDeclaration":{"identityBaseSetting":"A test world.","rolePlacements":[],"worldRules":[]},
 		"core":{

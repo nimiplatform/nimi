@@ -190,10 +190,12 @@ function entityRef(value: unknown, output = false): Record<string, unknown> {
 }
 function validateCreatorWrite(value: unknown, family: CreatorFamily, replace: boolean, id?: string): void {
   const required = family === 'world' ? ['core', 'lorebookDeclaration', 'origin'] : family === 'character' ? ['profile', 'worldEntityRef', 'lorebookDeclaration', 'origin'] : ['core', 'kind', 'origin'];
-  const allowed = [...required, 'id', ...(family === 'entity' ? [] : ['visibility']), ...(replace ? ['baseContentHash'] : [])];
-  const record = closedRecord(value, allowed, [...required, ...(replace ? ['baseContentHash'] : [])], 'world creator write');
+  if (replace) required.push('baseContentHash', 'baseContentRevision');
+  const allowed = [...required, 'id', ...(family === 'entity' ? [] : ['visibility'])];
+  const record = closedRecord(value, allowed, required, 'world creator write');
   if (record.id !== undefined) { creatorId(record.id, 'id'); if (replace && record.id !== id) invalidInput('immutable id'); }
   if (replace && (typeof record.baseContentHash !== 'string' || !/^[a-f0-9]{64}$/.test(record.baseContentHash))) invalidInput('baseContentHash');
+  if (replace && (!Number.isSafeInteger(record.baseContentRevision) || Number(record.baseContentRevision) < 0)) invalidInput('baseContentRevision');
   if (record.visibility !== undefined && !['private', 'unlisted', 'public'].includes(String(record.visibility))) invalidInput('visibility');
   const origin = closedRecord(record.origin, ['kind', 'parentCharacterId', 'parentWorldId', 'sourceContentHash', 'sourceId', 'sourceVersion'], ['kind'], 'origin');
   if (!['manual', 'forge', 'worldCharacterDerivation', 'import', 'system'].includes(String(origin.kind))) invalidInput('origin.kind');
@@ -211,12 +213,15 @@ function creatorResult(value: unknown, family: CreatorFamily, id?: string, world
   const specific = family === 'world' ? ['core', 'visibility', 'lorebookDeclaration'] : family === 'character' ? ['worldId', 'creatorId', 'worldEntityRef', 'visibility', 'lorebookDeclaration', 'profile', 'validity', 'materializationReadiness', 'sourceHash'] : family === 'entity' ? ['worldId', 'kind', 'core'] : ['worldId', 'sourceEntityId', 'targetEntityId', 'type', 'core'];
   const keys = [...common, ...specific];
   const record = closedRecord(value, family === 'world' ? [...keys, 'creatorId'] : keys, keys, family, true);
-  for (const field of ['id', 'schemaVersion', 'contentHash', 'createdAt', 'updatedAt', ...(family === 'world' ? [] : ['worldId'])]) {
+  for (const field of ['id', 'schemaVersion', 'createdAt', 'updatedAt', ...(family === 'world' ? [] : ['worldId'])]) {
     if (typeof record[field] !== 'string' || !(record[field] as string).trim()) localAppProjectionError(`${family}.${field}`);
   }
   if (id !== undefined && record.id !== id) localAppProjectionError(`${family} identity mismatch`);
   if (worldId !== undefined && record.worldId !== worldId) localAppProjectionError(`${family} parent mismatch`);
-  if (!Number.isSafeInteger(record.contentRevision) || Number(record.contentRevision) < 1 || !asRecord(record.origin)) localAppProjectionError(`${family} metadata`);
+  if (typeof record.contentHash !== 'string' || !/^[a-f0-9]{64}$/u.test(record.contentHash)
+    || !Number.isSafeInteger(record.contentRevision) || Number(record.contentRevision) < 0 || !asRecord(record.origin)) {
+    localAppProjectionError(`${family} metadata`);
+  }
   if (family === 'world' || family === 'character') {
     if (!['private', 'unlisted', 'public', 'system'].includes(String(record.visibility)) || (record.lorebookDeclaration !== null && !asRecord(record.lorebookDeclaration))) localAppProjectionError(`${family} declaration`);
   }
