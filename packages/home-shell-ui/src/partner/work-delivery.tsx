@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { workAttachmentNames } from '@nimiplatform/kit/core/app-asset-media';
+import { APP_CONVERSATION_ENTRY_COPY, ChatMarkdownRenderer } from '@nimiplatform/kit/features/chat/ui';
 import { Download, ExternalLink, GitFork } from 'lucide-react';
 import { Button, ScrollArea } from '@nimiplatform/kit/ui';
 import type { HomeDesktopActions, OmniDraft, WorkSource } from './omni-draft.js';
@@ -119,7 +120,9 @@ export function TaskDetails({ task, personal, zh, partnerName, desktop, split, r
           className="mr-2 inline-flex max-w-full items-center gap-2 py-1 text-xs underline">
           <Download size={13} /><bdi className="truncate">{workAttachmentNames(file.displayName).displayName}</bdi>
         </button>)}
-        {item.resultText && <p className={'my-1 rounded-xl bg-[var(--nimi-surface-panel)] px-3 py-2 ' + body}>{item.resultText}</p>}
+        {item.resultText && <div className="my-1 min-w-0 rounded-xl bg-[var(--nimi-surface-panel)] px-3 py-2 [overflow-wrap:anywhere]">
+          <ChatMarkdownRenderer content={item.resultText} copy={APP_CONVERSATION_ENTRY_COPY[zh ? 'zh' : 'en'].chatCopy} />
+        </div>}
         {item.status === 'completed' && !item.resultText && <p className={muted}>
           {zh ? '请在主电脑的接收应用中查看结果。' : 'View the result in the receiving app on your primary PC.'}
         </p>}

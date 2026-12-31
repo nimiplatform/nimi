@@ -518,6 +518,24 @@ it('keeps an older draft separate from chosen conversation messages and an incom
   expect(c.personal.submitWork).not.toHaveBeenCalled();
 });
 
+it('renders receiver tables without loading embedded media or interpreting instructions as Markdown', async () => {
+  const c = connection();
+  c.personal.get.mockResolvedValue({
+    ...detail,
+    instructions: [{
+      ...detail.instructions[0]!,
+      text: 'Keep **these** quantities',
+      resultText: '| Item | Count |\n| --- | ---: |\n| Books | **9** |\n\n![cover](https://example.test/private.png)',
+    }],
+  });
+  await show(c, { workRequest: { workSessionRef: 'trip' } });
+  const result = host.querySelector('article')!;
+  expect(result.textContent).toContain('Keep **these** quantities');
+  expect(result.querySelector('th')?.textContent).toBe('Item');
+  expect(result.querySelector('td strong')?.textContent).toBe('9');
+  expect(result.querySelector('img')).toBeNull();
+});
+
 it('returns to the original recipient even after clearing a task and changing the default', async () => {
   const c = connection();
   await show(c);
