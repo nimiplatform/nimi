@@ -459,6 +459,7 @@ function HomeOverviewAndMessages({ view, onHandoff }: {
               isFetching: sharedAgentAIConfigQuery.isFetching,
               isError: sharedAgentAIConfigQuery.isError,
               route: committedTextRoute,
+              localTextState: effectiveTextState,
             })}
             cloudModelLabel={committedTextRoute.modelLabel}
             onOpenHumanChatDraft={openHumanChatDraft}

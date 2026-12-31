@@ -1080,6 +1080,8 @@
       "appTaskSubmitted": "Task sent to the app handling this session.",
       "appTaskQueued": "Task queued. It will be delivered when the app comes online.",
       "localDataDestinationNotice": "The text model is configured to run on this PC.",
+      "localTextSetup": "Set up a text model on this PC before asking a question.",
+      "localTextPreparing": "Preparing the text model on this PC.",
       "cloudDataDestinationLoading": "Checking where the text model runs…",
       "cloudDataDestinationUnknown": "The model location is unknown. An external service may receive your content and charge for use.",
       "cloudDataDestinationNotice": "Your content may go to cloud model {{model}}. Charges may apply.",

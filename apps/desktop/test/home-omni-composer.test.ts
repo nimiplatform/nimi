@@ -168,7 +168,7 @@ test('Home text route projection recognizes ready External targets, preserves lo
   assert.equal(lan.status, 'external-lan');
   assert.equal(lan.externalLocality, 'lan');
   assert.equal(
-    resolveHomeOmniRouteStatus({ isPending: false, isFetching: false, isError: false, route: lan }),
+    resolveHomeOmniRouteStatus({ isPending: false, isFetching: false, isError: false, route: lan, localTextState: 'unset' }),
     'external-lan',
   );
 
@@ -218,13 +218,21 @@ test('Home text route projection recognizes ready External targets, preserves lo
     true,
   );
 
+  const defaults = { isPending: false, isFetching: false, isError: false, route: empty };
+  for (const localTextState of ['unset', 'attention'] as const) {
+    assert.equal(resolveHomeOmniRouteStatus({ ...defaults, localTextState }), 'local-setup');
+  }
+  assert.equal(resolveHomeOmniRouteStatus({ ...defaults, localTextState: 'preparing' }), 'local-preparing');
+  assert.equal(resolveHomeOmniRouteStatus({ ...defaults, localTextState: 'ready' }), 'local');
+  assert.equal(resolveHomeOmniRouteStatus({ ...defaults, localTextState: 'unknown' }), 'unknown');
+
   // Loading / error query states override snapshot status cleanly.
   assert.equal(
-    resolveHomeOmniRouteStatus({ isPending: true, isFetching: false, isError: false, route: sameHost }),
+    resolveHomeOmniRouteStatus({ isPending: true, isFetching: false, isError: false, route: sameHost, localTextState: 'ready' }),
     'loading',
   );
   assert.equal(
-    resolveHomeOmniRouteStatus({ isPending: false, isFetching: false, isError: true, route: sameHost }),
+    resolveHomeOmniRouteStatus({ isPending: false, isFetching: false, isError: true, route: sameHost, localTextState: 'ready' }),
     'unknown',
   );
 });

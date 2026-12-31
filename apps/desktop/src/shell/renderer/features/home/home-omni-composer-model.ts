@@ -1,22 +1,24 @@
 import type { PendingAttentionRecord, WorkSessionRecord } from '@nimiplatform/sdk/runtime/generated';
 import type { NimiRuntimeAgentAIConfigSnapshot } from '../../infra/runtime-agent-ai-config.js';
+import type { CapabilityPreparationState } from '../runtime-config/runtime-capability-inventory.js';
 
 export type HomeOmniExternalLocality = 'same_host' | 'lan' | 'cloud';
 
-export type HomeOmniRouteStatus =
+type CommittedTextRoute =
   | 'cloud'
   | 'external-same-host'
   | 'external-lan'
   | 'external-cloud'
   | 'local'
-  | 'loading'
   | 'unknown';
+
+export type HomeOmniRouteStatus = CommittedTextRoute | 'loading' | 'local-setup' | 'local-preparing';
 
 export type ProjectedHomeCommittedTextRoute = Readonly<{
   /** True when a ready Cloud or External route is committed for text.generate. */
   readyNonLocal: boolean;
   /** Route status derived from the snapshot alone (before query loading/error state). */
-  status: Exclude<HomeOmniRouteStatus, 'loading'>;
+  status: CommittedTextRoute;
   /** Display label for the active cloud model or external target/executor. */
   modelLabel: string | null;
   /** External executor locality when status is an external variant. */
@@ -156,7 +158,7 @@ export function projectHomeCommittedTextRoute(
     const modelLabel = targetLabel && executorLabel && targetLabel !== executorLabel
       ? `${targetLabel} · ${executorLabel}`
       : targetLabel || executorLabel || null;
-    const status: Exclude<HomeOmniRouteStatus, 'loading'> = externalLocality === 'same_host'
+    const status: CommittedTextRoute = externalLocality === 'same_host'
       ? 'external-same-host'
       : externalLocality === 'lan'
         ? 'external-lan'
@@ -174,10 +176,19 @@ export function resolveHomeOmniRouteStatus(input: {
   readonly isFetching: boolean;
   readonly isError: boolean;
   readonly route: ProjectedHomeCommittedTextRoute;
+  readonly localTextState: CapabilityPreparationState;
 }): HomeOmniRouteStatus {
   if (input.isPending || input.isFetching) return 'loading';
   if (input.isError) return 'unknown';
-  return input.route.status;
+  if (input.route.status !== 'local') return input.route.status;
+  // An empty shared configuration defaults to local routing, even on a new PC with no model.
+  switch (input.localTextState) {
+    case 'ready': return 'local';
+    case 'preparing': return 'local-preparing';
+    case 'attention':
+    case 'unset': return 'local-setup';
+    case 'unknown': return 'unknown';
+  }
 }
 
 export function isHomeTextSetupNeeded(input: {

@@ -1080,6 +1080,8 @@
       "appTaskSubmitted": "任务已发送至处理该会话的应用。",
       "appTaskQueued": "任务已排队，应用上线后将接收。",
       "localDataDestinationNotice": "文字模型已配置为在本机运行。",
+      "localTextSetup": "本机文字模型尚未就绪，请先配置模型。",
+      "localTextPreparing": "正在准备本机文字模型，完成后就能提问。",
       "cloudDataDestinationLoading": "正在核对文字模型的运行位置…",
       "cloudDataDestinationUnknown": "暂时无法确认模型的运行位置。内容可能发往外部服务并产生费用。",
       "cloudDataDestinationNotice": "内容可能发往云端模型 {{model}} 并产生费用。",

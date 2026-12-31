@@ -49,6 +49,8 @@ function ModelControl({ cloudRouteStatus: status, cloudModelLabel, onOpenModelSw
     'external-cloud': t('runtimeConfig.overview.omni.externalCloudDataDestinationNotice', { model }),
     'external-same-host': t('runtimeConfig.overview.omni.externalSameHostDataDestinationNotice', { model }),
     local: t('runtimeConfig.overview.omni.localDataDestinationNotice'),
+    'local-setup': t('runtimeConfig.overview.omni.localTextSetup'),
+    'local-preparing': t('runtimeConfig.overview.omni.localTextPreparing'),
     loading: t('runtimeConfig.overview.omni.cloudDataDestinationLoading'),
     unknown: t('runtimeConfig.overview.omni.cloudDataDestinationUnknown'),
   };
