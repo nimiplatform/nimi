@@ -20,8 +20,12 @@ pub(super) async fn introduction(channel: Channel, request: crate::LocalAppAgent
     for (text, limit) in [(&value.world_name, 256), (&value.era, 256), (&value.role, 256), (&value.greeting, 4096)] {
         if text.as_deref().is_some_and(|v| !introduction_text(v, limit)) { return Err(untrusted()); }
     }
-    for url in [&value.reference_image_url, &value.voice_preview_url] {
-        if url.as_deref().is_some_and(|v| !safe_avatar_url(v)) { return Err(untrusted()); }
+    if value.reference_image_url.as_deref().is_some_and(|v| !safe_avatar_url(v))
+        || value.voice_preview_url.as_deref().is_some_and(|v| {
+            !local_rendition(v, &["audio/mpeg"]) && !media_url(v).is_some_and(|url| url.query().is_none())
+        })
+    {
+        return Err(untrusted());
     }
     if value.voice_sample_url.as_deref().is_some_and(|v| !safe_original_url(v, value.voice_sample_content_hash.as_deref())) { return Err(untrusted()); }
     if value.voice_sample_content_hash.as_deref().is_some_and(|v| v.len() != 64 || !v.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) || value.voice_sample_url.is_none()) { return Err(untrusted()); }
@@ -93,8 +97,18 @@ fn safe_display_name(value: &str) -> bool {
         && !value.chars().any(char::is_control)
 }
 
+fn local_rendition(value: &str, kinds: &[&str]) -> bool {
+    use base64::Engine;
+    let Some((kind, body)) = value.strip_prefix("data:").and_then(|v| v.split_once(";base64,")) else {
+        return false;
+    };
+    kinds.contains(&kind) && !body.is_empty() && value.len() <= 12 * 1024 * 1024
+        && base64::engine::general_purpose::STANDARD.decode(body).is_ok()
+}
+
 fn safe_avatar_url(value: &str) -> bool {
-    media_url(value).is_some_and(|url| url.query().is_none())
+    local_rendition(value, &["image/webp", "image/jpeg", "image/png"])
+        || media_url(value).is_some_and(|url| url.query().is_none())
 }
 
 fn media_url(value: &str) -> Option<Url> {
@@ -134,6 +148,12 @@ mod tests {
         ));
         assert!(!safe_handle("local-agent-private"));
         assert!(safe_avatar_url("https://cdn.nimi.ai/avatar.webp"));
+        assert!(safe_avatar_url("data:image/webp;base64,UklGRg=="));
+        assert!(!safe_avatar_url("data:audio/mpeg;base64,SUQz"));
+        assert!(!safe_avatar_url("data:image/svg+xml;base64,PHN2Zz4="));
+        assert!(!safe_avatar_url("data:image/png;base64,??"));
+        assert!(local_rendition("data:audio/mpeg;base64,SUQz", &["audio/mpeg"]));
+        assert!(!safe_original_url("data:audio/mpeg;base64,SUQz", None));
         for value in [
             "https://cdn.nimi.ai/avatar?token=private",
             "https://user:secret@cdn.nimi.ai/avatar", // pragma: allowlist secret

@@ -79,8 +79,7 @@ type Service struct {
 	accountTerminationRetrying               bool
 	accountTerminationRetryRequested         bool
 	accountTerminationFencedAccounts         map[string]bool
-	realmCharacterPublicAvatar               realmCharacterPublicAvatarResolver
-	realmCharacterPublicIntroduction         realmCharacterPublicIntroductionResolver
+	partnerMediaReader                       partnerMediaReader
 	realmCharacterDiscovery                  realmCharacterDiscoveryReader
 	personalPreinstall                       personalAgentPreinstall
 	localAppIngressRevalidator               localAppIngressRevalidator
@@ -99,12 +98,6 @@ type Service struct {
 	agentRealtimeMu                          sync.RWMutex
 	agentRealtimeAI                          agentRealtimeAIExecutor
 	agentRealtimeSessions                    map[string]*localAppAgentRealtimeSession
-	localAppAgentDisplayAvatarCacheMu        sync.Mutex
-	localAppAgentDisplayAvatarCache          map[localAppAgentAvatarCacheKey]localAppAgentDisplayAvatarCacheEntry
-	localAppAgentDisplayAvatarLookups        map[localAppAgentAvatarCacheKey]*localAppAgentDisplayAvatarLookup
-	localAppAgentAvatarCacheMu               sync.Mutex
-	localAppAgentAvatarCache                 map[localAppAgentAvatarCacheKey]localAppAgentAvatarCacheEntry
-	localAppAgentAvatarLookups               map[localAppAgentAvatarCacheKey]*localAppAgentAvatarLookup
 	voiceAssetResolverMu                     sync.RWMutex
 	voiceAssetResolver                       VoiceAssetResolver
 	sourceCognitionBridge                    sourceCognitionBridge

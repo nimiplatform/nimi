@@ -80,6 +80,14 @@ export type SourceDetailData = {
   worldBannerUrl: string | null;
 };
 
+// Existing partners have a display profile, not a live catalog record.
+export type CharacterDetailView = Pick<SourceDetailData,
+  | 'id' | 'sourceId' | 'sourceKind' | 'sourceRef' | 'runtimeSourceRef' | 'sourceState'
+  | 'worldId' | 'worldName' | 'displayName' | 'bio' | 'entity' | 'characterProfile'
+  | 'avatarMedia' | 'avatarUrl' | 'profileCoverMedia' | 'profileCoverUrl' | 'worldBannerMedia' | 'worldBannerUrl'
+  | 'referenceImageMedia' | 'referenceImageUrl' | 'visualGallery' | 'voiceSample'
+  | 'relationshipClues' | 'relationshipTargetLabels' | 'relationshipTargets' | 'works'>;
+
 export type SourceDetailWorkCollection = {
   id: string;
   title: string;

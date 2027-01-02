@@ -39,7 +39,7 @@ func newPreinstallAccount(t *testing.T) *preinstallTestAccount {
 	}}
 	return &preinstallTestAccount{
 		Service: accountservice.New(nil, accountservice.WithNonProductionHarnessMode(), accountservice.WithCustody(custody), accountservice.WithAuditStore(auditlog.New(128))),
-		ref:     accountRealmCharacterPublicAvatarSourceRef(ref), release: make(chan struct{}),
+		ref:     accountRealmSourceRef(ref), release: make(chan struct{}),
 	}
 }
 

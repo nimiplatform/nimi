@@ -1,5 +1,5 @@
 import { decodeNimiRuntimeAgentSourceContextStatus, isRuntimeLocalAgentRef } from '@nimiplatform/sdk/runtime';
-import { AgentLifecycleStatus, type LocalAgentRecord } from '@nimiplatform/sdk/runtime/wire-types';
+import { AgentLifecycleStatus, type CapturedPartnerProfile, type LocalAgentRecord } from '@nimiplatform/sdk/runtime/wire-types';
 import type { QueryClient } from '@tanstack/react-query';
 import { localAgentListQueryKey } from './local-agent-list-model.js';
 import type { DesktopRendererSdkPort } from '../../renderer/sdk-port.js';
@@ -13,6 +13,7 @@ export type PartnerDirectoryItem = Readonly<{
   createdAt: string | null;
   sourceRef: CharacterSourceRefV3 | null;
   sourceReady: boolean;
+  capturedProfile?: CapturedPartnerProfile;
 }>;
 
 // @nimi-authority: rule.nimi.desktop.product-surfaces.partners
@@ -34,6 +35,23 @@ export function projectPartnerRecord(record: LocalAgentRecord, accountId: string
   return { localAgentRef: record.localAgentRef, runtimeSourceRef: record.runtimeSourceRef, displayName: record.displayName,
     lifecycle: record.lifecycleStatus, createdAt: Number.isFinite(createdAtMs) ? new Date(createdAtMs).toISOString() : null,
     sourceRef, sourceReady };
+}
+
+export function partnerRecordQuery(sdk: DesktopRendererSdkPort, accountId: string, scopeKey: string, localAgentRef: string) {
+  return {
+    queryKey: ['home-partner', accountId, scopeKey, localAgentRef],
+    queryFn: async () => {
+      const response = await sdk.withRuntimeProtectedScopes(['runtime.agent.read'], options =>
+        sdk.accountProduct().agents.getAgent({ agentId: localAgentRef }, options));
+      if (!response.agent || response.agent.localAgentRef !== localAgentRef) throw new Error('Selected partner is unavailable.');
+      const partner = projectPartnerRecord(response.agent, accountId);
+      if (partner?.sourceReady && partner.sourceRef && response.capturedProfile) {
+        return { ...partner, capturedProfile: response.capturedProfile };
+      }
+      return partner;
+    },
+    networkMode: 'always' as const, staleTime: 0,
+  };
 }
 
 export const partnerDirectoryQueryKey = (accountId: string, realm: string) => ['home-partners', accountId, realm] as const;

@@ -256,27 +256,6 @@ export function invalidInput(command: string, reason: string): BridgeError {
   });
 }
 
-export function safeAgentAvatarUrl(value: unknown): value is string {
-  if (typeof value !== 'string' || !value || value.trim() !== value || value.length > 2048) return false;
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === 'https:'
-      && parsed.username === ''
-      && parsed.password === ''
-      && parsed.search === ''
-      && parsed.hash === ''
-      && (parsed.port === '' || parsed.port === '443')
-      && parsed.hostname !== 'localhost'
-      && !parsed.hostname.endsWith('.localhost')
-      && !parsed.hostname.endsWith('.local')
-      && !parsed.hostname.endsWith('.internal')
-      && !/^(?:\d{1,3}\.){3}\d{1,3}$/u.test(parsed.hostname)
-      && !parsed.hostname.includes(':');
-  } catch {
-    return false;
-  }
-}
-
 function parseSessionStatus(value: unknown, command: string): NimiLocalAppSessionStatus {
   const record = parseSafeProjection(value, command);
   assertProjectionKeys(record, ['state', 'reasonCode', 'retryable', 'currentUser', 'features'], command, 'session status');

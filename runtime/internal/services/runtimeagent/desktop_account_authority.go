@@ -175,7 +175,11 @@ func (s *Service) getProtectedAccountAgent(ctx context.Context, req *runtimev1.G
 	if err := validatePersistedAgentPresentationProfile(agent); err != nil {
 		return nil, err
 	}
-	return &runtimev1.GetAgentResponse{Agent: agent}, nil
+	profile, err := s.capturedPartnerProfile(ctx, agent)
+	if err != nil {
+		s.logger.WarnContext(ctx, "captured partner display unavailable", "error", err)
+	}
+	return &runtimev1.GetAgentResponse{Agent: agent, CapturedProfile: profile}, nil
 }
 
 // AuthorizeProtectedGeneratedVoiceArtifact validates the Runtime Agent-owned

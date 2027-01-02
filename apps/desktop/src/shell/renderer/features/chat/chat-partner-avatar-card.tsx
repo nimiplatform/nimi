@@ -6,7 +6,7 @@ import { ChatAvatarPopover } from './chat-avatar-popover.js';
 import { useAppStore, useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
 import { resolvePartnerForHandle, type PartnerDirectoryItem } from '../agents/partner-directory-model.js';
-import { resolveCurrentPartnerSource } from '../source-detail/data/realm-source-detail-data.js';
+import { usePartnerSource } from '../agents/partner-media.js';
 
 type Props = ({ agentHandle: string; partner?: never } | { partner: PartnerDirectoryItem; agentHandle?: never }) & {
   name: string;
@@ -33,16 +33,13 @@ function PartnerAvatarCard({ accountId, scopeKey, authenticated, ...props }: Pro
   const [open, setOpen] = useState(false);
   const handle = props.agentHandle;
   const partnerQuery = useQuery({
+    networkMode: 'always',
     queryKey: ['chat-partner-preview', accountId, scopeKey, handle],
     queryFn: handle ? () => resolvePartnerForHandle(bindings.sdk, accountId, handle) : skipToken,
     enabled: open && authenticated && Boolean(accountId && handle), staleTime: 15_000, retry: false,
   });
   const partner = authenticated ? (props.partner ?? (!partnerQuery.isError ? partnerQuery.data?.partner : undefined)) : undefined;
-  const source = useQuery({
-    queryKey: ['partner-current-source', accountId, scopeKey, partner?.localAgentRef, partner?.sourceRef],
-    queryFn: () => resolveCurrentPartnerSource(bindings.sdk.realm(), partner!.sourceRef!),
-    enabled: open && Boolean(partner?.sourceRef), staleTime: 60_000, retry: false,
-  });
+  const source = usePartnerSource(partner, accountId, scopeKey, open && authenticated);
   const profile = !source.isError ? source.data : undefined;
   const go = (section?: 'cognition' | 'overview') => {
     if (!partner) return;
@@ -57,6 +54,6 @@ function PartnerAvatarCard({ accountId, scopeKey, authenticated, ...props }: Pro
           profile={profile} active={open && authenticated} available={Boolean(partner)}
           loading={partnerQuery.isPending && authenticated} failed={partnerQuery.isError || source.isError}
           onRetry={() => { void (partnerQuery.isError ? partnerQuery.refetch() : source.refetch()); }}
-          onOpen={go} onWorld={() => { if (!profile) return; setOpen(false); void navigation.push({ id: 'world-detail', worldId: profile.sourceRef.worldId }); }} />
+          onOpen={go} />
   </ChatAvatarPopover>;
 }

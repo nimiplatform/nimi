@@ -198,6 +198,16 @@ units:
     relations:
       - type: applies_to
         target: definition.nimi.runtime.agent-service.local-agent-materialization-plane
+  - id: rule.nimi.runtime.agent-service.captured-partner-profile
+    kind: rule
+    title: Every partner retains its creation profile and media
+    modality: must
+    statement: For either Character source kind, Runtime acquires all declared display and audition files before committing one local instance. Only a successful atomic commit of the identity, verified snapshot, bound Memory state and local media constitutes addition. A failed download creates no partner, partial files or pending task. A user may try again. Runtime projects a bounded display from that exact snapshot and those local files, including the original World and admitted relationship endpoints. Persona needs no self entity. No creator, current source visibility, model configuration, catalog or network availability conditions continued local use. Termination cleans only that instance's copies.
+    condition: When creating, reading or removing a partner regardless of creator or publication channel.
+    failure: Reject incomplete or mismatched new materializations. Preserve existing partners. Recover missing legacy media only by the original bindings, never by applying a new source version. Never expose raw snapshots, private instructions or audio originals through a display read.
+    relations:
+      - type: applies_to
+        target: definition.nimi.runtime.agent-service.local-agent-materialization-plane
   - id: rule.nimi.runtime.agent-service.r051
     kind: rule
     title: One current-device partner per account and stable Character identity

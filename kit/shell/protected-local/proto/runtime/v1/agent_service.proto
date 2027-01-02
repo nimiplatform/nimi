@@ -159,7 +159,10 @@ message GetAgentRequest {
 }
 message GetAgentResponse {
   LocalAgentRecord agent = 1;
+  // Only on the protected owner's read. No executable context or live catalog state.
+  CapturedPartnerProfile captured_profile = 2;
 }
+
 message ListAgentsRequest {
   AgentRequestContext context = 1;
   AgentLifecycleStatus lifecycle_filter = 2;
@@ -1179,4 +1182,69 @@ service RuntimeAgentService {
   rpc ForgetLocalAppAgentMemory(ForgetLocalAppAgentMemoryRequest) returns (ForgetLocalAppAgentMemoryResponse);
   rpc SetLocalAppAgentMemoryEnabled(SetLocalAppAgentMemoryEnabledRequest) returns (SetLocalAppAgentMemoryEnabledResponse);
   rpc DeleteAllLocalAppAgentMemory(DeleteAllLocalAppAgentMemoryRequest) returns (DeleteAllLocalAppAgentMemoryResponse);
+}
+
+// Display fields and local renditions from the verified Character at creation.
+message CapturedPartnerProfile {
+  string world_name = 1;
+  string summary = 2;
+  optional string short_bio = 3;
+  optional string profile_line = 4;
+  optional string age_description = 5;
+  optional string species_description = 6;
+  optional string body_description = 7;
+  optional string life_stage_description = 8;
+  string narrative = 9;
+  optional string archetype = 10;
+  repeated string traits = 11;
+  optional string disposition = 12;
+  repeated string topics = 13;
+  optional string scenario = 14;
+  optional string greeting = 15;
+  repeated string interaction_modes = 16;
+  optional string tone = 17;
+  optional string cadence = 18;
+  optional string avatar_resource_id = 19;
+  optional string portrait_resource_id = 20;
+  optional string cover_resource_id = 21;
+  optional string reference_image_resource_id = 22;
+  optional string voice_resource_id = 23;
+  repeated CapturedPartnerExchange exchanges = 24;
+  repeated CapturedPartnerRelationship relationships = 25;
+  repeated CapturedPartnerMilestone milestones = 26;
+  repeated CapturedPartnerMeeting meetings = 27;
+  repeated string drives = 28;
+  repeated string boundaries = 29;
+  repeated CapturedPartnerMedia media = 30;
+}
+message CapturedPartnerExchange {
+  string id = 1;
+  optional string user = 2;
+  string character = 3;
+}
+message CapturedPartnerRelationship {
+  string id = 1;
+  string kind = 2;
+  string name = 3;
+  string summary = 4;
+  string target_entity_id = 5;
+  string target_kind = 6;
+}
+message CapturedPartnerMilestone {
+  string id = 1;
+  string title = 2;
+  optional string summary = 3;
+  optional double sequence = 4;
+}
+message CapturedPartnerMeeting {
+  string id = 1;
+  string title = 2;
+  string scenario = 3;
+  string greeting = 4;
+}
+message CapturedPartnerMedia {
+  string resource_id = 1;
+  string kind = 2;
+  string data_url = 3;
+  string label = 4;
 }

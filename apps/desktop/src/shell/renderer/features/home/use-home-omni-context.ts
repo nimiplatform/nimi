@@ -33,6 +33,7 @@ export function useHomeOmniContext(input: {
 
   const partnersEnabled = authStatus === 'authenticated' && Boolean(ownerUserId) && isOverviewActive;
   const agents = useQuery({
+    networkMode: 'always',
     queryKey: localAgentListQueryKey(ownerUserId),
     queryFn: () => fetchLocalAgentList(ownerUserId, sdk),
     enabled: partnersEnabled,

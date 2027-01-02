@@ -1,5 +1,6 @@
 import {
   NIMI_PRESENTATION_ASSET_MAX_BYTES,
+  isNimiLocalAppAgentAvatarUrl,
   FORBIDDEN_PORTABLE_APP_AI_CONFIG_KEYS,
   NIMI_APP_ACTIVITY_LAUNCH_FAILURE_GRACE_MS,
   exactNimiLocalAppBytes,
@@ -2581,7 +2582,7 @@ async function invokeAgentReferenceList(
       || !entry.displayName
       || entry.displayName.trim() !== entry.displayName
       || Buffer.byteLength(entry.displayName, 'utf8') > 256
-      || (entry.avatarUrl !== null && !safeAgentAvatarUrl(entry.avatarUrl))) {
+      || (entry.avatarUrl !== null && !isNimiLocalAppAgentAvatarUrl(entry.avatarUrl))) {
       throw new NimiElectronLocalAppHostError('runtime-service-untrusted', false);
     }
     return Object.freeze({
@@ -2955,27 +2956,6 @@ function validateReasonMetadata(value: unknown, reasonCode: string): Readonly<Re
 
 function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
   return JSON.stringify(Object.keys(value).sort()) === JSON.stringify([...keys].sort());
-}
-
-function safeAgentAvatarUrl(value: unknown): value is string {
-  if (typeof value !== 'string' || !value || value.trim() !== value || value.length > 2048) return false;
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === 'https:'
-      && parsed.username === ''
-      && parsed.password === ''
-      && parsed.search === ''
-      && parsed.hash === ''
-      && (parsed.port === '' || parsed.port === '443')
-      && parsed.hostname !== 'localhost'
-      && !parsed.hostname.endsWith('.localhost')
-      && !parsed.hostname.endsWith('.local')
-      && !parsed.hostname.endsWith('.internal')
-      && !/^(?:\d{1,3}\.){3}\d{1,3}$/u.test(parsed.hostname)
-      && !parsed.hostname.includes(':');
-  } catch {
-    return false;
-  }
 }
 
 function exactText(value: unknown): string {

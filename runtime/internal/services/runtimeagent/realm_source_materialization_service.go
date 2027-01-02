@@ -255,6 +255,12 @@ func (s *Service) materializeRealmSource(ctx context.Context, request realmSourc
 		sourceStatus  *runtimev1.LocalAgentSourceContextStatus
 		prepared      *preparedRealmSourceMaterializationProductV3
 	)
+	stage = "acquire-partner-media"
+	payload := verified.Packet.SemanticPayload
+	media, err := s.acquirePartnerMedia(ctx, request.AccountID, verified.Packet.SourceRef, payload.CanonicalSource.Profile, payload.MaterializationContext.OwningWorld.Core, true)
+	if err != nil {
+		return fail(sourceMaterializationV3Error(sourceMaterializationFailureIssuerUnavailableV3, "partner media unavailable: %v", err))
+	}
 	stage = "generate-local-agent-ref"
 	generatedRef, err := generateRuntimeLocalAgentRef()
 	if err != nil {
@@ -267,6 +273,7 @@ func (s *Service) materializeRealmSource(ctx context.Context, request realmSourc
 		return fail(sourceMaterializationV3Error(sourceMaterializationFailurePersistenceV3, "prepare LocalAgent product: %v", err))
 	}
 	prepared = preparedProduct
+	prepared.media = media
 	prepared.initialPin = request.initialPin
 	sourceStatus = statusProjection
 	stage = "commit-guard"

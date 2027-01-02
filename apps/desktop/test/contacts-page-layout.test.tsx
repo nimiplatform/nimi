@@ -51,7 +51,7 @@ test('ContactsPage uses header Friends and AI partners tabs above full-width sea
   }
 
   const { createRoot } = await import('react-dom/client');
-  const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
+  const { QueryClient, QueryClientProvider, onlineManager } = await import('@tanstack/react-query');
   const { TooltipProvider } = await import('@nimiplatform/kit/ui');
   const { initI18n, changeLocale, productionDesktopI18n } = await import('../src/shell/renderer/i18n/index.js');
   const { AppStoreProvider } = await import('../src/shell/renderer/app-shell/providers/app-store.js');
@@ -420,6 +420,8 @@ test('ContactsPage uses header Friends and AI partners tabs above full-width sea
     const matchingFriends = dom.window.document.querySelectorAll('[data-testid="contacts-sidebar"] .contacts-conversation-row');
     assert.equal(matchingFriends.length, 1);
     assert.match(matchingFriends[0]!.textContent ?? '', /Eric/);
+    // Local partner reads must run even when browser network queries are paused.
+    onlineManager.setOnline(false);
     await act(async () => {
       humanTab.focus();
       humanTab.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
@@ -496,6 +498,7 @@ test('ContactsPage uses header Friends and AI partners tabs above full-width sea
   } finally {
     await act(async () => {
       root.unmount();
+      onlineManager.setOnline(true);
       await new Promise(resolve => setTimeout(resolve, 40));
     });
     client.clear();

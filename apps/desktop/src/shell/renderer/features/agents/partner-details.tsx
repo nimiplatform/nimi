@@ -4,22 +4,20 @@ import { useTranslation } from 'react-i18next';
 import { ActionMenu, Avatar, Button, IconButton, InlineAlert, LoadingSkeleton, Popover, PopoverContent, PopoverTrigger, type NimiMenuItem } from '@nimiplatform/kit/ui';
 import { AgentCenter, type AgentCenterI18n } from '@nimiplatform/kit/features/agent-center';
 import { AgentLifecycleStatus } from '@nimiplatform/sdk/runtime/wire-types';
-import { ArrowLeft, BookOpen, Globe, MessageCircle, MoreHorizontal, Settings, List, Sparkles, Trash2, UserRound } from 'lucide-react';
+import { ArrowLeft, MessageCircle, MoreHorizontal, Settings, List, Sparkles, Trash2, UserRound } from 'lucide-react';
 import { useHomeDestination, useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
 import { useDesktopAgentCenterSession } from './agent-center-session.js';
-import { resolveCurrentPartnerSource } from '../source-detail/data/realm-source-detail-data.js';
-import { fetchSourceDisplayDetail, sourceDisplayDetailQueryKey } from '../source-detail/source-detail-queries.js';
 import { SourceDetailSkeleton } from '../source-detail/source-detail-skeleton.js';
 import { CharacterSourceDetailPage } from '../source-detail/source-detail-world-character-view.js';
 import { useRuntimeSetupTaskStore } from '../runtime-config/runtime-setup-task-store.js';
 import { openRuntimeSetupTaskFromEntry } from '../runtime-config/runtime-setup-task-open.js';
-import { projectPartnerRecord } from './partner-directory-model.js';
+import { capturedPartnerDisplay } from './captured-partner.js';
+import { partnerRecordQuery } from './partner-directory-model.js';
 import { usePartnerChat } from './use-partner-chat.js';
 import { PartnerStatus } from './partner-status.js';
 import { PartnerActivity } from './partner-activity.js';
 import { PartnerDisplay } from './partner-display.js';
-import { PartnerProfileLoading } from './partner-profile-loading.js';
 import { PartnerLifeSpacePresence } from './partner-life-space-presence.js';
 import { PartnerRemovalDialog } from './partner-removal-dialog.js';
 
@@ -31,12 +29,7 @@ export function PartnerDetails({ localAgentRef, accountId, scopeKey }: { localAg
   const bindings = useDesktopRendererBindings();
   const navigation = useHomeNavigation();
   const destination = useHomeDestination();
-  const selected = useQuery({ queryKey: ['home-partner', accountId, scopeKey, localAgentRef],
-    queryFn: async () => {
-      const response = await bindings.sdk.withRuntimeProtectedScopes(['runtime.agent.read'], options => bindings.sdk.accountProduct().agents.getAgent({ agentId: localAgentRef }, options));
-      if (!response.agent || response.agent.localAgentRef !== localAgentRef) throw new Error('Selected partner is unavailable.');
-      return projectPartnerRecord(response.agent, accountId);
-    }, staleTime: 0, networkMode: 'always' });
+  const selected = useQuery(partnerRecordQuery(bindings.sdk, accountId, scopeKey, localAgentRef));
   const partner = selected.data;
   const active = !selected.isError && partner?.lifecycle === AgentLifecycleStatus.ACTIVE;
   const reference = useQuery({ queryKey: ['home-partner-reference', accountId, scopeKey, localAgentRef],
@@ -44,15 +37,6 @@ export function PartnerDetails({ localAgentRef, accountId, scopeKey }: { localAg
   const settings = destination.partner?.settingsSection;
   const showActivity = Boolean(destination.partner?.activity);
   const session = useDesktopAgentCenterSession({ agentHandle: active && !reference.isError ? reference.data?.reference?.agentHandle : null });
-  const source = useQuery({ queryKey: ['partner-current-source', accountId, scopeKey, localAgentRef, partner?.sourceRef],
-    queryFn: () => resolveCurrentPartnerSource(bindings.sdk.realm(), partner!.sourceRef!),
-    enabled: Boolean(partner?.sourceRef) && !selected.isError, staleTime: 60_000, retry: false });
-  const profile = useQuery({
-    queryKey: [...(source.data ? sourceDisplayDetailQueryKey(source.data.sourceRef) : ['partner-profile-unavailable']), accountId, scopeKey],
-    queryFn: () => fetchSourceDisplayDetail(source.data!.sourceRef, bindings.sdk, { prefetchedSource: source.data }),
-    enabled: Boolean(source.data) && !source.isError && !selected.isError,
-    staleTime: 60_000, retry: false,
-  });
   const [actionError, setActionError] = useState<string | null>(null);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [removalOpen, setRemovalOpen] = useState(false);
@@ -146,30 +130,9 @@ export function PartnerDetails({ localAgentRef, accountId, scopeKey }: { localAg
       {reference.isError || actionError || chatError ? <InlineAlert tone="warning">{actionError || chatError || t(`${P}.managerUnavailable`)}</InlineAlert> : null}
     </div>
   );
-  const publicProfile = !source.isError && !profile.isError ? profile.data?.source ?? null : null;
-  const isProfilePaused = Boolean(partner.sourceRef) && (
-    (source.isPending && source.fetchStatus === 'paused')
-    || (Boolean(source.data) && profile.isPending && profile.fetchStatus === 'paused')
-  );
-  const isProfileFailed = Boolean(partner.sourceRef) && (
-    source.isError
-    || profile.isError
-    || isProfilePaused
-    || (Boolean(source.data) && profile.isSuccess && !profile.data?.source)
-  );
-  const isLoadingPublicProfile = Boolean(partner.sourceRef)
-    && !publicProfile
-    && !isProfileFailed
-    && (source.isPending || profile.isPending);
-  const showFallbackCard = Boolean(settings || showActivity || (!publicProfile && !isLoadingPublicProfile));
-  const loadingWorldId = source.data?.sourceRef.worldId ?? partner.sourceRef?.worldId ?? null;
-  const retryProfile = () => {
-    if (source.isError || !source.data) {
-      void source.refetch();
-      return;
-    }
-    void profile.refetch();
-  };
+  const profile = capturedPartnerDisplay(partner)?.detail;
+  const avatar = profile?.avatarUrl ?? reference.data?.reference?.avatarUrl;
+  const showFallbackCard = settings || showActivity || !profile;
   return <div className="space-y-5" data-testid="partner-details">
     {removalOpen ? <PartnerRemovalDialog
       accountId={accountId}
@@ -178,24 +141,13 @@ export function PartnerDetails({ localAgentRef, accountId, scopeKey }: { localAg
       name={partner.displayName || t(`${P}.unnamed`)}
       onClose={() => setRemovalOpen(false)}
     /> : null}
-    {!settings && !showActivity && publicProfile ? <CharacterSourceDetailPage source={publicProfile}
-      onOpenWorld={() => { void navigation.push({ id: 'world-detail', worldId: publicProfile.worldId }); }}
+    {!settings && !showActivity && profile ? <CharacterSourceDetailPage source={profile}
+      onOpenWorld={() => { void navigation.push({ id: 'world-detail', worldId: profile.worldId }); }}
       onPrimaryAction={() => { void chat.openChat(partner); }}
-      partner={{ displayName: partner.displayName, avatarUrl: reference.data?.reference?.avatarUrl,
-        actions, status: renderStatusContent('stack'),
-        sourceNotice: source.data?.updated
-          ? <p role="status" className="text-xs text-[var(--nimi-text-secondary)]">{t(`${P}.sourceUpdated`)}</p>
-          : null,
-      }} /> : !settings && !showActivity && isLoadingPublicProfile ? <PartnerProfileLoading
-      displayName={partner.displayName || t(`${P}.unnamed`)}
-      avatarUrl={reference.data?.reference?.avatarUrl}
-      source={source.data}
-      worldId={loadingWorldId}
-      onOpenWorld={loadingWorldId ? () => { void navigation.push({ id: 'world-detail', worldId: loadingWorldId }); } : undefined}
-      actions={actions}
-      status={renderStatusContent('stack')}
-      sourceNotice={<p role="status" className="text-xs text-[var(--nimi-text-muted)]">{t(`${P}.sourceLoading`)}</p>}
-    /> : showFallbackCard ? <header data-testid="partner-fallback-header" className="desktop-recessed-well p-5">
+      partner={{ displayName: partner.displayName, avatarUrl: avatar, actions, status: renderStatusContent('stack'),
+        worldUnavailable: true,
+        sourceNotice: <p className="text-xs text-[var(--nimi-text-secondary)]">{profile.worldName}</p>,
+      }} /> : showFallbackCard ? <header data-testid="partner-fallback-header" className="desktop-recessed-well p-5">
       {settings || showActivity ? (
         <div className="mb-3">
           <Button
@@ -209,7 +161,7 @@ export function PartnerDetails({ localAgentRef, accountId, scopeKey }: { localAg
         </div>
       ) : null}
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-4"><Avatar alt={partner.displayName} size="lg" src={reference.data?.reference?.avatarUrl || undefined} fallback={partner.displayName.slice(0, 1)} />
+        <div className="flex min-w-0 items-center gap-4"><Avatar alt={partner.displayName} size="lg" src={avatar || undefined} fallback={partner.displayName.slice(0, 1)} />
           <div><h2 className="desktop-module-title">{partner.displayName || t(`${P}.unnamed`)}</h2>
             <p className="mt-1 text-xs text-[var(--nimi-text-secondary)]">
               {partner.createdAt ? t(`${P}.created`, { time: new Date(partner.createdAt).toLocaleString() }) : t(`${P}.creationUnknown`)}
@@ -219,33 +171,17 @@ export function PartnerDetails({ localAgentRef, accountId, scopeKey }: { localAg
       </div>
       {!active ? <p className="mt-4 text-sm text-[var(--nimi-text-secondary)]">{t(`${P}.lifecycle.${partner.lifecycle}`, { defaultValue: t(`${P}.lifecycle.0`) })}</p> : null}
       {settings && (reference.isError || actionError || chatError) ? <InlineAlert tone="warning" className="mt-4">{actionError || chatError || t(`${P}.managerUnavailable`)}</InlineAlert> : null}
-      {(() => {
-        const inlineAlertShownBelow = !settings && !showActivity && !publicProfile && !isLoadingPublicProfile && isProfileFailed;
-        const showSourceLink = Boolean(source.data && !source.isError);
-        const showSourceStatus = !showSourceLink && !inlineAlertShownBelow;
-        const showWorldLink = Boolean(partner.sourceRef);
-        const showHeaderRetry = Boolean(source.isError && !inlineAlertShownBelow);
-        if (!showSourceLink && !showSourceStatus && !showWorldLink && !showHeaderRetry) return null;
-        return (
-          <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-[var(--nimi-border-subtle)] pt-3.5 text-sm">
-            {showSourceLink ? <Button tone="ghost" size="sm" onClick={() => { void navigation.push({ id: 'source-detail', sourceRef: source.data!.sourceRef }); }}><BookOpen size={15} />{t(`${P}.source`, { name: source.data!.displayName })}</Button>
-              : showSourceStatus ? <span className="text-[var(--nimi-text-secondary)]">{t(source.isPending && source.fetchStatus !== 'paused' && partner.sourceRef ? `${P}.sourceLoading` : `${P}.sourceUnavailable`)}</span> : null}
-            {showWorldLink ? <Button tone="ghost" size="sm" onClick={() => { void navigation.push({ id: 'world-detail', worldId: partner.sourceRef!.worldId }); }}><Globe size={15} />{source.data?.worldName || t(`${P}.world`)}</Button> : null}
-            {showHeaderRetry ? <Button tone="ghost" size="sm" onClick={() => { void source.refetch(); }}>{t('Common.retry')}</Button> : null}
-          </div>
-        );
-      })()}
-      {source.data?.updated && !source.isError ? <p className="mt-2 text-sm text-[var(--nimi-text-secondary)]">{t(`${P}.sourceUpdated`)}</p> : null}
+      {profile?.worldName ? <p className="mt-2 text-sm text-[var(--nimi-text-secondary)]">{profile.worldName}</p> : null}
     </header> : null}
-    {!settings && !showActivity && !publicProfile && !isLoadingPublicProfile ? <div className="space-y-4">{renderStatusContent('grid')}
-      {isProfileFailed ? <InlineAlert tone="warning" action={<Button size="sm" onClick={retryProfile}>{t('Common.retry')}</Button>}>{t(`${P}.sourceUnavailable`)}</InlineAlert> : null}
+    {!settings && !showActivity && !profile ? <div className="space-y-4">{renderStatusContent('grid')}
+      <InlineAlert tone="warning">{t(`${P}.sourceUnavailable`)}</InlineAlert>
     </div> : null}
     {showActivity ? !active || reference.isError || (!reference.isPending && !reference.data?.reference?.agentHandle)
       ? <InlineAlert tone="warning">{t(`${P}.activity.unavailable`)}</InlineAlert>
       : reference.isPending ? <LoadingSkeleton lines={4} />
         : <PartnerActivity key={reference.data!.reference!.agentHandle} agentHandle={reference.data!.reference!.agentHandle} /> : null}
     {settings && session ? <>{settings === 'ai-config' ? <p className="text-sm text-[var(--nimi-text-secondary)]">{t(`${P}.sharedAI`)}</p> : null}
-      <AgentCenter session={session} activeSection={settings} chrome="embedded" identity={{ displayName: partner.displayName, avatarUrl: reference.data?.reference?.avatarUrl }} i18n={copy}
+      <AgentCenter session={session} activeSection={settings} chrome="embedded" identity={{ displayName: partner.displayName, avatarUrl: avatar ?? undefined }} i18n={copy}
         desktopDisplay={reference.data?.reference?.agentHandle && !reference.isError
           ? <PartnerDisplay key={reference.data.reference.agentHandle} session={session}
               handle={reference.data.reference.agentHandle} name={partner.displayName} /> : null}

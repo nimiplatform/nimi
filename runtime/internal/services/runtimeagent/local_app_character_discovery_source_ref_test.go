@@ -50,7 +50,7 @@ func TestListLocalAppCharacterSourcesWithSourceRefReadsExactSource(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	accountRef := accountRealmCharacterPublicAvatarSourceRef(parsedRef)
+	accountRef := accountRealmSourceRef(parsedRef)
 	avatar := "https://cdn.example.test/exact-avatar.webp"
 	reader := &stubRealmCharacterDiscoveryReader{
 		item: accountservice.RealmCharacterDiscoveryItem{

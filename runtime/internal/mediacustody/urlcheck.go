@@ -19,15 +19,15 @@ var (
 	prefixIPv4CGNAT       = netip.MustParsePrefix("100.64.0.0/10")
 	prefixIPv4LinkLocal   = netip.MustParsePrefix("169.254.0.0/16")
 	prefixIPv4Broadcast   = netip.MustParseAddr("255.255.255.255")
-	prefixIPv6LinkLocal    = netip.MustParsePrefix("fe80::/10")
-	prefixIPv6ULA          = netip.MustParsePrefix("fc00::/7")
-	prefixIPv6NAT64WellKn  = netip.MustParsePrefix("64:ff9b::/96")
-	prefixIPv6NAT64Local   = netip.MustParsePrefix("64:ff9b:1::/48")
-	prefixIPv66to4         = netip.MustParsePrefix("2002::/16")
-	prefixIPv6Teredo       = netip.MustParsePrefix("2001::/32")
-	prefixIPv6SIIT         = netip.MustParsePrefix("::ffff:0:0:0/96")
-	prefixIPv6IPv4Compat   = netip.MustParsePrefix("::/96")
-	prefixIPv6DiscardOnly  = netip.MustParsePrefix("100::/64")
+	prefixIPv6LinkLocal   = netip.MustParsePrefix("fe80::/10")
+	prefixIPv6ULA         = netip.MustParsePrefix("fc00::/7")
+	prefixIPv6NAT64WellKn = netip.MustParsePrefix("64:ff9b::/96")
+	prefixIPv6NAT64Local  = netip.MustParsePrefix("64:ff9b:1::/48")
+	prefixIPv66to4        = netip.MustParsePrefix("2002::/16")
+	prefixIPv6Teredo      = netip.MustParsePrefix("2001::/32")
+	prefixIPv6SIIT        = netip.MustParsePrefix("::ffff:0:0:0/96")
+	prefixIPv6IPv4Compat  = netip.MustParsePrefix("::/96")
+	prefixIPv6DiscardOnly = netip.MustParsePrefix("100::/64")
 )
 
 // ValidateRemoteHTTPSURL performs pure syntax-only validation for D-05 Cloud
@@ -107,7 +107,7 @@ func validateRemoteHTTPSHost(host string) error {
 		if addr.Zone() != "" {
 			return fmt.Errorf("scoped IP address %q is blocked", host)
 		}
-		return validateRemoteHTTPSAddr(addr.Unmap())
+		return ValidateRemoteHTTPSAddr(addr.Unmap())
 	}
 
 	lower := strings.TrimSuffix(strings.ToLower(trimmed), ".")
@@ -188,7 +188,8 @@ func isBlockedMetadataHostname(lower string) bool {
 		lower == "metadata.tencentyun.com"
 }
 
-func validateRemoteHTTPSAddr(addr netip.Addr) error {
+// ValidateRemoteHTTPSAddr checks a resolved address before an HTTPS connection.
+func ValidateRemoteHTTPSAddr(addr netip.Addr) error {
 	if !addr.IsValid() {
 		return fmt.Errorf("invalid IP address")
 	}

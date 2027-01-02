@@ -127,10 +127,11 @@ export function SystemEntryProvider({ children, notifications, reading, timeZone
   const appDownloads = useAppsDownloads();
   const downloads = useGlobalDownloads();
   const health = useRuntimeHealthCoordinatorState();
-  const agents = useQuery({ queryKey: localAgentListQueryKey(ownerUserId), queryFn: () => fetchLocalAgentList(ownerUserId, bindings.sdk), enabled: Boolean(scope), staleTime: 30_000 });
+  const agents = useQuery({ networkMode: 'always', queryKey: localAgentListQueryKey(ownerUserId), queryFn: () => fetchLocalAgentList(ownerUserId, bindings.sdk), enabled: Boolean(scope), staleTime: 30_000 });
   const agentList = agents.data ?? [];
   const agentRefs = agentList.map((agent) => agent.localAgentRef).join(',');
   const recent = useQuery({
+    networkMode: 'always',
     queryKey: ['home-recent-chat-partners', ownerUserId, agentRefs],
     queryFn: () => fetchHomeRecentChatPartners({ ownerUserId, sdk: bindings.sdk, agents: agentList }),
     enabled: Boolean(scope) && agentsReadScope === scope && agentList.length > 0, staleTime: 30_000,

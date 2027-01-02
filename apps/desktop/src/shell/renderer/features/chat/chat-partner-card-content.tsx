@@ -1,16 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, ArrowUpRight, Globe, MoreHorizontal, Pause, Play } from 'lucide-react';
+import { ArrowRight, MoreHorizontal, Pause, Play } from 'lucide-react';
 import { ActionMenu, IconButton, Popover, PopoverContent, PopoverTrigger, type NimiMenuItem } from '@nimiplatform/kit/ui';
-import { PartnerArtwork } from '../agents/partner-media.js';
-import type { resolveCurrentPartnerSource } from '../source-detail/data/realm-source-detail-data.js';
+import { PartnerArtwork, type PartnerPreview as Profile } from '../agents/partner-media.js';
 
-type Profile = Awaited<ReturnType<typeof resolveCurrentPartnerSource>>;
-
-export function PartnerCardContent({ name, avatarUrl, profile, active, available, loading, failed, onRetry, onOpen, onWorld }: {
+export function PartnerCardContent({ name, avatarUrl, profile, active, available, loading, failed, onRetry, onOpen }: {
   name: string; avatarUrl?: string | null; profile?: Profile;
   active: boolean; available: boolean; loading: boolean; failed: boolean;
-  onRetry: () => void; onOpen: (section?: 'cognition' | 'overview') => void; onWorld: () => void;
+  onRetry: () => void; onOpen: (section?: 'cognition' | 'overview') => void;
 }) {
   const { t } = useTranslation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -74,9 +71,7 @@ export function PartnerCardContent({ name, avatarUrl, profile, active, available
       {profile?.preview.species ? <p className="partner-preview-identity">{profile.preview.species}</p> : null}
       {profile?.preview.voice ? <PartnerVoicePreview key={profile.preview.voice.url} voice={profile.preview.voice} active={active} /> : null}
       {introduction ? <p className="partner-preview-introduction">{introduction}</p> : null}
-      {profile?.worldName ? <button type="button" onClick={onWorld} className="partner-preview-world">
-        <Globe aria-hidden size={14} /><span>{profile.worldName}</span><ArrowUpRight aria-hidden size={13} />
-      </button> : null}
+      {profile?.worldName ? <p className="partner-preview-identity">{profile.worldName}</p> : null}
       {topics.length ? <div className="partner-preview-topics"><span>{t('Chat.partnerCard.topics')}</span>
         <ul>{topics.map(topic => <li key={topic}>{topic}</li>)}</ul>
       </div> : null}

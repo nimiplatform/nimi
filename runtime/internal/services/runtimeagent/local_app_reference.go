@@ -88,7 +88,7 @@ func (s *Service) ResolveDesktopAgentReference(ctx context.Context, req *runtime
 		s.mu.RUnlock()
 		return nil, localAppAgentAccessDenied()
 	}
-	item, sourceHash, err := ownedLocalAgentProjection(s.agents[req.GetLocalAgentRef()], decision.AccountID, false)
+	item, err := ownedLocalAgentProjection(s.agents[req.GetLocalAgentRef()], decision.AccountID, false)
 	s.mu.RUnlock()
 	if err != nil {
 		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_LOCAL_APP_OWNER_UNAVAILABLE)
@@ -96,7 +96,7 @@ func (s *Service) ResolveDesktopAgentReference(ctx context.Context, req *runtime
 	if item.LocalAgentID != req.GetLocalAgentRef() {
 		return nil, localAppAgentAccessDenied()
 	}
-	item.AvatarURL, _ = s.localAppAgentDisplayAvatarURL(ctx, decision.AccountID, item.LocalAgentID, sourceHash, false)
+	item.AvatarURL = s.partnerAvatar(ctx, item.LocalAgentID)
 	references, valid := projectLocalAppAgentReferences(decision, []accountservice.LocalAgentOwnerProjection{item})
 	if !valid {
 		return nil, localAppAgentAccessDenied()
@@ -211,7 +211,7 @@ func projectLocalAppAgentReferencesForOperation(decision accountservice.LocalApp
 			ActivityAgentRef: appactivity.AgentAssociationRef(decision.AccountID, localAgentID),
 			DisplayName:      displayName,
 		}
-		if item.AvatarURL != nil && safeLocalAppAgentAvatarURL(*item.AvatarURL) {
+		if item.AvatarURL != nil && (safeLocalAppAgentAvatarURL(*item.AvatarURL) || localPartnerImage(*item.AvatarURL)) {
 			avatarURL := *item.AvatarURL
 			reference.AvatarUrl = &avatarURL
 		}
@@ -292,4 +292,14 @@ func safeLocalAppAgentAvatarURL(value string) bool {
 
 func localAppAgentAccessDenied() error {
 	return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
+}
+
+func localPartnerImage(value string) bool {
+	for _, prefix := range []string{"data:image/webp;base64,", "data:image/png;base64,", "data:image/jpeg;base64,"} {
+		if strings.HasPrefix(value, prefix) {
+			raw, err := base64.StdEncoding.DecodeString(value[len(prefix):])
+			return err == nil && len(raw) > 0 && len(raw) <= 8<<20
+		}
+	}
+	return false
 }

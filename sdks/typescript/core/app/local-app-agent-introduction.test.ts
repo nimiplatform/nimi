@@ -69,3 +69,19 @@ test('introduction keeps hash-bound original capabilities separate from playback
   await assert.rejects(() => read({ voiceSampleUrl }), { reasonCode: 'SDK_LOCAL_APP_PROJECTION_INVALID' });
  }
 });
+
+test('local partner images and audition never grant original voice or active content', async () => {
+  const image = 'data:image/webp;base64,UklGRg==';
+  const preview = 'data:audio/mpeg;base64,SUQz';
+  const read = (patch: object) => createNimiLocalAppAgentIntroductionClient({
+    getIntroduction: async () => ({ ...value, referenceImageUrl: image, voicePreviewUrl: preview, ...patch }),
+  }).getIntroduction({ agentHandle });
+  const local = await read({});
+  assert.equal(local.referenceImageUrl, image);
+  assert.equal(local.voicePreviewUrl, preview);
+  assert.equal(local.voiceSampleUrl, null);
+  for (const patch of [{voiceSampleUrl: preview}, {voicePreviewUrl: image}, {referenceImageUrl: preview},
+    {referenceImageUrl: 'data:image/svg+xml;base64,PHN2Zz4='}, {voicePreviewUrl: 'data:audio/wav;base64,QUJDRA=='}]) {
+    await assert.rejects(read(patch));
+  }
+});

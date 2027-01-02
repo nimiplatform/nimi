@@ -1,4 +1,5 @@
 import {
+  isNimiLocalAppAgentAvatarUrl,
   NIMI_PRESENTATION_ASSET_MAX_BYTES,
   isNimiLocalAppByteView,
   validateNimiAppActivityShellListInput,
@@ -31,7 +32,6 @@ import {
   invokeLocalAppRecord,
   parseSafeProjection,
   requiredText,
-  safeAgentAvatarUrl,
   validateProjectionValue,
 } from './local-app-validation.js';
 import { assertRecord } from './types.js';
@@ -132,7 +132,7 @@ export function listNimiLocalAppAgentReferences(): Promise<readonly NimiLocalApp
       }
       seen.add(agentHandle);
       const avatarUrl = record.avatarUrl;
-      if (avatarUrl !== null && !safeAgentAvatarUrl(avatarUrl)) {
+      if (avatarUrl !== null && !isNimiLocalAppAgentAvatarUrl(avatarUrl)) {
         throw new Error(`${command}: avatarUrl is invalid`);
       }
       return Object.freeze({

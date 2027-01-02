@@ -1,32 +1,15 @@
 package runtimeagent
 
 import (
-	"bytes"
 	"context"
-	"encoding/base64"
-	"encoding/hex"
-	"encoding/json"
-	"math"
-	"net/url"
 	"reflect"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
-	"github.com/nimiplatform/nimi/runtime/internal/realmmedia"
-	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 )
-
-type realmCharacterPublicIntroductionResolver interface {
-	ResolveRealmCharacterPublicIntroduction(context.Context, string, accountservice.RealmSourceMaterializationSourceRefV3) (*accountservice.RealmCharacterPublicIntroduction, error)
-}
-
-func (s *Service) SetRealmCharacterPublicIntroductionResolver(resolver realmCharacterPublicIntroductionResolver) {
-	s.realmCharacterPublicIntroduction = resolver
-}
 
 // @nimi-authority: rule.nimi.runtime.agent-participation.agent-introduction
 func (s *Service) GetLocalAppAgentIntroduction(ctx context.Context, req *runtimev1.GetLocalAppAgentIntroductionRequest) (*runtimev1.GetLocalAppAgentIntroductionResponse, error) {
@@ -37,7 +20,7 @@ func (s *Service) GetLocalAppAgentIntroduction(ctx context.Context, req *runtime
 	if err != nil {
 		return nil, err
 	}
-	if s.publicChatSourceSnapshotResolve == nil || s.realmCharacterPublicIntroduction == nil || s.localAppIngressRevalidator == nil {
+	if s.publicChatSourceSnapshotResolve == nil || s.localAppIngressRevalidator == nil {
 		return nil, localAppConversationOwnerUnavailable()
 	}
 	snapshot, found, err := s.publicChatSourceSnapshotResolve(ctx, resolved.identity.LocalAgentRef)
@@ -56,13 +39,12 @@ func (s *Service) GetLocalAppAgentIntroduction(ctx context.Context, req *runtime
 		s.logger.WarnContext(ctx, "agent introduction world invalid", "error", err)
 		return nil, localAppConversationOwnerUnavailable()
 	}
-	public, err := s.realmCharacterPublicIntroduction.ResolveRealmCharacterPublicIntroduction(ctx, resolved.decision.AccountID, accountRealmCharacterPublicAvatarSourceRef(snapshot.Semantic.SourceRef))
-	if err != nil || public == nil {
-		s.logger.WarnContext(ctx, "agent introduction public source unavailable", "error", err)
+	captured := projectCapturedPartnerProfile(profile, world, snapshot.Semantic.SourceRef)
+	media, err := s.localPartnerMedia(ctx, resolved.identity.LocalAgentRef, false)
+	if err != nil {
 		return nil, localAppConversationOwnerUnavailable()
 	}
-	// Network reads may outlive admission or a source replacement. Revalidate
-	// both the protected session and current owner snapshot before disclosure.
+	// Revalidate the invoking session and selected Agent after reading local files.
 	currentCtx, err := s.localAppIngressRevalidator.AuthorizeLocalAppIngress(ctx, localappop.IngressAgentIntroductionGet)
 	if err != nil {
 		return nil, err
@@ -79,24 +61,25 @@ func (s *Service) GetLocalAppAgentIntroduction(ctx context.Context, req *runtime
 		return nil, localAppConversationOwnerUnavailable()
 	}
 	result := &runtimev1.LocalAppAgentIntroduction{
-		WorldName:              introductionText(&public.WorldName, 256),
-		Era:                    introductionText(world.Identity.Era, 256),
-		Role:                   introductionText(public.Role, 256),
-		Greeting:               introductionText(profile.InteractionProfile.Greeting, 4096),
-		ReferenceImageUrl:      introductionMediaURL(public.ReferenceImageURL),
-		VoiceSampleUrl:         introductionOriginalMediaURL(public.VoiceSampleURL, public.VoiceSampleContentHash),
-		VoicePreviewUrl:        introductionMediaURL(public.VoicePreviewURL),
-		VoiceSampleContentHash: public.VoiceSampleContentHash,
-		VoiceSampleMimeType:    public.VoiceSampleMimeType,
+		WorldName: introductionText(&captured.WorldName, 256),
+		Era:       introductionText(world.Identity.Era, 256),
+		Role:      introductionText(captured.Archetype, 256),
+		Greeting:  introductionText(captured.Greeting, 4096),
 	}
-	if result.VoiceSampleUrl == nil {
-		result.VoiceSampleContentHash = nil
-		result.VoiceSampleMimeType = nil
+	for _, m := range media {
+		if m.Kind == "voiceSample" {
+			result.VoicePreviewUrl = &m.DataUrl
+		}
+		if m.Kind == "referenceImage" && result.ReferenceImageUrl == nil {
+			result.ReferenceImageUrl = &m.DataUrl
+		}
 	}
-	if (result.VoiceSampleUrl != nil || result.VoicePreviewUrl != nil) && public.VoiceSampleDurationSec != nil {
-		duration := *public.VoiceSampleDurationSec
-		if !math.IsNaN(duration) && !math.IsInf(duration, 0) && duration > 0 {
-			result.VoiceSampleDurationSeconds = &duration
+	if result.ReferenceImageUrl == nil {
+		for _, m := range media {
+			if m.Kind == "portrait" || m.Kind == "avatar" {
+				result.ReferenceImageUrl = &m.DataUrl
+				break
+			}
 		}
 	}
 	seen := map[string]bool{}
@@ -115,14 +98,11 @@ func (s *Service) GetLocalAppAgentIntroduction(ctx context.Context, req *runtime
 			add(runtimev1.LocalAppAgentIntroductionTopicKind_LOCAL_APP_AGENT_INTRODUCTION_TOPIC_KIND_TOPIC, &value)
 		}
 	}
-	for _, value := range public.Works {
-		add(runtimev1.LocalAppAgentIntroductionTopicKind_LOCAL_APP_AGENT_INTRODUCTION_TOPIC_KIND_WORK, &value)
+	for _, r := range captured.Relationships {
+		add(runtimev1.LocalAppAgentIntroductionTopicKind_LOCAL_APP_AGENT_INTRODUCTION_TOPIC_KIND_RELATIONSHIP, &r.Name)
 	}
-	for _, value := range public.Relationships {
-		add(runtimev1.LocalAppAgentIntroductionTopicKind_LOCAL_APP_AGENT_INTRODUCTION_TOPIC_KIND_RELATIONSHIP, &value)
-	}
-	for _, value := range public.Topics {
-		add(runtimev1.LocalAppAgentIntroductionTopicKind_LOCAL_APP_AGENT_INTRODUCTION_TOPIC_KIND_TOPIC, &value)
+	for _, topic := range captured.Topics {
+		add(runtimev1.LocalAppAgentIntroductionTopicKind_LOCAL_APP_AGENT_INTRODUCTION_TOPIC_KIND_TOPIC, &topic)
 	}
 	return &runtimev1.GetLocalAppAgentIntroductionResponse{Introduction: result}, nil
 }
@@ -136,82 +116,4 @@ func introductionText(value *string, limit int) *string {
 		return nil
 	}
 	return &text
-}
-
-func introductionMediaURL(value *string) *string {
-	if value == nil || !safeLocalAppAgentAvatarURL(*value) {
-		return nil
-	}
-	return value
-}
-
-// A reference-audio capability is short lived and hash-bound; it is not an account token.
-func introductionOriginalMediaURL(value, contentHash *string) *string {
-	if value == nil {
-		return nil
-	}
-	if safeLocalAppAgentAvatarURL(*value) {
-		return value
-	}
-	if contentHash == nil || len(*contentHash) != 64 || strings.ToLower(*contentHash) != *contentHash {
-		return nil
-	}
-	if decoded, err := hex.DecodeString(*contentHash); err != nil || len(decoded) != 32 {
-		return nil
-	}
-	parsed, err := url.Parse(*value)
-	if err != nil {
-		return nil
-	}
-	query := parsed.Query()
-	if len(query) != 1 || len(query["grant"]) != 1 {
-		return nil
-	}
-	pieces := strings.Split(query.Get("grant"), ".")
-	if len(pieces) != 2 {
-		return nil
-	}
-	signature, err := base64.RawURLEncoding.DecodeString(pieces[1])
-	if err != nil || len(signature) != 32 {
-		return nil
-	}
-	body, err := base64.RawURLEncoding.DecodeString(pieces[0])
-	if err != nil {
-		return nil
-	}
-	var grant struct {
-		V        int      `json:"v"`
-		Aud      string   `json:"aud"`
-		Env      string   `json:"env"`
-		Sub      string   `json:"sub"`
-		Ver      string   `json:"ver"`
-		Gen      int      `json:"gen"`
-		Purposes []string `json:"purposes"`
-		Iat      int64    `json:"iat"`
-		Exp      int64    `json:"exp"`
-	}
-	decoder := json.NewDecoder(bytes.NewReader(body))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&grant) != nil {
-		return nil
-	}
-	parts := strings.Split(strings.TrimPrefix(parsed.Path, "/"), "/")
-	if len(parts) != 5 || parts[0] != "m" || parts[2] != *contentHash || !realmmedia.ValidPolicyVersion(parts[3]) || parts[4] != "original.bin" || grant.Sub != parts[1] || grant.Ver != *contentHash || grant.V != 1 || grant.Aud != "nimi-media" || (grant.Env != "preview" && grant.Env != "production") || grant.Gen < 1 || grant.Exp <= grant.Iat || grant.Exp-grant.Iat > 300 || grant.Exp < time.Now().Unix() || grant.Iat > time.Now().Unix()+30 {
-		return nil
-	}
-	allowed := false
-	for _, purpose := range grant.Purposes {
-		if purpose == "original" {
-			allowed = true
-		}
-	}
-	if !allowed {
-		return nil
-	}
-	parsed.RawQuery = ""
-	parsed.ForceQuery = false
-	if !safeLocalAppAgentAvatarURL(parsed.String()) {
-		return nil
-	}
-	return value
 }

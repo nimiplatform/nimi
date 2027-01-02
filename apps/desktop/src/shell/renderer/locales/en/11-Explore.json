@@ -18,6 +18,7 @@
   "characterSourceOpenLocalAgent": "Open partner",
   "characterSourceMaterializedFeedback": "Partner added.",
   "characterSourceMaterializationUnavailable": "This character is not ready to be added as a partner yet.",
+  "characterDownloadFailed": "Could not download the complete profile. Try adding this partner again.",
   "characterSourceMaterializationRejected": "Failed to add as partner. Refresh the character and try again.",
   "characterSourceAmbiguous": "Partner records conflict. Resolve duplicate local data before continuing.",
   "characterSourceAmbiguousLabel": "Partner record conflict",

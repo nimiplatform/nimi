@@ -606,6 +606,12 @@ export interface GetAgentResponse {
      * @generated from protobuf field: nimi.runtime.v1.LocalAgentRecord agent = 1
      */
     agent?: LocalAgentRecord;
+    /**
+     * Only on the protected owner's read. No executable context or live catalog state.
+     *
+     * @generated from protobuf field: nimi.runtime.v1.CapturedPartnerProfile captured_profile = 2
+     */
+    capturedProfile?: CapturedPartnerProfile;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.ListAgentsRequest
@@ -3614,6 +3620,242 @@ export interface GetPersonalAgentReadinessResponse {
     capabilities: PersonalAgentReadiness[];
 }
 /**
+ * Display fields and local renditions from the verified Character at creation.
+ *
+ * @generated from protobuf message nimi.runtime.v1.CapturedPartnerProfile
+ */
+export interface CapturedPartnerProfile {
+    /**
+     * @generated from protobuf field: string world_name = 1
+     */
+    worldName: string;
+    /**
+     * @generated from protobuf field: string summary = 2
+     */
+    summary: string;
+    /**
+     * @generated from protobuf field: optional string short_bio = 3
+     */
+    shortBio?: string;
+    /**
+     * @generated from protobuf field: optional string profile_line = 4
+     */
+    profileLine?: string;
+    /**
+     * @generated from protobuf field: optional string age_description = 5
+     */
+    ageDescription?: string;
+    /**
+     * @generated from protobuf field: optional string species_description = 6
+     */
+    speciesDescription?: string;
+    /**
+     * @generated from protobuf field: optional string body_description = 7
+     */
+    bodyDescription?: string;
+    /**
+     * @generated from protobuf field: optional string life_stage_description = 8
+     */
+    lifeStageDescription?: string;
+    /**
+     * @generated from protobuf field: string narrative = 9
+     */
+    narrative: string;
+    /**
+     * @generated from protobuf field: optional string archetype = 10
+     */
+    archetype?: string;
+    /**
+     * @generated from protobuf field: repeated string traits = 11
+     */
+    traits: string[];
+    /**
+     * @generated from protobuf field: optional string disposition = 12
+     */
+    disposition?: string;
+    /**
+     * @generated from protobuf field: repeated string topics = 13
+     */
+    topics: string[];
+    /**
+     * @generated from protobuf field: optional string scenario = 14
+     */
+    scenario?: string;
+    /**
+     * @generated from protobuf field: optional string greeting = 15
+     */
+    greeting?: string;
+    /**
+     * @generated from protobuf field: repeated string interaction_modes = 16
+     */
+    interactionModes: string[];
+    /**
+     * @generated from protobuf field: optional string tone = 17
+     */
+    tone?: string;
+    /**
+     * @generated from protobuf field: optional string cadence = 18
+     */
+    cadence?: string;
+    /**
+     * @generated from protobuf field: optional string avatar_resource_id = 19
+     */
+    avatarResourceId?: string;
+    /**
+     * @generated from protobuf field: optional string portrait_resource_id = 20
+     */
+    portraitResourceId?: string;
+    /**
+     * @generated from protobuf field: optional string cover_resource_id = 21
+     */
+    coverResourceId?: string;
+    /**
+     * @generated from protobuf field: optional string reference_image_resource_id = 22
+     */
+    referenceImageResourceId?: string;
+    /**
+     * @generated from protobuf field: optional string voice_resource_id = 23
+     */
+    voiceResourceId?: string;
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.CapturedPartnerExchange exchanges = 24
+     */
+    exchanges: CapturedPartnerExchange[];
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.CapturedPartnerRelationship relationships = 25
+     */
+    relationships: CapturedPartnerRelationship[];
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.CapturedPartnerMilestone milestones = 26
+     */
+    milestones: CapturedPartnerMilestone[];
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.CapturedPartnerMeeting meetings = 27
+     */
+    meetings: CapturedPartnerMeeting[];
+    /**
+     * @generated from protobuf field: repeated string drives = 28
+     */
+    drives: string[];
+    /**
+     * @generated from protobuf field: repeated string boundaries = 29
+     */
+    boundaries: string[];
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.CapturedPartnerMedia media = 30
+     */
+    media: CapturedPartnerMedia[];
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.CapturedPartnerExchange
+ */
+export interface CapturedPartnerExchange {
+    /**
+     * @generated from protobuf field: string id = 1
+     */
+    id: string;
+    /**
+     * @generated from protobuf field: optional string user = 2
+     */
+    user?: string;
+    /**
+     * @generated from protobuf field: string character = 3
+     */
+    character: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.CapturedPartnerRelationship
+ */
+export interface CapturedPartnerRelationship {
+    /**
+     * @generated from protobuf field: string id = 1
+     */
+    id: string;
+    /**
+     * @generated from protobuf field: string kind = 2
+     */
+    kind: string;
+    /**
+     * @generated from protobuf field: string name = 3
+     */
+    name: string;
+    /**
+     * @generated from protobuf field: string summary = 4
+     */
+    summary: string;
+    /**
+     * @generated from protobuf field: string target_entity_id = 5
+     */
+    targetEntityId: string;
+    /**
+     * @generated from protobuf field: string target_kind = 6
+     */
+    targetKind: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.CapturedPartnerMilestone
+ */
+export interface CapturedPartnerMilestone {
+    /**
+     * @generated from protobuf field: string id = 1
+     */
+    id: string;
+    /**
+     * @generated from protobuf field: string title = 2
+     */
+    title: string;
+    /**
+     * @generated from protobuf field: optional string summary = 3
+     */
+    summary?: string;
+    /**
+     * @generated from protobuf field: optional double sequence = 4
+     */
+    sequence?: number;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.CapturedPartnerMeeting
+ */
+export interface CapturedPartnerMeeting {
+    /**
+     * @generated from protobuf field: string id = 1
+     */
+    id: string;
+    /**
+     * @generated from protobuf field: string title = 2
+     */
+    title: string;
+    /**
+     * @generated from protobuf field: string scenario = 3
+     */
+    scenario: string;
+    /**
+     * @generated from protobuf field: string greeting = 4
+     */
+    greeting: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.CapturedPartnerMedia
+ */
+export interface CapturedPartnerMedia {
+    /**
+     * @generated from protobuf field: string resource_id = 1
+     */
+    resourceId: string;
+    /**
+     * @generated from protobuf field: string kind = 2
+     */
+    kind: string;
+    /**
+     * @generated from protobuf field: string data_url = 3
+     */
+    dataUrl: string;
+    /**
+     * @generated from protobuf field: string label = 4
+     */
+    label: string;
+}
+/**
  * @generated from protobuf enum nimi.runtime.v1.AgentLifecycleStatus
  */
 export enum AgentLifecycleStatus {
@@ -5622,7 +5864,8 @@ export const GetAgentRequest = new GetAgentRequest$Type();
 class GetAgentResponse$Type extends MessageType<GetAgentResponse> {
     constructor() {
         super("nimi.runtime.v1.GetAgentResponse", [
-            { no: 1, name: "agent", kind: "message", T: () => LocalAgentRecord }
+            { no: 1, name: "agent", kind: "message", T: () => LocalAgentRecord },
+            { no: 2, name: "captured_profile", kind: "message", T: () => CapturedPartnerProfile }
         ]);
     }
     create(value?: PartialMessage<GetAgentResponse>): GetAgentResponse {
@@ -5639,6 +5882,9 @@ class GetAgentResponse$Type extends MessageType<GetAgentResponse> {
                 case /* nimi.runtime.v1.LocalAgentRecord agent */ 1:
                     message.agent = LocalAgentRecord.internalBinaryRead(reader, reader.uint32(), options, message.agent);
                     break;
+                case /* nimi.runtime.v1.CapturedPartnerProfile captured_profile */ 2:
+                    message.capturedProfile = CapturedPartnerProfile.internalBinaryRead(reader, reader.uint32(), options, message.capturedProfile);
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -5654,6 +5900,9 @@ class GetAgentResponse$Type extends MessageType<GetAgentResponse> {
         /* nimi.runtime.v1.LocalAgentRecord agent = 1; */
         if (message.agent)
             LocalAgentRecord.internalBinaryWrite(message.agent, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.CapturedPartnerProfile captured_profile = 2; */
+        if (message.capturedProfile)
+            CapturedPartnerProfile.internalBinaryWrite(message.capturedProfile, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -15377,3 +15626,625 @@ class GetPersonalAgentReadinessResponse$Type extends MessageType<GetPersonalAgen
  * @generated MessageType for protobuf message nimi.runtime.v1.GetPersonalAgentReadinessResponse
  */
 export const GetPersonalAgentReadinessResponse = new GetPersonalAgentReadinessResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class CapturedPartnerProfile$Type extends MessageType<CapturedPartnerProfile> {
+    constructor() {
+        super("nimi.runtime.v1.CapturedPartnerProfile", [
+            { no: 1, name: "world_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "summary", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "short_bio", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "profile_line", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "age_description", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 6, name: "species_description", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 7, name: "body_description", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 8, name: "life_stage_description", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 9, name: "narrative", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 10, name: "archetype", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 11, name: "traits", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 12, name: "disposition", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 13, name: "topics", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 14, name: "scenario", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 15, name: "greeting", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 16, name: "interaction_modes", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 17, name: "tone", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 18, name: "cadence", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 19, name: "avatar_resource_id", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 20, name: "portrait_resource_id", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 21, name: "cover_resource_id", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 22, name: "reference_image_resource_id", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 23, name: "voice_resource_id", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 24, name: "exchanges", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => CapturedPartnerExchange },
+            { no: 25, name: "relationships", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => CapturedPartnerRelationship },
+            { no: 26, name: "milestones", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => CapturedPartnerMilestone },
+            { no: 27, name: "meetings", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => CapturedPartnerMeeting },
+            { no: 28, name: "drives", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 29, name: "boundaries", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 30, name: "media", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => CapturedPartnerMedia }
+        ]);
+    }
+    create(value?: PartialMessage<CapturedPartnerProfile>): CapturedPartnerProfile {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.worldName = "";
+        message.summary = "";
+        message.narrative = "";
+        message.traits = [];
+        message.topics = [];
+        message.interactionModes = [];
+        message.exchanges = [];
+        message.relationships = [];
+        message.milestones = [];
+        message.meetings = [];
+        message.drives = [];
+        message.boundaries = [];
+        message.media = [];
+        if (value !== undefined)
+            reflectionMergePartial<CapturedPartnerProfile>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: CapturedPartnerProfile): CapturedPartnerProfile {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string world_name */ 1:
+                    message.worldName = reader.string();
+                    break;
+                case /* string summary */ 2:
+                    message.summary = reader.string();
+                    break;
+                case /* optional string short_bio */ 3:
+                    message.shortBio = reader.string();
+                    break;
+                case /* optional string profile_line */ 4:
+                    message.profileLine = reader.string();
+                    break;
+                case /* optional string age_description */ 5:
+                    message.ageDescription = reader.string();
+                    break;
+                case /* optional string species_description */ 6:
+                    message.speciesDescription = reader.string();
+                    break;
+                case /* optional string body_description */ 7:
+                    message.bodyDescription = reader.string();
+                    break;
+                case /* optional string life_stage_description */ 8:
+                    message.lifeStageDescription = reader.string();
+                    break;
+                case /* string narrative */ 9:
+                    message.narrative = reader.string();
+                    break;
+                case /* optional string archetype */ 10:
+                    message.archetype = reader.string();
+                    break;
+                case /* repeated string traits */ 11:
+                    message.traits.push(reader.string());
+                    break;
+                case /* optional string disposition */ 12:
+                    message.disposition = reader.string();
+                    break;
+                case /* repeated string topics */ 13:
+                    message.topics.push(reader.string());
+                    break;
+                case /* optional string scenario */ 14:
+                    message.scenario = reader.string();
+                    break;
+                case /* optional string greeting */ 15:
+                    message.greeting = reader.string();
+                    break;
+                case /* repeated string interaction_modes */ 16:
+                    message.interactionModes.push(reader.string());
+                    break;
+                case /* optional string tone */ 17:
+                    message.tone = reader.string();
+                    break;
+                case /* optional string cadence */ 18:
+                    message.cadence = reader.string();
+                    break;
+                case /* optional string avatar_resource_id */ 19:
+                    message.avatarResourceId = reader.string();
+                    break;
+                case /* optional string portrait_resource_id */ 20:
+                    message.portraitResourceId = reader.string();
+                    break;
+                case /* optional string cover_resource_id */ 21:
+                    message.coverResourceId = reader.string();
+                    break;
+                case /* optional string reference_image_resource_id */ 22:
+                    message.referenceImageResourceId = reader.string();
+                    break;
+                case /* optional string voice_resource_id */ 23:
+                    message.voiceResourceId = reader.string();
+                    break;
+                case /* repeated nimi.runtime.v1.CapturedPartnerExchange exchanges */ 24:
+                    message.exchanges.push(CapturedPartnerExchange.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                case /* repeated nimi.runtime.v1.CapturedPartnerRelationship relationships */ 25:
+                    message.relationships.push(CapturedPartnerRelationship.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                case /* repeated nimi.runtime.v1.CapturedPartnerMilestone milestones */ 26:
+                    message.milestones.push(CapturedPartnerMilestone.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                case /* repeated nimi.runtime.v1.CapturedPartnerMeeting meetings */ 27:
+                    message.meetings.push(CapturedPartnerMeeting.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                case /* repeated string drives */ 28:
+                    message.drives.push(reader.string());
+                    break;
+                case /* repeated string boundaries */ 29:
+                    message.boundaries.push(reader.string());
+                    break;
+                case /* repeated nimi.runtime.v1.CapturedPartnerMedia media */ 30:
+                    message.media.push(CapturedPartnerMedia.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: CapturedPartnerProfile, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string world_name = 1; */
+        if (message.worldName !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.worldName);
+        /* string summary = 2; */
+        if (message.summary !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.summary);
+        /* optional string short_bio = 3; */
+        if (message.shortBio !== undefined)
+            writer.tag(3, WireType.LengthDelimited).string(message.shortBio);
+        /* optional string profile_line = 4; */
+        if (message.profileLine !== undefined)
+            writer.tag(4, WireType.LengthDelimited).string(message.profileLine);
+        /* optional string age_description = 5; */
+        if (message.ageDescription !== undefined)
+            writer.tag(5, WireType.LengthDelimited).string(message.ageDescription);
+        /* optional string species_description = 6; */
+        if (message.speciesDescription !== undefined)
+            writer.tag(6, WireType.LengthDelimited).string(message.speciesDescription);
+        /* optional string body_description = 7; */
+        if (message.bodyDescription !== undefined)
+            writer.tag(7, WireType.LengthDelimited).string(message.bodyDescription);
+        /* optional string life_stage_description = 8; */
+        if (message.lifeStageDescription !== undefined)
+            writer.tag(8, WireType.LengthDelimited).string(message.lifeStageDescription);
+        /* string narrative = 9; */
+        if (message.narrative !== "")
+            writer.tag(9, WireType.LengthDelimited).string(message.narrative);
+        /* optional string archetype = 10; */
+        if (message.archetype !== undefined)
+            writer.tag(10, WireType.LengthDelimited).string(message.archetype);
+        /* repeated string traits = 11; */
+        for (let i = 0; i < message.traits.length; i++)
+            writer.tag(11, WireType.LengthDelimited).string(message.traits[i]);
+        /* optional string disposition = 12; */
+        if (message.disposition !== undefined)
+            writer.tag(12, WireType.LengthDelimited).string(message.disposition);
+        /* repeated string topics = 13; */
+        for (let i = 0; i < message.topics.length; i++)
+            writer.tag(13, WireType.LengthDelimited).string(message.topics[i]);
+        /* optional string scenario = 14; */
+        if (message.scenario !== undefined)
+            writer.tag(14, WireType.LengthDelimited).string(message.scenario);
+        /* optional string greeting = 15; */
+        if (message.greeting !== undefined)
+            writer.tag(15, WireType.LengthDelimited).string(message.greeting);
+        /* repeated string interaction_modes = 16; */
+        for (let i = 0; i < message.interactionModes.length; i++)
+            writer.tag(16, WireType.LengthDelimited).string(message.interactionModes[i]);
+        /* optional string tone = 17; */
+        if (message.tone !== undefined)
+            writer.tag(17, WireType.LengthDelimited).string(message.tone);
+        /* optional string cadence = 18; */
+        if (message.cadence !== undefined)
+            writer.tag(18, WireType.LengthDelimited).string(message.cadence);
+        /* optional string avatar_resource_id = 19; */
+        if (message.avatarResourceId !== undefined)
+            writer.tag(19, WireType.LengthDelimited).string(message.avatarResourceId);
+        /* optional string portrait_resource_id = 20; */
+        if (message.portraitResourceId !== undefined)
+            writer.tag(20, WireType.LengthDelimited).string(message.portraitResourceId);
+        /* optional string cover_resource_id = 21; */
+        if (message.coverResourceId !== undefined)
+            writer.tag(21, WireType.LengthDelimited).string(message.coverResourceId);
+        /* optional string reference_image_resource_id = 22; */
+        if (message.referenceImageResourceId !== undefined)
+            writer.tag(22, WireType.LengthDelimited).string(message.referenceImageResourceId);
+        /* optional string voice_resource_id = 23; */
+        if (message.voiceResourceId !== undefined)
+            writer.tag(23, WireType.LengthDelimited).string(message.voiceResourceId);
+        /* repeated nimi.runtime.v1.CapturedPartnerExchange exchanges = 24; */
+        for (let i = 0; i < message.exchanges.length; i++)
+            CapturedPartnerExchange.internalBinaryWrite(message.exchanges[i], writer.tag(24, WireType.LengthDelimited).fork(), options).join();
+        /* repeated nimi.runtime.v1.CapturedPartnerRelationship relationships = 25; */
+        for (let i = 0; i < message.relationships.length; i++)
+            CapturedPartnerRelationship.internalBinaryWrite(message.relationships[i], writer.tag(25, WireType.LengthDelimited).fork(), options).join();
+        /* repeated nimi.runtime.v1.CapturedPartnerMilestone milestones = 26; */
+        for (let i = 0; i < message.milestones.length; i++)
+            CapturedPartnerMilestone.internalBinaryWrite(message.milestones[i], writer.tag(26, WireType.LengthDelimited).fork(), options).join();
+        /* repeated nimi.runtime.v1.CapturedPartnerMeeting meetings = 27; */
+        for (let i = 0; i < message.meetings.length; i++)
+            CapturedPartnerMeeting.internalBinaryWrite(message.meetings[i], writer.tag(27, WireType.LengthDelimited).fork(), options).join();
+        /* repeated string drives = 28; */
+        for (let i = 0; i < message.drives.length; i++)
+            writer.tag(28, WireType.LengthDelimited).string(message.drives[i]);
+        /* repeated string boundaries = 29; */
+        for (let i = 0; i < message.boundaries.length; i++)
+            writer.tag(29, WireType.LengthDelimited).string(message.boundaries[i]);
+        /* repeated nimi.runtime.v1.CapturedPartnerMedia media = 30; */
+        for (let i = 0; i < message.media.length; i++)
+            CapturedPartnerMedia.internalBinaryWrite(message.media[i], writer.tag(30, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.CapturedPartnerProfile
+ */
+export const CapturedPartnerProfile = new CapturedPartnerProfile$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class CapturedPartnerExchange$Type extends MessageType<CapturedPartnerExchange> {
+    constructor() {
+        super("nimi.runtime.v1.CapturedPartnerExchange", [
+            { no: 1, name: "id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "user", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "character", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<CapturedPartnerExchange>): CapturedPartnerExchange {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.id = "";
+        message.character = "";
+        if (value !== undefined)
+            reflectionMergePartial<CapturedPartnerExchange>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: CapturedPartnerExchange): CapturedPartnerExchange {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string id */ 1:
+                    message.id = reader.string();
+                    break;
+                case /* optional string user */ 2:
+                    message.user = reader.string();
+                    break;
+                case /* string character */ 3:
+                    message.character = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: CapturedPartnerExchange, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string id = 1; */
+        if (message.id !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.id);
+        /* optional string user = 2; */
+        if (message.user !== undefined)
+            writer.tag(2, WireType.LengthDelimited).string(message.user);
+        /* string character = 3; */
+        if (message.character !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.character);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.CapturedPartnerExchange
+ */
+export const CapturedPartnerExchange = new CapturedPartnerExchange$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class CapturedPartnerRelationship$Type extends MessageType<CapturedPartnerRelationship> {
+    constructor() {
+        super("nimi.runtime.v1.CapturedPartnerRelationship", [
+            { no: 1, name: "id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "kind", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "summary", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "target_entity_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 6, name: "target_kind", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<CapturedPartnerRelationship>): CapturedPartnerRelationship {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.id = "";
+        message.kind = "";
+        message.name = "";
+        message.summary = "";
+        message.targetEntityId = "";
+        message.targetKind = "";
+        if (value !== undefined)
+            reflectionMergePartial<CapturedPartnerRelationship>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: CapturedPartnerRelationship): CapturedPartnerRelationship {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string id */ 1:
+                    message.id = reader.string();
+                    break;
+                case /* string kind */ 2:
+                    message.kind = reader.string();
+                    break;
+                case /* string name */ 3:
+                    message.name = reader.string();
+                    break;
+                case /* string summary */ 4:
+                    message.summary = reader.string();
+                    break;
+                case /* string target_entity_id */ 5:
+                    message.targetEntityId = reader.string();
+                    break;
+                case /* string target_kind */ 6:
+                    message.targetKind = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: CapturedPartnerRelationship, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string id = 1; */
+        if (message.id !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.id);
+        /* string kind = 2; */
+        if (message.kind !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.kind);
+        /* string name = 3; */
+        if (message.name !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.name);
+        /* string summary = 4; */
+        if (message.summary !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.summary);
+        /* string target_entity_id = 5; */
+        if (message.targetEntityId !== "")
+            writer.tag(5, WireType.LengthDelimited).string(message.targetEntityId);
+        /* string target_kind = 6; */
+        if (message.targetKind !== "")
+            writer.tag(6, WireType.LengthDelimited).string(message.targetKind);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.CapturedPartnerRelationship
+ */
+export const CapturedPartnerRelationship = new CapturedPartnerRelationship$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class CapturedPartnerMilestone$Type extends MessageType<CapturedPartnerMilestone> {
+    constructor() {
+        super("nimi.runtime.v1.CapturedPartnerMilestone", [
+            { no: 1, name: "id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "title", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "summary", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "sequence", kind: "scalar", opt: true, T: 1 /*ScalarType.DOUBLE*/ }
+        ]);
+    }
+    create(value?: PartialMessage<CapturedPartnerMilestone>): CapturedPartnerMilestone {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.id = "";
+        message.title = "";
+        if (value !== undefined)
+            reflectionMergePartial<CapturedPartnerMilestone>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: CapturedPartnerMilestone): CapturedPartnerMilestone {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string id */ 1:
+                    message.id = reader.string();
+                    break;
+                case /* string title */ 2:
+                    message.title = reader.string();
+                    break;
+                case /* optional string summary */ 3:
+                    message.summary = reader.string();
+                    break;
+                case /* optional double sequence */ 4:
+                    message.sequence = reader.double();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: CapturedPartnerMilestone, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string id = 1; */
+        if (message.id !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.id);
+        /* string title = 2; */
+        if (message.title !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.title);
+        /* optional string summary = 3; */
+        if (message.summary !== undefined)
+            writer.tag(3, WireType.LengthDelimited).string(message.summary);
+        /* optional double sequence = 4; */
+        if (message.sequence !== undefined)
+            writer.tag(4, WireType.Bit64).double(message.sequence);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.CapturedPartnerMilestone
+ */
+export const CapturedPartnerMilestone = new CapturedPartnerMilestone$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class CapturedPartnerMeeting$Type extends MessageType<CapturedPartnerMeeting> {
+    constructor() {
+        super("nimi.runtime.v1.CapturedPartnerMeeting", [
+            { no: 1, name: "id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "title", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "scenario", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "greeting", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<CapturedPartnerMeeting>): CapturedPartnerMeeting {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.id = "";
+        message.title = "";
+        message.scenario = "";
+        message.greeting = "";
+        if (value !== undefined)
+            reflectionMergePartial<CapturedPartnerMeeting>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: CapturedPartnerMeeting): CapturedPartnerMeeting {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string id */ 1:
+                    message.id = reader.string();
+                    break;
+                case /* string title */ 2:
+                    message.title = reader.string();
+                    break;
+                case /* string scenario */ 3:
+                    message.scenario = reader.string();
+                    break;
+                case /* string greeting */ 4:
+                    message.greeting = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: CapturedPartnerMeeting, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string id = 1; */
+        if (message.id !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.id);
+        /* string title = 2; */
+        if (message.title !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.title);
+        /* string scenario = 3; */
+        if (message.scenario !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.scenario);
+        /* string greeting = 4; */
+        if (message.greeting !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.greeting);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.CapturedPartnerMeeting
+ */
+export const CapturedPartnerMeeting = new CapturedPartnerMeeting$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class CapturedPartnerMedia$Type extends MessageType<CapturedPartnerMedia> {
+    constructor() {
+        super("nimi.runtime.v1.CapturedPartnerMedia", [
+            { no: 1, name: "resource_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "kind", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "data_url", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "label", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<CapturedPartnerMedia>): CapturedPartnerMedia {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.resourceId = "";
+        message.kind = "";
+        message.dataUrl = "";
+        message.label = "";
+        if (value !== undefined)
+            reflectionMergePartial<CapturedPartnerMedia>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: CapturedPartnerMedia): CapturedPartnerMedia {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string resource_id */ 1:
+                    message.resourceId = reader.string();
+                    break;
+                case /* string kind */ 2:
+                    message.kind = reader.string();
+                    break;
+                case /* string data_url */ 3:
+                    message.dataUrl = reader.string();
+                    break;
+                case /* string label */ 4:
+                    message.label = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: CapturedPartnerMedia, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string resource_id = 1; */
+        if (message.resourceId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.resourceId);
+        /* string kind = 2; */
+        if (message.kind !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.kind);
+        /* string data_url = 3; */
+        if (message.dataUrl !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.dataUrl);
+        /* string label = 4; */
+        if (message.label !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.label);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.CapturedPartnerMedia
+ */
+export const CapturedPartnerMedia = new CapturedPartnerMedia$Type();

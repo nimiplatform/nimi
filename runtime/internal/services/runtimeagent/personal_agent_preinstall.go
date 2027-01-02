@@ -87,6 +87,7 @@ func (s *Service) startPersonalAgentPreparation(accounts personalAgentAccount, s
 		defer close(finished)
 		stopCancel := context.AfterFunc(root, cancel)
 		defer stopCancel()
+		s.importExistingPartnerMedia(ctx, session, accounts)
 		s.preparePersonalAgent(ctx, accounts, session)
 	}) {
 		cancel()

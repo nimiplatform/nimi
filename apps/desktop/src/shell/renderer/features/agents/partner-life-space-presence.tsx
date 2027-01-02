@@ -126,6 +126,7 @@ export function PartnerLifeSpacePresence(props: {
   const lifeEnabled = sessionSnapshot.state.autonomy.enabled === true;
 
   const lifeSpaceQuery = useQuery({
+    networkMode: 'always',
     queryKey: ['home-life-space-snapshot', accountId, scopeKey],
     queryFn: () => bindings.sdk.appProduct().lifeSpace.snapshot(),
     enabled: lifeEnabled && Boolean(agentHandle),

@@ -982,7 +982,7 @@ units:
     kind: rule
     title: Shared SDK Agent introduction
     modality: must
-    statement: The formal App agents namespace exposes getIntroduction with exactly agentHandle input and the closed safe introduction result through the same protected typed Runtime operation for Home and every App. SDK validates bounded text, typed topics, duration and safe media, uses voicePreviewUrl for playback and admits voiceSampleUrl only as independently authorized original reference audio. Public Persona introductions carry no original. The SDK carries the optional verified original-content hash and MIME type without forwarding Realm source or account identity or unknown fields; Kit supplies reusable localization, question composition and presentation without making a second source truth.
+    statement: The formal App agents namespace exposes getIntroduction with exactly agentHandle input and the closed safe introduction result through the same protected typed Runtime operation for Home and every App. SDK validates bounded text, typed topics and media. Local profile images and MP3 audition bytes are display-only and never serve as original voice inputs. Kit presents the projection without a parallel source lookup.
     condition: Whenever this surface consumes or renders a LocalAgent introduction.
     failure: Reject divergent private data paths, fabricated source facts or execution authority in display code.
     relations:

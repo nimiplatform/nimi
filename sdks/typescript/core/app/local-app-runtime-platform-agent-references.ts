@@ -55,7 +55,7 @@ export function createNimiLocalAppAgentReferencesClient(
         handles.add(agentHandle);
         const displayName = boundedDisplayName(record.displayName);
         const avatarUrl = record.avatarUrl;
-        if (avatarUrl !== null && !safeAgentAvatarUrl(avatarUrl)) {
+        if (avatarUrl !== null && !isNimiLocalAppAgentAvatarUrl(avatarUrl)) {
           localAppProjectionError('Agent reference avatarUrl');
         }
         return Object.freeze({
@@ -117,4 +117,19 @@ export function safeAgentAvatarUrl(value: unknown): value is string {
   } catch {
     return false;
   }
+}
+
+
+// Local display bytes never authorize a remote URL or an original voice reference.
+export function isPartnerRendition(value: unknown, kind: 'image' | 'preview'): value is string {
+  if (typeof value !== 'string' || value.length > 12 * 1024 * 1024) return false;
+  const prefix = kind === 'preview' ? /^data:audio\/mpeg;base64,/u : /^data:image\/(?:webp|jpeg|png);base64,/u;
+  const header = value.match(prefix)?.[0];
+  if (!header) return false;
+  const payload = value.slice(header.length);
+  return payload.length > 0 && payload.length % 4 === 0 && /^[a-zA-Z0-9+/]+={0,2}$/u.test(payload);
+}
+
+export function isNimiLocalAppAgentAvatarUrl(value: unknown): value is string {
+  return isPartnerRendition(value, 'image') || safeAgentAvatarUrl(value);
 }

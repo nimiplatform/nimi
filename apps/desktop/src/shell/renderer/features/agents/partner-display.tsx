@@ -60,6 +60,7 @@ function DesktopDisplay({ handle, name, revision, anchor, onClose }: Partner & {
   }, []);
   const client = () => sdk.appProduct().embodiment;
   const query = useQuery({
+    networkMode: 'always',
     queryKey: ['partner-display', handle, revision, anchor],
     queryFn: () => client().request({ action: 'list', agentHandle: handle, conversationAnchorId: anchor }),
     gcTime: 0,

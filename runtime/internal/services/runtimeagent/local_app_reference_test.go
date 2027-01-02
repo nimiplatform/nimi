@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
@@ -166,32 +165,36 @@ func TestDesktopAgentReferenceResolutionIsReadOnlyAndOwnerScoped(t *testing.T) {
 	}
 }
 
-func TestDesktopReferencesResolveOnlyTheSelectedAvatar(t *testing.T) {
-	for _, count := range []int{1, 24} {
-		s := &Service{agents: map[string]*agentEntry{}}
-		var calls []string
-		s.publicChatSourceSnapshotResolve = func(_ context.Context, id string) (localAgentSourceSnapshotV2, bool, error) {
-			calls = append(calls, id)
-			return localAgentSourceSnapshotV2{}, false, nil
+func TestDesktopReferencesResolveOnlyTheSelectedLocalAvatar(t *testing.T) {
+	svc, _, closeService := openRealmSourceMaterializationServiceTest(t, "world-character")
+	defer closeService()
+	ctx, req := realmSourceMaterializationServiceTestRequest(t, "world-character", "desktop-avatar")
+	res, err := svc.MaterializeRealmSource(ctx, req)
+	assertRealmSourceMaterializationSuccess(t, res, err, "world-character")
+	owner := req.Context.OwnerUserId
+	selected := res.GetLocalAgentRef()
+	avatar := svc.partnerAvatar(ctx, selected)
+	if avatar == nil || !strings.HasPrefix(*avatar, "data:image/") {
+		t.Fatal("missing local avatar")
+	}
+	decision := localAppReferenceDecision(1, owner)
+	decision.AppID = "nimi.desktop"
+	decision.TrustClass = accountservice.LocalAppTrustClassBuiltIn
+	ctx = accountservice.ContextWithAuthorizedLocalAppDecision(ctx, decision)
+	svc.SetPartnerMediaReader(nil)
+	// Other identities, including namesakes, never borrow the selected image.
+	for i := 0; i < 24; i++ {
+		id := fmt.Sprintf("other-%02d", i)
+		svc.mu.Lock()
+		svc.agents[id] = &agentEntry{Agent: &runtimev1.LocalAgentRecord{LocalAgentRef: id, DisplayName: svc.agents[selected].Agent.DisplayName, OwnerUserId: owner, LifecycleStatus: runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_ACTIVE}}
+		svc.mu.Unlock()
+		got, err := svc.ResolveDesktopAgentReference(ctx, &runtimev1.ResolveDesktopAgentReferenceRequest{LocalAgentRef: id})
+		if err != nil || got.GetReference() == nil || got.Reference.AvatarUrl != nil {
+			t.Fatalf("unexpected avatar for %s: %v", id, err)
 		}
-		for i := 0; i < count; i++ {
-			id := fmt.Sprintf("selected-%02d", i)
-			s.agents[id] = &agentEntry{Agent: &runtimev1.LocalAgentRecord{LocalAgentRef: id, DisplayName: id, OwnerUserId: "account", LifecycleStatus: runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_ACTIVE}}
-		}
-		decision := localAppReferenceDecision(1, "account")
-		decision.AppID = "nimi.desktop"
-		decision.TrustClass = accountservice.LocalAppTrustClassBuiltIn
-		ctx := accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), decision)
-		start := time.Now()
-		for id := range s.agents {
-			got, err := s.ResolveDesktopAgentReference(ctx, &runtimev1.ResolveDesktopAgentReferenceRequest{LocalAgentRef: id})
-			if err != nil || got.GetReference().GetDisplayName() != id || calls[len(calls)-1] != id {
-				t.Fatalf("resolution failed: %v %v", got, err)
-			}
-		}
-		if len(calls) != count {
-			t.Fatalf("%d refs caused %d source reads", count, len(calls))
-		}
-		t.Logf("requests=%d resolver=%d elapsed=%s", count, len(calls), time.Since(start))
+	}
+	got, err := svc.ResolveDesktopAgentReference(ctx, &runtimev1.ResolveDesktopAgentReferenceRequest{LocalAgentRef: selected})
+	if err != nil || got.GetReference().GetAvatarUrl() != *avatar {
+		t.Fatalf("lost selected local avatar: %v", err)
 	}
 }

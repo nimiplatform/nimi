@@ -100,6 +100,10 @@ export function characterSourceMaterializationFailureMessage(
     ? error.message.trim()
     : typeof error === 'string' ? error.trim() : '';
   const normalized = message.toLowerCase();
+  if (error && typeof error === 'object' && 'reasonCode' in error
+      && error.reasonCode === 'REALM_SOURCE_MATERIALIZATION_REASON_CODE_ACQUISITION_FAILED') {
+    return translate(t, 'Explore.characterDownloadFailed', 'Could not download the complete profile. Try adding this partner again.');
+  }
   if (normalized.includes('binding mismatch')
     || normalized.includes('acquisition denied')
     || normalized.includes('source snapshot invalid')

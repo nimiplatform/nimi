@@ -67,49 +67,6 @@ type realmCharacterPublicAsset struct {
 	Delivery    json.RawMessage `json:"delivery"`
 }
 
-// ResolveRealmCharacterPublicAvatar is a Runtime-private fixed Realm
-// projection. Callers supply an already-owned LocalAgent source binding, never
-// a Realm origin, bearer, operation id, or app-selected authority.
-func (s *Service) ResolveRealmCharacterPublicAvatar(ctx context.Context, accountID string, sourceRef RealmSourceMaterializationSourceRefV3) (*string, error) {
-	projection, err := s.resolveRealmCharacterPublicSource(ctx, accountID, sourceRef)
-	if err != nil {
-		return nil, err
-	}
-	return projectRealmCharacterPublicAvatar(projection)
-}
-
-func (s *Service) resolveRealmCharacterPublicSource(
-	ctx context.Context,
-	accountID string,
-	sourceRef RealmSourceMaterializationSourceRefV3,
-) (*realmCharacterPublicSourceProjection, error) {
-	if s == nil {
-		return nil, fmt.Errorf("resolve Realm character public avatar: account service is unavailable")
-	}
-	if _, err := realmSourceMaterializationSourceRefJSON(sourceRef); err != nil {
-		return nil, fmt.Errorf("resolve Realm public source binding: %w", err)
-	}
-	operationCtx, cancel := context.WithTimeout(ctx, realmUnaryDefaultTimeout)
-	defer cancel()
-	credential, err := s.captureRealmSourceMaterializationCredential(operationCtx, accountID)
-	if err != nil {
-		return nil, err
-	}
-	// A LocalAgent pins its materialized content, not the publication revision.
-	current, err := s.readCurrentRealmCharacter(operationCtx, credential, sourceRef)
-	if err != nil {
-		return nil, err
-	}
-	if current.Visibility != "public" {
-		if !localAppPersonaOutputVisibility(current.Visibility) || !isRealmSourceMaterializationLowerSHA256(current.SourceHash) {
-			return nil, fmt.Errorf("invalid current Realm character publication")
-		}
-		return nil, nil
-	}
-	sourceRef.SourceHash = current.SourceHash
-	return s.readExactRealmCharacterPublicCard(operationCtx, credential, sourceRef)
-}
-
 // ResolveCurrentRealmWorldCharacter starts with a stable WorldCharacter and
 // entity binding. Only an exact public and connectable revision can be issued.
 func (s *Service) ResolveCurrentRealmWorldCharacter(ctx context.Context, session RealmSourceSession, characterID string, binding RealmSourceMaterializationWorldEntityRefV3) (RealmSourceMaterializationSourceRefV3, error) {

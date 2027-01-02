@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown } from 'lucide-react';
 import { EntityAvatar } from '../../components/entity-avatar.js';
-import type { SourceDetailData } from './source-detail-model.js';
+import type { CharacterDetailView } from './source-detail-model.js';
 import { uniqueStrings } from './source-detail-world-character-labels.js';
 import { relationKindLabel } from './source-detail-world-character-theme.js';
 import { relationshipDetailCopy, sourceDetailDisplayText } from './source-detail-world-character-copy.js';
@@ -40,7 +40,7 @@ const LIFE_RELATIONS = new Set([
 ]);
 
 // @nimi-authority: rule.nimi.desktop.product-surfaces.r033
-function relationshipGroup(source: SourceDetailData, targetId: string | null, type: string | null): RelationshipGroup {
+function relationshipGroup(source: CharacterDetailView, targetId: string | null, type: string | null): RelationshipGroup {
   const selfId = source.sourceRef.kind === 'worldCharacter' ? source.sourceRef.worldEntityRef.entityId : null;
   const target = targetId && targetId !== selfId ? source.relationshipTargets[targetId] : null;
   const kind = target?.kind;
@@ -64,7 +64,7 @@ function explicitRelationshipType(value: string | null | undefined): string | nu
 // prose, and a value that equals a known source or entity id is treated as an
 // identifier, not display text.
 export function buildRelationshipClueItems(
-  source: SourceDetailData,
+  source: CharacterDetailView,
   t: ReturnType<typeof useTranslation>['t'],
 ): RelationshipClueItem[] {
   const sourceIds = [source.id, source.sourceId, source.worldId, source.entity?.id, source.runtimeSourceRef];
@@ -185,7 +185,7 @@ function mergePeopleByTarget(items: readonly RelationshipClueItem[], t: ReturnTy
   });
 }
 
-export function WorldCharacterRelationshipCluesSection({ source }: { source: SourceDetailData }) {
+export function WorldCharacterRelationshipCluesSection({ source }: { source: CharacterDetailView }) {
   const { t } = useTranslation();
   const items = mergePeopleByTarget(
     buildRelationshipClueItems(source, t).filter(item => item.group === 'people'),
@@ -199,7 +199,7 @@ function CharacterRelationships({
   targets,
 }: {
   items: ReturnType<typeof mergePeopleByTarget>;
-  targets: SourceDetailData['relationshipTargets'];
+  targets: CharacterDetailView['relationshipTargets'];
 }) {
   const { t } = useTranslation();
   const listId = useId();
@@ -272,7 +272,7 @@ function CharacterRelationships({
   </section>;
 }
 
-export function WorldCharacterBackgroundSections({ source }: { source: SourceDetailData }) {
+export function WorldCharacterBackgroundSections({ source }: { source: CharacterDetailView }) {
   const { t } = useTranslation();
   const items = buildRelationshipClueItems(source, t);
   return <>{(['life', 'objects'] as const).map(group => (

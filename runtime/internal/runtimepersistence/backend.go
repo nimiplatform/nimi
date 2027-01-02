@@ -637,6 +637,16 @@ func (b *Backend) ensureSchema() error {
 			CHECK(snapshot_schema_version = 3),
 			FOREIGN KEY(local_agent_ref) REFERENCES runtime_local_agent(local_agent_ref) DEFERRABLE INITIALLY DEFERRED
 		)`,
+		`CREATE TABLE IF NOT EXISTS runtime_partner_media (
+			local_agent_ref TEXT NOT NULL REFERENCES runtime_local_agent_source_snapshot_v2(local_agent_ref) ON DELETE CASCADE,
+			resource_id TEXT NOT NULL,
+			kind TEXT NOT NULL,
+			label TEXT NOT NULL,
+			mime_type TEXT NOT NULL,
+			body BLOB NOT NULL,
+			digest TEXT NOT NULL,
+			PRIMARY KEY(local_agent_ref, resource_id)
+		)`,
 		`CREATE TABLE IF NOT EXISTS runtime_local_agent_source_provenance_v3 (
 			provenance_key TEXT NOT NULL,
 			local_agent_ref TEXT NOT NULL UNIQUE,

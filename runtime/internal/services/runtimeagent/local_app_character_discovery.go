@@ -49,7 +49,7 @@ func (s *Service) ListLocalAppCharacterSources(ctx context.Context, req *runtime
 	var err error
 	if exactRef != nil {
 		var item accountservice.RealmCharacterDiscoveryItem
-		item, err = s.realmCharacterDiscovery.GetRealmCharacterSource(ctx, decision.AccountID, accountRealmCharacterPublicAvatarSourceRef(*exactRef))
+		item, err = s.realmCharacterDiscovery.GetRealmCharacterSource(ctx, decision.AccountID, accountRealmSourceRef(*exactRef))
 		if err == nil {
 			page.Items = []accountservice.RealmCharacterDiscoveryItem{item}
 		}

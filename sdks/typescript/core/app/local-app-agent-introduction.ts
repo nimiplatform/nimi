@@ -1,6 +1,6 @@
 import type { NimiLocalAppAgentHandle } from './local-app-agent-selector.js';
 import { validateAgentHandle } from './local-app-runtime-platform-conversation.js';
-import { safeAgentAvatarUrl } from './local-app-runtime-platform-agent-references.js';
+import { isPartnerRendition, safeAgentAvatarUrl } from './local-app-runtime-platform-agent-references.js';
 import { asRecord, assertExactKeys, assertExactProjectionKeys, localAppProjectionError } from './local-app-runtime-platform-validation.js';
 import type { GetLocalAppAgentIntroductionRequest, GetLocalAppAgentIntroductionResponse } from '../../core-generated/runtime-protobuf/runtime/v1/agent_service.js';
 
@@ -39,9 +39,9 @@ export function createNimiLocalAppAgentIntroductionClient(shell: NimiLocalAppAge
         if (typeof value !== 'string' || !value || value.trim() !== value || new TextEncoder().encode(value).byteLength > limit || /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/u.test(value)) localAppProjectionError('Agent introduction text');
         return value;
       };
-      const media = (value: unknown): string | null => {
+      const media = (value: unknown, kind: 'image' | 'preview' = 'image'): string | null => {
         if (value === null) return null;
-        if (!safeAgentAvatarUrl(value)) localAppProjectionError('Agent introduction media');
+        if (!safeAgentAvatarUrl(value) && !isPartnerRendition(value, kind)) localAppProjectionError('Agent introduction media');
         return value;
       };
       if (!Array.isArray(record.questionTopics) || record.questionTopics.length > 16) localAppProjectionError('Agent introduction topics');
@@ -56,7 +56,7 @@ export function createNimiLocalAppAgentIntroductionClient(shell: NimiLocalAppAge
       const voiceSampleContentHash = record.voiceSampleContentHash;
       if (voiceSampleContentHash !== null && (typeof voiceSampleContentHash !== 'string' || !/^[a-f0-9]{64}$/u.test(voiceSampleContentHash))) localAppProjectionError('Agent introduction original hash');
       const voiceSampleUrl = record.voiceSampleUrl === null ? null : safeIntroductionOriginalUrl(record.voiceSampleUrl, voiceSampleContentHash as string | null) ? record.voiceSampleUrl as string : localAppProjectionError('Agent introduction original media');
-      const voicePreviewUrl = media(record.voicePreviewUrl);
+      const voicePreviewUrl = media(record.voicePreviewUrl, 'preview');
       const voiceSampleMimeType = record.voiceSampleMimeType;
       if (voiceSampleMimeType !== null && (typeof voiceSampleMimeType !== 'string' || !/^audio\/[a-z0-9.+-]+$/u.test(voiceSampleMimeType) || !voiceSampleUrl)) localAppProjectionError('Agent introduction original MIME');
       if (voiceSampleContentHash !== null && !voiceSampleUrl) localAppProjectionError('Agent introduction original hash without content');

@@ -12,7 +12,6 @@ import {
   type CharacterProfileCoreDto,
 } from '../../realm-source/character-source-profile-projection.js';
 import {
-  projectWorldPublicSourceCard,
   requireWorldPublicSourceCardDto,
   type WorldPublicSourceCardDto,
 } from '../../world/data/world-public-projection.js';
@@ -270,73 +269,6 @@ async function loadPublicSourceCard(
 type PersonaCharacterRecord = Awaited<ReturnType<Realm['worldCore']['worldCoreControllerGetPersonaCharacter']>>;
 type WorldCharacterRecord = Awaited<ReturnType<Realm['worldCore']['worldCoreControllerGetWorldCharacter']>>;
 
-type PrefetchedPartnerSourcePayload =
-  | {
-    kind: 'personaCharacter';
-    sourceRef: Extract<CharacterSourceRefV3, { kind: 'personaCharacter' }>;
-    record: PersonaCharacterRecord;
-    publicSource: WorldPublicSourceCardDto;
-  }
-  | {
-    kind: 'worldCharacter';
-    sourceRef: Extract<CharacterSourceRefV3, { kind: 'worldCharacter' }>;
-    record: WorldCharacterRecord;
-    publicSource: WorldPublicSourceCardDto;
-  };
-
-// Weakly binds verified records to the resolved PartnerSource projection cached
-// in TanStack Query (already account/realm-scoped) so PartnerDetails can skip
-// duplicate GetWorldCharacter / GetPersonaCharacter / GetCharacterSource hops.
-const prefetchedPartnerSources = new WeakMap<object, PrefetchedPartnerSourcePayload>();
-
-function readMatchingPrefetchedPersona(
-  prefetchedSource: object | null | undefined,
-  sourceRef: Extract<CharacterSourceRefV3, { kind: 'personaCharacter' }>,
-): { persona: PersonaCharacterRecord; publicSource: WorldPublicSourceCardDto } | null {
-  if (!prefetchedSource) return null;
-  const cached = prefetchedPartnerSources.get(prefetchedSource);
-  if (!cached || cached.kind !== 'personaCharacter') return null;
-  if (characterSourceRefKey(cached.sourceRef) !== characterSourceRefKey(sourceRef)) return null;
-  if (!cached.record.profile || typeof cached.record.profile !== 'object') return null;
-  if (
-    toNonEmptyString(cached.record.id) !== sourceRef.id
-    || toNonEmptyString(cached.record.worldId) !== sourceRef.worldId
-    || toNonEmptyString(cached.record.sourceHash) !== sourceRef.sourceHash
-    || toNonEmptyString(cached.record.ownerAccountId) !== sourceRef.ownerAccountId
-  ) {
-    return null;
-  }
-  const returnedSourceRef = readCharacterSourceRefV3(cached.publicSource.sourceRef);
-  if (!returnedSourceRef || characterSourceRefKey(returnedSourceRef) !== characterSourceRefKey(sourceRef)) {
-    return null;
-  }
-  return { persona: cached.record, publicSource: cached.publicSource };
-}
-
-function readMatchingPrefetchedWorldCharacter(
-  prefetchedSource: object | null | undefined,
-  sourceRef: Extract<CharacterSourceRefV3, { kind: 'worldCharacter' }>,
-): { character: WorldCharacterRecord; publicSource: WorldPublicSourceCardDto } | null {
-  if (!prefetchedSource) return null;
-  const cached = prefetchedPartnerSources.get(prefetchedSource);
-  if (!cached || cached.kind !== 'worldCharacter') return null;
-  if (characterSourceRefKey(cached.sourceRef) !== characterSourceRefKey(sourceRef)) return null;
-  if (!cached.record.profile || typeof cached.record.profile !== 'object') return null;
-  if (
-    toNonEmptyString(cached.record.id) !== sourceRef.id
-    || toNonEmptyString(cached.record.worldId) !== sourceRef.worldId
-    || toNonEmptyString(cached.record.sourceHash) !== sourceRef.sourceHash
-    || toNonEmptyString(cached.record.worldEntityRef?.entityId) !== sourceRef.worldEntityRef.entityId
-  ) {
-    return null;
-  }
-  const returnedSourceRef = readCharacterSourceRefV3(cached.publicSource.sourceRef);
-  if (!returnedSourceRef || characterSourceRefKey(returnedSourceRef) !== characterSourceRefKey(sourceRef)) {
-    return null;
-  }
-  return { character: cached.record, publicSource: cached.publicSource };
-}
-
 async function loadWorldBanner(
   realm: Realm,
   worldId: string,
@@ -378,14 +310,11 @@ function buildProfileProjection(
 async function loadRealmSourceDetailsBySourceRef(
   realm: Realm,
   sourceRef: CharacterSourceRefV3,
-  context?: { runtimeSourceRef?: string | null; prefetchedSource?: object | null },
+  context?: { runtimeSourceRef?: string | null },
 ): Promise<JsonObject> {
   const runtimeSourceRef = toNonEmptyString(context?.runtimeSourceRef) || null;
   if (sourceRef.kind === 'personaCharacter') {
-    const prefetched = readMatchingPrefetchedPersona(context?.prefetchedSource, sourceRef);
-    const persona = prefetched
-      ? prefetched.persona
-      : await realm.worldCore.worldCoreControllerGetPersonaCharacter({
+    const persona = await realm.worldCore.worldCoreControllerGetPersonaCharacter({
           path: { personaCharacterId: sourceRef.id },
         });
     const worldId = toNonEmptyString(persona.worldId);
@@ -398,7 +327,7 @@ async function loadRealmSourceDetailsBySourceRef(
       throw new Error('PersonaCharacter sourceRef is stale or mismatched');
     }
     const [publicSource, worldBanner, relationshipTargets] = await Promise.all([
-      prefetched ? Promise.resolve(prefetched.publicSource) : loadPublicSourceCard(realm, sourceRef),
+      loadPublicSourceCard(realm, sourceRef),
       loadWorldBanner(realm, worldId),
       loadRelationshipTargets(realm, persona.profile, [], worldId),
     ]);
@@ -420,10 +349,7 @@ async function loadRealmSourceDetailsBySourceRef(
     };
   }
 
-  const prefetched = readMatchingPrefetchedWorldCharacter(context?.prefetchedSource, sourceRef);
-  const character = prefetched
-    ? prefetched.character
-    : await realm.worldCore.worldCoreControllerGetWorldCharacter({
+  const character = await realm.worldCore.worldCoreControllerGetWorldCharacter({
         path: { characterId: sourceRef.id },
       });
   const worldId = toNonEmptyString(character.worldId);
@@ -440,7 +366,7 @@ async function loadRealmSourceDetailsBySourceRef(
   const [entity, relationships, publicSource, worldBanner] = await Promise.all([
     loadBoundWorldEntityProjection(realm, character, worldId),
     loadWorldCharacterRelationshipProjections(realm, entityId, worldId),
-    prefetched ? Promise.resolve(prefetched.publicSource) : loadPublicSourceCard(realm, sourceRef),
+    loadPublicSourceCard(realm, sourceRef),
     loadWorldBanner(realm, worldId),
   ]);
   const relationshipTargets = await loadRelationshipTargets(
@@ -475,56 +401,7 @@ export const realmSourceDetailData = {
   loadRealmSourceDetailsBySourceRef: (
     realm: Realm,
     sourceRef: CharacterSourceRefV3,
-    context?: { runtimeSourceRef?: string | null; prefetchedSource?: object | null },
+    context?: { runtimeSourceRef?: string | null },
   ) =>
     loadRealmSourceDetailsBySourceRef(realm, sourceRef, context),
 };
-
-// @nimi-authority: rule.nimi.desktop.product-surfaces.partner-source-navigation
-export async function resolveCurrentPartnerSource(realm: Realm, captured: CharacterSourceRefV3) {
-  const value = captured.kind === 'personaCharacter'
-    ? await realm.worldCore.worldCoreControllerGetPersonaCharacter({ path: { personaCharacterId: captured.id } })
-    : await realm.worldCore.worldCoreControllerGetWorldCharacter({ path: { characterId: captured.id } });
-  const current = readCharacterSourceRefV3(captured.kind === 'personaCharacter'
-    ? { kind: captured.kind, id: value.id, worldId: value.worldId, sourceHash: value.sourceHash,
-        ownerAccountId: 'ownerAccountId' in value ? value.ownerAccountId : '' }
-    : { kind: captured.kind, id: value.id, worldId: value.worldId, sourceHash: value.sourceHash,
-        worldEntityRef: 'worldEntityRef' in value ? value.worldEntityRef : null });
-  const matches = current && current.kind === captured.kind && current.id === captured.id && current.worldId === captured.worldId
-    && (current.kind === 'personaCharacter' && captured.kind === 'personaCharacter' ? current.ownerAccountId === captured.ownerAccountId
-      : current.kind === 'worldCharacter' && captured.kind === 'worldCharacter' && current.worldEntityRef.entityId === captured.worldEntityRef.entityId);
-  if (!matches || !current) throw new Error('Current character identity no longer matches this partner source.');
-  const card = await loadPublicSourceCard(realm, current);
-  const display = projectWorldPublicSourceCard(card);
-  const voice = display.mediaAssets?.voiceSample;
-  const result = {
-    sourceRef: current,
-    displayName: card.displayName,
-    worldName: card.worldName,
-    summary: card.summary,
-    media: card.media,
-    updated: current.sourceHash !== captured.sourceHash,
-    preview: {
-      role: card.role ?? null,
-      species: display.speciesDescription ?? null,
-      topics: card.topics,
-      voice: voice && display.voiceSampleUrl ? { url: display.voiceSampleUrl, durationSec: voice.durationSec ?? null } : null,
-    },
-  };
-  if (current.kind === 'personaCharacter') {
-    prefetchedPartnerSources.set(result, {
-      kind: 'personaCharacter',
-      sourceRef: current,
-      record: value as PersonaCharacterRecord,
-      publicSource: card,
-    });
-  } else {
-    prefetchedPartnerSources.set(result, {
-      kind: 'worldCharacter',
-      sourceRef: current,
-      record: value as WorldCharacterRecord,
-      publicSource: card,
-    });
-  }
-  return result;
-}

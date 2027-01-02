@@ -18,6 +18,7 @@
   "characterSourceOpenLocalAgent": "打开伙伴",
   "characterSourceMaterializedFeedback": "已添加为伙伴。",
   "characterSourceMaterializationUnavailable": "此角色尚未准备好，暂时无法添加为伙伴。",
+  "characterDownloadFailed": "伙伴资料未能完整下载，请重新添加。",
   "characterSourceMaterializationRejected": "添加伙伴失败，请刷新角色后重试。",
   "characterSourceAmbiguous": "伙伴记录冲突，请先处理本地重复数据。",
   "characterSourceAmbiguousLabel": "伙伴记录冲突",

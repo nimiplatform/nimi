@@ -143,6 +143,11 @@ func TestRealmSourceMaterializationCompactHermeticProtocolFullChain(t *testing.T
 				closeRestart()
 				t.Fatalf("cold start %d changed source partition hash for %s: %s != %s", coldStart, product.localAgentRef, partitionHash, product.partitionHash)
 			}
+			files, err := restarted.localPartnerMedia(t.Context(), product.localAgentRef, false)
+			if err != nil || len(files) == 0 {
+				closeRestart()
+				t.Fatalf("cold start %d missing local files for %s: %v", coldStart, product.localAgentRef, err)
+			}
 			turnSource, turnSourceFound := restarted.turnSourceView(product.localAgentRef)
 			if !turnSourceFound || turnSource.SnapshotHash != product.snapshotHash || turnSource.Partition.PartitionHash != product.partitionHash {
 				closeRestart()
@@ -152,7 +157,7 @@ func TestRealmSourceMaterializationCompactHermeticProtocolFullChain(t *testing.T
 		assertRealmSourceMaterializationGlobalProductRows(t, restarted, 2, 2)
 		assertCompactRealmMaterializationNoOrphansOrRawResidue(t, restarted)
 		if coldStart == 2 {
-			for _, product := range products {
+			for index, product := range products {
 				entry := compactRealmMaterializationAgentEntry(t, restarted, product.localAgentRef)
 				ctx := sourceMaterializationTransportTestContext(entry.Agent.GetOwnerUserId())
 				terminated, terminateErr := restarted.TerminateAgent(ctx, &runtimev1.TerminateAgentRequest{
@@ -165,6 +170,11 @@ func TestRealmSourceMaterializationCompactHermeticProtocolFullChain(t *testing.T
 				if terminateErr != nil || terminated.GetAck() == nil || !terminated.GetAck().GetOk() {
 					closeRestart()
 					t.Fatalf("terminate compact product %s: response=%+v err=%v", product.localAgentRef, terminated, terminateErr)
+				}
+				var remaining int
+				if err := restarted.backend.DB().QueryRow("SELECT count(DISTINCT local_agent_ref) FROM runtime_partner_media").Scan(&remaining); err != nil || remaining != len(products)-index-1 {
+					closeRestart()
+					t.Fatalf("unexpected media ownership after terminating %s: owners=%d err=%v", product.localAgentRef, remaining, err)
 				}
 			}
 			assertRealmSourceMaterializationGlobalProductRows(t, restarted, 0, 0)

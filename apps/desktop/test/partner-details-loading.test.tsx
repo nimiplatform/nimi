@@ -17,20 +17,6 @@ const worldSourceRef: CharacterSourceRefV3 = {
   sourceHash: 'a'.repeat(64),
 };
 
-const cachedPartnerSource = {
-  sourceRef: worldSourceRef,
-  displayName: '甘老杓',
-  worldName: '鲤灯夜游：星河渡水上夜市',
-  summary: '笑眯眯缺颗门牙的拱桥糖画爷爷',
-  updated: false,
-  preview: { role: '糖画艺人', species: null, topics: [], voice: null },
-  media: {
-    assets: { avatar: null, portrait: null, profileCover: null, referenceImage: null, voiceSample: null },
-    external: { avatarUrl: null, portraitUrl: null, profileCoverUrl: null, referenceImageUrl: null, voiceSampleUrl: null },
-    unavailableResourceRefs: [],
-  },
-};
-
 function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (error: unknown) => void;
@@ -68,23 +54,6 @@ function partnerAgentRecord(withSource = true) {
         },
       },
     } : {}),
-  };
-}
-
-async function fullWorldCharacterProfile() {
-  const { liBaiRaw, toSourceDetailData } = await import('./source-detail-world-character-test-utils.js');
-  const sample = toSourceDetailData(liBaiRaw, 'local_agent_available');
-  return {
-    source: {
-      ...sample,
-      displayName: '甘老杓',
-      worldId: worldSourceRef.worldId,
-      worldName: '鲤灯夜游：星河渡水上夜市',
-      sourceId: worldSourceRef.id,
-      sourceHash: worldSourceRef.sourceHash,
-      sourceRef: worldSourceRef,
-    },
-    stats: null,
   };
 }
 
@@ -243,65 +212,17 @@ async function waitForDetail(document: Document, selector: string) {
   assert.ok(document.querySelector(selector), `expected partner detail ${selector}`);
 }
 
-test('PartnerDetails uses partner skeleton while agent loads and isomorphic loading view while public profile loads', async () => {
+test('the owner record is loaded independently of Realm and cannot be replaced by a catalog response', async () => {
   await withDomHarness(async ({ document, mount }) => {
-    const agentRead = deferred<{ agent: ReturnType<typeof partnerAgentRecord> }>();
-    const profileRead = deferred<unknown>();
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-    // Sidebar row already warms the partner-current-source cache.
-    client.setQueryData(['partner-current-source', 'account-a', 'realm:1', 'local-agent:gan', worldSourceRef], cachedPartnerSource);
-
-    await mount(client, makeBindings({
-      getAgent: () => agentRead.promise,
-      getWorldCharacter: () => profileRead.promise,
-    }));
-
-    // 1. Initial local agent read uses partner-shaped SourceDetailSkeleton, never a fallback card.
-    const initialSkeleton = document.querySelector('[data-testid="source-detail-skeleton"]');
-    assert.ok(initialSkeleton, 'expected partner SourceDetailSkeleton while selected agent is pending');
-    assert.equal(initialSkeleton?.getAttribute('data-skeleton-variant'), 'partner');
+    let requests = 0;
+    const pending = deferred<{ agent: ReturnType<typeof partnerAgentRecord> }>();
+    await mount(client, makeBindings({ getAgent: () => pending.promise, getWorldCharacter: async () => { requests++; } }));
     assert.equal(document.querySelector('[data-testid="partner-fallback-header"]'), null);
-
-    // 2. Once agent resolves, profile is still pending: render isomorphic PartnerProfileLoading, NOT fallback white card.
-    await act(async () => {
-      agentRead.resolve({ agent: partnerAgentRecord(true) });
-    });
-    await waitForDetail(document, '[data-testid="partner-character-profile-loading"]');
-    assert.equal(document.querySelector('[data-testid="partner-fallback-header"]'), null);
-    assert.ok(document.querySelector('[data-testid="world-character-hero-banner"]'));
-    assert.ok(document.querySelector('[data-testid="world-character-world-pill"]')?.textContent?.includes('鲤灯夜游：星河渡水上夜市'));
-    assert.ok(document.querySelector('[data-testid="world-character-dossier-column"]'));
-    assert.ok(document.body.textContent?.includes('正在读取来源资料'));
-    assert.doesNotMatch(document.body.textContent ?? '', /角色资料/);
-
-    // 3. Once profile lands in cache, transition cleanly to CharacterSourceDetailPage.
-    const profileData = await fullWorldCharacterProfile();
-    await act(async () => {
-      client.setQueryData(
-        ['source-display-detail', `worldCharacter:${worldSourceRef.worldId}:${worldSourceRef.id}:${worldSourceRef.worldEntityRef.entityId}:${worldSourceRef.sourceHash}`, 'account-a', 'realm:1'],
-        profileData,
-      );
-    });
-    await waitForDetail(document, '[data-testid="character-source-detail-page"]');
-    assert.doesNotMatch(document.body.textContent ?? '', /角色资料|正在读取来源资料/);
-    assert.equal(document.querySelector('[data-testid="partner-character-profile-loading"]'), null);
-    assert.equal(document.querySelector('[data-testid="partner-fallback-header"]'), null);
-  });
-});
-
-test('PartnerDetails shows one creation time and a warning when a profile fails', async () => {
-  await withDomHarness(async ({ document, mount }) => {
-    const failedClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-    failedClient.setQueryData(['partner-current-source', 'account-a', 'realm:1', 'local-agent:gan', worldSourceRef], cachedPartnerSource);
-    await mount(failedClient, makeBindings({
-      getAgent: async () => ({ agent: partnerAgentRecord(true) }),
-    }));
+    await act(async () => { pending.resolve({ agent: partnerAgentRecord(true) }); });
     await waitForDetail(document, '[data-testid="partner-fallback-header"]');
-    assert.equal(document.querySelector('[data-testid="partner-character-profile-loading"]'), null);
-    const warning = [...document.querySelectorAll('[role="status"]')].find(item => item.textContent?.includes('来源资料暂不可用'));
-    assert.ok(warning?.querySelector('button')?.textContent?.includes('重试'));
-    const createdMatches = document.body.textContent?.match(/创建于/g) ?? [];
-    assert.equal(createdMatches.length, 1, 'fallback view must not duplicate the partner creation timestamp');
+    assert.equal(requests, 0);
+    assert.ok(document.body.textContent?.includes('甘老杓'));
   });
 });
 
@@ -313,7 +234,7 @@ test('PartnerDetails shows one creation time without a fetch warning for a partn
     }));
     await waitForDetail(document, '[data-testid="partner-fallback-header"]');
     assert.equal(document.querySelector('[data-testid="partner-character-profile-loading"]'), null);
-    assert.ok(document.querySelector('[data-testid="partner-fallback-header"]')?.textContent?.includes('来源资料暂不可用'));
+    assert.ok(document.body.textContent?.includes('来源资料暂不可用'));
     assert.equal([...document.querySelectorAll('button')].some(item => item.textContent?.includes('重试')), false);
     assert.equal((document.body.textContent?.match(/创建于/g) ?? []).length, 1);
   });
@@ -331,11 +252,6 @@ test('PartnerDetails places manage partner and desktop avatar actions inside the
       authorizationRevision: 'rev-1',
     });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-    client.setQueryData(['partner-current-source', 'account-a', 'realm:1', 'local-agent:gan', worldSourceRef], cachedPartnerSource);
-    client.setQueryData(
-      ['source-display-detail', `worldCharacter:${worldSourceRef.worldId}:${worldSourceRef.id}:${worldSourceRef.worldEntityRef.entityId}:${worldSourceRef.sourceHash}`, 'account-a', 'realm:1'],
-      await fullWorldCharacterProfile(),
-    );
     const bindings = makeBindings({ getAgent: async () => ({ agent: partnerAgentRecord(true) }) });
 
     await mount(client, bindings);
@@ -466,3 +382,44 @@ test('late removal acknowledgement does not redirect a later selection', async (
     assert.equal(store.navigation.getSnapshot().current.destination.partner?.localAgentRef, 'local-agent:other');
   });
 });
+
+for (const state of ['worldCharacter', 'personaCharacter'] as const) {
+  test(`PartnerDetails uses only local media, world and relationships for ${state}`, async () => {
+    await withDomHarness(async ({ document, mount }) => {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+      const local = {
+        localAgentRef: 'local-agent:gan', runtimeSourceRef: 'source-gan', displayName: '甘老杓',
+        lifecycle: AgentLifecycleStatus.ACTIVE,
+        sourceRef: state === 'worldCharacter' ? worldSourceRef : { kind: state, worldId: 'world-market', ownerAccountId: 'author', id: 'persona-gan', sourceHash: 'b'.repeat(64) },
+        sourceReady: true, createdAt: null,
+        capturedProfile: {
+          worldName: '故乡', summary: '旧桥边的手艺人', narrative: '桥下的糖画摊还开着。',
+          greeting: '给你留了条小糖鱼。', traits: [], topics: [], interactionModes: [], exchanges: [],
+          meetings: [], milestones: [], drives: [], boundaries: [], avatarResourceId: 'avatar', coverResourceId: 'cover',
+          media: [{ resourceId: 'avatar', kind: 'avatar', dataUrl: 'data:image/webp;base64,QUJDRA==', label: '' },
+            { resourceId: 'cover', kind: 'profileCover', dataUrl: 'data:image/webp;base64,RUZHSA==', label: '' }],
+          relationships: [{ id: 'at-the-bridge', targetEntityId: 'original-friend', targetKind: 'character',
+            name: '苏瓷', kind: 'friend', summary: '每天在桥头见面。' }],
+        },
+      };
+      client.setQueryData(['home-partner', 'account-a', 'realm:1', local.localAgentRef], local);
+      let requests = 0;
+      const pending = deferred<{ agent: ReturnType<typeof partnerAgentRecord> }>();
+      await mount(client, makeBindings({
+        getAgent: () => pending.promise,
+        getWorldCharacter: async () => { requests++; throw new Error('offline'); },
+      }));
+      await waitForDetail(document, '[data-testid="character-source-detail-page"]');
+      assert.ok(document.body.textContent?.includes('桥下的糖画摊还开着'));
+      assert.ok(document.querySelector('[data-testid="world-character-relationship-list"]')?.textContent?.includes('苏瓷'));
+      assert.ok(document.body.textContent?.includes('甘老杓'));
+      assert.equal(requests, 0);
+      assert.ok(document.body.textContent?.includes('故乡'));
+      assert.ok(document.querySelector('img[src="data:image/webp;base64,RUZHSA=="]'));
+      const { capturedPartnerDisplay } = await import('../src/shell/renderer/features/agents/captured-partner.js');
+      const original = capturedPartnerDisplay(local as never)!;
+      assert.equal(original.detail.avatarUrl, 'data:image/webp;base64,QUJDRA==');
+      assert.equal(original.card.avatarUrl, original.detail.avatarUrl);
+    });
+  });
+}

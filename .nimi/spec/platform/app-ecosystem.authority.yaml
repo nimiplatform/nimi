@@ -1963,12 +1963,12 @@ units:
   - id: definition.nimi.platform.app-ecosystem.agent-introduction
     kind: definition
     title: Shared LocalAgent introduction
-    meaning: A non-authoritative bounded display projection of the current owned LocalAgent source containing optional world name, authored era, public role, greeting, reference display image, original voice-sample URL with optional verified original-content hash and MIME type, separate playback-preview URL and duration, and typed public question topics, without source or account identity, private context, execution state, Memory or Knowledge contents.
+    meaning: A bounded presentation from the owned LocalAgent's creation material, including its original World, era, role, greeting, image, audition preview and authored topics. A preview carries no reference-audio or synthesis permissions.
   - id: rule.nimi.platform.app-ecosystem.agent-introduction
     kind: rule
     title: Equal Agent introduction access for every covered App
     modality: must
-    statement: runtime.agent.introduction.get is a read-only agent.local operation addressed only by the current session-scoped agentHandle; Home and every equally covered formal App consume the same typed SDK result and shared display mapping. Runtime validates current session, account, active Agent ownership and source version, projects only current source-authored display facts and same-source public media, and returns optional worldName, era, role, greeting, referenceImageUrl, voicePreviewUrl, separately authorized source voiceSampleUrl, voiceSampleDurationSeconds and questionTopics whose kind is role, work, relationship or topic. Media URLs obey the reference avatar safe-display policy. The operation neither opens a Conversation nor grants broader Realm access; public Persona presentations expose only the playback rendition. They confer no original file, cloning, voice creation, synthesis or control rights.
+    statement: Home and every covered formal App use the same read-only runtime.agent.introduction.get operation through the agent.local grant and the current session-scoped agentHandle. The Runtime validates active ownership and projects only the partner's local display facts and media. Presentation cannot reveal account identity, source internals, Conversation or Memory. The result cannot authorize a reference voice or third-party audio transfer.
     condition: Whenever an App reads or renders a LocalAgent introduction.
     failure: Reject invalid, foreign, stale or unavailable owner inputs without raw identity or fabricated content; omit absent optional material, keep display failures separate from Conversation availability, and reject a Home-only Realm introduction path.
     relations:

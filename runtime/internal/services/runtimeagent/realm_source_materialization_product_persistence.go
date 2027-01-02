@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"database/sql"
 	"fmt"
+	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"sort"
 	"strings"
 	"sync"
@@ -19,6 +20,7 @@ type preparedRealmSourceMaterializationProductV3 struct {
 	previousEntry    *agentEntry
 	hadEntry         bool
 	initialPin       bool
+	media            []accountservice.PartnerFile
 	previousEvents   []*agentEvent
 	previousSequence uint64
 	persisted        persistedRuntimeAgentState
@@ -84,7 +86,7 @@ func (p *preparedRealmSourceMaterializationProductV3) commitTx(tx *sql.Tx) error
 	if err := persistEncodedLocalAgentSourceSnapshotV2Tx(tx, p.snapshot, p.encodedSnapshot, p.provenanceKey); err != nil {
 		return err
 	}
-	return nil
+	return persistPartnerMedia(tx, p.localAgentRef, p.media)
 }
 
 func (p *preparedRealmSourceMaterializationProductV3) committed() {

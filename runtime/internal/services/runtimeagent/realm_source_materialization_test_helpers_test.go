@@ -182,6 +182,7 @@ func openSourceMaterializationTransportTestService(t *testing.T, localStatePath 
 			closeComposition()
 		})
 	}
+	svc.SetPartnerMediaReader(fixturePartnerMedia{})
 	return svc, closeFn
 }
 

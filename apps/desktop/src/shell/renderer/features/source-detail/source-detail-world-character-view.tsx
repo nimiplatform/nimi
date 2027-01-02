@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollText } from 'lucide-react';
 import { DesktopStageContent } from '../../components/desktop-unified-stage-shell.js';
-import type { SourceDetailData } from './source-detail-model.js';
+import type { CharacterDetailView } from './source-detail-model.js';
 import { abbreviatedWorkReference, relationshipDetailCopy, sourceDetailDisplayText } from './source-detail-world-character-copy.js';
 import {
   buildRelationshipClueItems,
@@ -18,7 +18,7 @@ import { CharacterLifeEventsSection } from './source-detail-character-content.js
 import { characterKnowledgeTopicText } from './source-detail-world-character-theme.js';
 
 type CharacterSourceDetailPageProps = {
-  source: SourceDetailData;
+  source: CharacterDetailView;
   partner?: {
     displayName: string;
     avatarUrl?: string | null;
@@ -26,6 +26,7 @@ type CharacterSourceDetailPageProps = {
     stickyActions?: ReactNode;
     status: ReactNode;
     sourceNotice: ReactNode;
+    worldUnavailable?: boolean;
   };
   stats?: { friendsCount: number; likesCount: number } | null;
   onBack?: () => void;
@@ -35,7 +36,7 @@ type CharacterSourceDetailPageProps = {
   primaryActionJoining?: boolean;
 };
 
-function WorldCharacterWorksBlock({ source }: { source: SourceDetailData }) {
+function WorldCharacterWorksBlock({ source }: { source: CharacterDetailView }) {
   const { t, i18n } = useTranslation();
   const display = (text: string) => sourceDetailDisplayText(text, i18n.resolvedLanguage ?? i18n.language);
   const works = source.works.filter((work) => !work.textClue).map(work => ({
@@ -174,7 +175,7 @@ export function CharacterSourceDetailPage(props: CharacterSourceDetailPageProps)
 
   const displayName = partner?.displayName ?? source.displayName;
   const avatarUrl = partner ? partner.avatarUrl : source.avatarUrl;
-  const avatarMedia = partner ? undefined : source.avatarMedia;
+  const avatarMedia = partner?.avatarUrl ? undefined : source.avatarMedia;
 
   const pageContent = (
     <>
@@ -182,12 +183,12 @@ export function CharacterSourceDetailPage(props: CharacterSourceDetailPageProps)
         locale={locale} compact={Boolean(partner)}
         displayName={displayName} {...hero}
         bannerMedia={bannerMedia} bannerUrl={bannerUrl}
-        world={source.worldId && source.worldName ? { name: source.worldName, target: { open: props.onOpenWorld } } : undefined}
+        world={!partner?.worldUnavailable && source.worldId && source.worldName ? { name: source.worldName, target: { open: props.onOpenWorld } } : undefined}
         avatarMedia={avatarMedia} avatarUrl={avatarUrl}
         voiceSample={source.voiceSample}
         stickyActions={partner ? null : <CharacterActions {...props} compact />}
         actions={partner ? partner.actions : <CharacterActions {...props} />}
-        gallery={!partner && source.visualGallery.length > 0 ? (
+        gallery={source.visualGallery.length > 0 ? (
           <CharacterVisualGallery locale={locale}
             characterName={source.displayName}
             items={source.visualGallery}

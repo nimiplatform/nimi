@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@nimiplatform/kit/ui';
 import { ArrowRight, CirclePlus } from 'lucide-react';
 import { describeCharacterPrimaryAction } from '../explore/character-source-materialization.js';
-import type { SourceDetailData } from './source-detail-model.js';
+import type { CharacterDetailView } from './source-detail-model.js';
 import { worldCharacterPrimaryActionLabel } from './source-detail-world-character-labels.js';
 
 export type CharacterPartnerActions = {
@@ -12,7 +12,7 @@ export type CharacterPartnerActions = {
 
 // @nimi-authority: rule.nimi.desktop.product-surfaces.r006
 export function CharacterActions({ source, onOpenWorld, compact = false, ...props }: CharacterPartnerActions & {
-  source: SourceDetailData;
+  source: CharacterDetailView;
   onOpenWorld: () => void;
   compact?: boolean;
 }) {

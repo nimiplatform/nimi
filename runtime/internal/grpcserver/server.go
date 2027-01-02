@@ -857,9 +857,8 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 		}
 	}
 	agentSvc.SetRuntimeAccountProjectionProvider(accountSvc)
-	agentSvc.SetRealmCharacterPublicAvatarResolver(accountSvc)
+	agentSvc.SetPartnerMediaReader(accountSvc)
 	agentSvc.SetRealmCharacterDiscoveryReader(accountSvc)
-	agentSvc.SetRealmCharacterPublicIntroductionResolver(accountSvc)
 	accountSvc.SetLocalAgentOwnershipResolver(agentSvc)
 	agentSvc.SetAuditStore(auditStore)
 	agentSvc.SetRuntimeArtifactStore(artifactStore)

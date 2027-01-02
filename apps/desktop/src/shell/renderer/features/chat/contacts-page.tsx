@@ -164,6 +164,7 @@ export function ContactsPage() {
   );
 
   const references = useQuery({
+    networkMode: 'always',
     queryKey: ['home-rail-agent-references', scope],
     queryFn: () => sdk.appProduct().agents.listReferences(),
     enabled: companionActive || (auth.status === 'authenticated' && hasUnreadCompanionActivity),
@@ -183,6 +184,7 @@ export function ContactsPage() {
 
   const selectedPartner = destination.partnerChat?.localAgentRef ?? destination.partner?.localAgentRef;
   const selectedReference = useQuery({
+    networkMode: 'always',
     queryKey: ['home-rail-selected-reference', scope, selectedPartner],
     queryFn: () => sdk.resolveDesktopAgentReference({ localAgentRef: selectedPartner! }),
     enabled: auth.status === 'authenticated' && Boolean(selectedPartner),
