@@ -13,6 +13,7 @@ surfaces:
   - getAuthJwks
   - introspectSession
   - WorldCoreController_createSourceMaterializationPacket
+  - PartnerMediaController_read
   - getSourceMaterializationJwks
   - getMyPrimaryRuntime
   - prepareMyPrimaryRuntime
@@ -75,6 +76,12 @@ operations:
     family: source_materialization
     method: POST
     path: /api/realm/core/source-materialization-packets
+    runtime_projection: generated_carrier
+    public_sdk_disposition: forbidden
+  - operation_id: PartnerMediaController_read
+    family: source_materialization
+    method: POST
+    path: /api/realm/core/partner-media
     runtime_projection: generated_carrier
     public_sdk_disposition: forbidden
   - operation_id: getSourceMaterializationJwks

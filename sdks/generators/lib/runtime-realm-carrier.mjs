@@ -392,7 +392,7 @@ function operationModelRoots(rows) {
   for (const row of rows) {
     if (row.openapi.request_schema?.kind === 'ref') roots.add(row.openapi.request_schema.ref_name);
     for (const response of row.openapi.response_schemas || []) {
-      if (response.schema?.kind === 'ref') roots.add(response.schema.ref_name);
+      collectSchemaRefs(response.schema, roots);
     }
   }
   return [...roots];
@@ -560,7 +560,7 @@ function writeSourceMaterializationCarrier(realm, rows, claimedModels) {
     fail('current-JWKS operation is not admitted as a bodyless request');
   }
   const requestModels = claimUnownedModels(
-    modelClosure(realm, [packet.openapi.request_schema.ref_name]),
+    modelClosure(realm, rows.map(row => row.openapi.request_schema?.ref_name)),
     claimedModels,
   );
   const closureModels = modelClosure(realm, [

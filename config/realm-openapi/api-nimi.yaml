@@ -4017,6 +4017,42 @@ components:
         - display_name
         - realm_environment_id
       type: object
+    PartnerMediaDto:
+      properties:
+        delivery:
+          oneOf:
+            - $ref: '#/components/schemas/MediaDeliveryDto'
+            - enum:
+                - null
+              nullable: true
+              type: object
+        externalUrl:
+          nullable: true
+          type: string
+        resourceId:
+          type: string
+      required:
+        - resourceId
+        - delivery
+        - externalUrl
+      type: object
+    PartnerMediaRequestDto:
+      properties:
+        resourceIds:
+          items:
+            maxLength: 512
+            pattern: ^(?!\.{1,2}$)[^\s\x00-\x1f\x7f-\x9f]+$
+            type: string
+          maxItems: 16
+          minItems: 1
+          type: array
+          uniqueItems: true
+        sourceRef:
+          $ref: '#/components/schemas/CharacterSourceRefV3Dto'
+      required:
+        - sourceRef
+        - resourceIds
+      type: object
     PasswordLoginDto:
       properties:
         identifier:
@@ -13302,6 +13338,44 @@ paths:
       summary: Mark notification read
       tags:
         - Notifications
+  /api/realm/core/partner-media:
+    post:
+      operationId: PartnerMediaController_read
+      parameters:
+        - description: If supplied, the account ID must match the authenticated account.
+          in: header
+          name: x-nimi-expected-account-id
+          required: false
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PartnerMediaRequestDto'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/PartnerMediaDto'
+                type: array
+          description: ''
+        '403':
+          description: Source access denied
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthErrorDto'
+          description: Displayed account does not match the authenticated account
+      security:
+        - bearer: []
+      summary: Read exact image and audio preview renditions for local partner creation
+      tags:
+        - Realm Core
   /api/realm/core/persona-characters:
     get:
       operationId: WorldCoreController_listPersonaCharacters

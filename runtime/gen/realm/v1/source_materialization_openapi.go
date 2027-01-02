@@ -9,6 +9,9 @@ const (
 	WorldCoreControllerCreateSourceMaterializationPacketOperationID = "WorldCoreController_createSourceMaterializationPacket"
 	WorldCoreControllerCreateSourceMaterializationPacketMethod      = "POST"
 	WorldCoreControllerCreateSourceMaterializationPacketPath        = "/api/realm/core/source-materialization-packets"
+	PartnerMediaControllerReadOperationID                           = "PartnerMediaController_read"
+	PartnerMediaControllerReadMethod                                = "POST"
+	PartnerMediaControllerReadPath                                  = "/api/realm/core/partner-media"
 	GetSourceMaterializationJwksOperationID                         = "getSourceMaterializationJwks"
 	GetSourceMaterializationJwksMethod                              = "GET"
 	GetSourceMaterializationJwksPath                                = "/api/auth/jwks/source-materialization"
@@ -21,6 +24,14 @@ var WorldCoreControllerCreateSourceMaterializationPacketOperation = OperationDes
 	path:               WorldCoreControllerCreateSourceMaterializationPacketPath,
 	requestContentType: "application/json",
 	successStatus:      201,
+}
+
+var PartnerMediaControllerReadOperation = OperationDescriptor{
+	operationID:        PartnerMediaControllerReadOperationID,
+	method:             PartnerMediaControllerReadMethod,
+	path:               PartnerMediaControllerReadPath,
+	requestContentType: "application/json",
+	successStatus:      200,
 }
 
 var GetSourceMaterializationJwksOperation = OperationDescriptor{
@@ -47,6 +58,11 @@ type CreateSourceMaterializationPacketV3Dto struct {
 	MaterializerAccountId   string                                   `json:"materializerAccountId"`
 	PublishedLimits         *SourceMaterializationPublishedLimitsDto `json:"publishedLimits"`
 	SourceRef               CharacterSourceRefV3Dto                  `json:"sourceRef"`
+}
+
+type PartnerMediaRequestDto struct {
+	ResourceIds []string                `json:"resourceIds"`
+	SourceRef   CharacterSourceRefV3Dto `json:"sourceRef"`
 }
 
 type PersonaCharacterSourceRefV3Dto struct {
